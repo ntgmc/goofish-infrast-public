@@ -138,8 +138,9 @@ function PricingAccount({ profile }: { profile: UserGameAccount }) {
   const choice = text.pricing_choice
   const expiresAt = profile.expires_at
   return <section className="v2-pricing-account" aria-label={choice.current_profile}>
-    <div className="v2-pricing-account-heading"><AccountIcon size={20} aria-hidden="true" /><div><span>{choice.current_profile}</span><strong>{profile.display_name || copy.v2.account}</strong></div><span className="v2-pricing-account-type">{getProfileAccessLabel(profile)}</span></div>
+    <div className="v2-pricing-account-heading"><AccountIcon size={20} aria-hidden="true" /><div><span>{choice.current_profile}</span><strong>{profile.display_name || copy.v2.account}</strong></div><span className="v2-pricing-account-type">{profile.kind === 'cdk' && profile.status === 'active' && !profile.archived_at && expiresAt && Date.parse(expiresAt) <= Date.now() ? copy.dashboard.profile_expiry.expired_status : getProfileAccessLabel(profile)}</span></div>
     <p className="v2-pricing-account-validity">{profile.archived_at ? choice.archived : profile.status !== 'active' ? choice.profile_states[profile.status] : expiresAt ? new Date(expiresAt).getTime() <= Date.now() ? choice.expired(formatShanghaiDateTime(expiresAt)) : choice.until(formatShanghaiDateTime(expiresAt)) : profile.kind === 'cdk' ? choice.lifetime_card : null}</p>
+    {profile.kind === 'cdk' && expiresAt && profile.status === 'active' && !profile.archived_at && <p>{copy.dashboard.profile_expiry.renewal_benefits}</p>}
     <div className="v2-pricing-account-actions">
       {features.site && features.profiles && <Link to={v2Path('profiles', profile.id)} className="v2-text-button">{choice.manage_action}<ArrowRight size={14} aria-hidden="true" /></Link>}
       {profile.kind === 'cdk' && expiresAt && profile.status === 'active' && !profile.archived_at && features.site && features.profiles && features.cdk_redemption && <Link to={`${v2Path('add-account', profile.id)}&mode=renew`} className="v2-text-button">{choice.renew_action}<ArrowRight size={14} aria-hidden="true" /></Link>}

@@ -2252,9 +2252,79 @@ describe('V2 feature continuity', () => {
     expect(screen.queryByRole('link', { name: copy.public.pricing_choice.free_action })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: copy.public.purchase.upgrade_redeem })).not.toBeInTheDocument()
     if (state === 'term' || state === 'expired') expect(screen.getByRole('link', { name: copy.public.pricing_choice.renew_action })).toHaveAttribute('href', '/v2?section=add-account&profile_id=profile-1&mode=renew')
-    if (state === 'expired') expect(screen.getByRole('region', { name: copy.public.pricing_choice.current_profile })).toHaveTextContent('已于')
+    if (state === 'expired') {
+      expect(screen.getByRole('region', { name: copy.public.pricing_choice.current_profile })).toHaveTextContent('已于')
+      expect(screen.getByText(copy.dashboard.profile_expiry.expired_status)).toBeVisible()
+    }
     if (state === 'lifetime') expect(within(screen.getByRole('region', { name: copy.public.pricing_choice.current_profile })).getByText(copy.public.pricing_choice.lifetime_card)).toBeVisible()
     if (state === 'frozen-free') expect(screen.queryByRole('region', { name: copy.public.pricing_choice.current_profile })).not.toBeInTheDocument()
+  })
+
+  it.each([copy.v2.trainingTab, copy.v2.analysisTab])('explains expired access only after clicking %s and renews the same profile', async (feature) => {
+    const workflow = connect()
+    session.activeProfile!.expires_at = '2020-01-01T00:00:00Z'
+    workflow.userCanUseUpgradeFeatures = false
+    workflow.userCanViewFullData = false
+    const user = userEvent.setup()
+    mount('/v2?profile_id=profile-1')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    const opener = screen.getByRole('button', { name: feature })
+    await user.click(opener)
+    const title = copy.dashboard.profile_expiry.feature_title(feature)
+    expect(await screen.findByRole('dialog', { name: title })).toHaveTextContent('此功能需要「My Doctor」的付费权益')
+    expect(screen.getByRole('dialog', { name: title })).toHaveTextContent('已有记录不受影响')
+    await user.click(screen.getByRole('button', { name: copy.dashboard.profile_expiry.later }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(opener).toHaveFocus()
+    await user.click(opener)
+    await user.click(screen.getByRole('button', { name: copy.dashboard.profile_expiry.renew_now }))
+    expect(await screen.findByRole('form', { name: copy.v2.profileRenewal.title })).toBeVisible()
+    expect(screen.getByTestId('route-location')).toHaveTextContent('section=add-account&profile_id=profile-1&mode=renew')
+    expect(session.flushConfigSave).toHaveBeenCalled()
+    expect(session.refreshProfileWorkspace).toHaveBeenCalledWith(session.activeProfile)
+  })
+
+  it('checks expiry again when a paid feature is clicked without reloading the page', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      const now = Date.now()
+      connect()
+      session.activeProfile!.expires_at = new Date(now + 60_000).toISOString()
+      const user = userEvent.setup()
+      mount('/v2?profile_id=profile-1')
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      vi.setSystemTime(now + 120_000)
+      await user.click(screen.getByRole('button', { name: copy.v2.analysisTab }))
+      expect(await screen.findByRole('dialog', { name: copy.dashboard.profile_expiry.feature_title(copy.v2.analysisTab) })).toBeInTheDocument()
+    } finally { vi.useRealTimers() }
+  })
+
+  it.each([0, 1])('keeps image and coupon exports usable while explaining expired paid exports (coupons: %s)', async (coupons) => {
+    const workflow = connect()
+    session.activeProfile!.expires_at = '2020-01-01T00:00:00Z'
+    workflow.userCanExportMaaWithoutCoupon = false
+    workflow.userCanDownloadFullResult = false
+    workflow.userCanViewFullData = false
+    workflow.itemBalances = { maa_export_trial_coupon: coupons }
+    const user = userEvent.setup()
+    mount('/v2?profile_id=profile-1')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: copy.v2.export }))
+    const exports = within(screen.getByRole('dialog', { name: copy.v2.exportTitle }))
+    await user.click(exports.getByRole('button', { name: copy.domain.result_image.current }))
+    expect(mocks.image).toHaveBeenCalledOnce()
+    await user.click(exports.getByRole('button', { name: copy.domain.components_result_panel_ResultPanel_039 }))
+    expect(await screen.findByRole('dialog', { name: copy.dashboard.profile_expiry.feature_title(copy.v2.calculationFile) })).toBeInTheDocument()
+    expect(workflow.handleDownloadFullResult).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: copy.dashboard.profile_expiry.later }))
+    await user.click(exports.getByRole('button', { name: copy.v2.exportMaa }))
+    if (coupons) {
+      expect(workflow.handleDownloadMAA).toHaveBeenCalledOnce()
+      expect(screen.queryByRole('dialog', { name: copy.dashboard.profile_expiry.feature_title(copy.v2.maaFile) })).not.toBeInTheDocument()
+    } else {
+      expect(await screen.findByRole('dialog', { name: copy.dashboard.profile_expiry.feature_title(copy.v2.maaFile) })).toBeInTheDocument()
+      expect(workflow.handleDownloadMAA).not.toHaveBeenCalled()
+    }
   })
 
   it.each([false, true])('keeps configured maintenance purchases and unavailable plans correct (mobile: %s)', async (mobile) => {

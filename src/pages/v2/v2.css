@@ -1629,6 +1629,35 @@ html:has(.v2-page-transition[data-page-entering="native"]) {
   font-size: var(--text-sm);
 }
 
+.v2-expiry-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-xs);
+  padding: var(--space-sm);
+  margin-bottom: var(--space-md);
+  border: 1px solid var(--v2-line);
+  border-left: 3px solid var(--v2-accent);
+  border-radius: var(--radius-v2-control);
+  background: var(--v2-accent-soft);
+  color: var(--v2-secondary);
+  font-size: var(--text-sm);
+  line-height: 1.75;
+}
+.v2-expiry-banner > svg { flex: none; margin-top: 4px; color: var(--v2-accent); }
+.v2-expiry-banner > .v2-icon-button { flex: none; }
+.v2-expiry-banner-content { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.v2-expiry-banner strong { font-weight: 600; color: var(--v2-ink); }
+.v2-expiry-banner-actions { display: flex; flex-wrap: wrap; gap: 0 var(--space-md); }
+.v2-expiry-banner-actions .v2-text-button { min-height: 44px; white-space: normal; }
+@media (max-width: 40rem) {
+  .v2-expiry-banner { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--space-xs); padding: 12px; }
+  .v2-expiry-banner > svg { display: none; }
+  .v2-expiry-banner-content { display: contents; }
+  .v2-expiry-banner-content > p { grid-column: 1 / -1; overflow-wrap: anywhere; }
+  .v2-expiry-banner-actions { grid-column: 1; grid-row: 2; }
+  .v2-expiry-banner > .v2-icon-button { grid-column: 2; grid-row: 2; }
+}
+
 .v2-feedback-region {
   overflow: hidden;
 }
