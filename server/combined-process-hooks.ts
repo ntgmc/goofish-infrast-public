@@ -1,4 +1,5 @@
 import type { ApiProcessHooks } from './api-process'
+import { initializeInboxMaintenance, shutdownInboxMaintenance } from './inbox-maintenance'
 import {
   initializeOptimizeJobProcessing,
   shutdownOptimizeJobProcessing,
@@ -45,6 +46,7 @@ export function createCombinedProcessHooks(optimizerPort: OptimizerPort): ApiPro
         await waitForOptimizeWorkerRegistrationIdle()
         await waitForWorkerLifecycleStagesIdle()
         await waitForServiceStatusHistoryIdle()
+        await shutdownInboxMaintenance()
       } finally {
         releaseOptimizerPort()
       }
@@ -59,6 +61,7 @@ export function createCombinedProcessHooks(optimizerPort: OptimizerPort): ApiPro
         await initializeWorkerLifecycleStages()
         await initializeAuthDataMaintenance()
         await initializeServiceStatusHistory()
+        initializeInboxMaintenance()
         await initializeOptimizeJobProcessing()
         await initializeOptimizeWorkerRegistration()
       } catch (error) {

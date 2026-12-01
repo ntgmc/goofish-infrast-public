@@ -5,7 +5,7 @@ import {
   type ReactNode,
 } from 'react'
 import { NotificationIcon as Bell } from './icons'
-import { useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { copy, CURRENT_LOCALE } from '../copy'
 import { useNotificationQuery } from '../lib/notification-query'
 import { itemIconPath } from '../lib/inventory-contracts'
@@ -77,6 +77,11 @@ function NotificationBellContent({ center, iconOnly, onInventory }: { center: No
   const triggerLabel = copy.notifications.triggerLabel(center.unreadCount)
 
   const openNotification = async (notification: UserNotification) => {
+    if (notification.action?.kind === 'inbox') {
+      setOpen(false)
+      navigate(`/v2?section=messages&message=${encodeURIComponent(notification.id)}`)
+      return
+    }
     if (!notification.read_at) {
       try {
         await center.markRead(notification)
@@ -172,7 +177,8 @@ function NotificationBellContent({ center, iconOnly, onInventory }: { center: No
                     <strong className="truncate text-sm font-semibold text-ink-primary">{notification.title}</strong>
                     {!notification.read_at && <span className="tool-status tool-status--current shrink-0">{copy.notifications.unread}</span>}
                   </span>
-                  <span className="mt-1 block text-xs text-ink-secondary">{notification.body}</span>
+                  <span className="mt-1 block text-xs text-ink-secondary">{notification.payload.kind === 'inbox' ? notification.payload.facts?.profile ?? notification.body.replace(/\*\*/g, '') : notification.body}</span>
+                  {notification.important && <span className="mt-1 block text-xs font-semibold text-ink-primary">{copy.notifications.inbox.important}</span>}
                 </span>
                 <span className="shrink-0 text-[11px] text-ink-muted">{formatNotificationTime(notification.updated_at)}</span>
               </span>
@@ -203,6 +209,7 @@ function NotificationBellContent({ center, iconOnly, onInventory }: { center: No
             </div>
           )}
         </div>
+        <div className="border-t border-surface-3 p-3"><Link className="tool-secondary-action w-full justify-center" to="/v2?section=messages" onClick={() => setOpen(false)}>{copy.notifications.inbox.viewAll}</Link></div>
       </PopoverContent>
     </Popover>
   )

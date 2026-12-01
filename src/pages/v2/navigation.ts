@@ -2,7 +2,7 @@ import { routesCopy } from '../../copy/zh-CN/routes'
 import type { FeaturePauseNotices, PausableSiteFeature, SiteFeatures } from '../../lib/site-features'
 import { METERED_BILLING_AVAILABLE } from '../../lib/site-features'
 
-const V2_SECTIONS = ['overview', 'generation', 'plans', 'lab', 'tools', 'manual-tool', 'schedule-comparison', 'building-ratings', 'value-clock', 'cultivation', 'thanks-recruitment', 'cultivation-projects', 'training-ratio', 'material-demand', 'depot', 'skland', 'profiles', 'add-account', 'inventory', 'commercial', 'balance', 'announcements', 'settings', 'help', 'updates', 'terms', 'privacy', 'disclaimer', 'support', 'status', 'pricing', 'purchase', 'benchmarks'] as const
+const V2_SECTIONS = ['overview', 'generation', 'plans', 'lab', 'tools', 'manual-tool', 'schedule-comparison', 'building-ratings', 'value-clock', 'cultivation', 'thanks-recruitment', 'cultivation-projects', 'training-ratio', 'material-demand', 'depot', 'skland', 'profiles', 'add-account', 'inventory', 'commercial', 'balance', 'announcements', 'messages', 'settings', 'help', 'updates', 'terms', 'privacy', 'disclaimer', 'support', 'status', 'pricing', 'purchase', 'benchmarks'] as const
 export type V2Section = typeof V2_SECTIONS[number]
 
 export const V2_PUBLIC_SECTIONS: V2Section[] = ['announcements', 'help', 'updates', 'terms', 'privacy', 'disclaimer', 'support', 'status', 'pricing', 'purchase', 'benchmarks', 'building-ratings', 'value-clock']
@@ -48,6 +48,7 @@ export function v2SectionAvailable(section: V2Section, features: SiteFeatures): 
     case 'generation': case 'plans': return features.site && features.profiles
     case 'skland': return features.site && features.profiles && features.skland
     case 'inventory': return features.site && features.inventory
+    case 'messages': return features.site && features.notifications
     case 'commercial': return features.site && METERED_BILLING_AVAILABLE && features.metered_billing
     case 'balance': return features.ai_credits
     case 'announcements': return features.announcements

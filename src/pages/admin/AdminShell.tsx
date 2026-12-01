@@ -8,15 +8,16 @@ import { adminPath } from '../../lib/app-routes'
 import { sectionLabels, type AdminCapability, type AdminSection } from './contracts'
 
 const groups: Array<{ label: string; sections: AdminSection[] }> = [
-  { label: '运营', sections: ['overview', 'users', 'feedback'] },
+  { label: '运营', sections: ['overview', 'users', 'feedback', 'messages'] },
   { label: '权益与发放', sections: ['cdk', 'items', 'invitation'] },
   { label: '服务与安全', sections: ['queue', 'risk', 'audit'] },
   { label: '站点管理', sections: ['features', 'ai', 'registration', 'announcement', 'content'] },
 ]
 const icons = { overview: AdminOverviewIcon, users: AdminUsersIcon, cdk: RedemptionIcon, items: ItemManagementIcon, invitation: InvitationIcon, queue: QueueIcon,
-  audit: ResultHistoryIcon, risk: RiskIcon, features: SiteFeaturesIcon, ai: ContentManagementIcon, registration: RegistrationIcon, announcement: AnnouncementIcon, content: ContentManagementIcon, feedback: FeedbackIcon }
+  audit: ResultHistoryIcon, risk: RiskIcon, features: SiteFeaturesIcon, ai: ContentManagementIcon, registration: RegistrationIcon, announcement: AnnouncementIcon, content: ContentManagementIcon, feedback: FeedbackIcon, messages: AnnouncementIcon }
 
 const descriptions: Record<AdminSection, string> = {
+  messages: '向指定用户发送站内信，管理模板并查看发送结果。',
   overview: '查看使用趋势、待办与服务表现。', users: '查找用户，维护档案与账号权益。', feedback: '认领反馈，回复用户并跟进处理进展。',
   cdk: '检索兑换记录，生成和维护 CDK。', items: '配置道具、礼包与发放活动。', invitation: '配置邀请奖励，查看发放记录。',
   queue: '查看排班任务进度与服务运行情况。', risk: '查看风险记录，核对证据并处理复核。', audit: '检索管理操作，核对变更原因与记录。',
@@ -30,6 +31,7 @@ export function canAccessAdminSection(section: AdminSection, capabilities: Admin
   if (section === 'audit') return capabilities.includes('sensitive_data_view')
   if (section === 'users' || section === 'feedback') return capabilities.includes('user_view')
   if (section === 'queue') return capabilities.includes('optimization_view')
+  if (section === 'messages') return capabilities.includes('admin_manage')
   return capabilities.includes('admin_manage')
 }
 

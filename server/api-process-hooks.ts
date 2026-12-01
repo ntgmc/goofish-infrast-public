@@ -1,4 +1,5 @@
 import type { ApiProcessHooks } from './api-process'
+import { initializeInboxMaintenance, shutdownInboxMaintenance } from './inbox-maintenance'
 import {
   initializeOptimizeQueueMaintenance,
   shutdownOptimizeQueueMaintenance,
@@ -17,12 +18,14 @@ export const apiOnlyProcessHooks: ApiProcessHooks = {
     await initializeAuthDataMaintenance()
     await initializeServiceStatusHistory()
     initializeCultivationMaintenance()
+    initializeInboxMaintenance()
   },
   drain: async () => {
     shutdownServiceStatusHistory()
     shutdownAuthDataMaintenance()
     shutdownOptimizeQueueMaintenance()
     await shutdownCultivationMaintenance()
+    await shutdownInboxMaintenance()
     await waitForServiceStatusHistoryIdle()
   },
   forceDrain: () => {
@@ -30,5 +33,6 @@ export const apiOnlyProcessHooks: ApiProcessHooks = {
     shutdownAuthDataMaintenance()
     shutdownOptimizeQueueMaintenance()
     void shutdownCultivationMaintenance()
+    void shutdownInboxMaintenance()
   },
 }

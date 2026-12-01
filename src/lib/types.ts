@@ -926,14 +926,20 @@ export interface UserNotificationItemGrantDetail {
 type UserNotificationPayload = {
   kind: 'item_grant';
   items: UserNotificationItemGrantDetail[];
-} | { kind: 'feedback_update'; feedback_id: string };
+} | { kind: 'feedback_update'; feedback_id: string } | import('./inbox-contracts').InboxMessagePayload;
 
 export interface UserNotification {
   id: string;
-  type: 'item_grant' | 'feedback_update';
+  type: 'item_grant' | 'feedback_update' | 'inbox';
   title: string;
   body: string;
-  action: { kind: 'inventory' } | { kind: 'feedback'; feedback_id: string } | null;
+  action: { kind: 'inventory' } | { kind: 'feedback'; feedback_id: string } | { kind: 'inbox' } | null;
+  category?: import('./inbox-contracts').MessageCategory;
+  important?: boolean;
+  profile_id?: string | null;
+  archived_at?: string | null;
+  opened_at?: string | null;
+  current_profile?: { status: string; name: string; expires_at: string | null; kind: string; permission?: PermissionMode; archived: boolean } | null;
   payload: UserNotificationPayload;
   read_at: string | null;
   created_at: string;
@@ -1271,6 +1277,7 @@ export interface PersonalDataExportV4 {
   };
   commercial_account: PersonalDataExportRecord | null;
   notifications: unknown[];
+  inbox?: import('./inbox-contracts').InboxState;
   feedback: PersonalDataExportRecord[];
   deletion_request: PersonalDataExportRecord | null;
 }

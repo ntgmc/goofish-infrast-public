@@ -82,11 +82,12 @@ describe('notification store', () => {
     expect(page.unread_count).toBe(2)
     expect(page.next_cursor).toEqual(expect.any(String))
     expect(mocks.query.mock.calls[0]?.[0]).toContain('updated_at <= $3::timestamptz')
-    expect(mocks.query.mock.calls[0]?.[0]).toContain('order by updated_at desc, id desc')
+    expect(mocks.query.mock.calls[0]?.[0]).toContain('n.updated_at desc, n.id desc')
     expect(JSON.parse(Buffer.from(page.next_cursor!, 'base64url').toString('utf8'))).toEqual({
       asOf: '2026-07-30T00:01:00.000Z',
       updatedAt: '2026-07-30T00:00:02.000Z',
       id: 'notification-2',
+      priority: 0,
     })
     expect(page.as_of).toBe('2026-07-30T00:01:00.000Z')
   })

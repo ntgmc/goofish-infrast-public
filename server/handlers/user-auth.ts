@@ -44,6 +44,7 @@ import { getProfileCapacityLimits } from '../storage/inventory-store'
 import { getWorkspaceOptimizationResultOverview } from '../storage/optimization-result-store'
 import { createPostgresAnnouncementStore } from '../storage/announcement-store'
 import { getFreePreviewTrial } from '../free-preview-trial'
+import { recordInboxRedemption } from '../storage/inbox-store'
 import { createPasswordHash, verifyPasswordHash, verifyPasswordHashOrDummy } from '../security/password'
 import {
   BrevoDailyQuotaExceededError,
@@ -645,6 +646,7 @@ export async function redeemCdkForExistingProfile(
           expires_at: profileExpiresAt, updated_at: now,
         }
         await saveProfileInTransaction(client, upgraded)
+        await recordInboxRedemption(client, upgraded.id, user.id, current.kind === 'cdk' ? 'renewal' : 'upgrade', codeHash, now)
         await saveWorkspaceInTransaction(client, emptyWorkspace(upgraded.id))
         const record = {
           ...redeemedCdk, status: 'used' as const, used_at: now, license_order_hash: cdkOrderHash,

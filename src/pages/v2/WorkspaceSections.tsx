@@ -21,6 +21,7 @@ const Profiles = lazy(() => import('./pages/Accounts'))
 const AddAccount = lazy(() => import('./pages/AddAccount'))
 const Settings = lazy(() => import('./pages/Settings'))
 const Announcements = lazy(() => import('./pages/Announcements'))
+const Messages = lazy(() => import('./pages/Messages'))
 const Inventory = lazy(() => import('./pages/Inventory'))
 const Balance = lazy(() => import('./pages/Billing').then((module) => ({ default: module.Balance })))
 const Commercial = lazy(() => import('./pages/Billing').then((module) => ({ default: module.Commercial })))
@@ -123,6 +124,7 @@ export default function WorkspaceSections({ section, session, workflow, generati
                 </>)}
                 {section === 'settings' && (signedIn ? <Settings session={session} /> : <div className="v2-guest-settings"><AppearanceSettings /></div>)}
                 {section === 'announcements' && <Announcements session={session} />}
+                {section === 'messages' && <Messages key={session.user!.id} userId={session.user!.id} />}
                 {section === 'skland' && <Skland key={session.activeProfile?.id} session={session} onOpenProfile={onOpenProfile} onProfiles={() => onNavigate('profiles')} onConfig={onConfig} />}
                 {section === 'inventory' && <Inventory session={session} onProfiles={() => onNavigate('profiles')} />}
                 {section === 'balance' && <Balance userId={session.user!.id} activeProfileId={session.activeProfile?.id ?? null} redemptionEnabled={features.cdk_redemption} />}

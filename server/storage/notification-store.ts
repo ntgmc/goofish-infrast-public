@@ -9,9 +9,12 @@ import { notificationsCopy } from '../../src/copy/zh-CN/notifications'
 import { feedbackCopy } from '../../src/copy/zh-CN/feedback'
 import { ensureDatabaseSchema } from './schema'
 import { query, withTransaction } from './postgres'
+import { snoozeInboxProfile } from './inbox-store'
+import type { InboxMessagePayload, MessageCategory } from '../../src/lib/inbox-contracts'
 
 const DEFAULT_PAGE_SIZE = 20
 const MAX_PAGE_SIZE = 50
+const prioritySql = "case when n.important and n.category='entitlement' and n.read_at is null then 1 else 0 end"
 
 type InternalItemGrantDetail = UserNotificationItemGrantDetail & { grant_ids: string[] }
 type InternalItemGrantPayload = { kind: 'item_grant'; items: InternalItemGrantDetail[] }
@@ -24,8 +27,14 @@ type StoredNotification = {
   action_kind: string | null
   payload_json: unknown
   read_at: string | null
+  opened_at?: string | null
   created_at: string
   updated_at: string
+  category?: MessageCategory
+  important?: boolean
+  profile_id?: string | null
+  archived_at?: string | null
+  current_profile?: UserNotification['current_profile']
 }
 
 export class NotificationError extends Error {
@@ -123,7 +132,7 @@ export async function upsertItemGrantNotificationGroupInTransaction(client: Quer
   }
   await client.query(
     `update user_notifications
-        set title = $2, body = $3, payload_json = $4::jsonb, read_at = null,
+        set title = $2, body = $3, payload_json = $4::jsonb, read_at = null, opened_at = null, archived_at = null,
             updated_at = greatest($5::timestamptz, updated_at + interval '1 millisecond')
       where id = $1`,
     [row.id, notificationsCopy.itemGrantTitle, itemGrantBody(current.items), JSON.stringify(current), input.now],
@@ -135,10 +144,10 @@ export async function upsertFeedbackNotificationInTransaction(client: QueryClien
 }): Promise<void> {
   await client.query(
     `insert into user_notifications
-      (id, user_id, type, source_type, source_id, title, body, action_kind, payload_json, created_at, updated_at)
-     values ($1, $2, 'feedback_update', 'feedback', $3, $4, $5, 'feedback', $6::jsonb, $7, $7)
+      (id, user_id, type, source_type, source_id, title, body, action_kind, payload_json, created_at, updated_at,category)
+     values ($1, $2, 'feedback_update', 'feedback', $3, $4, $5, 'feedback', $6::jsonb, $7, $7,'system')
      on conflict (user_id, type, source_type, source_id) do update
-       set read_at = null, updated_at = greatest(excluded.updated_at, user_notifications.updated_at + interval '1 millisecond')`,
+       set read_at = null, opened_at = null, archived_at = null, category='system', updated_at = greatest(excluded.updated_at, user_notifications.updated_at + interval '1 millisecond')`,
     [randomUUID(), input.userId, input.feedbackId, feedbackCopy.notificationTitle, feedbackCopy.notificationBody,
       JSON.stringify({ kind: 'feedback_update', feedback_id: input.feedbackId }), input.now],
   )
@@ -146,7 +155,7 @@ export async function upsertFeedbackNotificationInTransaction(client: QueryClien
 
 export async function listUserNotifications(
   userId: string,
-  options: { cursor?: string | null; limit?: number } = {},
+  options: { cursor?: string | null; limit?: number; category?: string | null; unread?: boolean; archived?: boolean; id?: string | null } = {},
 ): Promise<UserNotificationPage> {
   await ensureSchema()
   const limit = normalizeLimit(options.limit)
@@ -156,19 +165,26 @@ export async function listUserNotifications(
     const snapshot = cursor?.asOf ?? new Date((await client.query<{ as_of: string }>(
       'select transaction_timestamp()::text as as_of',
     )).rows[0]!.as_of).toISOString()
-    const values: unknown[] = [userId, limit + 1, snapshot]
-    const cursorClause = cursor ? 'and (updated_at, id) < ($4::timestamptz, $5::text)' : ''
-    if (cursor) values.push(cursor.updatedAt, cursor.id)
+    const values: unknown[] = [userId, limit + 1, snapshot, options.category ?? null, options.unread ?? false, options.archived ?? false, options.id ?? null]
+    const cursorClause = cursor ? `and (${prioritySql},n.updated_at,n.id) < ($8::integer,$9::timestamptz,$10::text)` : ''
+    if (cursor) values.push(cursor.priority, cursor.updatedAt, cursor.id)
     const notifications = await client.query<StoredNotification>(
-      `select id, type, title, body, action_kind, payload_json, read_at, created_at, updated_at
-         from user_notifications
-        where user_id = $1 and updated_at <= $3::timestamptz ${cursorClause}
-        order by updated_at desc, id desc limit $2`,
+      `select n.id,n.type,n.title,n.body,n.action_kind,n.payload_json,n.read_at,n.created_at,n.updated_at,
+          n.category,n.important,n.profile_id,n.archived_at,n.opened_at,
+          case when p.id is null then null else jsonb_build_object('status',p.status,'name',p.display_name,
+            'expires_at',coalesce(p.record_json->>'expires_at',p.record_json->'temporary_permission'->>'ends_at'),
+            'kind',p.kind,'permission',p.permission,'archived',p.archived_at is not null) end as current_profile
+         from user_notifications n left join user_game_accounts p on p.id=n.profile_id and p.user_id=n.user_id
+        where n.user_id = $1 and n.updated_at <= $3::timestamptz
+          and ($4::text is null or n.category=$4) and (not $5::boolean or n.read_at is null)
+          and (($6::boolean and n.archived_at is not null) or (not $6::boolean and n.archived_at is null))
+          and ($7::text is null or n.id=$7) ${cursorClause}
+        order by ${prioritySql} desc, n.updated_at desc, n.id desc limit $2`,
       values,
     )
     const unread = await client.query<{ count: string }>(
       `select count(*)::text as count from user_notifications
-        where user_id = $1 and read_at is null and updated_at <= $2::timestamptz`,
+        where user_id = $1 and read_at is null and archived_at is null and updated_at <= $2::timestamptz`,
       [userId, snapshot],
     )
     const rows = notifications.rows.slice(0, limit)
@@ -183,11 +199,18 @@ export async function listUserNotifications(
 
 export async function markUserNotificationRead(userId: string, notificationId: string, updatedAt: string, now = new Date().toISOString()): Promise<number> {
   await ensureSchema()
-  const updated = await query(
-    `update user_notifications set read_at = coalesce(read_at, $3), updated_at = updated_at
-      where id = $1 and user_id = $2 and updated_at = $4::timestamptz returning id`,
-    [notificationId, userId, now, updatedAt],
-  )
+  const updated = await withTransaction(async (client) => {
+    const result = await client.query<{ profile_id: string | null; payload_json: InboxMessagePayload }>(
+      `update user_notifications set read_at = coalesce(read_at, $3), opened_at = coalesce(opened_at, $3), updated_at = updated_at
+        where id = $1 and user_id = $2 and updated_at = $4::timestamptz returning id,profile_id,payload_json`,
+      [notificationId, userId, now, updatedAt],
+    )
+    const row = result.rows[0]
+    if (row?.profile_id && row.payload_json.kind === 'inbox' && ['before_expiry','expired'].includes(row.payload_json.event) && row.payload_json.cycle && !row.payload_json.test) {
+      await snoozeInboxProfile(client, userId, row.profile_id, row.payload_json.cycle, now)
+    }
+    return result
+  })
   if (!updated.rowCount) {
     const exists = await query('select 1 from user_notifications where id = $1 and user_id = $2', [notificationId, userId])
     if (!exists.rowCount) throw new NotificationError('notification_not_found', notificationsCopy.apiNotFound, 404)
@@ -198,14 +221,14 @@ export async function markUserNotificationRead(userId: string, notificationId: s
 
 export async function markAllUserNotificationsRead(userId: string, now = new Date().toISOString()): Promise<number> {
   await ensureSchema()
-  await query('update user_notifications set read_at = $2 where user_id = $1 and read_at is null', [userId, now])
+  await query('update user_notifications set read_at = $2 where user_id = $1 and read_at is null and archived_at is null', [userId, now])
   return countUnread(userId)
 }
 
 export async function exportUserNotifications(userId: string): Promise<UserNotification[]> {
   await ensureSchema()
   const result = await query<StoredNotification>(
-    `select id, type, title, body, action_kind, payload_json, read_at, created_at, updated_at
+    `select id, type, title, body, action_kind, payload_json, read_at, created_at, updated_at,category,important,profile_id,archived_at,opened_at
        from user_notifications where user_id = $1 order by created_at asc, id asc`,
     [userId],
   )
@@ -213,11 +236,18 @@ export async function exportUserNotifications(userId: string): Promise<UserNotif
 }
 
 function toPublicNotification(row: StoredNotification): UserNotification {
+  const metadata = { opened_at: row.opened_at ?? null, category: row.category ?? (row.type === 'feedback_update' ? 'system' : 'entitlement'), important: row.important ?? false, profile_id: row.profile_id ?? null, archived_at: row.archived_at ?? null, current_profile: row.current_profile }
+  if (row.type === 'inbox') {
+    const payload = row.payload_json as InboxMessagePayload
+    if (payload?.kind !== 'inbox' || !Array.isArray(payload.ctas)) throw invalidNotification(row.id)
+    return { ...metadata, id: row.id, type: 'inbox', title: row.title, body: row.body, action: { kind: 'inbox' }, payload,
+      read_at: row.read_at, created_at: row.created_at, updated_at: row.updated_at }
+  }
   if (row.type === 'feedback_update' && row.action_kind === 'feedback') {
     const payload = row.payload_json as Record<string, unknown> | null
     if (payload?.kind !== 'feedback_update' || typeof payload.feedback_id !== 'string' || !payload.feedback_id) throw invalidNotification(row.id)
     return {
-      id: row.id, type: 'feedback_update', title: row.title, body: row.body,
+      ...metadata, id: row.id, type: 'feedback_update', title: row.title, body: row.body,
       action: { kind: 'feedback', feedback_id: payload.feedback_id },
       payload: { kind: 'feedback_update', feedback_id: payload.feedback_id },
       read_at: row.read_at, created_at: row.created_at, updated_at: row.updated_at,
@@ -233,6 +263,7 @@ function toPublicNotification(row: StoredNotification): UserNotification {
     throw invalidNotification(row.id)
   }
   return {
+    ...metadata,
     id: row.id,
     type: 'item_grant',
     title: row.title,
@@ -306,11 +337,11 @@ function normalizeLimit(value: number | undefined): number {
   return limit
 }
 
-function encodeCursor(asOf: string, row: Pick<StoredNotification, 'updated_at' | 'id'>): string {
-  return Buffer.from(JSON.stringify({ asOf, updatedAt: row.updated_at, id: row.id }), 'utf8').toString('base64url')
+function encodeCursor(asOf: string, row: StoredNotification): string {
+  return Buffer.from(JSON.stringify({ asOf, updatedAt: row.updated_at, id: row.id, priority: row.important && row.category === 'entitlement' && !row.read_at ? 1 : 0 }), 'utf8').toString('base64url')
 }
 
-function decodeCursor(value: string | null | undefined): { asOf: string; updatedAt: string; id: string } | null {
+function decodeCursor(value: string | null | undefined): { asOf: string; updatedAt: string; id: string; priority: number } | null {
   if (!value) return null
   try {
     const parsed = JSON.parse(Buffer.from(value, 'base64url').toString('utf8')) as Record<string, unknown>
@@ -320,7 +351,7 @@ function decodeCursor(value: string | null | undefined): { asOf: string; updated
       || typeof parsed.id !== 'string' || !parsed.id) {
       throw new Error('invalid cursor')
     }
-    return { asOf, updatedAt, id: parsed.id }
+    return { asOf, updatedAt, id: parsed.id, priority: parsed.priority === 1 ? 1 : 0 }
   } catch {
     throw new NotificationError('invalid_cursor', notificationsCopy.apiInvalidCursor, 400)
   }
@@ -328,7 +359,7 @@ function decodeCursor(value: string | null | undefined): { asOf: string; updated
 
 async function countUnread(userId: string): Promise<number> {
   const result = await query<{ count: string }>(
-    'select count(*)::text as count from user_notifications where user_id = $1 and read_at is null',
+    'select count(*)::text as count from user_notifications where user_id = $1 and read_at is null and archived_at is null',
     [userId],
   )
   return Number(result.rows[0]?.count ?? 0)

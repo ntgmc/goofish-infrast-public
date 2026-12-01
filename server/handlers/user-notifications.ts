@@ -22,6 +22,8 @@ export default async function userNotificationsHandler(req: Request): Promise<Re
       return noStoreJson(await listUserNotifications(auth.user.id, {
         cursor: url.searchParams.get('cursor'),
         limit,
+        category: url.searchParams.get('category'), unread: url.searchParams.get('unread') === 'true',
+        archived: url.searchParams.get('archived') === 'true', id: url.searchParams.get('id'),
       }))
     }
 

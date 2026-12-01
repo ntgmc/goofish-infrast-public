@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { z } from 'zod'
 import { CloseIcon, InfoIcon } from '../../components/icons'
 import Link from '../../components/InternalLink'
@@ -7,6 +7,7 @@ import { useSiteFeatures } from '../../lib/site-feature-context'
 import type { UserGameAccount } from '../../lib/types'
 import { formatShanghaiDateTime } from '../tool/tool-utils'
 import { v2Path } from './navigation'
+import { useInboxState } from '../../lib/inbox-query'
 
 const DAY_MS = 86_400_000
 const text = copy.dashboard.profile_expiry
@@ -30,11 +31,12 @@ export default function ProfileExpiryBanner({ userId, profile, onRenew }: {
   const expiresAt = profile.kind === 'cdk' ? profile.expires_at : profile.kind === 'free_preview' ? profile.trial?.ends_at : null
   if (!expiresAt || !Number.isFinite(Date.parse(expiresAt)) || profile.status !== 'active' || profile.archived_at) return null
   return <Reminder key={`${userId}:${profile.id}:${expiresAt}`} storageKey={`maatool:profile-expiry-reminder:v2:${userId}:${profile.id}:${expiresAt}`}
-    profile={profile} expiresAt={expiresAt} now={now} onRenew={onRenew} />
+    userId={userId} profile={profile} expiresAt={expiresAt} now={now} onRenew={onRenew} />
 }
 
-function Reminder({ storageKey, profile, expiresAt, now, onRenew }: {
+function Reminder({ storageKey, userId, profile, expiresAt, now, onRenew }: {
   storageKey: string
+  userId: string
   profile: UserGameAccount
   expiresAt: string
   now: number
@@ -42,17 +44,24 @@ function Reminder({ storageKey, profile, expiresAt, now, onRenew }: {
 }) {
   const [history, setHistory] = useState(() => readHistory(storageKey))
   const [visible, setVisible] = useState<string | null>(null)
+  const remote = useInboxState(userId)
+  const attempted = useRef<string | null>(null)
+  const remoteHistory = remote.data?.reminders.find((entry) => entry.profile_id === profile.id && entry.cycle === expiresAt)
+  const remoteSnoozedUntil = remoteHistory?.snoozed_until ? Date.parse(remoteHistory.snoozed_until) : 0
   const remaining = Date.parse(expiresAt) - now
   const stage = remaining <= 0 ? 'expired' : remaining <= DAY_MS ? 'day' : remaining <= 7 * DAY_MS ? 'week' : null
   useEffect(() => {
+    if (now < remoteSnoozedUntil) { setVisible(null); return }
     if (visible === stage) return
     setVisible(null)
-    if (!stage || document.visibilityState === 'hidden' || history.seen.includes(stage) || history.seen.length >= 3 || now < history.snoozedUntil) return
-    const next: ReminderHistory = { ...history, seen: [...history.seen, stage] }
-    saveHistory(storageKey, next)
-    setHistory(next)
-    setVisible(stage)
-  }, [stage, history, now, storageKey, visible])
+    if (!remote.data || !stage || attempted.current === stage || document.visibilityState === 'hidden' || history.seen.includes(stage) || history.seen.length >= 3 || now < history.snoozedUntil || remoteHistory?.seen.includes(stage) || (remoteHistory?.seen.length ?? 0) >= 3) return
+    attempted.current = stage
+    void remote.update({ action: 'reminder_seen', profile_id: profile.id, cycle: expiresAt, stage }).then((response) => {
+      if (!response.claimed) return
+      const next: ReminderHistory = { ...history, seen: [...history.seen, stage] }
+      saveHistory(storageKey, next); setHistory(next); setVisible(stage)
+    }).catch(() => { attempted.current = null })
+  }, [stage, history, now, storageKey, visible, remote.data, remoteSnoozedUntil, profile.id, expiresAt])
   useEffect(() => {
     const sync = (event: StorageEvent) => {
       if (event.key !== storageKey && event.key !== null) return
@@ -66,6 +75,7 @@ function Reminder({ storageKey, profile, expiresAt, now, onRenew }: {
     onRenew={onRenew} onDismiss={() => {
       const next = { ...history, snoozedUntil: Date.now() + 7 * DAY_MS }
       saveHistory(storageKey, next); setHistory(next); setVisible(null)
+      void remote.update({ action: 'snooze', profile_id: profile.id, cycle: expiresAt }).catch(() => undefined)
     }} />
 }
 

@@ -25,6 +25,7 @@
 | 核对排班产出和回收站估值 | [产出与等效理智](production-income.md)、[回收站](recycling.md) |
 | 配置 AI 解读与积分计费 | [AI 排班解读](ai-schedule-explanation.md) |
 | 处理档案命名和用户反馈 | [档案信息](profile-metadata.md)、[反馈跟进](feedback-follow-up.md) |
+| 维护站内信、到期提醒和后台消息发送 | [站内信](inbox.md) |
 | 接入 QQ Bot | [账号、通知与群奖励接口](qqbot-handoff.md) |
 | 核对公开横评数据与发布规则 | [排班效果对比](site-benchmark.md) |
 

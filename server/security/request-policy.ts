@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { adminMessageRequestSchema, inboxUserRequestSchema } from '../../src/lib/inbox-contracts'
 import { SKLAND_REGIONS } from '../../src/lib/skland-region'
 import { adminAiSettingsUpdateSchema } from '../../src/lib/ai-settings'
 import { aiAcceptedPointsSchema } from '../../src/lib/ai-credits'
@@ -849,7 +850,9 @@ const ROUTE_POLICIES = new Map<string, RoutePolicy>([
   ['/api/user/announcements', route({ GET: none(), PATCH: json('standard', requestSchemas.userAnnouncement) }, ['page', 'announcement_id', 'unread_only'])],
   ['/api/user/feedback', route({ GET: none(), POST: json('feedback', requestSchemas.userFeedback), PATCH: json('standard', requestSchemas.userFeedbackReply) }, ['page', 'page_size', 'feedback_id', 'image_id', 'before_revision', 'job_id'])],
   ['/api/admin/feedback', route({ GET: none(), PATCH: json('standard', requestSchemas.adminFeedbackUpdate) }, ['page', 'page_size', 'status', 'todo', 'category', 'email', 'min_wait_hours', 'user_id', 'feedback_id', 'image_id', 'before_revision'])],
-  ['/api/user/notifications', route({ GET: none(), PATCH: json('standard', requestSchemas.userNotification) }, ['cursor', 'limit'])],
+  ['/api/user/notifications', route({ GET: none(), PATCH: json('standard', requestSchemas.userNotification) }, ['cursor', 'limit', 'category', 'unread', 'archived', 'id'])],
+  ['/api/user/inbox', route({ GET: none(), POST: json('standard', inboxUserRequestSchema) })],
+  ['/api/admin/messages', route({ GET: none(), POST: json('admin', adminMessageRequestSchema) }, ['page', 'id'])],
   ['/api/user/profiles', route({ GET: none(), PATCH: json('standard', requestSchemas.profilePatch) })],
   ['/api/user/profiles/depot-value', route({ POST: none() })],
   ['/api/user/profiles/preview', route({ POST: json('standard', requestSchemas.profilePreview) })],

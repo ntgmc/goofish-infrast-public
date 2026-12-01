@@ -34,6 +34,8 @@ import cultivationPlanHandler from './handlers/cultivation-plan'
 import optimizationHandler from './handlers/optimization'
 import userAnnouncementsHandler from './handlers/user-announcements'
 import userNotificationsHandler from './handlers/user-notifications'
+import userInboxHandler from './handlers/user-inbox'
+import adminMessagesHandler from './handlers/admin-messages'
 import userProfilesHandler from './handlers/user-profiles'
 import userMeteredProfilesHandler from './handlers/user-metered-profiles'
 import userBillingHandler from './handlers/user-billing'
@@ -137,6 +139,8 @@ export const API_ROUTES: ReadonlyArray<readonly [path: string, handler: ApiHandl
   ['/api/depot-value', depotValueHandler],
   ['/api/user/announcements', userAnnouncementsHandler],
   ['/api/user/notifications', userNotificationsHandler],
+  ['/api/user/inbox', userInboxHandler],
+  ['/api/admin/messages', adminMessagesHandler],
   ['/api/user/feedback', userFeedbackHandler],
   ['/api/admin/feedback', adminFeedbackHandler],
   ['/api/user/profiles', userProfilesHandler],

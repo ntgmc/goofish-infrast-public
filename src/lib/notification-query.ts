@@ -5,24 +5,30 @@ import { copy } from '../copy'
 import { markInventoryStale } from './inventory-refresh'
 import type { UserNotification, UserNotificationPage } from './types'
 
-export function useNotificationQuery(userId: string) {
+export function useNotificationQuery(userId: string, filters?: { category: string | null; unread: boolean; archived: boolean }) {
   const client = useQueryClient()
   const [markingAll, setMarkingAll] = useState(false)
   const [markingId, setMarkingId] = useState<string | null>(null)
   const [writeError, setWriteError] = useState<string | null>(null)
   const mutation = useRef<AbortController | null>(null)
   const inventoryRevision = useRef<string | null>(null)
-  const key = ['user', userId, null, 'notifications']
+  const prefix = ['user', userId, null, 'notifications']
+  const key = filters ? [...prefix, filters] : prefix
+  const params = new URLSearchParams({ limit: '20' })
+  if (filters?.category) params.set('category', filters.category)
+  if (filters?.unread) params.set('unread', 'true')
+  if (filters?.archived) params.set('archived', 'true')
   const query = useInfiniteQuery({ queryKey: key, enabled: Boolean(userId),
     initialPageParam: null as string | null,
-    queryFn: ({ signal, pageParam }) => apiJson<UserNotificationPage>(`/api/user/notifications?limit=20${pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ''}`, { signal, fallbackMessage: copy.notifications.loadError }),
+    queryFn: ({ signal, pageParam }) => apiJson<UserNotificationPage>(`/api/user/notifications?${params}${pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ''}`, { signal, fallbackMessage: copy.notifications.loadError }),
     getNextPageParam: (page) => page.next_cursor ?? undefined,
     refetchInterval: 60_000, refetchOnWindowFocus: 'always',
   })
   const notifications = useMemo(() => {
     const byId = new Map<string, UserNotification>()
     for (const page of query.data?.pages ?? []) for (const item of page.notifications) if (!byId.has(item.id)) byId.set(item.id, item)
-    return [...byId.values()].sort((a, b) => b.updated_at.localeCompare(a.updated_at) || b.id.localeCompare(a.id))
+    const priority = (item: UserNotification) => Number(item.important && item.category === 'entitlement' && !item.read_at)
+    return [...byId.values()].sort((a, b) => priority(b) - priority(a) || b.updated_at.localeCompare(a.updated_at) || b.id.localeCompare(a.id))
   }, [query.data])
   const first = query.data?.pages[0]
   const last = query.data?.pages[query.data.pages.length - 1]
@@ -34,9 +40,9 @@ export function useNotificationQuery(userId: string) {
   }, [first])
   useEffect(() => () => mutation.current?.abort(), [userId])
   const refresh = useCallback(async () => {
-    if (query.isFetchingNextPage) await client.cancelQueries({ queryKey: ['user', userId, null, 'notifications'], exact: true })
+    if (query.isFetchingNextPage) await client.cancelQueries({ queryKey: key, exact: true })
     await query.refetch({ cancelRefetch: false })
-  }, [client, userId, query.isFetchingNextPage, query.refetch])
+  }, [client, userId, query.isFetchingNextPage, query.refetch, JSON.stringify(filters)])
   useEffect(() => {
     const onFocus = () => { if (document.visibilityState === 'visible') void refresh() }
     window.addEventListener('focus', onFocus)
@@ -66,6 +72,8 @@ export function useNotificationQuery(userId: string) {
         pages: data.pages.map((page) => ({ ...page, unread_count: result.unread_count, notifications: page.notifications.map((item) =>
           !item.read_at && (displayed ? item.id === displayed.id && item.updated_at === displayed.updated_at : versions.get(item.id) === item.updated_at) ? { ...item, read_at: readAt } : item) })),
       }))
+      await client.invalidateQueries({ queryKey: prefix, predicate: (entry) => Boolean(filters) || JSON.stringify(entry.queryKey) !== JSON.stringify(key) })
+      await client.invalidateQueries({ queryKey: ['user', userId, null, 'inbox-state'] })
     } catch (cause) {
       if (!controller.signal.aborted) setWriteError(getApiErrorMessage(cause, copy.notifications.updateError))
       if (displayed) throw cause

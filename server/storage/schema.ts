@@ -6,6 +6,7 @@ import { CURRENT_PERSONAL_USE_DECLARATION } from '../personal-use-declaration'
 import { PERSONAL_USE_DECLARATION_ACTIONS } from '../../src/lib/personal-use-declaration'
 import databaseSchemaContract from '../database-schema-contract.json'
 import { VALUE_CLOCK_SCHEMA_SQL } from './value-clock-schema'
+import { INBOX_SCHEMA_SQL } from './inbox-schema'
 import { syncValueClockHistory } from './value-clock-sync'
 
 const MIGRATION_PHASE_SEPARATOR = '-- goofish:migration-phase'
@@ -2760,6 +2761,8 @@ WHERE jsonb_typeof(payload_json #> '{request,manual_schedule}') = 'object'
 
 -- goofish:migration-phase
 ${VALUE_CLOCK_SCHEMA_SQL}
+-- goofish:migration-phase
+${INBOX_SCHEMA_SQL}
 `
 
 export const DATABASE_SCHEMA_CHECKSUM = createHash('sha256')

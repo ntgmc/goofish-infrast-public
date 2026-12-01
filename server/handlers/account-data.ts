@@ -22,6 +22,7 @@ import { requestSchemas } from '../security/request-policy'
 import { getValidatedJson } from '../security/request-validation'
 import { normalizeStoredPoints } from '../../src/lib/balance-contracts'
 import { exportUserNotifications } from '../storage/notification-store'
+import { getInboxState } from '../storage/inbox-store'
 import type { PersonalDataExportV4 } from '../../src/lib/types'
 
 const MAX_PERSONAL_DATA_EXPORT_BYTES = 16 * 1024 * 1024
@@ -347,6 +348,7 @@ async function exportData(userId: string): Promise<Response> {
     },
     commercial_account: commercialLimits.rows[0] ?? null,
     notifications,
+    inbox: await getInboxState(userId),
     feedback: feedback.rows,
     deletion_request: deletion.rows[0] ?? null,
   } satisfies PersonalDataExportV4

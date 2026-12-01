@@ -134,12 +134,12 @@ describe('NotificationCenter', () => {
     trigger.focus()
     await user.click(trigger)
 
-    const content = await screen.findByLabelText('通知')
+    const content = await screen.findByLabelText('消息')
     expect(content).toHaveAttribute('data-slot', 'popover-content')
     expect(content).toHaveClass('w-[min(24rem,calc(100vw-1.5rem))]', 'gap-0', 'p-0')
 
     await user.keyboard('{Escape}')
-    await waitFor(() => expect(screen.queryByLabelText('通知')).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByLabelText('消息')).not.toBeInTheDocument())
     expect(trigger).toHaveFocus()
   })
 

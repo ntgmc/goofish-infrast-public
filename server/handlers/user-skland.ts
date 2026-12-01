@@ -37,6 +37,7 @@ import { DEFAULT_PROFILE_DISPLAY_NAME, getUpgradedProfileMetadata } from '../pro
 import { commitReservedItemsInTransaction, getItemBalance, grantFreePreviewLimitedVoucher, InventoryError, markOnboardingTaskComplete, reserveItemsInTransaction } from '../storage/inventory-store'
 import { hasDatabaseUrl, query, withTransaction } from '../storage/postgres'
 import { createLifetimeVoucherProfileAuthorizationInTransaction, saveProfileInTransaction } from '../storage/cdk-redemption'
+import { recordInboxRedemption } from '../storage/inbox-store'
 import {
   buildOperatorFingerprint,
   evaluateOperatorRisk,
@@ -1165,6 +1166,7 @@ async function confirmLifetimeVoucherBinding(
     }
     const configResult = resolveSklandImportConfig(nextProfile, currentWorkspace.config, imported.intermediateInventory)
     await saveProfileInTransaction(client, nextProfile)
+    if (existingProfile) await recordInboxRedemption(client, nextProfile.id, user.id, 'upgrade', operationId, now)
     if (imported.snapshot) await seedSklandSnapshot(client, nextProfile, imported.snapshot)
     await updateProfileWorkspaceInTransaction(client, profileId, () => ({
       ...currentWorkspace, profile_id: profileId, operators: operatorsCheck.operators,
