@@ -1,5 +1,5 @@
 import type { QueryClient } from './postgres'
-import { DEFAULT_SKLAND_REGION, type SklandRegion } from '../../src/lib/skland-region'
+import type { SklandRegion } from '../../src/lib/skland-region'
 import { createHash, createHmac } from 'node:crypto'
 import { matchesSearch } from '../../src/lib/search'
 import type { AdminUserFilters } from '../../src/lib/admin-user-filters'
@@ -1751,7 +1751,7 @@ export function toPublicProfile(
     note: profile.note,
     skland_binding: profile.skland_binding
       ? {
-          region: profile.skland_binding.region ?? DEFAULT_SKLAND_REGION,
+          region: profile.skland_binding.region,
           uid: profile.skland_binding.uid,
           nickname: profile.skland_binding.nickname,
           channel_name: profile.skland_binding.channel_name,

@@ -1,7 +1,7 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from 'node:crypto'
 import type { LicenseOperator } from '../../src/lib/types'
-import { fetchSkland, SklandConnectorError } from '../skland-transport'
-import { DEFAULT_SKLAND_REGION, type SklandRegion } from '../../src/lib/skland-region'
+import { fetchSkland, getSklandRegionOptions, SklandConnectorError } from '../skland-transport'
+import type { SklandRegion } from '../../src/lib/skland-region'
 
 const APP_CODE = '4ca99fa6b56cc2ba'
 const HYPERGRYPH_BASE = 'https://as.hypergryph.com'
@@ -71,7 +71,7 @@ type ApiEnvelope = {
   timestamp?: number
 }
 
-export async function createHypergryphScan(region: SklandRegion = DEFAULT_SKLAND_REGION): Promise<{ scanId: string; scanUrl: string; expiresAt: string }> {
+export async function createHypergryphScan(region: SklandRegion = getSklandRegionOptions().default_region): Promise<{ scanId: string; scanUrl: string; expiresAt: string }> {
   const data = await fetchJson<ApiEnvelope>(`${HYPERGRYPH_BASE}/general/v1/gen_scan/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json;charset=utf-8' },
@@ -88,7 +88,7 @@ export async function createHypergryphScan(region: SklandRegion = DEFAULT_SKLAND
   }
 }
 
-export async function getScanCode(scanId: string, region: SklandRegion = DEFAULT_SKLAND_REGION): Promise<string | null> {
+export async function getScanCode(scanId: string, region: SklandRegion = getSklandRegionOptions().default_region): Promise<string | null> {
   const url = `${HYPERGRYPH_BASE}/general/v1/scan_status?scanId=${encodeURIComponent(scanId)}`
   const data = await fetchJson<ApiEnvelope>(url, { method: 'GET' }, region)
   if (data.status !== 0) return null
@@ -96,7 +96,7 @@ export async function getScanCode(scanId: string, region: SklandRegion = DEFAULT
   return data.data.scanCode
 }
 
-export async function getHypergryphTokenByScanCode(scanCode: string, region: SklandRegion = DEFAULT_SKLAND_REGION): Promise<string> {
+export async function getHypergryphTokenByScanCode(scanCode: string, region: SklandRegion = getSklandRegionOptions().default_region): Promise<string> {
   const data = await fetchJson<ApiEnvelope>(`${HYPERGRYPH_BASE}/user/auth/v1/token_by_scan_code`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json;charset=utf-8' },
@@ -108,7 +108,7 @@ export async function getHypergryphTokenByScanCode(scanCode: string, region: Skl
   return data.data.token
 }
 
-export async function getCredByHypergryphToken(token: string, region: SklandRegion = DEFAULT_SKLAND_REGION): Promise<string> {
+export async function getCredByHypergryphToken(token: string, region: SklandRegion = getSklandRegionOptions().default_region): Promise<string> {
   const oauth = await fetchJson<ApiEnvelope>(`${HYPERGRYPH_BASE}/user/oauth2/v2/grant`, {
     method: 'POST',
     headers: {
@@ -135,7 +135,7 @@ export async function getCredByHypergryphToken(token: string, region: SklandRegi
   return cred.data.cred
 }
 
-export async function listSklandArknightsBindingsByCred(cred: string, region: SklandRegion = DEFAULT_SKLAND_REGION): Promise<SklandAccountOption[]> {
+export async function listSklandArknightsBindingsByCred(cred: string, region: SklandRegion = getSklandRegionOptions().default_region): Promise<SklandAccountOption[]> {
   return new SklandClient(cred, region).getArknightsBindings()
 }
 
@@ -359,7 +359,7 @@ export class SklandClient {
   private timestamp = ''
   private tokenRequest: Promise<void> | null = null
 
-  constructor(private readonly cred: string, private readonly region: SklandRegion = DEFAULT_SKLAND_REGION) {}
+  constructor(private readonly cred: string, private readonly region: SklandRegion = getSklandRegionOptions().default_region) {}
 
   async getArknightsBindings(): Promise<SklandAccountOption[]> {
     const data = await this.getSigned<ApiEnvelope>('/api/v1/game/player/binding')

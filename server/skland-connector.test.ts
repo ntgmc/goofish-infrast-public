@@ -3,7 +3,7 @@ import type { Server } from 'node:http'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createSklandConnectorServer } from './skland-connector'
 import { SKLAND_REGIONS } from '../src/lib/skland-region'
-import { fetchSkland, getSklandConnectorConfiguration, isSklandConnectorReady, SklandConnectorError } from './skland-transport'
+import { fetchSkland, getSklandConnectorConfiguration, getSklandRegionOptions, isSklandConnectorReady, SklandConnectorError } from './skland-transport'
 import { createHypergryphScan, getScanCode, getHypergryphTokenByScanCode, getCredByHypergryphToken, SklandClient, SklandClientError } from './handlers/skland-client'
 
 const TOKEN = 'connector-test-token-with-at-least-32-characters'
@@ -104,7 +104,11 @@ describe('Skland connector isolation', () => {
 
 describe('Skland login and import transport', () => {
   it.each(SKLAND_REGIONS)('routes every login and data endpoint through %s with signed headers intact', async (region) => {
-    if (region === 'guangzhou') {
+    if (region === 'local') {
+      vi.stubEnv('NODE_ENV', 'production')
+      vi.stubEnv('SKLAND_CONNECTOR_URL', '')
+      vi.stubEnv('SKLAND_CONNECTOR_TOKEN', '')
+    } else if (region === 'guangzhou') {
       vi.stubEnv('SKLAND_CONNECTOR_GUANGZHOU_URL', base)
       vi.stubEnv('SKLAND_CONNECTOR_GUANGZHOU_TOKEN', TOKEN)
       vi.stubEnv('SKLAND_CONNECTOR_URL', 'http://127.0.0.1:1')
@@ -139,7 +143,7 @@ describe('Skland login and import transport', () => {
       headers: { cred: 'user-cred', token: 'signing-token', sign: expect.any(String) }, redirect: 'error',
     })
     const outgoing = vi.mocked(globalThis.fetch).mock.calls.filter(([input]) => String(input).startsWith(base))
-    expect(outgoing).toHaveLength(11)
+    expect(outgoing).toHaveLength(region === 'local' ? 0 : 11)
     expect(outgoing.every(([input]) => String(input) === `${base}/request`)).toBe(true)
   })
 })
@@ -154,7 +158,7 @@ describe('Skland connector region routing', () => {
       await Promise.resolve()
       return Response.json({}, { headers: { 'X-Skland-Upstream': 'true' } })
     })
-    await Promise.all(SKLAND_REGIONS.map((region) => fetchSkland(signedRequest.url, signedRequest, region)))
+    await Promise.all([fetchSkland(signedRequest.url, signedRequest, 'hangzhou'), fetchSkland(signedRequest.url, signedRequest, 'guangzhou')])
     expect(calls).toEqual([
       { url: `${base}/request`, auth: `Bearer ${TOKEN}` },
       { url: 'https://guangzhou.example.test/request', auth: 'Bearer guangzhou-token-with-at-least-32-characters' },
@@ -205,13 +209,34 @@ describe('Skland connector readiness', () => {
     expect(await isSklandConnectorReady()).toBe(false)
   })
 
-  it('allows direct development use but requires a connector in production', () => {
+  it.each(['development', 'production'])('uses explicitly named local egress without a connector in %s', async (environment) => {
     vi.stubEnv('SKLAND_CONNECTOR_URL', '')
     vi.stubEnv('SKLAND_CONNECTOR_TOKEN', '')
-    vi.stubEnv('NODE_ENV', 'development')
+    vi.stubEnv('NODE_ENV', environment)
+    expect(getSklandRegionOptions()).toEqual({ regions: ['local'], default_region: 'local' })
     expect(getSklandConnectorConfiguration()).toBeNull()
-    vi.stubEnv('NODE_ENV', 'production')
-    expect(() => getSklandConnectorConfiguration()).toThrow()
+    await fetchSkland(signedRequest.url, signedRequest)
+    expect(upstream).toHaveBeenCalledWith(signedRequest.url, expect.objectContaining({ headers: signedRequest.headers, redirect: 'error' }))
+    expect(() => getSklandConnectorConfiguration('hangzhou')).toThrow()
+    expect(() => getSklandConnectorConfiguration('guangzhou')).toThrow()
+  })
+
+  it('checks local readiness with cached credential-free upstream probes', async () => {
+    vi.stubEnv('SKLAND_CONNECTOR_URL', '')
+    vi.stubEnv('SKLAND_CONNECTOR_TOKEN', '')
+    expect(await isSklandConnectorReady()).toBe(true)
+    expect(await isSklandConnectorReady()).toBe(true)
+    expect(upstream).toHaveBeenCalledTimes(2)
+    expect(upstream.mock.calls.every(([, init]) => init?.method === 'HEAD' && !init.headers && !init.body)).toBe(true)
+  })
+
+  it('never enables local egress for a configured or partially configured connector', async () => {
+    expect(getSklandRegionOptions()).toEqual({ regions: ['hangzhou'], default_region: 'hangzhou' })
+    await expect(fetchSkland(signedRequest.url, signedRequest, 'local')).rejects.toBeInstanceOf(SklandConnectorError)
+    vi.stubEnv('SKLAND_CONNECTOR_TOKEN', '')
+    expect(getSklandRegionOptions()).toEqual({ regions: ['hangzhou'], default_region: 'hangzhou' })
+    await expect(fetchSkland(signedRequest.url, signedRequest)).rejects.toBeInstanceOf(SklandConnectorError)
+    expect(globalThis.fetch).not.toHaveBeenCalled()
   })
 
   it.each(['http://remote.example', 'https://user:pass@example.com', 'https://example.com/path', 'https://example.com/?token=secret'])('rejects unsafe connector configuration: %s', (url) => {

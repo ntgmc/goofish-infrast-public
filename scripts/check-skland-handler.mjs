@@ -1291,7 +1291,7 @@ async function assertFreePreviewCredentialClaimAndUidUniqueness() {
 }
 
 async function assertSelectedRegionLifecycle() {
-  const envNames = ['SKLAND_CONNECTOR_HANGZHOU_URL', 'SKLAND_CONNECTOR_HANGZHOU_TOKEN', 'SKLAND_CONNECTOR_GUANGZHOU_URL', 'SKLAND_CONNECTOR_GUANGZHOU_TOKEN']
+  const envNames = ['SKLAND_CONNECTOR_HANGZHOU_URL', 'SKLAND_CONNECTOR_HANGZHOU_TOKEN', 'SKLAND_CONNECTOR_GUANGZHOU_URL', 'SKLAND_CONNECTOR_GUANGZHOU_TOKEN', 'SKLAND_CONNECTOR_URL', 'SKLAND_CONNECTOR_TOKEN', 'NODE_ENV']
   const previous = envNames.map((name) => process.env[name])
   const profileId = 'profile-region'
   seedProfile({ id: profileId, status: 'active' })
@@ -1339,6 +1339,24 @@ async function assertSelectedRegionLifecycle() {
     assert.equal(restored.status, 200)
     assert.equal(store.profiles.get(profileId).skland_binding.region, 'hangzhou')
     assert.equal(regions.at(-1), 'hangzhou.fixture.test')
+
+    for (const name of envNames) delete process.env[name]
+    process.env.NODE_ENV = 'test'
+    globalThis.fetch = fixtureFetch
+    const localProfileId = 'profile-local-region'
+    seedProfile({ id: localProfileId, status: 'active' })
+    const localStart = await callSkland('/api/user/skland/login/start', { profile_id: localProfileId, region: 'local' })
+    assert.equal(localStart.status, 200)
+    assert.equal(localStart.body.region, 'local')
+    const localCompleted = await callSkland('/api/user/skland/login/complete', { profile_id: localProfileId, scan_id: localStart.body.scan_id })
+    assert.equal(localCompleted.status, 200)
+    assert.equal(store.profiles.get(localProfileId).skland_pending_binding.region, 'local')
+    const localConfirmed = await callSkland('/api/user/skland/login/confirm', { profile_id: localProfileId, confirmation_id: localCompleted.body.confirmation_id, idempotency_key: 'local-region-confirm' })
+    assert.equal(localConfirmed.status, 200)
+    assert.equal(store.profiles.get(localProfileId).skland_binding.region, 'local')
+    assert.equal(localConfirmed.body.active_profile.skland_binding.region, 'local')
+    store.snapshots.clear()
+    assert.equal((await callSkland('/api/user/skland/import/refresh', { profile_id: localProfileId })).status, 200)
   } finally {
     for (const [index, name] of envNames.entries()) {
       if (previous[index] === undefined) delete process.env[name]
@@ -2094,6 +2112,7 @@ function memoryUserAuthModule() {
         display_name: profile.display_name,
         note: profile.note,
         skland_binding: profile.skland_binding ? {
+          region: profile.skland_binding.region,
           uid: profile.skland_binding.uid,
           nickname: profile.skland_binding.nickname,
           channel_name: profile.skland_binding.channel_name,

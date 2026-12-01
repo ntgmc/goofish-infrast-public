@@ -2,7 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { AuthSuccessResponse, IntermediateProduct, UserGameAccount } from '../lib/types'
 import { ApiError, apiJson, apiVoid } from '../lib/api-client'
 import { copy } from '../copy/index'
-import { DEFAULT_SKLAND_REGION, type SklandRegion } from '../lib/skland-region'
+import type { SklandRegion } from '../lib/skland-region'
+import { useQuery } from '@tanstack/react-query'
+import { sklandRegionsQueryOptions } from '../lib/skland-region-query'
 
 
 export type SklandPreview = {
@@ -114,8 +116,13 @@ export function useSklandBinding({
 }: UseSklandBindingOptions) {
   const [sklandLogin, setSklandLogin] = useState<SklandLoginState>(() => createInitialState())
   const [busy, setBusy] = useState(false)
-  const [region, setRegion] = useState<SklandRegion>(profile?.skland_binding?.region ?? DEFAULT_SKLAND_REGION)
+  const regionsQuery = useQuery({ ...sklandRegionsQueryOptions, enabled: open })
+  const [selectedRegion, setRegion] = useState<SklandRegion | null>(null)
+  const savedRegion = profile?.skland_binding?.region
+  const region = selectedRegion ?? (savedRegion && regionsQuery.data?.regions.includes(savedRegion)
+    ? savedRegion : regionsQuery.data?.default_region ?? 'local')
   const regionRef = useRef(region)
+  regionRef.current = region
   const pollCountRef = useRef(0)
   const startRequestRef = useRef(0)
   const generationRef = useRef(0)
@@ -527,16 +534,19 @@ export function useSklandBinding({
     if (!open) {
       setSklandLogin(createInitialState())
       startedForProfileRef.current = null
+      setRegion(null)
       return
     }
-    regionRef.current = profile?.skland_binding?.region ?? DEFAULT_SKLAND_REGION
-    setRegion(regionRef.current)
+    if (!regionsQuery.data) return
+    setRegion(null)
+    regionRef.current = savedRegion && regionsQuery.data.regions.includes(savedRegion)
+      ? savedRegion : regionsQuery.data.default_region
     const startKey = profile?.id ?? (isFreePreviewClaim ? 'free-preview-claim' : null)
     if (autoStart && startKey && startedForProfileRef.current !== startKey) {
       startedForProfileRef.current = startKey
       void startSklandLogin()
     }
-  }, [autoStart, context, invalidateFlow, isFreePreviewClaim, open, profile?.id, startSklandLogin])
+  }, [autoStart, context, invalidateFlow, isFreePreviewClaim, open, profile?.id, regionsQuery.data, savedRegion, startSklandLogin])
 
   useEffect(() => {
     if (!open || sklandLogin.mode !== 'scan' || !sklandLogin.scanId || sklandLogin.status !== 'waiting') return
@@ -568,7 +578,10 @@ export function useSklandBinding({
     sklandLogin,
     region,
     selectRegion,
-    busy,
+    regions: regionsQuery.data?.regions ?? [],
+    regionsError: regionsQuery.isError ? copy.skland.regionsFailed : null,
+    reloadRegions: regionsQuery.refetch,
+    busy: busy || !regionsQuery.data,
     credentialInputRef,
     completeSklandLogin,
     startSklandLogin,

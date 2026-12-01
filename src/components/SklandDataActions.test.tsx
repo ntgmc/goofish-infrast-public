@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '../test/query-render'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import SklandDataActions from './SklandDataActions'
 import { useSklandSnapshot } from '../hooks/useSklandSnapshot'
@@ -9,6 +9,9 @@ import type { SklandSnapshot } from '../lib/skland-snapshot'
 import type { V2Session } from '../pages/v2/OptionsDrawer'
 import { copy } from '../copy'
 
+vi.mock('../lib/skland-region-query', () => ({ sklandRegionsQueryOptions: {
+  queryKey: ['public', 'skland-regions'], queryFn: async () => ({ regions: ['hangzhou'], default_region: 'hangzhou' }),
+} }))
 vi.mock('../lib/api-client', async (original) => ({ ...await original<typeof import('../lib/api-client')>(), apiJson: vi.fn() }))
 let session: V2Session
 const snapshot = (): SklandSnapshot => ({ uid: 'uid', version: '1', retryAt: null,
@@ -41,6 +44,7 @@ it('replaces refresh with reauthorization only after a credential failure, then 
   await screen.findByRole('dialog', { name: copy.skland.authorizationTitle })
   expect(screen.getByRole('region', { name: copy.skland.authorizationAccount })).toHaveTextContent('游戏账号')
   expect(screen.getByRole('region', { name: copy.skland.authorizationAccount })).toHaveTextContent('UID uid')
+  await screen.findByAltText('森空岛扫码授权二维码')
   fireEvent.click(screen.getByRole('button', { name: copy.workspace.components_SklandBindingDialog_004 }))
   fireEvent.change(screen.getByPlaceholderText(copy.workspace.components_SklandBindingDialog_037), { target: { value: 'fixture-cred' } })
   vi.mocked(apiJson).mockResolvedValueOnce({ status: 'confirm_required', confirmation_id: 'confirm', skland_preview: { uid: 'uid', nickname: '游戏账号', channel_name: '官服', operator_count: 0 } })

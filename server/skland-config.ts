@@ -1,6 +1,5 @@
 import { ensureSklandCredentialSecret } from './handlers/skland-client'
-import { getSklandConnectorConfiguration } from './skland-transport'
-import { SKLAND_REGIONS } from '../src/lib/skland-region'
+import { getSklandConnectorConfiguration, getSklandRegionOptions } from './skland-transport'
 
 const MIN_UID_HASH_SECRET_LENGTH = 32
 
@@ -17,7 +16,7 @@ export function ensureSklandServiceConfiguration(): void {
   try {
     ensureSklandCredentialSecret()
     getFreePreviewUidHashSecret()
-    const configured = SKLAND_REGIONS.some((region) => {
+    const configured = getSklandRegionOptions().regions.some((region) => {
       try { getSklandConnectorConfiguration(region); return true } catch { return false }
     })
     if (!configured) throw new SklandConfigurationError()

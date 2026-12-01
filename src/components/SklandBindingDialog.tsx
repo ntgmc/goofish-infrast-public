@@ -5,7 +5,7 @@ import { copy } from '../copy/index'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog'
 import SklandIcon from './SklandIcon'
 import { CloseIcon } from './icons'
-import { isSklandRegion, SKLAND_REGIONS } from '../lib/skland-region'
+import { isSklandRegion } from '../lib/skland-region'
 
 
 export type { SklandPayload } from '../hooks/useSklandBinding'
@@ -53,6 +53,9 @@ export default function SklandBindingDialog({
     sklandLogin,
     region,
     selectRegion,
+    regions,
+    regionsError,
+    reloadRegions,
     busy,
     credentialInputRef,
     completeSklandLogin,
@@ -155,13 +158,18 @@ export default function SklandBindingDialog({
               className="tool-field min-h-11 w-auto max-w-full"
               value={region}
               disabled={busy}
-              aria-describedby="skland-region-help"
+              aria-describedby={regions.length > 0 ? 'skland-region-help' : undefined}
               onChange={(event) => { if (isSklandRegion(event.target.value)) selectRegion(event.target.value) }}
             >
-              {SKLAND_REGIONS.map((option) => <option key={option} value={option}>{copy.skland.regionNames[option]}</option>)}
+              {regions.length === 0 && <option value="local">{copy.skland.regionsLoading}</option>}
+              {regions.map((option) => <option key={option} value={option}>{copy.skland.regionNames[option]}</option>)}
             </select>
           </div>
-          <p id="skland-region-help" className="mt-2 text-xs leading-5 text-ink-secondary">{sklandLogin.mode === 'scan' ? copy.skland.regionHelp : copy.skland.manualRegionHelp}</p>
+          {regions.length > 0 && <p id="skland-region-help" className="mt-2 text-xs leading-5 text-ink-secondary">{sklandLogin.mode !== 'scan' ? copy.skland.manualRegionHelp : region === 'local' ? copy.skland.localRegionHelp : copy.skland.regionHelp}</p>}
+          {regionsError && <div className="mt-2 flex flex-wrap items-center gap-2">
+            <p role="alert" className="text-xs text-error">{regionsError}</p>
+            <button type="button" className="btn-secondary min-h-11" onClick={() => void reloadRegions()}>{copy.skland.retryRegions}</button>
+          </div>}
         </div>
 
         <div className="mt-5">

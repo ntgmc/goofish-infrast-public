@@ -19,6 +19,9 @@ import { SAMPLE_CONFIG, SAMPLE_OPERATORS, SAMPLE_RESULT } from './test-fixtures/
 import V2Page from './V2Page'
 
 vi.mock('./ScheduleExplanation', () => ({ default: () => null }))
+vi.mock('../../lib/skland-region-query', () => ({ sklandRegionsQueryOptions: {
+  queryKey: ['public', 'skland-regions'], queryFn: async () => ({ regions: ['local'], default_region: 'local' }),
+} }))
 
 vi.mock('../../lib/api-client', async (original) => ({
   ...await original<typeof import('../../lib/api-client')>(),
