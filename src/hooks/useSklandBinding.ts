@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { AuthSuccessResponse, IntermediateProduct, UserGameAccount } from '../lib/types'
 import { ApiError, apiJson, apiVoid } from '../lib/api-client'
 import { copy } from '../copy/index'
+import { DEFAULT_SKLAND_REGION, type SklandRegion } from '../lib/skland-region'
 
 
 export type SklandPreview = {
@@ -113,6 +114,8 @@ export function useSklandBinding({
 }: UseSklandBindingOptions) {
   const [sklandLogin, setSklandLogin] = useState<SklandLoginState>(() => createInitialState())
   const [busy, setBusy] = useState(false)
+  const [region, setRegion] = useState<SklandRegion>(profile?.skland_binding?.region ?? DEFAULT_SKLAND_REGION)
+  const regionRef = useRef(region)
   const pollCountRef = useRef(0)
   const startRequestRef = useRef(0)
   const generationRef = useRef(0)
@@ -296,18 +299,12 @@ export function useSklandBinding({
     try {
       const data = await apiJson<{ scan_id?: string; qr_data_url?: string; expires_at?: string }>(
         `${endpointPrefix}/login/start`,
-        isProfilelessBinding
-          ? {
-              method: 'POST',
-              signal: flow.signal,
-              fallbackMessage: copy.workspace.hooks_useSklandBinding_011,
-            }
-          : {
-              method: 'POST',
-              signal: flow.signal,
-              json: profileReferencePayload(),
-              fallbackMessage: copy.workspace.hooks_useSklandBinding_011,
-            },
+        {
+          method: 'POST',
+          signal: flow.signal,
+          json: { ...profileReferencePayload(), region: regionRef.current },
+          fallbackMessage: copy.workspace.hooks_useSklandBinding_011,
+        },
       )
       if (!isCurrentFlow(flow.generation)) return
       if (!data.scan_id || !data.qr_data_url) throw new Error(copy.workspace.hooks_useSklandBinding_012)
@@ -366,7 +363,7 @@ export function useSklandBinding({
       const data = await apiJson<SklandPayload>(`${endpointPrefix}/credential/preview`, {
         method: 'POST',
         signal: flow.signal,
-        json: { ...profilePayload(), ...(purpose && { purpose }), credential_text: credentialText, source },
+        json: { ...profilePayload(), ...(purpose && { purpose }), region: regionRef.current, credential_text: credentialText, source },
         fallbackMessage: copy.workspace.hooks_useSklandBinding_018,
       })
       if (!isCurrentFlow(flow.generation)) return
@@ -511,6 +508,16 @@ export function useSklandBinding({
     window.setTimeout(() => credentialInputRef.current?.focus(), 0)
   }, [cancelPending, invalidateFlow])
 
+  const selectRegion = useCallback((nextRegion: SklandRegion) => {
+    if (nextRegion === regionRef.current) return
+    cancelPending()
+    invalidateFlow()
+    regionRef.current = nextRegion
+    setRegion(nextRegion)
+    setBusy(false)
+    setSklandLogin((current) => ({ ...createInitialState(), mode: current.mode, message: copy.skland.regionChanged }))
+  }, [cancelPending, invalidateFlow])
+
   const setMessage = useCallback((message: string) => {
     setSklandLogin((current) => ({ ...current, message }))
   }, [])
@@ -522,6 +529,8 @@ export function useSklandBinding({
       startedForProfileRef.current = null
       return
     }
+    regionRef.current = profile?.skland_binding?.region ?? DEFAULT_SKLAND_REGION
+    setRegion(regionRef.current)
     const startKey = profile?.id ?? (isFreePreviewClaim ? 'free-preview-claim' : null)
     if (autoStart && startKey && startedForProfileRef.current !== startKey) {
       startedForProfileRef.current = startKey
@@ -557,6 +566,8 @@ export function useSklandBinding({
 
   return {
     sklandLogin,
+    region,
+    selectRegion,
     busy,
     credentialInputRef,
     completeSklandLogin,

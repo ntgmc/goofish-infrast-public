@@ -1,6 +1,7 @@
 import type { QueryClient } from '../storage/postgres'
 import { createHash, createHmac, randomUUID } from 'node:crypto'
 import QRCode from 'qrcode'
+import { DEFAULT_SKLAND_REGION, isSklandRegion, type SklandRegion } from '../../src/lib/skland-region'
 import type { AuthSuccessResponse, LicenseConfig, SklandCredentialInvalidReason } from '../../src/lib/types'
 import { normalizeDroneAutoStrategy } from '../../src/lib/config'
 import {
@@ -152,6 +153,36 @@ class SklandHttpError extends Error {
   }
 }
 
+function readSklandRegion(value: unknown): SklandRegion {
+  if (value === undefined) return DEFAULT_SKLAND_REGION
+  if (isSklandRegion(value)) return value
+  throw new SklandHttpError('skland_region_invalid', '请选择杭州或广州进行授权。', 400, 'retry')
+}
+
+async function createScanResponse(userId: string, scope: string, region: SklandRegion): Promise<Response> {
+  const scan = await createHypergryphScan(region)
+  const session = { userId, scope, region, scanId: scan.scanId, expiresAt: scan.expiresAt }
+  return jsonResponse({
+    scan_id: encryptSklandCredential(JSON.stringify(session)),
+    region,
+    qr_data_url: await QRCode.toDataURL(scan.scanUrl, { width: 300, margin: 2, errorCorrectionLevel: 'M' }),
+    expires_at: scan.expiresAt,
+  }, 200, { 'Cache-Control': 'no-store' })
+}
+
+function readScanSession(value: unknown, userId: string, scope: string): { scanId: string; region: SklandRegion } {
+  try {
+    if (typeof value !== 'string') throw new Error('missing scan')
+    const session = JSON.parse(decryptSklandCredential(value))
+    if (!session || session.userId !== userId || session.scope !== scope || !isSklandRegion(session.region)
+      || typeof session.scanId !== 'string' || !session.scanId.trim() || typeof session.expiresAt !== 'string'
+      || !Number.isFinite(Date.parse(session.expiresAt)) || Date.parse(session.expiresAt) <= Date.now()) throw new Error('invalid scan')
+    return session
+  } catch {
+    throw new SklandHttpError('scan_expired', '扫码信息已失效，请重新生成二维码。', 400, 'retry')
+  }
+}
+
 export default async (req: Request): Promise<Response> => {
 
   const startedAt = Date.now()
@@ -209,12 +240,8 @@ export default async (req: Request): Promise<Response> => {
       if (await getItemBalance(auth.user.id, 'lifetime_profile_voucher') < 1) {
         return jsonResponse({ error: '背包中没有可用的终身版兑换 CDK。', code: 'item_unavailable' }, 409)
       }
-      const scan = await createHypergryphScan()
-      return jsonResponse({
-        scan_id: scan.scanId,
-        qr_data_url: await QRCode.toDataURL(scan.scanUrl, { width: 300, margin: 2, errorCorrectionLevel: 'M' }),
-        expires_at: scan.expiresAt,
-      })
+      const body = await readJsonBody(req)
+      return await createScanResponse(auth.user.id, 'lifetime_voucher', readSklandRegion(body.region))
     }
 
     if (pathname.endsWith('/lifetime-voucher/login/complete')) {
@@ -224,10 +251,11 @@ export default async (req: Request): Promise<Response> => {
       if (typeof body.scan_id !== 'string' || !body.scan_id.trim()) {
         return jsonResponse({ error: '扫码信息已失效，请重新生成二维码。', code: 'scan_expired' }, 400)
       }
-      const scanCode = await getScanCode(body.scan_id.trim())
+      const scan = readScanSession(body.scan_id, auth.user.id, 'lifetime_voucher')
+      const scanCode = await getScanCode(scan.scanId, scan.region)
       if (!scanCode) return jsonResponse({ status: 'pending' }, 202)
-      const accountToken = await getHypergryphTokenByScanCode(scanCode)
-      return await createPendingLifetimeVoucherBinding(auth.user, await getCredByHypergryphToken(accountToken))
+      const accountToken = await getHypergryphTokenByScanCode(scanCode, scan.region)
+      return await createPendingLifetimeVoucherBinding(auth.user, await getCredByHypergryphToken(accountToken, scan.region), undefined, scan.region)
     }
 
     if (pathname.endsWith('/lifetime-voucher/credential/preview')) {
@@ -236,7 +264,7 @@ export default async (req: Request): Promise<Response> => {
       const body = await readJsonBody(req)
       const cred = extractSklandCredential(body.credential_text)
       if (!cred) return jsonResponse({ error: '缺少森空岛凭据。' }, 400)
-      return await createPendingLifetimeVoucherBinding(auth.user, cred, normalizeCredentialSource(body.source))
+      return await createPendingLifetimeVoucherBinding(auth.user, cred, normalizeCredentialSource(body.source), readSklandRegion(body.region))
     }
 
     if (pathname.endsWith('/lifetime-voucher/account/select')) {
@@ -266,17 +294,8 @@ export default async (req: Request): Promise<Response> => {
     if (pathname.endsWith('/free-preview/login/start')) {
       if (req.method !== 'POST') return jsonResponse({ error: 'Method not allowed' }, 405)
       ensureSklandServiceConfiguration()
-      const scan = await createHypergryphScan()
-      const qrDataUrl = await QRCode.toDataURL(scan.scanUrl, {
-        width: 300,
-        margin: 2,
-        errorCorrectionLevel: 'M',
-      })
-      return jsonResponse({
-        scan_id: scan.scanId,
-        qr_data_url: qrDataUrl,
-        expires_at: scan.expiresAt,
-      })
+      const body = await readJsonBody(req)
+      return await createScanResponse(auth.user.id, 'free_preview', readSklandRegion(body.region))
     }
 
     if (pathname.endsWith('/free-preview/login/complete')) {
@@ -286,12 +305,13 @@ export default async (req: Request): Promise<Response> => {
       if (typeof body.scan_id !== 'string' || !body.scan_id.trim()) {
         return jsonResponse({ error: '扫码信息已失效，请重新生成二维码。', code: 'scan_expired' }, 400)
       }
-      const scanCode = await getScanCode(body.scan_id.trim())
+      const scan = readScanSession(body.scan_id, auth.user.id, 'free_preview')
+      const scanCode = await getScanCode(scan.scanId, scan.region)
       if (!scanCode) return jsonResponse({ status: 'pending' }, 202)
 
-      const accountToken = await getHypergryphTokenByScanCode(scanCode)
-      const cred = await getCredByHypergryphToken(accountToken)
-      return await createPendingFreePreviewClaimFromCred(auth.user, cred, body.display_name, body.note)
+      const accountToken = await getHypergryphTokenByScanCode(scanCode, scan.region)
+      const cred = await getCredByHypergryphToken(accountToken, scan.region)
+      return await createPendingFreePreviewClaimFromCred(auth.user, cred, body.display_name, body.note, undefined, scan.region)
     }
 
     if (pathname.endsWith('/free-preview/credential/preview')) {
@@ -301,7 +321,7 @@ export default async (req: Request): Promise<Response> => {
       const source = normalizeCredentialSource(body.source)
       const cred = extractSklandCredential(body.credential_text)
       if (!cred) return jsonResponse({ error: '缺少森空岛凭据。' }, 400)
-      return await createPendingFreePreviewClaimFromCred(auth.user, cred, body.display_name, body.note, source)
+      return await createPendingFreePreviewClaimFromCred(auth.user, cred, body.display_name, body.note, source, readSklandRegion(body.region))
     }
 
     if (pathname.endsWith('/free-preview/account/select')) {
@@ -340,18 +360,8 @@ export default async (req: Request): Promise<Response> => {
       if (req.method !== 'POST') return jsonResponse({ error: 'Method not allowed' }, 405)
       ensureSklandServiceConfiguration()
       const body = await readJsonBody(req)
-      await requireActiveProfile(auth.user.id, body.profile_id)
-      const scan = await createHypergryphScan()
-      const qrDataUrl = await QRCode.toDataURL(scan.scanUrl, {
-        width: 300,
-        margin: 2,
-        errorCorrectionLevel: 'M',
-      })
-      return jsonResponse({
-        scan_id: scan.scanId,
-        qr_data_url: qrDataUrl,
-        expires_at: scan.expiresAt,
-      })
+      const profile = await requireActiveProfile(auth.user.id, body.profile_id)
+      return await createScanResponse(auth.user.id, profile.id, readSklandRegion(body.region ?? profile.skland_binding?.region))
     }
 
     if (pathname.endsWith('/login/complete')) {
@@ -362,12 +372,13 @@ export default async (req: Request): Promise<Response> => {
       if (typeof body.scan_id !== 'string' || !body.scan_id.trim()) {
         return jsonResponse({ error: '扫码信息已失效，请重新生成二维码。', code: 'scan_expired' }, 400)
       }
-      const scanCode = await getScanCode(body.scan_id.trim())
+      const scan = readScanSession(body.scan_id, auth.user.id, profile.id)
+      const scanCode = await getScanCode(scan.scanId, scan.region)
       if (!scanCode) return jsonResponse({ status: 'pending' }, 202)
 
-      const accountToken = await getHypergryphTokenByScanCode(scanCode)
-      const cred = await getCredByHypergryphToken(accountToken)
-      return await createPendingSklandBindingFromCred(auth.user, profile, cred, undefined, { req, sessionTokenHash: auth.tokenHash }, body.purpose === 'reauthorize' ? 'reauthorize' : undefined)
+      const accountToken = await getHypergryphTokenByScanCode(scanCode, scan.region)
+      const cred = await getCredByHypergryphToken(accountToken, scan.region)
+      return await createPendingSklandBindingFromCred(auth.user, profile, cred, undefined, { req, sessionTokenHash: auth.tokenHash }, body.purpose === 'reauthorize' ? 'reauthorize' : undefined, scan.region)
     }
 
     if (pathname.endsWith('/credential/preview')) {
@@ -378,7 +389,7 @@ export default async (req: Request): Promise<Response> => {
       const source = normalizeCredentialSource(body.source)
       const cred = extractSklandCredential(body.credential_text)
       if (!cred) return jsonResponse({ error: '缺少森空岛凭据。' }, 400)
-      return await createPendingSklandBindingFromCred(auth.user, profile, cred, source, { req, sessionTokenHash: auth.tokenHash }, body.purpose === 'reauthorize' ? 'reauthorize' : undefined)
+      return await createPendingSklandBindingFromCred(auth.user, profile, cred, source, { req, sessionTokenHash: auth.tokenHash }, body.purpose === 'reauthorize' ? 'reauthorize' : undefined, readSklandRegion(body.region ?? profile.skland_binding?.region))
     }
 
     if (pathname.endsWith('/account/select')) {
@@ -438,7 +449,7 @@ export default async (req: Request): Promise<Response> => {
       let configuration_error: string | null = null
       try {
         const facilities = readSklandFacilityConfig(snapshot.game!.data)
-        const metadata = await new SklandClient(decryptSklandCredential(binding.encrypted_cred)).getCultivateInfo()
+        const metadata = await new SklandClient(decryptSklandCredential(binding.encrypted_cred), binding.region).getCultivateInfo()
         configuration = { ...facilities, intermediate_inventory: readSklandIntermediateInventory(metadata, snapshot.inventory!.data) }
       } catch (error) { configuration_error = error instanceof Error ? error.message : '无法读取基建配置。' }
       return jsonResponse({ rooms, configuration, configuration_error,
@@ -590,6 +601,7 @@ type SklandConfirmationOperationResponse = {
 }
 
 type PreparedSklandImport = {
+  region: SklandRegion
   binding: SklandBindingSummary
   operators: Extract<ReturnType<typeof validateOperators>, { ok: true }>['operators']
   intermediateInventory?: IntermediateInventory
@@ -674,9 +686,10 @@ async function prepareSklandImport(
   cred: string,
   uid: string,
   snapshot?: { game: unknown; inventory?: unknown; fetchedAt: string },
+  region: SklandRegion = profile.skland_binding?.region ?? DEFAULT_SKLAND_REGION,
 ): Promise<PreparedSklandImport> {
   if (profile.archived_at) throw new SklandProfileError('profile_archived', '归档档案不能更新森空岛绑定或工作区。', 409)
-  const imported = await importSklandOperatorsByCred(cred, { uid, includeInventory: snapshot ? snapshot.inventory !== undefined : true,
+  const imported = await importSklandOperatorsByCred(cred, { uid, region, includeInventory: snapshot ? snapshot.inventory !== undefined : true,
     ...(snapshot ? { snapshot, binding: profile.skland_binding! } : {}) })
   const operatorsCheck = validateOperators(imported.operators)
   if (!operatorsCheck.ok) {
@@ -689,6 +702,7 @@ async function prepareSklandImport(
   await validateSklandOperatorRisk(profile, operatorsCheck.operators)
 
   return {
+    region,
     binding: imported.binding,
     operators: operatorsCheck.operators,
     intermediateInventory: imported.intermediateInventory,
@@ -762,6 +776,7 @@ async function persistPreparedSklandImportInTransaction(
   const nextProfile: UserGameAccountRecord = {
     ...profile,
     skland_binding: {
+      region: prepared.region,
       uid: prepared.binding.uid,
       nickname: prepared.binding.nickname,
       channel_name: prepared.binding.channel_name,
@@ -897,7 +912,7 @@ async function confirmProfileSklandBinding(input: {
   const now = new Date().toISOString()
   let operationResponse: SklandConfirmationOperationResponse
   if (pending.purpose === 'reauthorize') {
-    const accounts = await listSklandArknightsBindingsByCred(decryptSklandCredential(pending.encrypted_cred))
+    const accounts = await listSklandArknightsBindingsByCred(decryptSklandCredential(pending.encrypted_cred), pending.region)
     if (!accounts.some((account) => account.uid === pending.uid)) {
       throw new SklandHttpError('skland_credential_invalid', '当前账号不在森空岛授权列表中，请重新授权。', 400, 'rebind')
     }
@@ -920,7 +935,7 @@ async function confirmProfileSklandBinding(input: {
       return response
     })
   } else if (isDepotValueProfile(input.profile)) {
-    const imported = await importSklandOperatorsByCred(decryptSklandCredential(pending.encrypted_cred), { uid: pending.uid, includeInventory: true })
+    const imported = await importSklandOperatorsByCred(decryptSklandCredential(pending.encrypted_cred), { uid: pending.uid, region: pending.region, includeInventory: true })
     operationResponse = await withTransaction(async (client) => {
       const operationId = await beginSklandConfirmationOperation(client, {
         userId: input.user.id,
@@ -952,7 +967,7 @@ async function confirmProfileSklandBinding(input: {
     })
   } else {
     const cred = decryptSklandCredential(pending.encrypted_cred)
-    const prepared = await prepareSklandImport(input.profile, cred, pending.uid)
+    const prepared = await prepareSklandImport(input.profile, cred, pending.uid, undefined, pending.region)
     operationResponse = await withTransaction(async (client) => {
       const operationId = await beginSklandConfirmationOperation(client, {
         userId: input.user.id,
@@ -1000,23 +1015,24 @@ async function createPendingLifetimeVoucherBinding(
   user: AuthPayloadUser,
   cred: string,
   source?: CredentialSource,
+  region: SklandRegion = DEFAULT_SKLAND_REGION,
 ): Promise<Response> {
   if (await getItemBalance(user.id, 'lifetime_profile_voucher') < 1) {
     return jsonResponse({ error: '背包中没有可用的终身版兑换 CDK。', code: 'item_unavailable' }, 409)
   }
-  const accounts = await listSklandArknightsBindingsByCred(cred)
+  const accounts = await listSklandArknightsBindingsByCred(cred, region)
   const now = new Date()
   const confirmationId = randomUUID()
   const createdAt = now.toISOString()
   const expiresAt = new Date(now.getTime() + PENDING_BINDING_TTL_MS).toISOString()
   if (accounts.length > 1) {
     await saveLifetimeVoucherPendingBinding({
-      stage: 'account_selection', confirmation_id: confirmationId, user_id: user.id, accounts,
+      stage: 'account_selection', confirmation_id: confirmationId, user_id: user.id, accounts, region,
       encrypted_cred: encryptSklandCredential(cred), ...(source && { source }), created_at: createdAt, expires_at: expiresAt,
     })
     return accountSelectionResponse(confirmationId, accounts, '请选择要绑定或升级为终身版的明日方舟账号。')
   }
-  return createLifetimeVoucherConfirmation(user, cred, accounts[0].uid, { confirmationId, createdAt, expiresAt })
+  return createLifetimeVoucherConfirmation(user, cred, accounts[0].uid, { confirmationId, createdAt, expiresAt, region })
 }
 
 async function selectLifetimeVoucherAccount(user: AuthPayloadUser, selectionId: string, uid: string): Promise<Response> {
@@ -1027,7 +1043,7 @@ async function selectLifetimeVoucherAccount(user: AuthPayloadUser, selectionId: 
   }
   if (!pending.accounts.some((account) => account.uid === uid)) return jsonResponse({ error: '所选森空岛账号无效。' }, 400)
   const cred = decryptSklandCredential(pending.encrypted_cred)
-  const currentAccounts = await listSklandArknightsBindingsByCred(cred)
+  const currentAccounts = await listSklandArknightsBindingsByCred(cred, pending.region)
   if (!currentAccounts.some((account) => account.uid === uid)) {
     await deleteLifetimeVoucherPendingBinding(user.id, selectionId)
     return jsonResponse({ error: '所选账号已不在森空岛绑定列表中，请重新授权。' }, 400)
@@ -1036,6 +1052,7 @@ async function selectLifetimeVoucherAccount(user: AuthPayloadUser, selectionId: 
     confirmationId: pending.confirmation_id,
     createdAt: pending.created_at,
     expiresAt: pending.expires_at,
+    region: pending.region,
   })
 }
 
@@ -1043,13 +1060,13 @@ async function createLifetimeVoucherConfirmation(
   user: AuthPayloadUser,
   cred: string,
   uid: string,
-  options: { confirmationId: string; createdAt: string; expiresAt: string },
+  options: { confirmationId: string; createdAt: string; expiresAt: string; region?: SklandRegion },
 ): Promise<Response> {
-  const imported = await importSklandOperatorsByCred(cred, { uid })
+  const imported = await importSklandOperatorsByCred(cred, { uid, region: options.region })
   const operatorsCheck = validateOperators(imported.operators)
   if (!operatorsCheck.ok) throw new Error(operatorsCheck.message)
   await saveLifetimeVoucherPendingBinding({
-    stage: 'confirmation', confirmation_id: options.confirmationId, user_id: user.id,
+    stage: 'confirmation', confirmation_id: options.confirmationId, user_id: user.id, region: options.region,
     uid: imported.binding.uid, nickname: imported.binding.nickname, channel_name: imported.binding.channel_name,
     operator_count: operatorsCheck.operators.length, encrypted_cred: encryptSklandCredential(cred),
     created_at: options.createdAt, expires_at: options.expiresAt,
@@ -1088,7 +1105,7 @@ async function confirmLifetimeVoucherBinding(
     return jsonResponse({ error: '终身版绑定确认已过期，请重新登录森空岛。' }, 400)
   }
   const cred = decryptSklandCredential(pending.encrypted_cred)
-  const imported = await importSklandOperatorsByCred(cred, { uid: pending.uid, includeInventory: true })
+  const imported = await importSklandOperatorsByCred(cred, { uid: pending.uid, region: pending.region, includeInventory: true })
   const operatorsCheck = validateOperators(imported.operators)
   if (!operatorsCheck.ok) throw new Error(operatorsCheck.message)
   const result = await withTransaction(async (client): Promise<LifetimeVoucherOperationResponse> => {
@@ -1136,6 +1153,7 @@ async function confirmLifetimeVoucherBinding(
       cdk_order_hash: authorization.orderHash, permission: 'advanced', status: 'active', temporary_permission: null,
       skland_binding: {
         uid: imported.binding.uid, nickname: imported.binding.nickname, channel_name: imported.binding.channel_name,
+        region: pending.region ?? DEFAULT_SKLAND_REGION,
         bound_at: existingProfile?.skland_binding?.bound_at ?? now, last_imported_at: now,
         encrypted_cred: encryptSklandCredential(cred), credential_status: 'available',
         credential_invalid_at: null, credential_invalid_reason: null,
@@ -1203,6 +1221,7 @@ async function createPendingFreePreviewClaimFromCred(
   displayNameValue?: unknown,
   noteValue?: unknown,
   source?: CredentialSource,
+  region: SklandRegion = DEFAULT_SKLAND_REGION,
 ): Promise<Response> {
   const existingPreview = (await listProfilesForUser(user.id)).find((profile) => isFreePreviewProfile(profile))
   if (existingPreview?.skland_binding) {
@@ -1212,7 +1231,7 @@ async function createPendingFreePreviewClaimFromCred(
     return jsonResponse({ error: '免费个人排班档案当前不可用。' }, 403)
   }
 
-  const accounts = await listSklandArknightsBindingsByCred(cred)
+  const accounts = await listSklandArknightsBindingsByCred(cred, region)
   const now = new Date()
   const confirmationId = randomUUID()
   const displayName = normalizeProfileDisplayName(displayNameValue)
@@ -1225,6 +1244,7 @@ async function createPendingFreePreviewClaimFromCred(
       confirmation_id: confirmationId,
       user_id: user.id,
       accounts,
+      region,
       encrypted_cred: encryptSklandCredential(cred),
       display_name: displayName,
       note,
@@ -1247,6 +1267,7 @@ async function createPendingFreePreviewClaimFromCred(
     displayName,
     note,
     source,
+    region,
     createdAt,
     expiresAt,
   })
@@ -1267,7 +1288,7 @@ async function selectFreePreviewAccount(user: AuthPayloadUser, selectionId: stri
   }
 
   const cred = decryptSklandCredential(pending.encrypted_cred)
-  const currentAccounts = await listSklandArknightsBindingsByCred(cred)
+  const currentAccounts = await listSklandArknightsBindingsByCred(cred, pending.region)
   if (!currentAccounts.some((account) => account.uid === uid)) {
     await deleteFreePreviewPendingClaim(user.id, selectionId)
     return jsonResponse({ error: '所选账号已不在森空岛绑定列表中，请重新授权。' }, 400)
@@ -1278,6 +1299,7 @@ async function selectFreePreviewAccount(user: AuthPayloadUser, selectionId: stri
     displayName: pending.display_name,
     note: pending.note,
     source: pending.source,
+    region: pending.region,
     createdAt: pending.created_at,
     expiresAt: pending.expires_at,
   })
@@ -1292,11 +1314,12 @@ async function createPendingFreePreviewConfirmationFromCred(
     displayName: string
     note: string
     source?: CredentialSource
+    region?: SklandRegion
     createdAt: string
     expiresAt: string
   },
 ): Promise<Response> {
-  const imported = await importSklandOperatorsByCred(cred, { uid })
+  const imported = await importSklandOperatorsByCred(cred, { uid, region: options.region })
   const operatorsCheck = validateOperators(imported.operators)
   if (!operatorsCheck.ok) throw new Error(operatorsCheck.message)
   const preview = toSklandPreview(imported.binding, operatorsCheck.operators.length)
@@ -1312,6 +1335,7 @@ async function createPendingFreePreviewConfirmationFromCred(
     stage: 'confirmation',
     confirmation_id: options.confirmationId,
     user_id: user.id,
+    region: options.region,
     uid: imported.binding.uid,
     nickname: imported.binding.nickname,
     channel_name: imported.binding.channel_name,
@@ -1399,7 +1423,7 @@ async function confirmFreePreviewClaim(
     updated_at: preparedAt,
   }
   const cred = decryptSklandCredential(pending.encrypted_cred)
-  const prepared = await prepareSklandImport(candidateProfile, cred, pending.uid)
+  const prepared = await prepareSklandImport(candidateProfile, cred, pending.uid, undefined, pending.region)
   const result = await withTransaction(async (client): Promise<Required<SklandConfirmationOperationResponse>> => {
     const operationId = await beginSklandConfirmationOperation(client, {
       userId: user.id,
@@ -1506,6 +1530,7 @@ function buildAuthorizedSklandProfile(
   return {
     ...profile,
     skland_binding: {
+      region: pending.region ?? DEFAULT_SKLAND_REGION,
       uid: pending.uid,
       nickname: pending.nickname,
       channel_name: pending.channel_name,
@@ -1529,8 +1554,9 @@ async function createPendingSklandBindingFromCred(
   source?: CredentialSource,
   requestContext?: SklandRequestContext,
   purpose?: 'reauthorize',
+  region: SklandRegion = DEFAULT_SKLAND_REGION,
 ): Promise<Response> {
-  const accounts = await listSklandArknightsBindingsByCred(cred)
+  const accounts = await listSklandArknightsBindingsByCred(cred, region)
   const existingUid = profile.skland_binding?.uid
   if (purpose === 'reauthorize') {
     if (!existingUid) throw new SklandHttpError('skland_not_bound', '请先绑定森空岛。', 400, 'bind_first')
@@ -1541,7 +1567,7 @@ async function createPendingSklandBindingFromCred(
     }
     const now = new Date()
     const pending: SklandPendingConfirmationRecord = {
-      stage: 'confirmation', purpose, confirmation_id: randomUUID(),
+      stage: 'confirmation', purpose, region, confirmation_id: randomUUID(),
       uid: account.uid, nickname: account.nickname, channel_name: account.channel_name, operator_count: 0,
       encrypted_cred: encryptSklandCredential(cred), created_at: now.toISOString(),
       expires_at: new Date(now.getTime() + PENDING_BINDING_TTL_MS).toISOString(),
@@ -1554,10 +1580,10 @@ async function createPendingSklandBindingFromCred(
   if (existingUid) {
     const matchingAccount = accounts.find((account) => account.uid === existingUid)
     if (matchingAccount) {
-      return createPendingSklandConfirmationFromCred(user, profile, cred, matchingAccount.uid, source, undefined, requestContext)
+      return createPendingSklandConfirmationFromCred(user, profile, cred, matchingAccount.uid, source, undefined, requestContext, region)
     }
     const fallbackAccount = accounts.find((account) => account.is_default) ?? accounts[0]
-    const imported = await importSklandOperatorsByCred(cred, { uid: fallbackAccount.uid })
+    const imported = await importSklandOperatorsByCred(cred, { uid: fallbackAccount.uid, region })
     const operatorsCheck = validateOperators(imported.operators)
     if (!operatorsCheck.ok) throw new Error(operatorsCheck.message)
     return handleAccountMismatch(user, profile, toSklandPreview(imported.binding, operatorsCheck.operators.length), requestContext)
@@ -1572,6 +1598,7 @@ async function createPendingSklandBindingFromCred(
       stage: 'account_selection',
       confirmation_id: confirmationId,
       accounts,
+      region,
       encrypted_cred: encryptSklandCredential(cred),
       ...(source && { source }),
       created_at: createdAt,
@@ -1595,6 +1622,7 @@ async function createPendingSklandBindingFromCred(
     source,
     { confirmationId, createdAt, expiresAt },
     requestContext,
+    region,
   )
 }
 
@@ -1619,7 +1647,7 @@ async function selectSklandAccount(
   }
 
   const cred = decryptSklandCredential(pending.encrypted_cred)
-  const currentAccounts = await listSklandArknightsBindingsByCred(cred)
+  const currentAccounts = await listSklandArknightsBindingsByCred(cred, pending.region)
   if (!currentAccounts.some((account) => account.uid === uid)) {
     await clearProfileSklandPendingBinding(user.id, profile.id, selectionId)
     return jsonResponse({ error: '所选账号已不在森空岛绑定列表中，请重新授权。' }, 400)
@@ -1629,7 +1657,7 @@ async function selectSklandAccount(
     confirmationId: pending.confirmation_id,
     createdAt: pending.created_at,
     expiresAt: pending.expires_at,
-  }, requestContext)
+  }, requestContext, pending.region)
 }
 
 async function createPendingSklandConfirmationFromCred(
@@ -1640,8 +1668,9 @@ async function createPendingSklandConfirmationFromCred(
   source?: CredentialSource,
   pendingOptions?: { confirmationId: string; createdAt: string; expiresAt: string },
   requestContext?: SklandRequestContext,
+  region: SklandRegion = DEFAULT_SKLAND_REGION,
 ): Promise<Response> {
-  const imported = await importSklandOperatorsByCred(cred, { uid })
+  const imported = await importSklandOperatorsByCred(cred, { uid, region })
   const operatorsCheck = validateOperators(imported.operators)
   if (!operatorsCheck.ok) throw new Error(operatorsCheck.message)
   const preview = toSklandPreview(imported.binding, operatorsCheck.operators.length)
@@ -1671,6 +1700,7 @@ async function createPendingSklandConfirmationFromCred(
       skland_pending_binding: {
         stage: 'confirmation',
         confirmation_id: confirmationId,
+        region,
         uid: imported.binding.uid,
         nickname: imported.binding.nickname,
         channel_name: imported.binding.channel_name,

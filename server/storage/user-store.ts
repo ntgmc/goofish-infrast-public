@@ -1,4 +1,5 @@
 import type { QueryClient } from './postgres'
+import { DEFAULT_SKLAND_REGION, type SklandRegion } from '../../src/lib/skland-region'
 import { createHash, createHmac } from 'node:crypto'
 import { matchesSearch } from '../../src/lib/search'
 import type { AdminUserFilters } from '../../src/lib/admin-user-filters'
@@ -90,6 +91,7 @@ export interface UserGameAccountRecord {
 }
 
 export interface SklandBindingRecord {
+  region?: SklandRegion
   uid: string
   nickname: string
   channel_name: string
@@ -109,6 +111,7 @@ interface SklandPendingAccountOption {
 }
 
 interface SklandPendingBindingBase {
+  region?: SklandRegion
   confirmation_id: string
   encrypted_cred: string
   created_at: string
@@ -152,6 +155,7 @@ export interface FreePreviewClaimRecord {
 }
 
 interface FreePreviewPendingClaimBase {
+  region?: SklandRegion
   confirmation_id: string
   user_id: string
   encrypted_cred: string
@@ -180,6 +184,7 @@ export type FreePreviewPendingClaimRecord =
   | FreePreviewPendingConfirmationRecord
 
 interface LifetimeVoucherPendingBindingBase {
+  region?: SklandRegion
   confirmation_id: string
   user_id: string
   encrypted_cred: string
@@ -1746,6 +1751,7 @@ export function toPublicProfile(
     note: profile.note,
     skland_binding: profile.skland_binding
       ? {
+          region: profile.skland_binding.region ?? DEFAULT_SKLAND_REGION,
           uid: profile.skland_binding.uid,
           nickname: profile.skland_binding.nickname,
           channel_name: profile.skland_binding.channel_name,

@@ -5,6 +5,7 @@ import { copy } from '../copy/index'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog'
 import SklandIcon from './SklandIcon'
 import { CloseIcon } from './icons'
+import { isSklandRegion, SKLAND_REGIONS } from '../lib/skland-region'
 
 
 export type { SklandPayload } from '../hooks/useSklandBinding'
@@ -50,6 +51,8 @@ export default function SklandBindingDialog({
   const canStartWithoutProfile = isFreePreviewClaim || isLifetimeVoucherUse
   const {
     sklandLogin,
+    region,
+    selectRegion,
     busy,
     credentialInputRef,
     completeSklandLogin,
@@ -143,6 +146,23 @@ export default function SklandBindingDialog({
           ))}
         </div>
         <p className="mt-2 text-xs text-ink-muted">{copy.workspace.components_SklandBindingDialog_017}</p>
+
+        <div className="mt-5 border-b border-surface-3 pb-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <label htmlFor="skland-authorization-region" className="text-sm font-semibold text-ink-primary">{copy.skland.authorizationRegion}</label>
+            <select
+              id="skland-authorization-region"
+              className="tool-field min-h-11 w-auto max-w-full"
+              value={region}
+              disabled={busy}
+              aria-describedby="skland-region-help"
+              onChange={(event) => { if (isSklandRegion(event.target.value)) selectRegion(event.target.value) }}
+            >
+              {SKLAND_REGIONS.map((option) => <option key={option} value={option}>{copy.skland.regionNames[option]}</option>)}
+            </select>
+          </div>
+          <p id="skland-region-help" className="mt-2 text-xs leading-5 text-ink-secondary">{sklandLogin.mode === 'scan' ? copy.skland.regionHelp : copy.skland.manualRegionHelp}</p>
+        </div>
 
         <div className="mt-5">
           {sklandLogin.mode === 'scan' && (

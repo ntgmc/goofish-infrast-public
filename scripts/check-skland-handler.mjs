@@ -69,6 +69,7 @@ await assertUnbindRouteRemoved()
 await assertFreePreviewScanClaim()
 await assertFreePreviewMultiAccountSelection()
 await assertFreePreviewCredentialClaimAndUidUniqueness()
+await assertSelectedRegionLifecycle()
 
 console.log('skland handler smoke check ok')
 
@@ -115,7 +116,7 @@ async function assertArchivedProfile() {
 async function assertLoginStart() {
   setFetchMode('start')
   const result = await callSkland('/api/user/skland/login/start', { profile_id: 'profile-1' })
-  if (result.status !== 200 || result.body.scan_id !== 'scan-1' || !result.body.qr_data_url?.startsWith('data:image/png;base64,')) {
+  if (result.status !== 200 || !result.body.scan_id?.startsWith('SKLAND-V2:active:') || !result.body.qr_data_url?.startsWith('data:image/png;base64,')) {
     throw new Error(`login start: invalid response ${result.status}`)
   }
 }
@@ -1058,7 +1059,7 @@ async function assertFreePreviewScanClaim() {
   const behaviorRiskEventCountBefore = store.behaviorRiskEvents.length
   setFetchMode('blank-default-uid')
   const start = await callSkland('/api/user/skland/free-preview/login/start', {})
-  if (start.status !== 200 || start.body.scan_id !== 'scan-1' || !start.body.qr_data_url?.startsWith('data:image/png;base64,')) {
+  if (start.status !== 200 || !start.body.scan_id?.startsWith('SKLAND-V2:active:') || !start.body.qr_data_url?.startsWith('data:image/png;base64,')) {
     throw new Error(`免费档案扫码开始：响应无效 ${start.status}`)
   }
 
@@ -1289,7 +1290,70 @@ async function assertFreePreviewCredentialClaimAndUidUniqueness() {
   }
 }
 
+async function assertSelectedRegionLifecycle() {
+  const envNames = ['SKLAND_CONNECTOR_HANGZHOU_URL', 'SKLAND_CONNECTOR_HANGZHOU_TOKEN', 'SKLAND_CONNECTOR_GUANGZHOU_URL', 'SKLAND_CONNECTOR_GUANGZHOU_TOKEN']
+  const previous = envNames.map((name) => process.env[name])
+  const profileId = 'profile-region'
+  seedProfile({ id: profileId, status: 'active' })
+  setFetchMode('complete')
+  const fixtureFetch = globalThis.fetch
+  const regions = []
+  process.env.SKLAND_CONNECTOR_HANGZHOU_URL = 'https://hangzhou.fixture.test'
+  process.env.SKLAND_CONNECTOR_GUANGZHOU_URL = 'https://guangzhou.fixture.test'
+  process.env.SKLAND_CONNECTOR_HANGZHOU_TOKEN = 'hangzhou-fixture-token-with-32-characters'
+  process.env.SKLAND_CONNECTOR_GUANGZHOU_TOKEN = 'guangzhou-fixture-token-with-32-characters'
+  globalThis.fetch = async (url, init) => {
+    const hostname = new URL(String(url)).hostname
+    assert.ok(hostname === 'hangzhou.fixture.test' || hostname === 'guangzhou.fixture.test', 'all requests must use a connector')
+    regions.push(hostname)
+    const upstream = JSON.parse(init.body)
+    const response = await fixtureFetch(upstream.url)
+    response.headers.set('X-Skland-Upstream', 'true')
+    return response
+  }
+  try {
+    assert.equal((await callSkland('/api/user/skland/login/start', { profile_id: profileId, region: 'seoul' })).status, 400)
+    assert.equal(regions.length, 0)
+    const start = await callSkland('/api/user/skland/login/start', { profile_id: profileId, region: 'guangzhou' })
+    assert.equal(start.status, 200)
+    assert.equal(start.body.region, 'guangzhou')
+    const wrongScope = await callSkland('/api/user/skland/free-preview/login/complete', { scan_id: start.body.scan_id })
+    assert.equal(wrongScope.body.code, 'scan_expired')
+    const tampered = start.body.scan_id.slice(0, 35) + '!' + start.body.scan_id.slice(36)
+    assert.equal((await callSkland('/api/user/skland/login/complete', { profile_id: profileId, scan_id: tampered })).body.code, 'scan_expired')
+    assert.equal(regions.length, 1)
+    const completed = await callSkland('/api/user/skland/login/complete', { profile_id: profileId, scan_id: start.body.scan_id, region: 'hangzhou' })
+    assert.equal(completed.status, 200)
+    assert.equal(store.profiles.get(profileId).skland_pending_binding.region, 'guangzhou')
+    const confirmed = await callSkland('/api/user/skland/login/confirm', { profile_id: profileId, confirmation_id: completed.body.confirmation_id, idempotency_key: 'region-confirm' })
+    assert.equal(confirmed.status, 200)
+    assert.equal(store.profiles.get(profileId).skland_binding.region, 'guangzhou')
+    store.snapshots.clear()
+    assert.equal((await callSkland('/api/user/skland/import/refresh', { profile_id: profileId })).status, 200)
+    assert.ok(regions.length > 10)
+    assert.ok(regions.every((region) => region === 'guangzhou.fixture.test'), 'scan, confirm and refresh must stay in Guangzhou')
+    const reauthorize = await callSkland('/api/user/skland/credential/preview', { profile_id: profileId, purpose: 'reauthorize', credential_text: 'manual-skland-cred', region: 'hangzhou' })
+    assert.equal(reauthorize.status, 200)
+    assert.equal(store.profiles.get(profileId).skland_pending_binding.region, 'hangzhou')
+    const restored = await callSkland('/api/user/skland/login/confirm', { profile_id: profileId, confirmation_id: reauthorize.body.confirmation_id, idempotency_key: 'region-reauthorize' })
+    assert.equal(restored.status, 200)
+    assert.equal(store.profiles.get(profileId).skland_binding.region, 'hangzhou')
+    assert.equal(regions.at(-1), 'hangzhou.fixture.test')
+  } finally {
+    for (const [index, name] of envNames.entries()) {
+      if (previous[index] === undefined) delete process.env[name]
+      else process.env[name] = previous[index]
+    }
+    globalThis.fetch = fixtureFetch
+  }
+}
+
 async function callSkland(path, body, init = {}) {
+  if (path.endsWith('/login/complete') && body.scan_id === 'scan-1') {
+    const start = await callSkland(path.replace(/complete$/, 'start'), { profile_id: body.profile_id })
+    assert.equal(start.status, 200)
+    body = { ...body, scan_id: start.body.scan_id }
+  }
   const request = new Request(`http://local${path}`, {
     method: init.method ?? 'POST',
     headers: {

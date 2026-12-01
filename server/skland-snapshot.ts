@@ -67,7 +67,7 @@ async function fetchSnapshot(profile: UserGameAccountRecord, previous: StoredSkl
   const startedAt = new Date().toISOString()
   let results: PromiseSettledResult<unknown>[]
   try {
-    const client = new SklandClient(decryptSklandCredential(binding.encrypted_cred))
+    const client = new SklandClient(decryptSklandCredential(binding.encrypted_cred), binding.region)
     const accounts = await client.getArknightsBindings()
     if (!accounts.some((account) => account.uid === binding.uid)) throw new SklandClientError('credential_invalid', '绑定账号已不在森空岛授权列表中，请重新绑定。')
     results = await Promise.allSettled([client.getGamePlayerInfo(binding.uid).then((data) => {

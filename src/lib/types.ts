@@ -756,6 +756,7 @@ export type SklandCredentialStatus = 'available' | 'invalid';
 export type SklandCredentialInvalidReason = 'expired_or_revoked' | 'credential_format_invalid';
 
 interface SklandPublicBinding {
+  region?: import('./skland-region').SklandRegion;
   uid: string;
   nickname: string;
   channel_name: string;

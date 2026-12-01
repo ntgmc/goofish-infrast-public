@@ -2,6 +2,7 @@ import type { AddressInfo } from 'node:net'
 import type { Server } from 'node:http'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createSklandConnectorServer } from './skland-connector'
+import { SKLAND_REGIONS } from '../src/lib/skland-region'
 import { fetchSkland, getSklandConnectorConfiguration, isSklandConnectorReady, SklandConnectorError } from './skland-transport'
 import { createHypergryphScan, getScanCode, getHypergryphTokenByScanCode, getCredByHypergryphToken, SklandClient, SklandClientError } from './handlers/skland-client'
 
@@ -102,7 +103,12 @@ describe('Skland connector isolation', () => {
 })
 
 describe('Skland login and import transport', () => {
-  it('routes every login and data endpoint through the connector with signed headers intact', async () => {
+  it.each(SKLAND_REGIONS)('routes every login and data endpoint through %s with signed headers intact', async (region) => {
+    if (region === 'guangzhou') {
+      vi.stubEnv('SKLAND_CONNECTOR_GUANGZHOU_URL', base)
+      vi.stubEnv('SKLAND_CONNECTOR_GUANGZHOU_TOKEN', TOKEN)
+      vi.stubEnv('SKLAND_CONNECTOR_URL', 'http://127.0.0.1:1')
+    }
     upstream.mockImplementation(async (input) => {
       const path = new URL(String(input)).pathname
       const data: Record<string, unknown> = {
@@ -116,11 +122,11 @@ describe('Skland login and import transport', () => {
       }
       return Response.json(data[path] ?? { code: 0, message: 'OK', data: {} })
     })
-    expect((await createHypergryphScan()).scanId).toBe('scan-id')
-    expect(await getScanCode('scan-id')).toBe('scan-code')
-    expect(await getHypergryphTokenByScanCode('scan-code')).toBe('account-token')
-    expect(await getCredByHypergryphToken('account-token')).toBe('user-cred')
-    const client = new SklandClient('user-cred')
+    expect((await createHypergryphScan(region)).scanId).toBe('scan-id')
+    expect(await getScanCode('scan-id', region)).toBe('scan-code')
+    expect(await getHypergryphTokenByScanCode('scan-code', region)).toBe('account-token')
+    expect(await getCredByHypergryphToken('account-token', region)).toBe('user-cred')
+    const client = new SklandClient('user-cred', region)
     expect(await client.getArknightsBindings()).toMatchObject([{ uid: '123' }])
     await client.getGamePlayerInfo('123')
     await client.getCultivatePlayer('123')
@@ -135,6 +141,46 @@ describe('Skland login and import transport', () => {
     const outgoing = vi.mocked(globalThis.fetch).mock.calls.filter(([input]) => String(input).startsWith(base))
     expect(outgoing).toHaveLength(11)
     expect(outgoing.every(([input]) => String(input) === `${base}/request`)).toBe(true)
+  })
+})
+
+describe('Skland connector region routing', () => {
+  it('keeps concurrent requests on their selected connectors', async () => {
+    vi.stubEnv('SKLAND_CONNECTOR_GUANGZHOU_URL', 'https://guangzhou.example.test')
+    vi.stubEnv('SKLAND_CONNECTOR_GUANGZHOU_TOKEN', 'guangzhou-token-with-at-least-32-characters')
+    const calls: { url: string; auth: string | null }[] = []
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      calls.push({ url, auth: new Headers(init.headers).get('Authorization') })
+      await Promise.resolve()
+      return Response.json({}, { headers: { 'X-Skland-Upstream': 'true' } })
+    })
+    await Promise.all(SKLAND_REGIONS.map((region) => fetchSkland(signedRequest.url, signedRequest, region)))
+    expect(calls).toEqual([
+      { url: `${base}/request`, auth: `Bearer ${TOKEN}` },
+      { url: 'https://guangzhou.example.test/request', auth: 'Bearer guangzhou-token-with-at-least-32-characters' },
+    ])
+  })
+
+  it('never uses Hangzhou or direct egress when Guangzhou is missing or broken', async () => {
+    await expect(new SklandClient('cred', 'guangzhou').getArknightsBindings()).rejects.toMatchObject({ code: 'request_failed', publicCode: 'skland_connector_unavailable' })
+    expect(globalThis.fetch).not.toHaveBeenCalled()
+    vi.stubEnv('SKLAND_CONNECTOR_GUANGZHOU_URL', base)
+    vi.stubEnv('SKLAND_CONNECTOR_GUANGZHOU_TOKEN', 'incorrect-token-with-at-least-32-characters')
+    await expect(new SklandClient('cred', 'guangzhou').getArknightsBindings()).rejects.toMatchObject({ code: 'request_failed', publicCode: 'skland_connector_unavailable' })
+    expect(upstream).not.toHaveBeenCalled()
+    expect(vi.mocked(globalThis.fetch).mock.calls).toHaveLength(1)
+  })
+
+  it('reports ready when Guangzhou works while Hangzhou is unreachable', async () => {
+    vi.stubEnv('SKLAND_CONNECTOR_GUANGZHOU_URL', base)
+    vi.stubEnv('SKLAND_CONNECTOR_GUANGZHOU_TOKEN', TOKEN)
+    vi.stubEnv('SKLAND_CONNECTOR_URL', 'http://127.0.0.1:1')
+    const previous = globalThis.fetch
+    vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
+      if (String(url).startsWith('http://127.0.0.1:1/')) return Promise.reject(new Error('Hangzhou down'))
+      return previous(url, init)
+    })
+    expect(await isSklandConnectorReady()).toBe(true)
   })
 })
 

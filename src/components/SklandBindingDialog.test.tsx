@@ -128,7 +128,7 @@ describe('SklandBindingDialog accessibility', () => {
     expect(onOpenChange).not.toHaveBeenCalled()
   })
 
-  it('starts a free-preview QR login without a request body', async () => {
+  it('starts a free-preview QR login with the selected region', async () => {
     const user = userEvent.setup()
     const mockedApiJson = vi.mocked(apiJson)
     mockedApiJson.mockResolvedValueOnce({
@@ -153,7 +153,7 @@ describe('SklandBindingDialog accessibility', () => {
       '/api/user/skland/free-preview/login/start',
       expect.objectContaining({ method: 'POST' }),
     ))
-    expect(mockedApiJson.mock.calls[0]?.[1]).not.toHaveProperty('json')
+    expect(mockedApiJson.mock.calls[0]?.[1]?.json).toEqual({ region: 'hangzhou' })
     expect(await screen.findByAltText('森空岛扫码授权二维码')).toHaveAttribute('src', 'data:image/png;base64,qr')
   })
 
@@ -203,6 +203,7 @@ describe('SklandBindingDialog accessibility', () => {
         json: {
           display_name: '免费档案',
           note: '新用户',
+          region: 'hangzhou',
           credential_text: 'credential-value',
           source: 'manual',
         },
@@ -259,6 +260,51 @@ describe('SklandBindingDialog accessibility', () => {
 
     expect(await screen.findByText('森空岛请求过于频繁，请 42 秒后重试。')).toBeInTheDocument()
     expect(screen.queryByText(/二维码生成失败/)).not.toBeInTheDocument()
+  })
+
+  it('shows only domestic regions and clears the old QR before starting in another region', async () => {
+    const user = userEvent.setup()
+    const mockedApiJson = vi.mocked(apiJson)
+    mockedApiJson.mockResolvedValueOnce({ scan_id: 'hangzhou-scan', qr_data_url: 'data:image/png;base64,hz' })
+      .mockResolvedValueOnce({ scan_id: 'guangzhou-scan', qr_data_url: 'data:image/png;base64,gz' })
+    render(<SklandBindingDialog open profile={createProfile()} onOpenChange={vi.fn()} onPayload={vi.fn()} />)
+    const region = screen.getByRole('combobox', { name: copy.skland.authorizationRegion })
+    expect(region).toHaveValue('hangzhou')
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['中国 · 杭州', '中国 · 广州'])
+    await user.click(screen.getByRole('button', { name: '生成授权二维码' }))
+    await screen.findByAltText('森空岛扫码授权二维码')
+    const oldSignal = mockedApiJson.mock.calls[0][1]?.signal
+    await user.selectOptions(region, 'guangzhou')
+    expect(oldSignal?.aborted).toBe(true)
+    expect(screen.queryByAltText('森空岛扫码授权二维码')).not.toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent(copy.skland.regionChanged)
+    await user.click(screen.getByRole('button', { name: '生成授权二维码' }))
+    expect(mockedApiJson.mock.calls[1][1]?.json).toEqual({ profile_id: 'profile-1', region: 'guangzhou' })
+    expect(await screen.findByAltText('森空岛扫码授权二维码')).toHaveAttribute('src', 'data:image/png;base64,gz')
+    await user.click(screen.getByRole('button', { name: '关闭森空岛导入' }))
+  })
+
+  it('uses the bound region for automatic reauthorization and cancels a pending preview on region change', async () => {
+    const user = userEvent.setup()
+    vi.mocked(apiVoid).mockResolvedValue(undefined)
+    vi.mocked(apiJson).mockResolvedValueOnce({ scan_id: 'bound-scan', qr_data_url: 'data:image/png;base64,qr' })
+      .mockResolvedValueOnce({ status: 'confirm_required', confirmation_id: 'pending-gz',
+        skland_preview: { uid: '123', nickname: '博士', channel_name: '官服', operator_count: 0 } })
+    const profile = createProfile()
+    profile.skland_binding = { region: 'guangzhou', uid: '123', nickname: '博士', channel_name: '官服',
+      bound_at: '2026-01-01', last_imported_at: null, credential_status: 'invalid', credential_invalid_at: null, credential_invalid_reason: null }
+    render(<SklandBindingDialog open autoStart purpose="reauthorize" profile={profile} onOpenChange={vi.fn()} onPayload={vi.fn()} />)
+    await screen.findByAltText('森空岛扫码授权二维码')
+    expect(screen.getByRole('combobox')).toHaveValue('guangzhou')
+    expect(vi.mocked(apiJson).mock.calls[0][1]?.json).toEqual({ profile_id: 'profile-1', region: 'guangzhou' })
+    await user.click(screen.getByRole('button', { name: '粘贴凭据' }))
+    await user.type(screen.getByLabelText('森空岛凭据'), 'credential')
+    await user.click(screen.getByRole('button', { name: '读取账号预览' }))
+    await screen.findByRole('button', { name: '确认授权' })
+    expect(vi.mocked(apiJson).mock.calls[1][1]?.json).toMatchObject({ region: 'guangzhou', purpose: 'reauthorize' })
+    await user.selectOptions(screen.getByRole('combobox'), 'hangzhou')
+    expect(screen.queryByRole('button', { name: '确认授权' })).not.toBeInTheDocument()
+    expect(apiVoid).toHaveBeenCalledWith('/api/user/skland/pending/cancel', expect.objectContaining({ json: { profile_id: 'profile-1', pending_id: 'pending-gz' } }))
   })
 
   it('aborts the active flow and cancels server pending state when closed', async () => {

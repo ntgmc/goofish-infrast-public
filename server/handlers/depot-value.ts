@@ -548,7 +548,7 @@ async function readSklandInventory(
   const binding = profile.skland_binding
   if (!binding?.encrypted_cred) throw createError('当前账号尚未绑定森空岛。', 404)
 
-  const client = new SklandClient(decryptSklandCredential(binding.encrypted_cred))
+  const client = new SklandClient(decryptSklandCredential(binding.encrypted_cred), binding.region)
   const snapshot = await getSklandSnapshot(profile, ['inventory'])
   const calInfo = await client.getCultivateInfo()
   const inventory = mergeDepotItems(readSklandPlayerItems(calInfo, snapshot.inventory!.data))
