@@ -161,6 +161,7 @@ describe('SklandBindingDialog accessibility', () => {
     ))
     expect(mockedApiJson.mock.calls[0]?.[1]?.json).toEqual({ region: 'hangzhou' })
     expect(await screen.findByAltText('森空岛扫码授权二维码')).toHaveAttribute('src', 'data:image/png;base64,qr')
+    expect(screen.getByRole('button', { name: '立即检查授权' })).toBeEnabled()
   })
 
   it('sends only endpoint-owned fields while confirming a free-preview credential import', async () => {
@@ -266,6 +267,7 @@ describe('SklandBindingDialog accessibility', () => {
 
     expect(await screen.findByText('森空岛请求过于频繁，请 42 秒后重试。')).toBeInTheDocument()
     expect(screen.queryByText(/二维码生成失败/)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '重新生成二维码' })).toBeEnabled()
   })
 
   it('shows only domestic regions and clears the old QR before starting in another region', async () => {

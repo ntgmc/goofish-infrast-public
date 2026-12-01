@@ -34,10 +34,6 @@ export const workspaceCopy = {
   // src/components/SklandBindingDialog.tsx
   components_SklandBindingDialog_016: "森空岛导入方式",
   // src/components/SklandBindingDialog.tsx
-  components_SklandBindingDialog_017: "推荐扫码授权；无法扫码时，可粘贴凭据，也可用书签脚本复制。",
-  // src/components/SklandBindingDialog.tsx
-  components_SklandBindingDialog_018: "重新生成二维码",
-  // src/components/SklandBindingDialog.tsx
   components_SklandBindingDialog_019: "改用粘贴凭据",
   // src/components/SklandBindingDialog.tsx
   components_SklandBindingDialog_020: "立即检查授权",
@@ -50,19 +46,15 @@ export const workspaceCopy = {
   // src/components/SklandBindingDialog.tsx
   components_SklandBindingDialog_024: "确认保存并导入",
   // src/components/SklandBindingDialog.tsx
-  components_SklandBindingDialog_025: "扫码授权",
+  components_SklandBindingDialog_025: "使用森空岛 App 扫码",
   // src/components/SklandBindingDialog.tsx
-  components_SklandBindingDialog_026: "使用森空岛 App 扫码授权，再核对账号预览。确认后才会保存绑定。",
+  components_SklandBindingDialog_026: "生成二维码后，在森空岛 App 中完成授权。",
   // src/components/SklandBindingDialog.tsx
   components_SklandBindingDialog_027: "重新生成二维码",
   // src/components/SklandBindingDialog.tsx
   components_SklandBindingDialog_028: "生成授权二维码",
   // src/components/SklandBindingDialog.tsx
   components_SklandBindingDialog_029: "森空岛扫码授权二维码",
-  // src/components/SklandBindingDialog.tsx
-  components_SklandBindingDialog_030: "立即检查授权",
-  // src/components/SklandBindingDialog.tsx
-  components_SklandBindingDialog_031: "粘贴凭据",
   // src/components/SklandBindingDialog.tsx
   components_SklandBindingDialog_032: "在森空岛网页登录后，复制本地凭据并粘贴到输入框。读取后会先显示昵称和 UID。",
   // src/components/SklandBindingDialog.tsx
@@ -77,8 +69,6 @@ export const workspaceCopy = {
   components_SklandBindingDialog_037: "粘贴森空岛凭据",
   // src/components/SklandBindingDialog.tsx
   components_SklandBindingDialog_038: "读取账号预览",
-  // src/components/SklandBindingDialog.tsx
-  components_SklandBindingDialog_039: "书签脚本",
   // src/components/SklandBindingDialog.tsx
   components_SklandBindingDialog_040: "把助手拖到浏览器书签栏，在森空岛网页登录后点击书签复制凭据，再返回页面粘贴预览。",
   // src/components/SklandBindingDialog.tsx

@@ -81,6 +81,7 @@ export default function SklandBindingDialog({
   const currentStep = stepForStatus(sklandLogin.status)
   const hasError = sklandLogin.status === 'error' || sklandLogin.status === 'account_mismatch' || sklandLogin.status === 'frozen'
   const confirmDisabled = busy || sklandLogin.status !== 'confirm_required' || !sklandLogin.confirmationId
+  const hasAccountAction = sklandLogin.status === 'account_selection_required' || sklandLogin.status === 'confirm_required'
   const title = purpose ? copy.skland.authorizationTitle : isFreePreviewClaim
     ? copy.workspace.components_SklandBindingDialog_006
     : isLifetimeVoucherUse ? copy.workspace.components_SklandBindingDialog_lifetime_title : copy.workspace.components_SklandBindingDialog_007
@@ -122,57 +123,50 @@ export default function SklandBindingDialog({
         </div>
 
         <div className="v2-modal-body">
-        {purpose && profile?.skland_binding && <section className="mt-4 border-b border-surface-3 pb-4" aria-label={copy.skland.authorizationAccount}>
-          <p className="text-xs font-semibold text-ink-secondary">{copy.skland.authorizationAccount}</p>
-          <p className="mt-2 break-words text-base font-semibold text-ink-primary">{profile.skland_binding.nickname}</p>
-          <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-ink-secondary"><span className="break-all">UID {profile.skland_binding.uid}</span><span>{profile.skland_binding.channel_name}</span></p>
-        </section>}
-        <ol className="skland-binding-steps mt-5 grid gap-2 text-xs font-semibold text-ink-secondary sm:grid-cols-3">
-          {[copy.workspace.components_SklandBindingDialog_013, copy.workspace.components_SklandBindingDialog_014, purpose ? copy.skland.confirmAuthorization : copy.workspace.components_SklandBindingDialog_015].map((label, index) => (
-            <li key={label} aria-current={currentStep === index + 1 ? 'step' : undefined} className={'tool-inset px-3 py-2 ' + (currentStep === index + 1 ? 'border-brand-500 bg-brand-500/10 text-brand-300' : 'text-ink-secondary')}>
-              {index + 1}. {label}
-            </li>
-          ))}
-        </ol>
-
-        <div className="skland-import-modes mt-5 grid grid-cols-3 gap-2" role="group" aria-label={copy.workspace.components_SklandBindingDialog_016}>
-          {(Object.keys(MODE_LABELS) as SklandImportMode[]).map((mode) => (
-            <button
-              key={mode}
-              type="button"
-              onClick={() => selectMode(mode)}
-              aria-pressed={sklandLogin.mode === mode}
-              className={'min-h-11 rounded-lg border px-3 py-2 text-sm font-semibold transition-colors duration-150 ' + (sklandLogin.mode === mode ? 'tool-option-selected' : 'border-transparent bg-surface-2 text-ink-secondary hover:bg-surface-3 hover:text-ink-primary')}
-            >
-              {MODE_LABELS[mode]}
-            </button>
-          ))}
-        </div>
-        <p className="mt-2 text-xs text-ink-muted">{copy.workspace.components_SklandBindingDialog_017}</p>
-
-        <div className="mt-5 border-b border-surface-3 pb-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <label htmlFor="skland-authorization-region" className="text-sm font-semibold text-ink-primary">{copy.skland.authorizationRegion}</label>
+        <div className="skland-authorization-context">
+          {purpose && profile?.skland_binding && <section className="skland-bound-account" aria-label={copy.skland.authorizationAccount}>
+            <p className="text-xs text-ink-secondary">{copy.skland.authorizationAccount}</p>
+            <p className="mt-1 break-words text-base font-semibold text-ink-primary">{profile.skland_binding.nickname}</p>
+            <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink-secondary"><span className="break-all">UID {profile.skland_binding.uid}</span><span>{profile.skland_binding.channel_name}</span></p>
+          </section>}
+          <div className="skland-region-setting">
+            <label htmlFor="skland-authorization-region" className="text-xs text-ink-secondary">{copy.skland.authorizationRegion}</label>
             <select
               id="skland-authorization-region"
-              className="tool-field min-h-11 w-auto max-w-full"
+              className="tool-field min-h-11 w-auto max-w-full text-sm"
               value={region}
               disabled={busy}
               aria-describedby={regions.length > 0 ? 'skland-region-help' : undefined}
               onChange={(event) => { if (isSklandRegion(event.target.value)) selectRegion(event.target.value) }}
             >
-              {regions.length === 0 && <option value="local">{copy.skland.regionsLoading}</option>}
+              {regions.length === 0 && <option value="local">{regionsError ? copy.skland.regionsUnavailable : copy.skland.regionsLoading}</option>}
               {regions.map((option) => <option key={option} value={option}>{copy.skland.regionNames[option]}</option>)}
             </select>
           </div>
-          {regions.length > 0 && <p id="skland-region-help" className="mt-2 text-xs leading-5 text-ink-secondary">{sklandLogin.mode !== 'scan' ? copy.skland.manualRegionHelp : region === 'local' ? copy.skland.localRegionHelp : copy.skland.regionHelp}</p>}
-          {regionsError && <div className="mt-2 flex flex-wrap items-center gap-2">
+          {regions.length > 0 && <p id="skland-region-help" className="skland-region-help text-xs leading-5 text-ink-secondary">{sklandLogin.mode !== 'scan' ? copy.skland.manualRegionHelp : region === 'local' ? copy.skland.localRegionHelp : copy.skland.regionHelp}</p>}
+          {regionsError && <div className="skland-region-help flex flex-wrap items-center gap-2">
             <p role="alert" className="text-xs text-error">{regionsError}</p>
-            <button type="button" className="btn-secondary min-h-11" onClick={() => void reloadRegions()}>{copy.skland.retryRegions}</button>
+            <button type="button" className="tool-secondary-action" onClick={() => void reloadRegions()}>{copy.skland.retryRegions}</button>
           </div>}
         </div>
 
-        <div className="mt-5">
+        <ol className="skland-binding-steps">
+          {[copy.workspace.components_SklandBindingDialog_013, copy.workspace.components_SklandBindingDialog_014, purpose ? copy.skland.confirmAuthorization : copy.workspace.components_SklandBindingDialog_015].map((label, index) => (
+            <li key={label} aria-current={currentStep === index + 1 ? 'step' : undefined}>
+              <span className="skland-step-number" aria-hidden="true">{index + 1}</span><span>{label}</span>
+            </li>
+          ))}
+        </ol>
+
+        <div className="skland-import-modes" role="group" aria-label={copy.workspace.components_SklandBindingDialog_016}>
+          {(Object.keys(MODE_LABELS) as SklandImportMode[]).map((mode) => (
+            <button key={mode} type="button" onClick={() => selectMode(mode)} aria-pressed={sklandLogin.mode === mode} className="skland-import-mode">
+              {MODE_LABELS[mode]}
+            </button>
+          ))}
+        </div>
+
+        <div className="skland-authorization-panel">
           {sklandLogin.mode === 'scan' && (
             <ScanModePanel
               busy={busy}
@@ -180,15 +174,13 @@ export default function SklandBindingDialog({
               canStartWithoutProfile={canStartWithoutProfile}
               state={sklandLogin}
               onStart={startSklandLogin}
-              onCheck={() => {
-                if (sklandLogin.scanId) void completeSklandLogin(sklandLogin.scanId)
-              }}
             />
           )}
           {sklandLogin.mode === 'manual' && (
             <ManualModePanel
               busy={busy}
               inputRef={credentialInputRef}
+              secondaryAction={hasAccountAction}
               onPreview={() => void previewCredential('manual')}
             />
           )}
@@ -196,6 +188,7 @@ export default function SklandBindingDialog({
             <BookmarkletModePanel
               busy={busy}
               inputRef={credentialInputRef}
+              secondaryAction={hasAccountAction}
               onPreview={() => void previewCredential('bookmarklet')}
               onMessage={setMessage}
             />
@@ -233,11 +226,7 @@ export default function SklandBindingDialog({
 
         </div>
         <div className="v2-modal-footer mt-5 flex flex-wrap justify-end gap-2">
-          {hasError && sklandLogin.mode === 'scan' && (
-            <button type="button" onClick={startSklandLogin} disabled={busy || (!profile && !canStartWithoutProfile)} className="tool-primary-action">
-              {copy.workspace.components_SklandBindingDialog_018}</button>
-          )}
-          {hasError && (
+          {hasError && sklandLogin.mode !== 'manual' && (
             <button type="button" onClick={() => selectMode('manual')} disabled={busy} className="tool-secondary-action">
               {copy.workspace.components_SklandBindingDialog_019}</button>
           )}
@@ -267,34 +256,22 @@ function ScanModePanel({
   canStartWithoutProfile,
   state,
   onStart,
-  onCheck,
 }: {
   busy: boolean
   profile: UserGameAccount | null
   canStartWithoutProfile: boolean
   state: SklandLoginState
   onStart: () => void
-  onCheck: () => void
 }) {
   const waiting = state.status === 'waiting' && Boolean(state.scanId && state.qrDataUrl)
   return (
-    <section className="tool-inset p-4">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h3 className="text-sm font-semibold text-ink-primary">{copy.workspace.components_SklandBindingDialog_025}</h3>
-          <p className="mt-1 text-sm leading-6 text-ink-secondary">{copy.workspace.components_SklandBindingDialog_026}</p>
-        </div>
-        <button type="button" onClick={onStart} disabled={busy || (!profile && !canStartWithoutProfile)} className="tool-primary-action">
-          {waiting ? copy.workspace.components_SklandBindingDialog_027 : copy.workspace.components_SklandBindingDialog_028}
-        </button>
-      </div>
-      {waiting && state.qrDataUrl && (
-        <div className="tool-inset mt-4 flex flex-col items-center gap-3 p-4">
-          <img src={state.qrDataUrl} alt={copy.workspace.components_SklandBindingDialog_029} className="skland-scan-code h-[240px] w-[240px] rounded-lg bg-white p-2" />
-          <button type="button" onClick={onCheck} disabled={busy} className="tool-secondary-action">
-            {copy.workspace.components_SklandBindingDialog_030}</button>
-        </div>
-      )}
+    <section className="skland-scan-panel">
+      <h3 className="text-base font-semibold text-ink-primary">{copy.workspace.components_SklandBindingDialog_025}</h3>
+      <p className="mt-2 text-sm leading-6 text-ink-secondary">{waiting ? copy.skland.scanReady : copy.workspace.components_SklandBindingDialog_026}</p>
+      {waiting && state.qrDataUrl && <img src={state.qrDataUrl} alt={copy.workspace.components_SklandBindingDialog_029} className="skland-scan-code h-[240px] w-[240px] rounded-lg bg-white p-2" />}
+      <button type="button" onClick={onStart} disabled={busy || (!profile && !canStartWithoutProfile)} className={waiting || state.status === 'confirm_required' || state.status === 'account_selection_required' ? 'tool-secondary-action' : 'tool-primary-action'}>
+        {waiting || state.status === 'error' ? copy.workspace.components_SklandBindingDialog_027 : copy.workspace.components_SklandBindingDialog_028}
+      </button>
     </section>
   )
 }
@@ -302,18 +279,17 @@ function ScanModePanel({
 function ManualModePanel({
   busy,
   inputRef,
+  secondaryAction,
   onPreview,
 }: {
   busy: boolean
   inputRef: RefObject<HTMLTextAreaElement | null>
+  secondaryAction: boolean
   onPreview: () => void
 }) {
   return (
-    <section className="tool-inset space-y-3 p-4">
-      <div>
-        <h3 className="text-sm font-semibold text-ink-primary">{copy.workspace.components_SklandBindingDialog_031}</h3>
-        <p className="mt-1 text-sm leading-6 text-ink-secondary">{copy.workspace.components_SklandBindingDialog_032}</p>
-      </div>
+    <section className="space-y-4">
+      <p className="text-sm leading-6 text-ink-secondary">{copy.workspace.components_SklandBindingDialog_032}</p>
       <div className="flex flex-wrap gap-2">
         <button type="button" onClick={() => window.open('https://www.skland.com/index', '_blank', 'noopener,noreferrer')} className="tool-secondary-action">
           {copy.workspace.components_SklandBindingDialog_033}</button>
@@ -340,7 +316,7 @@ function ManualModePanel({
       <textarea id="skland-manual-command" readOnly value={SKLAND_CONSOLE_CODE} rows={3} className="tool-field resize-y font-mono text-xs text-ink-secondary" />
       <label htmlFor="skland-manual-credential" className="block text-xs font-semibold text-ink-muted">{copy.workspace.components_SklandBindingDialog_036}</label>
       <textarea id="skland-manual-credential" ref={inputRef} rows={4} className="tool-field resize-y font-mono text-sm" placeholder={copy.workspace.components_SklandBindingDialog_037} />
-      <button type="button" onClick={onPreview} disabled={busy} className="tool-primary-action">
+      <button type="button" onClick={onPreview} disabled={busy} className={secondaryAction ? 'tool-secondary-action' : 'tool-primary-action'}>
         {copy.workspace.components_SklandBindingDialog_038}</button>
     </section>
   )
@@ -349,25 +325,22 @@ function ManualModePanel({
 function BookmarkletModePanel({
   busy,
   inputRef,
+  secondaryAction,
   onPreview,
   onMessage,
 }: {
   busy: boolean
   inputRef: RefObject<HTMLTextAreaElement | null>
   onPreview: () => void
+  secondaryAction: boolean
   onMessage: (message: string) => void
 }) {
   return (
-    <section className="tool-inset space-y-3 p-4">
-      <div>
-        <h3 className="text-sm font-semibold text-ink-primary">{copy.workspace.components_SklandBindingDialog_039}</h3>
-        <p className="mt-1 text-sm leading-6 text-ink-secondary">{copy.workspace.components_SklandBindingDialog_040}</p>
-      </div>
-      <div className="grid gap-2 sm:grid-cols-3">
-        <StepBox index="1" label={copy.workspace.components_SklandBindingDialog_041} />
-        <StepBox index="2" label={copy.workspace.components_SklandBindingDialog_042} />
-        <StepBox index="3" label={copy.workspace.components_SklandBindingDialog_043} />
-      </div>
+    <section className="space-y-4">
+      <p className="text-sm leading-6 text-ink-secondary">{copy.workspace.components_SklandBindingDialog_040}</p>
+      <ol className="list-decimal space-y-2 pl-5 text-sm leading-6 text-ink-secondary">
+        {[copy.workspace.components_SklandBindingDialog_041, copy.workspace.components_SklandBindingDialog_042, copy.workspace.components_SklandBindingDialog_043].map((label) => <li key={label}>{label}</li>)}
+      </ol>
       <div className="tool-inset border-brand-500/30 bg-brand-500/10 px-4 py-5 text-center">
         <a
           href={SKLAND_BOOKMARKLET}
@@ -393,7 +366,7 @@ function BookmarkletModePanel({
       <textarea id="skland-bookmarklet-script" readOnly value={SKLAND_BOOKMARKLET} rows={4} className="tool-field resize-y font-mono text-xs text-ink-secondary" />
       <label htmlFor="skland-bookmarklet-credential" className="block text-xs font-semibold text-ink-muted">{copy.workspace.components_SklandBindingDialog_052}</label>
       <textarea id="skland-bookmarklet-credential" ref={inputRef} rows={4} className="tool-field resize-y font-mono text-sm" placeholder={copy.workspace.components_SklandBindingDialog_053} />
-      <button type="button" onClick={onPreview} disabled={busy} className="tool-primary-action">
+      <button type="button" onClick={onPreview} disabled={busy} className={secondaryAction ? 'tool-secondary-action' : 'tool-primary-action'}>
         {copy.workspace.components_SklandBindingDialog_054}</button>
     </section>
   )
@@ -402,15 +375,15 @@ function BookmarkletModePanel({
 function PreviewPanel({ preview, status, isDepot, reauthorizing }: { preview: SklandPreview; status: SklandLoginState['status']; isDepot: boolean; reauthorizing: boolean }) {
   const isMismatch = status === 'account_mismatch'
   return (
-    <section className="tool-inset mt-5 p-4">
-      <p className="tool-status tool-status--current">{reauthorizing ? copy.skland.authorizedAccountPreview : copy.workspace.components_SklandBindingDialog_055}</p>
-      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+    <section className="skland-account-preview tool-inset mt-5 p-4">
+      <p className="text-sm font-semibold text-ink-primary">{reauthorizing ? copy.skland.authorizedAccountPreview : copy.workspace.components_SklandBindingDialog_055}</p>
+      <dl className="mt-4 grid gap-x-6 gap-y-4 sm:grid-cols-2">
         <InfoTile label={copy.workspace.components_SklandBindingDialog_056} value={preview.nickname} />
         <InfoTile label="UID" value={preview.uid} />
         <InfoTile label={copy.workspace.components_SklandBindingDialog_057} value={preview.channel_name} />
         {!reauthorizing && <InfoTile label={isDepot ? copy.workspace.components_SklandBindingDialog_058 : copy.workspace.components_SklandBindingDialog_059} value={`${preview.operator_count}${copy.workspace.components_SklandBindingDialog_060}`} />}
-      </div>
-      <p className={'tool-alert mt-3 ' + (isMismatch ? 'tool-alert--error' : 'tool-alert--warning')} role={isMismatch ? 'alert' : 'status'}>
+      </dl>
+      <p className={isMismatch ? 'tool-alert tool-alert--error mt-4' : 'mt-4 text-sm leading-6 text-ink-secondary'} role={isMismatch ? 'alert' : 'status'}>
         {isMismatch ? copy.workspace.components_SklandBindingDialog_061 : reauthorizing ? copy.skland.authorizationDescription : copy.workspace.components_SklandBindingDialog_062}
       </p>
     </section>
@@ -469,18 +442,9 @@ function AccountSelectionPanel({
 
 function InfoTile({ label, value }: { label: string; value: string }) {
   return (
-    <div className="tool-inset px-3 py-2">
-      <p className="text-xs font-semibold text-ink-muted">{label}</p>
-      <p className="mt-1 break-words text-sm font-semibold text-ink-primary">{value}</p>
-    </div>
-  )
-}
-
-function StepBox({ index, label }: { index: string; label: string }) {
-  return (
-    <div className="tool-inset px-3 py-2 text-sm text-ink-secondary">
-      <span className="block text-xs font-semibold text-ink-muted">{index}</span>
-      <span>{label}</span>
+    <div className="min-w-0">
+      <dt className="text-xs text-ink-secondary">{label}</dt>
+      <dd className="mt-1 break-words text-sm font-semibold text-ink-primary">{value}</dd>
     </div>
   )
 }
