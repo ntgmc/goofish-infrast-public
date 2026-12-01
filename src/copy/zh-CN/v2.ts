@@ -213,6 +213,14 @@ export const v2Copy = {
     unavailable: '这段动画暂时无法重播，请再次操作页面后重试。',
     hint: '操作页面即可捕获短动画。预览使用页面副本，切换页面后清空；减少动画会影响可捕获的效果。',
   },
+  profileExpiryPreview: {
+    title: '到期提醒预览',
+    description: '使用两天后到期的示例档案，检查维护卡和高级体验的提醒。',
+    paid: '预览维护卡到期提醒',
+    trial: '预览高级体验到期提醒',
+    profile: '示例档案',
+    notice: '预览模式：按钮仅关闭弹窗，可重复打开。',
+  },
   deploymentPreview: {
     title: '版本提示预览',
     description: '可反复查看更新与欢迎提示，使用本地更新记录。模拟刷新后会显示欢迎提示，并保留当前页面。',

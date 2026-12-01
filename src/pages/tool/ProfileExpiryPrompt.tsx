@@ -70,21 +70,42 @@ export default function ProfileExpiryPrompt({ userId, profiles, onOpenExport }: 
     }
   }
 
+  return <ProfileExpiryDialog
+    open={openKey === key}
+    displayName={profile.display_name || copy.dashboard.profile_expiry.unnamed}
+    expiresAt={expiresAt}
+    trial={isFreePreviewTrialActive(profile)}
+    onDismiss={dismiss}
+    onOpenExport={() => { dismiss(); onOpenExport(profile) }}
+  />
+}
+
+export function ProfileExpiryDialog({ open, displayName, expiresAt, trial, onDismiss, onOpenExport, previewNotice }: {
+  open: boolean
+  displayName: string
+  expiresAt: string
+  trial: boolean
+  onDismiss: () => void
+  onOpenExport: () => void
+  previewNotice?: string
+}) {
   return (
-    <Dialog open={openKey === key} onOpenChange={(open) => { if (!open) dismiss() }}>
-      <DialogContent showCloseButton closeLabel={copy.dashboard.profile_expiry.close}>
+    <Dialog open={open} onOpenChange={(next) => { if (!next) onDismiss() }}>
+      <DialogContent className="grid-cols-[minmax(0,1fr)]" showCloseButton closeLabel={copy.dashboard.profile_expiry.close}>
         <DialogTitle>{copy.dashboard.profile_expiry.title}</DialogTitle>
         <DialogDescription>
-          {(isFreePreviewTrialActive(profile) ? copy.dashboard.profile_expiry.trial_description : copy.dashboard.profile_expiry.description)(
-            profile.display_name || copy.dashboard.profile_expiry.unnamed,
-            formatShanghaiDateTime(expiresAt),
-          )}
+          {trial ? copy.dashboard.profile_expiry.trial_description(displayName, formatShanghaiDateTime(expiresAt)) : <>
+            {copy.dashboard.profile_expiry.description_before_expiry(displayName)}
+            <strong className="font-semibold text-ink-primary">{formatShanghaiDateTime(expiresAt)}</strong>
+            {copy.dashboard.profile_expiry.description_after_expiry}
+          </>}
         </DialogDescription>
+        {previewNotice && <p className="text-sm leading-6 text-ink-secondary" role="status">{previewNotice}</p>}
         <div className="mt-3 flex flex-wrap justify-end gap-3">
-          <button type="button" className="tool-secondary-action" onClick={dismiss}>
+          <button type="button" className="tool-secondary-action min-w-0 max-w-full whitespace-normal!" onClick={onDismiss}>
             {copy.dashboard.profile_expiry.dismiss}
           </button>
-          <button type="button" className="tool-primary-action" onClick={() => { dismiss(); onOpenExport(profile) }}>
+          <button type="button" className="tool-primary-action min-w-0 max-w-full whitespace-normal!" onClick={onOpenExport}>
             {copy.dashboard.profile_expiry.export}
           </button>
         </div>

@@ -39,7 +39,8 @@ export const dashboardCopy = {
   },
   profile_expiry: {
     title: "档案权益即将到期",
-    description: (name: string, expiresAt: string) => `「${name}」的付费权益将于 ${expiresAt}（北京时间）到期，之后自动恢复免费预览，已有记录保留。续期后可继续查看培养建议和使用付费导出功能。`,
+    description_before_expiry: (name: string) => `您的「${name}」付费权益将于 `,
+    description_after_expiry: '（北京时间） 到期。到期后将自动转为免费预览，已有记录仍会保留；续期后可继续查看培养建议并使用付费导出功能。',
     trial_description: (name: string, expiresAt: string) => `「${name}」的高级版体验将于 ${expiresAt}（北京时间）结束，之后可继续使用免费排班。请提前导出需要保留的高级版文件。`,
     unnamed: "限时 CDK 档案",
     dismiss: "今天不再提醒",

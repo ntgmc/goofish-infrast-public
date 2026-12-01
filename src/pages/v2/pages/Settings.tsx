@@ -6,6 +6,7 @@ import { useSiteFeatures } from '../../../lib/site-feature-context'
 import AppearanceSettings from '../AppearanceSettings'
 import { AnimationInspectorSetting } from '../AnimationInspector'
 import DeploymentPromptPreview from '../DeploymentPromptPreview'
+import ProfileExpiryPreview from '../ProfileExpiryPreview'
 import DebugModePanel from '../../../components/DebugModePanel'
 import QqBotSettingsPanel from '../../../components/QqBotSettingsPanel'
 import { useAccountSettings } from '../../../hooks/useAccountSettings'
@@ -41,7 +42,7 @@ export default function Settings({ session }: { session: V2Session }) {
           <button type="submit" className="v2-button v2-button-primary" disabled={model.loading} aria-busy={model.loading}>{model.loading ? labels.pages_tool_dashboard_SettingsSection_020 : labels.pages_tool_dashboard_SettingsSection_021}</button>
         </form>
       </section>
-      <section hidden={section !== 'preferences'}><SectionTitle title={text.preferences} /><div className="v2-preference-control v2-appearance-settings"><AppearanceSettings /><AnimationInspectorSetting /><DeploymentPromptPreview /></div><DebugModePanel /></section>
+      <section hidden={section !== 'preferences'}><SectionTitle title={text.preferences} /><div className="v2-preference-control v2-appearance-settings"><AppearanceSettings /><AnimationInspectorSetting /><DeploymentPromptPreview /><ProfileExpiryPreview /></div><DebugModePanel /></section>
       {features.qqbot && <section hidden={section !== 'notifications'}><QqBotSettingsPanel /></section>}
       <section hidden={section !== 'data'}>
         <AccountDataSettings model={model} />
