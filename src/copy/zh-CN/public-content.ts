@@ -45,6 +45,7 @@ export const publicContentCopy = {
   retired_commercial_disclosure: '商用主排班按成功任务计费；MaaTool 账号、CDK、档案和积分均不可转让或转售。',
   pricing_transfer_disclosure: 'MaaTool 账号、CDK 和档案均不可转让或转售。',
   legacy_pricing_account_rule: '30 天尝鲜维护包、90 天版本维护卡、365 天年度维护卡和终身卡 CDK 均仅用于一个游戏账号；绑定森空岛 UID 后不支持自行更换。',
+  legacy_profile_expiry_answer: '30 天、90 天和 365 天维护卡为一次性预付，不自动续费。维护卡或高级体验到期后自动恢复免费预览权限，已有档案和排班记录保留，可查看免费预览内容。培养建议和完整计算数据需续期后查看；MAA JSON 导出需有效付费权益或导出体验券。续期方式可通过网站反馈咨询。终身卡用于服务持续提供且授权正常时，长期维护同一游戏账号。',
   legacy_pricing_prepaid_rule: '30 天、90 天和 365 天维护包均为一次性预付，不自动续费；终身卡指在服务持续提供且授权正常的前提下长期维护同一账号。',
   legacy_pricing_anomaly_rule: '干员归属、练度或干员池出现异常变化时可能先拦截；重复异常可能冻结档案。',
   legacy_pricing_review_rule: '干员数据误拦截需要通过 MaaTool 官方 QQ 群人工核验。',

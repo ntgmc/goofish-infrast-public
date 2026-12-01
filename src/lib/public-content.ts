@@ -3,7 +3,7 @@ import { copy } from '../copy/index'
 import { getSku, productPolicies } from './product-catalog'
 
 export const PUBLIC_CONTENT_VERSION = 1 as const
-export const PUBLIC_CONTENT_DEFAULTS_REVISION = 21 as const
+export const PUBLIC_CONTENT_DEFAULTS_REVISION = 22 as const
 export const PUBLIC_PRICING_PLAN_IDS = [
   'free_preview',
   'single_account_monthly',
@@ -490,6 +490,11 @@ export function resolvePublicContentSettings(value: unknown): { content: PublicC
       return previous && current && item.question === previous.question && item.answer === previous.answer && item.action === current.action
         ? { ...item, question: current.question, answer: current.answer } : item
     })
+  }
+  if (storedDefaultsRevision < 22) {
+    migratedDraft.faq.items = migratedDraft.faq.items.map((item) => item.id === 'profile-expiry'
+      && item.answer === copy.publicContent.legacy_profile_expiry_answer
+      ? { ...item, answer: DEFAULT_PUBLIC_CONTENT_DRAFT.faq.items.find((entry) => entry.id === item.id)!.answer } : item)
   }
   return {
     content: {

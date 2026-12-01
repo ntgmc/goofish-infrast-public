@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({
   grantItemInTransaction: vi.fn(),
   listInventory: vi.fn(),
   redeemCdkAtomically: vi.fn(),
+  redeemCdkForExistingProfile: vi.fn(),
+  redeemProfileCdk: vi.fn(),
   requireUserSession: vi.fn(),
 }))
 
@@ -38,9 +40,9 @@ vi.mock('./user-auth', () => ({
     status,
     headers: { 'Content-Type': 'application/json' },
   }),
-  redeemProfileCdk: vi.fn(),
+  redeemProfileCdk: mocks.redeemProfileCdk,
   requireUserSession: mocks.requireUserSession,
-  upgradePreviewProfileWithCdk: vi.fn(),
+  redeemCdkForExistingProfile: mocks.redeemCdkForExistingProfile,
 }))
 
 import userCdkHandler from './user-cdk'
@@ -68,6 +70,20 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers())
 
 describe('user CDK redemption', () => {
+  it('redeems against the selected paid profile and returns its updated authorization', async () => {
+    mocks.getValidatedJson.mockResolvedValue({ cdk: 'renew-code', profile_id: 'paid-profile', idempotency_key: 'renew-request' })
+    mocks.findCdkRecordByCode.mockResolvedValue({ record: { cdk_type: 'profile' } })
+    mocks.redeemCdkForExistingProfile.mockResolvedValue({ ok: true, profile: { id: 'paid-profile' } })
+    mocks.buildAuthPayload.mockResolvedValue({ active_profile: { id: 'paid-profile', expires_at: '2099-02-01' } })
+    const response = await userCdkHandler(request())
+    expect(response.status).toBe(200)
+    expect(mocks.redeemCdkForExistingProfile).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'user-1' }), 'paid-profile', 'renew-code', undefined, undefined, 'renew-request',
+    )
+    expect(mocks.redeemProfileCdk).not.toHaveBeenCalled()
+    await expect(response.json()).resolves.toMatchObject({ redemption_type: 'profile', auth: { active_profile: { id: 'paid-profile', expires_at: '2099-02-01' } } })
+  })
+
   it('directs balance CDKs to AI credits without claiming them', async () => {
     mocks.findCdkRecordByCode.mockResolvedValue({ key: 'cdk/balance.json', codeHash: 'b'.repeat(64), record: { cdk_type: 'balance' } })
     const response = await userCdkHandler(request())

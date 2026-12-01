@@ -17,7 +17,7 @@ import {
   redeemProfileCdk,
   requireUserSession,
   toPublicUser,
-  upgradePreviewProfileWithCdk,
+  redeemCdkForExistingProfile,
 } from './user-auth'
 import { getFreePreviewTrial } from '../free-preview-trial'
 import { requestSchemas } from '../security/request-policy'
@@ -63,7 +63,7 @@ export default async (req: Request): Promise<Response> => {
       if (req.method !== 'POST') return jsonResponse({ error: 'Method not allowed' }, 405)
       const body = await getValidatedJson(req, requestSchemas.profileRedeem)
       const redeemed = typeof body.profile_id === 'string' && body.profile_id.trim()
-        ? await upgradePreviewProfileWithCdk(auth.user, body.profile_id, body.cdk, body.display_name, body.note, req.headers.get('Idempotency-Key'))
+        ? await redeemCdkForExistingProfile(auth.user, body.profile_id, body.cdk, body.display_name, body.note, req.headers.get('Idempotency-Key'))
         : await redeemProfileCdk(auth.user, body.cdk, body.display_name, body.note, req.headers.get('Idempotency-Key'))
       if (!redeemed.ok) return jsonResponse({ error: redeemed.message }, redeemed.status)
       return jsonResponse(await buildAuthPayload(auth.user, redeemed.profile.id))

@@ -258,6 +258,15 @@ export const v2Copy = {
     pricing: '查看价格与权益',
     newProfile: '为其他游戏账号兑换新档案',
   },
+  profileRenewal: {
+    title: '续期当前高级版',
+    description: '使用同等级维护卡续期，剩余时长自动累加；终身卡可改为长期有效。原档案的干员、绑定、配置和历史排班保留。',
+    action: '兑换并续期',
+    cdkLabel: '续期 CDK',
+    validity: (expiresAt: string, expired: boolean) => expired ? `已于 ${expiresAt} 到期，新卡时长从本次兑换起算。` : `当前有效期至 ${expiresAt}，新卡时长从此时间继续累加。`,
+    failed: '暂时无法续期，请稍后重试。',
+    unavailable: '请选择可用的限时高级版档案后续期。',
+  },
   settings: '账号设置',
   appearance: {
     title: '外观与动画',

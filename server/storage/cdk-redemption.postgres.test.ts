@@ -22,7 +22,7 @@ import {
 } from './user-store'
 import { hashCdk, isProfileCdkRecord, type CdkRecord, type LegacyProfileCdkRecord } from '../handlers/license-utils'
 import { resolveProfileAuthorization } from '../handlers/profile-authorization'
-import { redeemProfileCdk, upgradePreviewProfileWithCdk } from '../handlers/user-auth'
+import { redeemProfileCdk, redeemCdkForExistingProfile } from '../handlers/user-auth'
 import { adjustBalance, applyBalanceChangeInTransaction, BalanceError, createBalanceRequestHash, getBalanceSummary, releaseScheduleBalanceInTransaction, reserveScheduleBalanceInTransaction, reverseQualificationCredit, settleScheduleBalanceInTransaction } from './balance-store'
 import { getMeteredScheduleQuote } from '../../src/lib/metered-billing'
 import { batchArchiveCommercialProfiles, createCommercialProfile, createOrConvertMeteredPersonal, deleteCommercialProfile, listCommercialProfiles, patchCommercialProfile, updateCommercialAccount } from './metered-profile-store'
@@ -196,7 +196,7 @@ describe('CDK redemption PostgreSQL concurrency', () => {
         profile_duration: duration, profile_expires_at: expiresAt, status: 'unused', created_at: now, used_at: null,
         order_note: null, license_order_hash: null, operator_count: null, config_desc: null,
       })
-      const redeem = () => upgradePreviewProfileWithCdk(user, profileId, code, undefined, undefined, 'archive-gift')
+      const redeem = () => redeemCdkForExistingProfile(user, profileId, code, undefined, undefined, 'archive-gift')
       const results = await Promise.all([redeem(), redeem()])
       expect(results.every((result) => result.ok)).toBe(true)
       expect(results[0]).toEqual(results[1])

@@ -2251,7 +2251,7 @@ describe('V2 feature continuity', () => {
     expect(await screen.findByRole('link', { name: copy.public.pricing_choice.manage_action })).toHaveAttribute('href', '/v2?section=profiles&profile_id=profile-1')
     expect(screen.queryByRole('link', { name: copy.public.pricing_choice.free_action })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: copy.public.purchase.upgrade_redeem })).not.toBeInTheDocument()
-    if (state === 'term' || state === 'expired') expect(screen.getByRole('link', { name: copy.public.pricing_choice.renew_action })).toBeVisible()
+    if (state === 'term' || state === 'expired') expect(screen.getByRole('link', { name: copy.public.pricing_choice.renew_action })).toHaveAttribute('href', '/v2?section=add-account&profile_id=profile-1&mode=renew')
     if (state === 'expired') expect(screen.getByRole('region', { name: copy.public.pricing_choice.current_profile })).toHaveTextContent('已于')
     if (state === 'lifetime') expect(within(screen.getByRole('region', { name: copy.public.pricing_choice.current_profile })).getByText(copy.public.pricing_choice.lifetime_card)).toBeVisible()
     if (state === 'frozen-free') expect(screen.queryByRole('region', { name: copy.public.pricing_choice.current_profile })).not.toBeInTheDocument()
@@ -2458,9 +2458,10 @@ describe('V2 feature continuity', () => {
     await waitFor(() => expect(screen.getByTestId('route-location')).toHaveTextContent('section=profiles&profile_id=profile-1'))
   })
 
-  it('keeps failed upgrade input and reuses the request key when retrying an unknown result', async () => {
+  it.each(['upgrade', 'renew'] as const)('keeps failed %s input and reuses the request key when retrying an unknown result', async (mode) => {
     connect()
-    session.activeProfile!.kind = 'free_preview'
+    session.activeProfile!.kind = mode === 'upgrade' ? 'free_preview' : 'cdk'
+    session.activeProfile!.expires_at = '2099-01-01T00:00:00Z'
     const requests: Array<Record<string, string>> = []
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
       if (String(url) !== '/api/user/cdk/redeem') return Response.json({ notifications: [], unread_count: 0, next_cursor: null })
@@ -2468,22 +2469,57 @@ describe('V2 feature continuity', () => {
       return Response.json({ error: '暂时无法确认兑换结果，请重试。' }, { status: 503 })
     })
     const user = userEvent.setup()
-    mount('/v2?section=add-account&profile_id=profile-1&mode=upgrade')
-    const form = within(await screen.findByRole('form', { name: copy.v2.profileUpgrade.title }))
-    const input = form.getByRole('textbox', { name: copy.workspace.pages_tool_WorkspaceSetupPage_054 })
+    mount(`/v2?section=add-account&profile_id=profile-1&mode=${mode}`)
+    const form = within(await screen.findByRole('form', { name: mode === 'renew' ? copy.v2.profileRenewal.title : copy.v2.profileUpgrade.title }))
+    const submitName = mode === 'renew' ? copy.v2.profileRenewal.action : copy.workspace.pages_tool_WorkspaceSetupPage_056
+    const input = form.getByRole('textbox', { name: mode === 'renew' ? copy.v2.profileRenewal.cdkLabel : copy.workspace.pages_tool_WorkspaceSetupPage_054 })
     await user.type(input, 'MAA-RETRY')
     for (let index = 0; index < 2; index++) {
-      await user.click(form.getByRole('button', { name: copy.workspace.pages_tool_WorkspaceSetupPage_056 }))
+      await user.click(form.getByRole('button', { name: submitName }))
       expect(await form.findByRole('alert')).toBeVisible()
       expect(input).toHaveValue('MAA-RETRY')
     }
     expect(requests).toHaveLength(2)
     expect(requests[0]).toEqual(requests[1])
     await user.type(input, '-CHANGED')
-    await user.click(form.getByRole('button', { name: copy.workspace.pages_tool_WorkspaceSetupPage_056 }))
+    await user.click(form.getByRole('button', { name: submitName }))
     await waitFor(() => expect(requests).toHaveLength(3))
     expect(requests[2].idempotency_key).not.toBe(requests[0].idempotency_key)
     expect(session.applyAuthPayload).not.toHaveBeenCalled()
+  })
+
+  it.each(['2099-01-01T00:00:00Z', '2020-01-01T00:00:00Z'])('renews the existing paid profile from pricing with expiry %s', async (expiresAt) => {
+    connect()
+    session.activeProfile!.expires_at = expiresAt
+    const renewed = { ...session.activeProfile!, expires_at: '2099-02-01T00:00:00Z' }
+    const payload = { user: session.user!, profiles: [renewed], active_profile: renewed, workspace: session.workspace }
+    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => Response.json(String(url) === '/api/user/cdk/redeem'
+      ? { redemption_type: 'profile', auth: payload } : { notifications: [], unread_count: 0, next_cursor: null }))
+    const user = userEvent.setup()
+    mount('/v2?section=pricing&profile_id=profile-1')
+    await user.click(await screen.findByRole('link', { name: copy.public.pricing_choice.renew_action }))
+    const form = within(await screen.findByRole('form', { name: copy.v2.profileRenewal.title }))
+    expect(form.getByText(/新卡时长从/)).toBeVisible()
+    expect(screen.queryByRole('textbox', { name: 'CDK' })).not.toBeInTheDocument()
+    await user.type(form.getByRole('textbox', { name: copy.v2.profileRenewal.cdkLabel }), 'MAA-RENEW')
+    await user.click(form.getByRole('button', { name: copy.v2.profileRenewal.action }))
+    await waitFor(() => expect(session.applyAuthPayload).toHaveBeenCalledWith(payload))
+    expect(session.flushConfigSave).toHaveBeenCalledOnce()
+    const request = fetch.mock.calls.find(([url]) => String(url) === '/api/user/cdk/redeem')!
+    expect(JSON.parse(request[1]!.body as string)).toEqual({ profile_id: 'profile-1', cdk: 'MAA-RENEW', idempotency_key: expect.any(String) })
+    await waitFor(() => expect(screen.getByTestId('route-location')).toHaveTextContent('section=profiles&profile_id=profile-1'))
+  })
+
+  it.each(['lifetime', 'frozen', 'archived', 'disabled'] as const)('prevents the %s renewal path from creating another profile', async (state) => {
+    connect()
+    session.activeProfile!.expires_at = state === 'lifetime' ? null : '2099-01-01T00:00:00Z'
+    if (state === 'frozen') session.activeProfile!.status = 'frozen'
+    if (state === 'archived') session.activeProfile!.archived_at = '2026-01-01T00:00:00Z'
+    if (state === 'disabled') mocks.features.mockReturnValue({ status: 'ready', features: { ...DEFAULT_SITE_FEATURES, cdk_redemption: false }, retry: vi.fn() })
+    mount('/v2?section=add-account&profile_id=profile-1&mode=renew')
+    expect(await screen.findByText(state === 'disabled' ? copy.public.pricing_redemption.unavailable : copy.v2.profileRenewal.unavailable)).toBeVisible()
+    expect(screen.queryByRole('textbox', { name: 'CDK' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('form', { name: copy.v2.profileRenewal.title })).not.toBeInTheDocument()
   })
 
   it('stops upgrade when the current configuration cannot be saved', async () => {

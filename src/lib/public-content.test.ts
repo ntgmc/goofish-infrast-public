@@ -11,6 +11,19 @@ import {
 } from './public-content'
 
 describe('public content settings', () => {
+  it('updates the saved default renewal instructions while preserving custom answers and removed FAQs', () => {
+    const stored = { ...cloneDefaultPublicContentSettings(), defaults_revision: 21 }
+    const expiry = stored.faq.items.find((item) => item.id === 'profile-expiry')!
+    expiry.answer = copy.publicContent.legacy_profile_expiry_answer
+    expect(normalizePublicContentSettings(stored).faq.items.find((item) => item.id === expiry.id)?.answer)
+      .toBe(DEFAULT_PUBLIC_CONTENT_DRAFT.faq.items.find((item) => item.id === expiry.id)!.answer)
+    expect(expiry.answer).toBe(copy.publicContent.legacy_profile_expiry_answer)
+    expiry.answer = '自定义续期指引'
+    expect(normalizePublicContentSettings(stored).faq).toEqual(stored.faq)
+    stored.faq.items = stored.faq.items.filter((item) => item.id !== expiry.id)
+    expect(normalizePublicContentSettings(stored).faq).toEqual(stored.faq)
+  })
+
   it('updates saved help defaults while preserving order, removed entries, and unrelated settings', () => {
     const stored = { ...cloneDefaultPublicContentSettings(), defaults_revision: 20, updated_at: '2026-11-28T00:00:00.000Z' }
     for (const previous of copy.publicContent.legacy_help_faq) {
