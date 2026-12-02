@@ -1,4 +1,6 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from 'node:crypto'
+import { z } from 'zod'
+import { endfieldRoleSchema, type EndfieldRole } from '../../src/lib/skland-attendance'
 import type { LicenseOperator } from '../../src/lib/types'
 import { fetchSkland, getSklandRegionOptions, SklandConnectorError } from '../skland-transport'
 import type { SklandRegion } from '../../src/lib/skland-region'
@@ -457,6 +459,34 @@ export class SklandClient {
     return getEnvelopeData(data, '森空岛签到失败，请稍后重试。')
   }
 
+  async getEndfieldRoles(): Promise<EndfieldRole[]> {
+    const data = getEnvelopeData(await this.getSigned<ApiEnvelope>('/api/v1/game/player/binding'), '读取终末地角色失败，请稍后重试。')
+    const list = z.object({ list: z.array(z.object({ appCode: z.string(), bindingList: z.array(z.unknown()) })) }).safeParse(data)
+    if (!list.success) throw new SklandClientError('request_failed', '终末地角色列表暂时无法确认，请稍后重试。')
+    const roles = new Map<string, EndfieldRole>()
+    for (const app of list.data.list.filter((entry) => entry.appCode === 'endfield')) {
+      const parsed = z.array(z.object({ gameId: z.number().int().positive(), isDelete: z.boolean().optional(), roles: z.array(endfieldRoleSchema.omit({ gameId: true }).extend({ isBanned: z.boolean().optional() })) })).safeParse(app.bindingList)
+      if (!parsed.success) throw new SklandClientError('request_failed', '终末地角色信息暂时无法确认，请稍后重试。')
+      for (const binding of parsed.data) {
+        if (binding.isDelete) continue
+        for (const role of binding.roles) {
+          if (!role.isBanned) roles.set(`${binding.gameId}:${role.roleId}:${role.serverId}`, { gameId: binding.gameId, roleId: role.roleId, serverId: role.serverId, nickname: role.nickname, serverName: role.serverName })
+        }
+      }
+    }
+    return [...roles.values()]
+  }
+
+  async getEndfieldAttendance(role: EndfieldRole): Promise<unknown> {
+    return getEnvelopeData(await this.getSigned<ApiEnvelope>('/api/v1/game/endfield/attendance', '', 'GET', { 'sk-game-role': `${role.gameId}_${role.roleId}_${role.serverId}` }), '读取终末地签到状态失败，请稍后重试。')
+  }
+
+  async attendEndfield(role: EndfieldRole): Promise<unknown> {
+    const data = await this.getSigned<ApiEnvelope>('/api/v1/game/endfield/attendance', '', 'POST', { 'sk-game-role': `${role.gameId}_${role.roleId}_${role.serverId}`, referer: 'https://game.skland.com/', origin: 'https://game.skland.com' })
+    if (data.code !== 0 && /重复签到|已经?签到|签到过|请勿重复/.test(String(data.message))) return { already: true }
+    return getEnvelopeData(data, '终末地签到失败，请稍后重试。')
+  }
+
   private async refreshToken(): Promise<void> {
     const timestamp = `${Math.floor(Date.now() / 1000)}`
     const sign = generateSklandSign('', '/api/v1/auth/refresh', '', timestamp)
@@ -469,7 +499,7 @@ export class SklandClient {
     this.timestamp = stringValue(data.timestamp) || timestamp
   }
 
-  private async getSigned<T>(path: string, query = '', method: 'GET' | 'POST' = 'GET'): Promise<T> {
+  private async getSigned<T>(path: string, query = '', method: 'GET' | 'POST' = 'GET', headers: Record<string, string> = {}): Promise<T> {
     if (!this.token) {
       this.tokenRequest ??= this.refreshToken().finally(() => { this.tokenRequest = null })
       await this.tokenRequest
@@ -485,6 +515,7 @@ export class SklandClient {
           ...this.baseHeaders(timestamp, sign),
           cred: this.cred,
           token: this.token,
+          ...headers,
         },
       }, this.region)
     } catch (error) {

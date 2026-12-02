@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { attendanceDay } from '../src/lib/skland-attendance'
-import { attendanceRetryAt, attendanceScheduledAt, readAttendanceResult, readAttendanceStatus } from './skland-attendance-policy'
+import { attendanceDay, attendanceRequestSchema } from '../src/lib/skland-attendance'
+import { attendanceRetryAt, attendanceScheduledAt, readAttendanceResult, readAttendanceStatus, readEndfieldAttendanceResult, readEndfieldAttendanceStatus } from './skland-attendance-policy'
 
 describe('attendance upstream day and response boundaries', () => {
   it('uses Beijing midnight independently of the host timezone', () => {
@@ -15,6 +15,20 @@ describe('attendance upstream day and response boundaries', () => {
     expect(readAttendanceResult({})).toEqual({ already: false, awards: null })
     expect(readAttendanceResult({ awards: [{ resource: { name: '龙门币' }, count: 1000 }] }).awards).toEqual([{ name: '龙门币', count: 1000 }])
     expect(() => readAttendanceResult({ awards: [{ resource: { name: '龙门币' }, count: -1 }] })).toThrow()
+  })
+  it('requires explicit consent for Endfield automation and leaves legacy enables opted out', () => {
+    expect(attendanceRequestSchema.parse({ action: 'enable', profile_id: 'profile', consent: true })).toMatchObject({ endfield_enabled: false })
+    for (const input of [{ action: 'endfield', profile_id: 'profile', enabled: true }, { action: 'endfield', profile_id: 'profile', enabled: true, consent: false }]) expect(attendanceRequestSchema.safeParse(input).success).toBe(false)
+    expect(attendanceRequestSchema.parse({ action: 'endfield', profile_id: 'profile', enabled: true, consent: true })).toMatchObject({ enabled: true })
+  })
+  it('validates Endfield completion and reads only returned award IDs', () => {
+    expect(readEndfieldAttendanceStatus({ hasToday: true })).toEqual({ already: true, awards: null })
+    expect(readEndfieldAttendanceStatus({ hasToday: false }).already).toBe(false)
+    for (const invalid of [null, {}, { hasToday: 'true' }]) expect(() => readEndfieldAttendanceStatus(invalid)).toThrow()
+    expect(readEndfieldAttendanceResult({ awardIds: [{ id: 'today' }], resourceInfoMap: { today: { name: '嵌晶玉', count: 200 }, tomorrow: { name: '折金票', count: 1000 } } })).toEqual({ already: false, awards: [{ name: '嵌晶玉', count: 200 }] })
+    expect(readEndfieldAttendanceResult({ already: true })).toEqual({ already: true, awards: null })
+    expect(readEndfieldAttendanceResult({ awardIds: [{ id: 'unknown' }] }).awards).toBeNull()
+    for (const invalid of [{}, { awardIds: null }, { awardIds: [], resourceInfoMap: { invalid: { name: 'reward', count: -1 } } }]) expect(() => readEndfieldAttendanceResult(invalid)).toThrow()
   })
   it('spreads a stable UID across the agreed execution window', () => {
     const first = attendanceScheduledAt('user', 'uid', '2026-12-02')

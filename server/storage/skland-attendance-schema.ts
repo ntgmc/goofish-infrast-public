@@ -28,17 +28,25 @@ CREATE TABLE IF NOT EXISTS skland_attendance_days (
   awards_json JSONB,
   PRIMARY KEY(user_id, uid, day)
 );
+ALTER TABLE skland_attendance_settings ADD COLUMN IF NOT EXISTS endfield_enabled BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE skland_attendance_settings ADD COLUMN IF NOT EXISTS endfield_enabled_at TIMESTAMPTZ;
+ALTER TABLE skland_attendance_days ADD COLUMN IF NOT EXISTS game TEXT NOT NULL DEFAULT 'arknights' CHECK(game IN ('arknights','endfield'));
+ALTER TABLE skland_attendance_days ADD COLUMN IF NOT EXISTS roles_json JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE skland_attendance_days DROP CONSTRAINT IF EXISTS skland_attendance_days_state_check;
+ALTER TABLE skland_attendance_days ADD CONSTRAINT skland_attendance_days_state_check CHECK(state IN ('pending','running','success','already','retrying','failed','missed','needs_action','skipped'));
+ALTER TABLE skland_attendance_days DROP CONSTRAINT IF EXISTS skland_attendance_days_pkey;
+ALTER TABLE skland_attendance_days ADD PRIMARY KEY(user_id,uid,day,game);
 CREATE INDEX IF NOT EXISTS idx_skland_attendance_enabled ON skland_attendance_settings(user_id,uid) WHERE enabled;
 CREATE INDEX IF NOT EXISTS idx_skland_attendance_history ON skland_attendance_days(user_id,uid,day DESC);
 CREATE OR REPLACE FUNCTION invalidate_skland_attendance_profile() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF TG_OP = 'DELETE' THEN
-    UPDATE skland_attendance_settings SET enabled=false,requires_confirmation=false,pause_reason='执行档案已删除，请重新开启。',updated_at=now() WHERE profile_id=OLD.id;
+    UPDATE skland_attendance_settings SET enabled=false,endfield_enabled=false,endfield_enabled_at=null,requires_confirmation=false,pause_reason='执行档案已删除，请重新开启。',updated_at=now() WHERE profile_id=OLD.id;
     RETURN OLD;
   END IF;
   IF OLD.record_json->'skland_binding'->>'uid' IS DISTINCT FROM NEW.record_json->'skland_binding'->>'uid'
      OR (coalesce(OLD.record_json->'skland_binding'->>'encrypted_cred','')<>'' AND coalesce(NEW.record_json->'skland_binding'->>'encrypted_cred','')='') THEN
-    UPDATE skland_attendance_settings SET enabled=false,requires_confirmation=false,pause_reason='森空岛授权已清除，请重新开启。',updated_at=now() WHERE profile_id=OLD.id;
+    UPDATE skland_attendance_settings SET enabled=false,endfield_enabled=false,endfield_enabled_at=null,requires_confirmation=false,pause_reason='森空岛授权已清除，请重新开启。',updated_at=now() WHERE profile_id=OLD.id;
   ELSIF NEW.status<>'active' OR NEW.archived_at IS NOT NULL THEN
     UPDATE skland_attendance_settings SET requires_confirmation=true,pause_reason='执行档案不可用，恢复后请重新开启。',issue_since=coalesce(issue_since,now()),updated_at=now() WHERE profile_id=OLD.id AND enabled;
   ELSIF NEW.record_json->'skland_binding'->>'credential_status'='invalid' THEN

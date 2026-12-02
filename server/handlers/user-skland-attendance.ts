@@ -1,6 +1,6 @@
 import { attendanceRequestSchema } from '../../src/lib/skland-attendance'
 import { getValidatedJson } from '../security/request-validation'
-import { configureAttendance, executeAttendance, getAttendanceStatus } from '../skland-attendance'
+import { configureAttendance, configureEndfieldAttendance, executeAttendance, getAttendanceStatus } from '../skland-attendance'
 import { AttendanceError } from '../skland-attendance-policy'
 import { jsonResponse, requireUserSession } from './user-auth'
 
@@ -16,8 +16,9 @@ export default async function sklandAttendanceHandler(req: Request): Promise<Res
       const body = await getValidatedJson(req, attendanceRequestSchema)
       profileId = body.profile_id
       if (body.action === 'disable') await configureAttendance(auth.user.id, profileId, false)
+      else if (body.action === 'endfield') await configureEndfieldAttendance(auth.user.id, profileId, body.enabled)
       else {
-        if (body.action === 'enable') await configureAttendance(auth.user.id, profileId, true)
+        if (body.action === 'enable') await configureAttendance(auth.user.id, profileId, true, body.endfield_enabled)
         await executeAttendance(auth.user.id, profileId, body.action === 'enable' ? 'automatic' : 'manual')
       }
     } else return jsonResponse({ error: '不支持的请求方式。' }, 405)

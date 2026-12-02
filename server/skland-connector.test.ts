@@ -138,19 +138,48 @@ describe('Skland login and import transport', () => {
     await client.getCultivateCharacter('connector-test-character')
     await client.getAttendance('123')
     await client.attend('123')
-    expect(upstream).toHaveBeenCalledTimes(13)
+    await client.getEndfieldRoles()
+    const role = { gameId: 3, roleId: '456', serverId: '1', nickname: '管理员', serverName: '官服' }
+    await client.getEndfieldAttendance(role)
+    await client.attendEndfield(role)
+    expect(upstream).toHaveBeenCalledTimes(16)
     const paths = upstream.mock.calls.map(([input]) => new URL(String(input)).pathname)
-    expect(new Set(paths).size).toBe(12)
+    expect(new Set(paths).size).toBe(13)
     expect(upstream.mock.calls.find(([input]) => String(input).includes('/game/player/info'))?.[1]).toMatchObject({
       headers: { cred: 'user-cred', token: 'signing-token', sign: expect.any(String) }, redirect: 'error',
     })
     const outgoing = vi.mocked(globalThis.fetch).mock.calls.filter(([input]) => String(input).startsWith(base))
-    expect(outgoing).toHaveLength(region === 'local' ? 0 : 13)
+    expect(outgoing).toHaveLength(region === 'local' ? 0 : 16)
     const attendanceRequest = upstream.mock.calls.find(([input, init]) => String(input).includes('/game/attendance') && init?.method === 'POST')?.[1]
     expect(attendanceRequest).toMatchObject({ method: 'POST', body: JSON.stringify({ gameId: 1, uid: '123' }) })
     expect(new Headers(attendanceRequest?.headers).get('content-type')).toBe('application/json')
     expect(new Headers(attendanceRequest?.headers).get('sign')).toBeTruthy()
+    const endfield = upstream.mock.calls.filter(([input]) => String(input).includes('/endfield/attendance'))
+    expect(endfield.map(([, init]) => init?.method)).toEqual(['GET', 'POST'])
+    for (const [, init] of endfield) {
+      expect(new Headers(init?.headers).get('sk-game-role')).toBe('3_456_1')
+      expect(new Headers(init?.headers).get('sign')).toBeTruthy()
+      expect(new Headers(init?.headers).get('cred')).toBe('user-cred')
+    }
+    expect(endfield[1][1]?.body).toBe('')
+    expect(new Headers(endfield[1][1]?.headers).get('origin')).toBe('https://game.skland.com')
     expect(outgoing.every(([input]) => String(input) === `${base}/request`)).toBe(true)
+  })
+})
+
+describe('Endfield binding discovery', () => {
+  const role = { serverId: '1', serverName: '官服', roleId: '456', nickname: '管理员' }
+  it.each([
+    { list: [], expected: [] },
+    { list: [{ appCode: 'arknights', bindingList: [{ uid: '123' }] }], expected: [] },
+    { list: [{ appCode: 'endfield', bindingList: [{ gameId: 3, roles: [role, role, { ...role, roleId: 'banned', isBanned: true }] }, { gameId: 3, isDelete: true, roles: [{ ...role, roleId: 'deleted' }] }] }], expected: [{ gameId: 3, ...role }] },
+  ])('discovers only usable distinct Endfield roles: %j', async ({ list, expected }) => {
+    upstream.mockImplementation(async (input) => Response.json({ code: 0, message: 'OK', data: String(input).includes('/binding') ? { list } : { token: 'signing-token' } }))
+    expect(await new SklandClient('user-cred').getEndfieldRoles()).toEqual(expected)
+  })
+  it('does not treat malformed role data as an unbound account', async () => {
+    upstream.mockImplementation(async (input) => Response.json({ code: 0, message: 'OK', data: String(input).includes('/binding') ? { list: [{ appCode: 'endfield', bindingList: [{ gameId: 3 }] }] } : { token: 'signing-token' } }))
+    await expect(new SklandClient('user-cred').getEndfieldRoles()).rejects.toMatchObject({ code: 'request_failed' })
   })
 })
 

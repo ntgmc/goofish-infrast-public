@@ -28,9 +28,10 @@ export async function runAttendanceMaintenance(now = new Date()): Promise<void> 
   await withPostgresAdvisoryLock('skland-attendance-maintenance', async () => {
     const day = attendanceDay(now)
     await query('delete from skland_attendance_days where day < $1::date-9', [day])
-    await query(`insert into skland_attendance_days(user_id,uid,day,state,error)
-      select s.user_id,s.uid,d::date,'missed','当天未完成签到。' from skland_attendance_settings s
-      cross join lateral generate_series(greatest((s.enabled_at at time zone 'Asia/Shanghai')::date,$1::date-9),$1::date-1,interval '1 day') d
+    await query(`insert into skland_attendance_days(user_id,uid,day,game,state,error)
+      select s.user_id,s.uid,d::date,g.game,'missed','当天未完成签到。' from skland_attendance_settings s
+      cross join lateral (select 'arknights' as game,s.enabled_at as since union all select 'endfield',s.endfield_enabled_at where s.endfield_enabled) g
+      cross join lateral generate_series(greatest((g.since at time zone 'Asia/Shanghai')::date,$1::date-9),$1::date-1,interval '1 day') d
       where s.enabled and s.enabled_at is not null on conflict do nothing`, [day])
     const settings = await query<{ user_id: string; uid: string; profile_id: string | null }>('select user_id,uid,profile_id from skland_attendance_settings where enabled order by last_request_at nulls first,user_id,uid')
     for (const entry of settings.rows) {
@@ -48,14 +49,15 @@ export async function runAttendanceMaintenance(now = new Date()): Promise<void> 
         }
         const resumed = await query('update skland_attendance_settings set service_paused_at=null where user_id=$1 and uid=$2 and service_paused_at is not null returning uid', [entry.user_id, entry.uid])
         if (!await reconcileAttendance(entry.user_id, entry.uid)) continue
-        const today = (await readAttendanceDays(entry.user_id, entry.uid, now)).find((row) => row.day === day)
-        if (attendanceComplete(today) || (today?.auto_attempts ?? 0) >= 4) continue
-        if (today?.state === 'running' && today.attempted_at && Date.parse(today.attempted_at) > now.getTime() - 120_000) continue
         const current = await readAttendanceSettings(entry.user_id, entry.uid)
+        const games = current?.endfield_enabled ? ['arknights', 'endfield'] as const : ['arknights'] as const
+        const today = await Promise.all(games.map(async (game) => (await readAttendanceDays(entry.user_id, entry.uid, now, game)).find((row) => row.day === day)))
+        const pending = today.filter((result) => !attendanceComplete(result) && (result?.auto_attempts ?? 0) < 4)
+        if (!pending.length || pending.some((result) => result?.state === 'running' && result.attempted_at && Date.parse(result.attempted_at) > now.getTime() - 120_000)) continue
         const resume = current && attendanceDay(new Date(current.updated_at)) === day && (!current.last_request_at || Date.parse(current.updated_at) > Date.parse(current.last_request_at))
-        const scheduled = today?.retry_at ? Date.parse(today.retry_at) : attendanceScheduledAt(entry.user_id, entry.uid, day)
+        const scheduled = Math.min(...pending.map((result) => result?.retry_at ? Date.parse(result.retry_at) : attendanceScheduledAt(entry.user_id, entry.uid, day)))
         if (!resumed.rowCount && !resume && now.getTime() < scheduled) continue
-        if (today?.state === 'running') await query("update skland_attendance_days set state='retrying' where user_id=$1 and uid=$2 and day=$3 and state='running'", [entry.user_id, entry.uid, day])
+        await query("update skland_attendance_days set state='retrying' where user_id=$1 and uid=$2 and day=$3 and state='running'", [entry.user_id, entry.uid, day])
         await executeAttendance(entry.user_id, entry.profile_id, 'automatic', now)
       } catch {
         // One unavailable account must not prevent the remaining accounts from being checked.
