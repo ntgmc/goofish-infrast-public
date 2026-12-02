@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '../test/query-render'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import SklandDataActions from './SklandDataActions'
 import { useSklandSnapshot } from '../hooks/useSklandSnapshot'
@@ -9,6 +9,9 @@ import type { SklandSnapshot } from '../lib/skland-snapshot'
 import type { V2Session } from '../pages/v2/OptionsDrawer'
 import { copy } from '../copy'
 
+vi.mock('../lib/skland-region-query', () => ({ sklandRegionsQueryOptions: {
+  queryKey: ['public', 'skland-regions'], queryFn: async () => ({ regions: ['hangzhou'], default_region: 'hangzhou' }),
+} }))
 vi.mock('../lib/api-client', async (original) => ({ ...await original<typeof import('../lib/api-client')>(), apiJson: vi.fn() }))
 let session: V2Session
 const snapshot = (): SklandSnapshot => ({ uid: 'uid', version: '1', retryAt: null,
@@ -21,9 +24,9 @@ beforeEach(() => {
     applyAuthPayload: vi.fn(), applySklandAuthorizationPayload: vi.fn(), retryAuth: vi.fn() } as unknown as V2Session
   syncSklandSnapshotSession({ user: session.user!, profiles: [session.activeProfile!] })
 })
-afterEach(() => { cleanup(); syncSklandSnapshotSession(null) })
-function Page() {
-  const state = useSklandSnapshot(session.user!.id, session.activeProfile)
+afterEach(() => { cleanup(); syncSklandSnapshotSession(null); vi.useRealTimers(); vi.restoreAllMocks() })
+function Page({ resource = 'inventory' }: { resource?: 'inventory' | 'live' }) {
+  const state = useSklandSnapshot(session.user!.id, session.activeProfile, true, resource)
   return <><SklandDataActions session={session} profile={session.activeProfile} onRefresh={() => void state.refresh()} refreshing={state.busy} />
     {state.error && <p role="alert">{state.error}</p>}<span>{state.data?.inventory.lmd}</span></>
 }
@@ -41,6 +44,7 @@ it('replaces refresh with reauthorization only after a credential failure, then 
   await screen.findByRole('dialog', { name: copy.skland.authorizationTitle })
   expect(screen.getByRole('region', { name: copy.skland.authorizationAccount })).toHaveTextContent('游戏账号')
   expect(screen.getByRole('region', { name: copy.skland.authorizationAccount })).toHaveTextContent('UID uid')
+  await screen.findByAltText('森空岛扫码授权二维码')
   fireEvent.click(screen.getByRole('button', { name: copy.workspace.components_SklandBindingDialog_004 }))
   fireEvent.change(screen.getByPlaceholderText(copy.workspace.components_SklandBindingDialog_037), { target: { value: 'fixture-cred' } })
   vi.mocked(apiJson).mockResolvedValueOnce({ status: 'confirm_required', confirmation_id: 'confirm', skland_preview: { uid: 'uid', nickname: '游戏账号', channel_name: '官服', operator_count: 0 } })
@@ -54,6 +58,38 @@ it('replaces refresh with reauthorization only after a credential failure, then 
   expect(session.applySklandAuthorizationPayload).toHaveBeenCalledWith(payload)
   expect(session.applyAuthPayload).not.toHaveBeenCalled()
   expect(await screen.findByRole('button', { name: copy.skland.refresh })).toBeEnabled()
+})
+it('limits live automatic sync to ten minutes across focus and remounts while allowing manual refresh and reauthorization', async () => {
+  vi.useFakeTimers()
+  const page = render(<Page resource="live" />)
+  await act(async () => {})
+  expect(apiJson).toHaveBeenCalledTimes(1)
+  await act(async () => { await vi.advanceTimersByTimeAsync(10_000); window.dispatchEvent(new Event('focus')) })
+  expect(apiJson).toHaveBeenCalledTimes(1)
+  page.unmount()
+  render(<Page resource="live" />)
+  await act(async () => { await vi.advanceTimersByTimeAsync(589_999); window.dispatchEvent(new Event('focus')) })
+  expect(apiJson).toHaveBeenCalledTimes(1)
+  await act(async () => { await vi.advanceTimersByTimeAsync(1); window.dispatchEvent(new Event('focus')) })
+  expect(apiJson).toHaveBeenCalledTimes(2)
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: copy.skland.refresh })))
+  expect(apiJson).toHaveBeenCalledTimes(3)
+  await act(async () => resetSklandProfileSnapshot(session.user!.id, session.activeProfile!))
+  expect(apiJson).toHaveBeenCalledTimes(4)
+})
+it('syncs live data every ten minutes while visible and waits for focus when hidden', async () => {
+  vi.useFakeTimers()
+  const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+  render(<Page resource="live" />)
+  await act(async () => {})
+  await act(async () => { await vi.advanceTimersByTimeAsync(600_000) })
+  expect(apiJson).toHaveBeenCalledTimes(2)
+  visibility.mockReturnValue('hidden')
+  await act(async () => { await vi.advanceTimersByTimeAsync(600_000) })
+  expect(apiJson).toHaveBeenCalledTimes(2)
+  visibility.mockReturnValue('visible')
+  await act(async () => window.dispatchEvent(new Event('focus')))
+  expect(apiJson).toHaveBeenCalledTimes(3)
 })
 it('keeps refresh available after a network failure', async () => {
   render(<Page />)

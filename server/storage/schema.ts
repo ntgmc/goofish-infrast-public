@@ -6,6 +6,8 @@ import { CURRENT_PERSONAL_USE_DECLARATION } from '../personal-use-declaration'
 import { PERSONAL_USE_DECLARATION_ACTIONS } from '../../src/lib/personal-use-declaration'
 import databaseSchemaContract from '../database-schema-contract.json'
 import { VALUE_CLOCK_SCHEMA_SQL } from './value-clock-schema'
+import { INBOX_SCHEMA_SQL } from './inbox-schema'
+import { SKLAND_ATTENDANCE_SCHEMA_SQL } from './skland-attendance-schema'
 import { syncValueClockHistory } from './value-clock-sync'
 
 const MIGRATION_PHASE_SEPARATOR = '-- goofish:migration-phase'
@@ -2760,6 +2762,10 @@ WHERE jsonb_typeof(payload_json #> '{request,manual_schedule}') = 'object'
 
 -- goofish:migration-phase
 ${VALUE_CLOCK_SCHEMA_SQL}
+-- goofish:migration-phase
+${INBOX_SCHEMA_SQL}
+
+${SKLAND_ATTENDANCE_SCHEMA_SQL}
 `
 
 export const DATABASE_SCHEMA_CHECKSUM = createHash('sha256')
@@ -2787,6 +2793,8 @@ const API_ONLY_RUNTIME_TABLES = new Set([
   'user_balance_qualification_ledger',
   'commercial_account_limits',
   'user_notifications',
+  'skland_attendance_settings',
+  'skland_attendance_days',
   'user_feedback',
   'user_feedback_entries',
   'inventory_admin_operations',

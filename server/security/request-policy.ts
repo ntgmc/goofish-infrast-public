@@ -1,4 +1,7 @@
 import { z } from 'zod'
+import { adminMessageRequestSchema, inboxUserRequestSchema } from '../../src/lib/inbox-contracts'
+import { attendanceRequestSchema, attendanceAdminRequestSchema } from '../../src/lib/skland-attendance'
+import { SKLAND_REGIONS } from '../../src/lib/skland-region'
 import { adminAiSettingsUpdateSchema } from '../../src/lib/ai-settings'
 import { aiAcceptedPointsSchema } from '../../src/lib/ai-credits'
 import { accountDeletionSurveySchema } from '../../src/lib/account-deletion-contracts'
@@ -505,10 +508,13 @@ export const requestSchemas = {
     page_category: z.enum(['landing', 'auth', 'profiles', 'workspace', 'optimizer', 'result', 'account', 'public_info', 'other']),
   }),
   sklandProfile: strict({ profile_id: shortString(128) }),
+  sklandStart: strict({ profile_id: shortString(128), region: z.enum(SKLAND_REGIONS).optional() }),
+  profilelessSklandStart: strict({ region: z.enum(SKLAND_REGIONS).optional() }),
   sklandSnapshotRefresh: strict({ profile_id: shortString(128), force: z.boolean().optional() }),
-  sklandScan: strict({ profile_id: shortString(128), scan_id: shortString(256), purpose: z.literal('reauthorize').optional() }),
+  sklandScan: strict({ profile_id: shortString(128), scan_id: shortString(2048), purpose: z.literal('reauthorize').optional() }),
   sklandCredential: strict({
     profile_id: shortString(128),
+    region: z.enum(SKLAND_REGIONS).optional(),
     purpose: z.literal('reauthorize').optional(),
     credential_text: z.string().min(1).max(16 * 1024),
     source: z.enum(['manual', 'bookmarklet']).optional(),
@@ -520,19 +526,21 @@ export const requestSchemas = {
     confirmation_id: shortString(256),
     idempotency_key: shortString(200),
   }),
-  freePreviewScan: strict({ scan_id: shortString(256) }),
+  freePreviewScan: strict({ scan_id: shortString(2048) }),
   freePreviewCredential: strict({
+    region: z.enum(SKLAND_REGIONS).optional(),
     credential_text: z.string().min(1).max(16 * 1024),
     source: z.enum(['manual', 'bookmarklet']).optional(),
     display_name: optionalString(40),
     note: optionalString(500),
   }),
-  freePreviewScanComplete: strict({ scan_id: shortString(256), display_name: optionalString(40), note: optionalString(500) }),
+  freePreviewScanComplete: strict({ scan_id: shortString(2048), display_name: optionalString(40), note: optionalString(500) }),
   freePreviewSelection: strict({ selection_id: shortString(256), uid: shortString(128) }),
   profilelessSklandPendingCancel: strict({ pending_id: shortString(256) }),
   freePreviewConfirmation: strict({ confirmation_id: shortString(256), idempotency_key: shortString(200) }),
-  lifetimeVoucherScanComplete: strict({ scan_id: shortString(256) }),
+  lifetimeVoucherScanComplete: strict({ scan_id: shortString(2048) }),
   lifetimeVoucherCredential: strict({
+    region: z.enum(SKLAND_REGIONS).optional(),
     credential_text: z.string().min(1).max(16 * 1024),
     source: z.enum(['manual', 'bookmarklet']).optional(),
   }),
@@ -740,7 +748,7 @@ const route = (methods: Record<string, RequestMethodPolicy>, queryKeys: string[]
 })
 
 const SKLAND_PATHS: Record<string, z.ZodType> = {
-  '/api/user/skland/login/start': requestSchemas.sklandProfile,
+  '/api/user/skland/login/start': requestSchemas.sklandStart,
   '/api/user/skland/login/complete': requestSchemas.sklandScan,
   '/api/user/skland/login/confirm': requestSchemas.sklandConfirmation,
   '/api/user/skland/pending/cancel': requestSchemas.sklandPendingCancel,
@@ -837,12 +845,17 @@ const ROUTE_POLICIES = new Map<string, RoutePolicy>([
   ['/api/admin/usage-stats', route({ GET: none() }, ['admin', 'format', 'from', 'to', 'range', 'view'])],
   ['/api/depot-value', route({ POST: json('depot', requestSchemas.depotValue) })],
   ['/api/cultivation-plan', route({ POST: json('standard', requestSchemas.cultivationPlan) })],
+  ['/api/skland/regions', route({ GET: none() })],
   ['/api/user/skland/snapshot', route({ GET: none() }, ['profile_id'])],
   ['/api/user/skland/snapshot/refresh', route({ POST: json('standard', requestSchemas.sklandSnapshotRefresh) })],
   ['/api/user/announcements', route({ GET: none(), PATCH: json('standard', requestSchemas.userAnnouncement) }, ['page', 'announcement_id', 'unread_only'])],
   ['/api/user/feedback', route({ GET: none(), POST: json('feedback', requestSchemas.userFeedback), PATCH: json('standard', requestSchemas.userFeedbackReply) }, ['page', 'page_size', 'feedback_id', 'image_id', 'before_revision', 'job_id'])],
   ['/api/admin/feedback', route({ GET: none(), PATCH: json('standard', requestSchemas.adminFeedbackUpdate) }, ['page', 'page_size', 'status', 'todo', 'category', 'email', 'min_wait_hours', 'user_id', 'feedback_id', 'image_id', 'before_revision'])],
-  ['/api/user/notifications', route({ GET: none(), PATCH: json('standard', requestSchemas.userNotification) }, ['cursor', 'limit'])],
+  ['/api/user/notifications', route({ GET: none(), PATCH: json('standard', requestSchemas.userNotification) }, ['cursor', 'limit', 'category', 'unread', 'archived', 'id'])],
+  ['/api/user/inbox', route({ GET: none(), POST: json('standard', inboxUserRequestSchema) })],
+  ['/api/user/skland/attendance', route({ GET: none(), POST: json('standard', attendanceRequestSchema) }, ['profile_id'])],
+  ['/api/admin/skland-attendance', route({ GET: none(), POST: json('admin', attendanceAdminRequestSchema) }, ['page', 'search'])],
+  ['/api/admin/messages', route({ GET: none(), POST: json('admin', adminMessageRequestSchema) }, ['page', 'id'])],
   ['/api/user/profiles', route({ GET: none(), PATCH: json('standard', requestSchemas.profilePatch) })],
   ['/api/user/profiles/depot-value', route({ POST: none() })],
   ['/api/user/profiles/preview', route({ POST: json('standard', requestSchemas.profilePreview) })],
@@ -878,8 +891,8 @@ const ROUTE_POLICIES = new Map<string, RoutePolicy>([
   ['/api/admin/inventory', route({ GET: none(), POST: json('admin', requestSchemas.adminInventory), PATCH: json('admin', requestSchemas.adminInventory) }, ['campaign_id'])],
   ['/api/user/personal-use-declaration', route({ GET: none(), POST: json('standard', requestSchemas.personalUseDeclarationConfirmation) }, ['profile_id'])],
   ['/api/optimization/jobs', route({ GET: none(), POST: json('compute', requestSchemas.optimizationJob) }, ['profile_id', 'limit', 'before'])],
-  ['/api/user/skland/free-preview/login/start', route({ POST: none() })],
-  ['/api/user/skland/lifetime-voucher/login/start', route({ POST: none() })],
+  ['/api/user/skland/free-preview/login/start', route({ POST: json('auth', requestSchemas.profilelessSklandStart) })],
+  ['/api/user/skland/lifetime-voucher/login/start', route({ POST: json('auth', requestSchemas.profilelessSklandStart) })],
   ...Object.entries(SKLAND_PATHS).map(([path, schema]) => [path, route({ POST: json('credential', schema) })] as [string, RoutePolicy]),
 ])
 

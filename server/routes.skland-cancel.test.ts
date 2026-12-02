@@ -1,9 +1,9 @@
 import { once } from 'node:events'
 import type { AddressInfo } from 'node:net'
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const state = vi.hoisted(() => ({
-  profile: { id: 'profile-1', skland_pending_binding: null as null | { confirmation_id: string } },
+  profile: { id: 'profile-1', status: 'active', skland_pending_binding: null as null | { confirmation_id: string } },
   freePending: new Set<string>(),
   lifetimePending: new Set<string>(),
 }))
@@ -30,6 +30,10 @@ vi.mock('./security/layered-auth-rate-limit', async (original) => ({
   ...await original<typeof import('./security/layered-auth-rate-limit')>(),
   reserveSklandAttemptLayered: async () => ({ allowed: true, attempt: { retainFailure() {} } }),
 }))
+vi.mock('./storage/inventory-store', async (original) => ({
+  ...await original<typeof import('./storage/inventory-store')>(),
+  getItemBalance: async () => 1,
+}))
 vi.mock('./storage/feature-settings-store', async (original) => ({
   ...await original<typeof import('./storage/feature-settings-store')>(),
   getSiteFeatureSettings: async () => ({}),
@@ -48,9 +52,48 @@ afterAll(async () => {
   await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()))
 })
 beforeEach(() => {
-  state.profile = { id: 'profile-1', skland_pending_binding: { confirmation_id: 'pending-1' } }
+  state.profile = { id: 'profile-1', status: 'active', skland_pending_binding: { confirmation_id: 'pending-1' } }
   state.freePending.add('user-1:pending-1')
   state.lifetimePending.add('user-1:pending-1')
+})
+
+afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals() })
+
+// Exercise the real body policy before the handler, including encrypted scan IDs.
+describe('Skland local authorization HTTP routes', () => {
+  it.each(['', '/free-preview', '/lifetime-voucher'])('starts and polls %s locally in a standalone production deployment', async (suffix) => {
+    vi.stubEnv('NODE_ENV', 'production')
+    vi.stubEnv('PUBLIC_APP_URL', baseUrl)
+    vi.stubEnv('SKLAND_CREDENTIAL_SECRET', 'http-local-test-credential-secret-with-32-characters')
+    vi.stubEnv('FREE_PREVIEW_UID_HASH_SECRET', 'http-local-test-uid-secret-with-32-characters')
+    for (const name of ['SKLAND_CONNECTOR_URL', 'SKLAND_CONNECTOR_TOKEN', 'SKLAND_CONNECTOR_HANGZHOU_URL', 'SKLAND_CONNECTOR_HANGZHOU_TOKEN', 'SKLAND_CONNECTOR_GUANGZHOU_URL', 'SKLAND_CONNECTOR_GUANGZHOU_TOKEN']) vi.stubEnv(name, '')
+    const realFetch = globalThis.fetch
+    const upstream = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).includes('/gen_scan/')) return Response.json({ status: 0, msg: 'OK', data: { scanId: 'upstream-scan-id-'.repeat(8) } })
+      return Response.json({ status: 0, data: {} })
+    })
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => String(input).startsWith(baseUrl) ? realFetch(input, init) : upstream(input))
+    const regions = await realFetch(`${baseUrl}/api/skland/regions`)
+    expect(regions.status).toBe(200)
+    expect(await regions.json()).toEqual({ regions: ['local'], default_region: 'local' })
+    const profilePayload = suffix ? {} : { profile_id: 'profile-1' }
+    const post = (path: string, body: unknown) => realFetch(`${baseUrl}/api/user/skland${suffix}/${path}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    })
+    const started = await post('login/start', { ...profilePayload, region: 'local' })
+    expect(started.status).toBe(200)
+    const { scan_id: scanId } = await started.json() as { scan_id: string }
+    expect(scanId.length).toBeGreaterThan(256)
+    const poll = await post('login/complete', { ...profilePayload, scan_id: scanId })
+    expect(poll.status).toBe(202)
+    expect(await poll.json()).toMatchObject({ status: 'pending' })
+    expect(upstream).toHaveBeenCalledTimes(2)
+    expect((await post('login/start', { ...profilePayload, region: 'seoul' })).status).toBe(400)
+    const unavailable = await post('login/start', { ...profilePayload, region: 'hangzhou' })
+    expect(unavailable.status).toBe(502)
+    expect(await unavailable.json()).toMatchObject({ code: 'skland_connector_unavailable', recovery_action: 'retry' })
+    expect(upstream).toHaveBeenCalledTimes(2)
+  })
 })
 
 describe('Skland cancellation HTTP routes', () => {

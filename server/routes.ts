@@ -34,11 +34,16 @@ import cultivationPlanHandler from './handlers/cultivation-plan'
 import optimizationHandler from './handlers/optimization'
 import userAnnouncementsHandler from './handlers/user-announcements'
 import userNotificationsHandler from './handlers/user-notifications'
+import userInboxHandler from './handlers/user-inbox'
+import sklandAttendanceHandler from './handlers/user-skland-attendance'
+import adminAttendanceHandler from './handlers/admin-skland-attendance'
+import adminMessagesHandler from './handlers/admin-messages'
 import userProfilesHandler from './handlers/user-profiles'
 import userMeteredProfilesHandler from './handlers/user-metered-profiles'
 import userBillingHandler from './handlers/user-billing'
 import userSklandHandler from './handlers/user-skland'
 import sklandSnapshotHandler from './handlers/skland-snapshot'
+import sklandRegionsHandler from './handlers/skland-regions'
 import userStatusHandler from './handlers/user-status'
 import userWorkspaceHandler from './handlers/user-workspace'
 import userBehaviorRiskHandler from './handlers/user-behavior-risk'
@@ -136,6 +141,10 @@ export const API_ROUTES: ReadonlyArray<readonly [path: string, handler: ApiHandl
   ['/api/depot-value', depotValueHandler],
   ['/api/user/announcements', userAnnouncementsHandler],
   ['/api/user/notifications', userNotificationsHandler],
+  ['/api/user/inbox', userInboxHandler],
+  ['/api/user/skland/attendance', sklandAttendanceHandler],
+  ['/api/admin/skland-attendance', adminAttendanceHandler],
+  ['/api/admin/messages', adminMessagesHandler],
   ['/api/user/feedback', userFeedbackHandler],
   ['/api/admin/feedback', adminFeedbackHandler],
   ['/api/user/profiles', userProfilesHandler],
@@ -146,6 +155,7 @@ export const API_ROUTES: ReadonlyArray<readonly [path: string, handler: ApiHandl
   ['/api/user/commercial/profiles', userMeteredProfilesHandler],
   ['/api/user/billing/quote', userBillingHandler],
   ['/api/user/cdk/redeem', userCdkHandler],
+  ['/api/skland/regions', sklandRegionsHandler],
   ['/api/user/skland/login/start', userSklandHandler],
   ['/api/user/skland/login/complete', userSklandHandler],
   ['/api/user/skland/login/confirm', userSklandHandler],

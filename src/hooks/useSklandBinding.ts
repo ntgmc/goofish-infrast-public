@@ -2,6 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { AuthSuccessResponse, IntermediateProduct, UserGameAccount } from '../lib/types'
 import { ApiError, apiJson, apiVoid } from '../lib/api-client'
 import { copy } from '../copy/index'
+import type { SklandRegion } from '../lib/skland-region'
+import { useQuery } from '@tanstack/react-query'
+import { sklandRegionsQueryOptions } from '../lib/skland-region-query'
 
 
 export type SklandPreview = {
@@ -113,6 +116,13 @@ export function useSklandBinding({
 }: UseSklandBindingOptions) {
   const [sklandLogin, setSklandLogin] = useState<SklandLoginState>(() => createInitialState())
   const [busy, setBusy] = useState(false)
+  const regionsQuery = useQuery({ ...sklandRegionsQueryOptions, enabled: open })
+  const [selectedRegion, setRegion] = useState<SklandRegion | null>(null)
+  const savedRegion = profile?.skland_binding?.region
+  const region = selectedRegion ?? (savedRegion && regionsQuery.data?.regions.includes(savedRegion)
+    ? savedRegion : regionsQuery.data?.default_region ?? 'local')
+  const regionRef = useRef(region)
+  regionRef.current = region
   const pollCountRef = useRef(0)
   const startRequestRef = useRef(0)
   const generationRef = useRef(0)
@@ -296,18 +306,12 @@ export function useSklandBinding({
     try {
       const data = await apiJson<{ scan_id?: string; qr_data_url?: string; expires_at?: string }>(
         `${endpointPrefix}/login/start`,
-        isProfilelessBinding
-          ? {
-              method: 'POST',
-              signal: flow.signal,
-              fallbackMessage: copy.workspace.hooks_useSklandBinding_011,
-            }
-          : {
-              method: 'POST',
-              signal: flow.signal,
-              json: profileReferencePayload(),
-              fallbackMessage: copy.workspace.hooks_useSklandBinding_011,
-            },
+        {
+          method: 'POST',
+          signal: flow.signal,
+          json: { ...profileReferencePayload(), region: regionRef.current },
+          fallbackMessage: copy.workspace.hooks_useSklandBinding_011,
+        },
       )
       if (!isCurrentFlow(flow.generation)) return
       if (!data.scan_id || !data.qr_data_url) throw new Error(copy.workspace.hooks_useSklandBinding_012)
@@ -366,7 +370,7 @@ export function useSklandBinding({
       const data = await apiJson<SklandPayload>(`${endpointPrefix}/credential/preview`, {
         method: 'POST',
         signal: flow.signal,
-        json: { ...profilePayload(), ...(purpose && { purpose }), credential_text: credentialText, source },
+        json: { ...profilePayload(), ...(purpose && { purpose }), region: regionRef.current, credential_text: credentialText, source },
         fallbackMessage: copy.workspace.hooks_useSklandBinding_018,
       })
       if (!isCurrentFlow(flow.generation)) return
@@ -511,6 +515,16 @@ export function useSklandBinding({
     window.setTimeout(() => credentialInputRef.current?.focus(), 0)
   }, [cancelPending, invalidateFlow])
 
+  const selectRegion = useCallback((nextRegion: SklandRegion) => {
+    if (nextRegion === regionRef.current) return
+    cancelPending()
+    invalidateFlow()
+    regionRef.current = nextRegion
+    setRegion(nextRegion)
+    setBusy(false)
+    setSklandLogin((current) => ({ ...createInitialState(), mode: current.mode, message: copy.skland.regionChanged }))
+  }, [cancelPending, invalidateFlow])
+
   const setMessage = useCallback((message: string) => {
     setSklandLogin((current) => ({ ...current, message }))
   }, [])
@@ -520,14 +534,19 @@ export function useSklandBinding({
     if (!open) {
       setSklandLogin(createInitialState())
       startedForProfileRef.current = null
+      setRegion(null)
       return
     }
+    if (!regionsQuery.data) return
+    setRegion(null)
+    regionRef.current = savedRegion && regionsQuery.data.regions.includes(savedRegion)
+      ? savedRegion : regionsQuery.data.default_region
     const startKey = profile?.id ?? (isFreePreviewClaim ? 'free-preview-claim' : null)
     if (autoStart && startKey && startedForProfileRef.current !== startKey) {
       startedForProfileRef.current = startKey
       void startSklandLogin()
     }
-  }, [autoStart, context, invalidateFlow, isFreePreviewClaim, open, profile?.id, startSklandLogin])
+  }, [autoStart, context, invalidateFlow, isFreePreviewClaim, open, profile?.id, regionsQuery.data, savedRegion, startSklandLogin])
 
   useEffect(() => {
     if (!open || sklandLogin.mode !== 'scan' || !sklandLogin.scanId || sklandLogin.status !== 'waiting') return
@@ -557,7 +576,12 @@ export function useSklandBinding({
 
   return {
     sklandLogin,
-    busy,
+    region,
+    selectRegion,
+    regions: regionsQuery.data?.regions ?? [],
+    regionsError: regionsQuery.isError ? copy.skland.regionsFailed : null,
+    reloadRegions: regionsQuery.refetch,
+    busy: busy || !regionsQuery.data,
     credentialInputRef,
     completeSklandLogin,
     startSklandLogin,

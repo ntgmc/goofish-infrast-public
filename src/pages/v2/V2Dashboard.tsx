@@ -41,7 +41,8 @@ import { hasFreePreviewAccess, isFreePreviewTrialActive, sortOperatorsForPreview
 import V2Transition, { V2PageTransition } from './V2Transition'
 import { useSiteFeatures } from '../../lib/site-feature-context'
 import ThemeSwitcher from '../../components/ThemeSwitcher'
-import ProfileExpiryPrompt from '../tool/ProfileExpiryPrompt'
+import ProfileExpiryBanner from './ProfileExpiryBanner'
+import ProfileRenewalDialog from './ProfileRenewalDialog'
 import { ProfileUpgradeEntry } from './ProfileUpgrade'
 import { reportPageVisit } from '../../lib/usage-tracking'
 import { normalizeUpgradeSuggestions } from '../tool/optimize/workflow-utils'
@@ -124,6 +125,14 @@ export default function V2Dashboard({ session, workflow, taskCenterAction, gener
   const [view, setView] = useState<View>('schedule')
   const [expanded, setExpanded] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
+  const [renewalFeature, setRenewalFeature] = useState<string | null>(null)
+  function getRenewalProfile() {
+    const profile = session.activeProfile
+    return profile?.kind === 'cdk' && profile.status === 'active' && !profile.archived_at
+      && isProfileExpired(profile) && features.profiles && features.cdk_redemption ? profile : null
+  }
+  const renewalProfile = getRenewalProfile()
+  useEffect(() => { setRenewalFeature(null) }, [session.activeProfile?.id, session.activeProfile?.expires_at, section])
   const [shift, setShift] = useState(0)
   const [boardView, setBoardView] = useState<'grid' | 'list'>('grid')
   const [mobileNavigation, setMobileNavigation] = useState(false)
@@ -219,7 +228,7 @@ export default function V2Dashboard({ session, workflow, taskCenterAction, gener
     }
     void navigate(target)
   }
-  async function openProfile(profile: V2Session['profiles'][number], next: V2Section = 'overview') {
+  async function openProfile(profile: V2Session['profiles'][number], next: V2Section = 'overview', mode: 'upgrade' | 'renew' = 'upgrade') {
     if (busy || session.openingProfileId || ((manualDirty || toolDirty) && !window.confirm(text.discardManual))) return
     if (!await session.flushConfigSave()) { setNavigationError(text.saveFailed); return }
     try {
@@ -227,7 +236,7 @@ export default function V2Dashboard({ session, workflow, taskCenterAction, gener
       setManualDirty(false)
       setToolDirty(false)
       setPanel(null)
-      void navigate(`${v2Path(next, profile.id)}${next === 'add-account' ? '&mode=upgrade' : ''}`)
+      void navigate(`${v2Path(next, profile.id)}${next === 'add-account' ? `&mode=${mode}` : ''}`)
     } catch (caught) { setNavigationError(caught instanceof Error ? caught.message : text.resultLoadFailed) }
   }
   async function accountAdded(payload: AuthSuccessResponse) {
@@ -335,6 +344,8 @@ export default function V2Dashboard({ session, workflow, taskCenterAction, gener
         <main className="v2-main" tabIndex={-1} data-route-focus>
           {session.authStatus === 'error' && <p className="v2-feedback v2-feedback-error" role="alert">{text.loginServiceUnavailable}<button type="button" onClick={session.retryAuth}>{copy.common.pages_ToolPage_005}</button></p>}
           {navigationError && <p className="v2-feedback v2-feedback-error" role="alert">{navigationError}<button type="button" onClick={() => { session.retryConfigSave(); setNavigationError(null) }}>{text.loginRetry}</button></p>}
+          {session.user && session.activeProfile && features.profiles && <ProfileExpiryBanner userId={session.user.id} profile={session.activeProfile}
+            onRenew={() => void openProfile(session.activeProfile!, 'add-account', session.activeProfile!.kind === 'cdk' ? 'renew' : 'upgrade')} />}
           <AnnouncementBanner announcement={session.banner ?? (features.announcements && section !== 'announcements' ? session.popups?.find((item) => item.active) ?? null : null)} />
           <V2PageTransition motionKey={section} className="v2-page-transition">{(displayedSection) => <>
           <WorkspaceSections section={displayedSection} session={guardedSession} workflow={workflow} generationProgress={generationProgress} onAccountAdded={accountAdded} onToolDirtyChange={setToolDirty} onOpenProfile={(profile) => openProfile(profile, section === 'skland' ? 'skland' : section === 'manual-tool' ? 'manual-tool' : 'overview')} onUpgradeProfile={(profile) => openProfile(profile, 'add-account')} onNavigate={navigateSection} onConfig={() => openPanel('config')} onOperators={() => openPanel('operators')} generationDisabledReason={generationDisabledReason}
@@ -377,7 +388,13 @@ export default function V2Dashboard({ session, workflow, taskCenterAction, gener
             history={[...(workflow?.resultHistory ?? []), ...(workflow?.archivedResults ?? [])]} newResult={Boolean(workflow?.currentResult || workflow?.finalResult)} onConfigure={() => openPanel('config')} /></div>
           <div className="v2-result-toolbar">
           <div className="v2-content-tabs" role="group" aria-label={text.resultTabs}>
-            {([['schedule', text.scheduleTab], ['analysis', text.analysisTab], ...(showManual ? [['manual', text.manualTab] as const] : []), ...(sample || restrictedPreview || workflow?.suggestions?.length || result.upgrade_suggestions_status ? [['training', text.trainingTab] as const] : [])] as const).map(([id, label]) => <button type="button" key={id} aria-pressed={view === id} onClick={() => { setView(id); if (id === 'manual') setManualOpened(true) }}>
+            {([['schedule', text.scheduleTab], ['analysis', text.analysisTab], ...(showManual ? [['manual', text.manualTab] as const] : []), ...(sample || restrictedPreview || workflow?.suggestions?.length || result.upgrade_suggestions_status ? [['training', text.trainingTab] as const] : [])] as const).map(([id, label]) => <button type="button" key={id} aria-pressed={view === id} onClick={() => {
+              const expiredProfile = getRenewalProfile()
+              if (expiredProfile && (id === 'training' || id === 'analysis') && hasCapability({ permission: expiredProfile.permission }, id === 'training' ? 'view_upgrade_suggestions' : 'view_full_data')) {
+                setRenewalFeature(label); return
+              }
+              setView(id); if (id === 'manual') setManualOpened(true)
+            }}>
               {label}{view === id && <MotionNavIndicator layoutId="result-tab" variant="underline" />}
             </button>)}
           </div>
@@ -430,18 +447,16 @@ export default function V2Dashboard({ session, workflow, taskCenterAction, gener
       <ResultExportDrawer key={`${session.activeProfile?.id ?? 'sample'}:${exportResultId ?? manualKey}`} open={exportOpen} onOpenChange={setExportOpen} result={result} prepared={prepared} shift={shift} busy={busy} failure={exportFailure} exportNotice={exportNotice}
         onRecover={(action) => { setExportOpen(false); if (action === 'login') void navigate(authPath('login', returnTo)); else navigateSection(action) }}
         onDownloadMaa={!sample && features.maa_export ? onExport : undefined} onDownloadSample={sample ? downloadSample : undefined}
-        onDownloadFullResult={!sample && canViewAnalysis && !result.preview_limit && features.full_result_export && workflow?.userCanDownloadFullResult ? workflow.handleDownloadFullResult : undefined} />
+        onDownloadFullResult={!sample && canViewAnalysis && !result.preview_limit && features.full_result_export && workflow?.userCanDownloadFullResult ? workflow.handleDownloadFullResult : undefined}
+        onRenewMaa={renewalProfile && features.maa_export && hasCapability({ permission: renewalProfile.permission }, 'export_maa_json') && workflow?.inventoryLoaded && !workflow.inventoryError && !workflow.userCanExportMaaWithoutCoupon && !(workflow.itemBalances.maa_export_trial_coupon ?? 0) ? () => setRenewalFeature(text.maaFile) : undefined}
+        onRenewFullResult={renewalProfile && features.full_result_export && hasCapability({ permission: renewalProfile.permission }, 'export_full_result_json') ? () => setRenewalFeature(text.calculationFile) : undefined} />
       <OptionsDrawer panel={panel} onClose={closePanel} onOpenProfile={openProfile} onNavigate={navigateSection} session={guardedSession} config={config} operators={session.workspace?.operators ?? session.license?.operators ?? operators}
         onUpdateConfig={onUpdateConfig} permission={permission} canEditConfig={canEditConfig} canUseIntermediateConfig={canUseIntermediateConfig}
         sample={sample} busy={busy} configReadOnly={workflow?.loading} onImportOperators={onImportOperators} configDiffRows={workflow?.configDiffRows} hasPreviousResult={Boolean(workflow?.latestWorkspaceResult)}
         onAccount={() => openPanel('account')} error={navigationError ?? error}
         onConfirmConfig={firstSchedule && section === 'generation' && session.license ? confirmConfig : undefined} confirmingConfig={confirmingConfig} />
-      {session.user && features.profiles && <ProfileExpiryPrompt userId={session.user.id} profiles={session.cdkProfiles} onOpenExport={(profile) => { void (async () => {
-        if ((manualDirty || toolDirty) && !window.confirm(text.discardManual)) return
-        if (!await session.flushConfigSave()) { setNavigationError(text.saveFailed); return }
-        if (profile.id !== session.activeProfile?.id) { try { if (!await session.refreshProfileWorkspace(profile)) return } catch { return } }
-        void navigate(v2Path('plans', profile.id))
-      })() }} />}
+      {renewalProfile?.expires_at && <ProfileRenewalDialog feature={renewalFeature} name={renewalProfile.display_name || text.account} expiresAt={renewalProfile.expires_at}
+        onDismiss={() => setRenewalFeature(null)} onRenew={() => { setRenewalFeature(null); setExportOpen(false); void openProfile(renewalProfile, 'add-account', 'renew') }} />}
       {signedIn && features.announcements && section !== 'announcements' && <AnnouncementPopup announcements={session.popups ?? []} userId={session.user?.id} onUnreadCountChange={session.setAnnouncementUnreadCount} announcementsPath={v2Path('announcements', session.activeProfile?.id)} />}
     </div>
     </LayoutGroup>

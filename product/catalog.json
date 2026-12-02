@@ -16,7 +16,8 @@
     "edit_limited_config": {},
     "run_scenario_comparison": {},
     "use_intermediate_auto_config": {},
-    "use_trusted_optimizer_options": {}
+    "use_trusted_optimizer_options": {},
+    "skland_auto_attendance": {}
   },
   "runtime_permissions": {
     "recommended": {
@@ -38,7 +39,7 @@
       "admin_rank": 2,
       "admin_issuable": true,
       "public": false,
-      "capabilities": ["generate_full_schedule", "export_maa_json", "export_full_result_json", "view_upgrade_suggestions", "view_upgrade_roi", "view_full_data", "view_raw_results", "edit_full_config", "run_scenario_comparison"]
+      "capabilities": ["generate_full_schedule", "export_maa_json", "export_full_result_json", "view_upgrade_suggestions", "view_upgrade_roi", "view_full_data", "view_raw_results", "edit_full_config", "run_scenario_comparison", "skland_auto_attendance"]
     },
     "metered_advanced": {
       "label": "积分单次排班",
@@ -52,14 +53,14 @@
       "admin_rank": 3,
       "admin_issuable": true,
       "public": false,
-      "capabilities": ["generate_full_schedule", "export_maa_json", "export_full_result_json", "view_upgrade_suggestions", "view_upgrade_roi", "view_full_data", "view_raw_results", "edit_full_config", "run_scenario_comparison", "use_trusted_optimizer_options"]
+      "capabilities": ["generate_full_schedule", "export_maa_json", "export_full_result_json", "view_upgrade_suggestions", "view_upgrade_roi", "view_full_data", "view_raw_results", "edit_full_config", "run_scenario_comparison", "use_trusted_optimizer_options", "skland_auto_attendance"]
     },
     "admin": {
       "label": "Admin卡",
       "admin_rank": 4,
       "admin_issuable": false,
       "public": false,
-      "capabilities": ["generate_full_schedule", "export_maa_json", "export_full_result_json", "view_upgrade_suggestions", "view_upgrade_roi", "view_full_data", "view_raw_results", "edit_full_config", "run_scenario_comparison", "use_trusted_optimizer_options"]
+      "capabilities": ["generate_full_schedule", "export_maa_json", "export_full_result_json", "view_upgrade_suggestions", "view_upgrade_roi", "view_full_data", "view_raw_results", "edit_full_config", "run_scenario_comparison", "use_trusted_optimizer_options", "skland_auto_attendance"]
     }
   },
   "skus": {

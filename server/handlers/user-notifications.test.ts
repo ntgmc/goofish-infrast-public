@@ -46,7 +46,7 @@ describe('user notifications handler', () => {
     const response = await userNotificationsHandler(new Request('http://localhost/api/user/notifications?cursor=abc&limit=10'))
     expect(response.status).toBe(200)
     expect(response.headers.get('Cache-Control')).toBe('no-store')
-    expect(mocks.listUserNotifications).toHaveBeenCalledWith('user-1', { cursor: 'abc', limit: 10 })
+    expect(mocks.listUserNotifications).toHaveBeenCalledWith('user-1', { cursor: 'abc', limit: 10, category: null, unread: false, archived: false, id: null })
   })
 
   it('marks one notification or all notifications read', async () => {

@@ -1204,7 +1204,7 @@ function memoryUserAuthModule() {
       }
       return { ok: false, status: 400, message: '免费个人排班档案必须通过森空岛登录领取。' }
     }
-    export async function upgradePreviewProfileWithCdk(user, profileIdValue, cdkValue, displayNameValue, noteValue) {
+    export async function redeemCdkForExistingProfile(user, profileIdValue, cdkValue, displayNameValue, noteValue) {
       const profileId = typeof profileIdValue === 'string' ? profileIdValue.trim() : ''
       const profile = store.profiles.get(profileId)
       if (!profile || profile.user_id !== user.id) return { ok: false, status: 404, message: '档案不存在。' }

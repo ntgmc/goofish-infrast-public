@@ -408,7 +408,7 @@ function memoryUserAuthModule() {
     export async function createOrReusePreviewProfile() {
       return { ok: false, status: 400, message: 'not implemented in smoke test' }
     }
-    export async function upgradePreviewProfileWithCdk() {
+    export async function redeemCdkForExistingProfile() {
       return { ok: false, status: 400, message: 'not implemented in smoke test' }
     }
     export function toPublicUser(user) {

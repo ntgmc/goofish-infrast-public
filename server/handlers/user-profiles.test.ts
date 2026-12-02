@@ -29,7 +29,7 @@ vi.mock('./user-auth', () => ({
   redeemProfileCdk: vi.fn(),
   requireUserSession: mocks.requireUserSession,
   toPublicUser: (user: { id: string }) => ({ id: user.id }),
-  upgradePreviewProfileWithCdk: vi.fn(),
+  redeemCdkForExistingProfile: vi.fn(),
 }))
 vi.mock('../security/request-policy', () => ({ requestSchemas: {} }))
 vi.mock('../security/request-validation', () => ({ getValidatedJson: vi.fn() }))

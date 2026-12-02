@@ -1,13 +1,28 @@
+import { SKLAND_REGIONS, type SklandRegion, type SklandRegionOptions } from '../src/lib/skland-region'
+
 const REQUEST_TIMEOUT_MS = 25_000
 const HEALTH_TIMEOUT_MS = 3_000
 const HEALTH_CACHE_MS = 10_000
 
 export const SKLAND_UPSTREAM_ORIGINS = ['https://as.hypergryph.com', 'https://zonai.skland.com'] as const
 
-export function getSklandConnectorConfiguration(): { url: string; token: string } | null {
-  const url = process.env.SKLAND_CONNECTOR_URL?.trim()
-  const token = process.env.SKLAND_CONNECTOR_TOKEN?.trim()
-  if (!url && !token && process.env.NODE_ENV !== 'production') return null
+export function getSklandRegionOptions(): SklandRegionOptions {
+  const configured = SKLAND_REGIONS.filter((region) => region !== 'local' && (
+    process.env[`SKLAND_CONNECTOR_${region.toUpperCase()}_URL`] || process.env[`SKLAND_CONNECTOR_${region.toUpperCase()}_TOKEN`]
+    || region === 'hangzhou' && (process.env.SKLAND_CONNECTOR_URL || process.env.SKLAND_CONNECTOR_TOKEN)
+  ))
+  return { regions: configured.length ? configured : ['local'], default_region: configured[0] ?? 'local' }
+}
+
+export function getSklandConnectorConfiguration(region: SklandRegion = getSklandRegionOptions().default_region): { url: string; token: string } | null {
+  if (region === 'local') {
+    if (getSklandRegionOptions().default_region !== 'local') throw new Error('本地出口仅适用于未配置连接服务的环境。')
+    return null
+  }
+  const prefix = `SKLAND_CONNECTOR_${region.toUpperCase()}`
+  const useLegacy = region === 'hangzhou' && !process.env[`${prefix}_URL`] && !process.env[`${prefix}_TOKEN`]
+  const url = process.env[useLegacy ? 'SKLAND_CONNECTOR_URL' : `${prefix}_URL`]?.trim()
+  const token = process.env[useLegacy ? 'SKLAND_CONNECTOR_TOKEN' : `${prefix}_TOKEN`]?.trim()
   if (!url || !token || token.length < 32 || /\s/.test(token)) throw new Error('森空岛连接服务配置无效。')
   const parsed = new URL(url)
   if (parsed.username || parsed.password || parsed.search || parsed.hash || parsed.pathname !== '/'
@@ -24,8 +39,9 @@ export class SklandConnectorError extends Error {
   }
 }
 
-export async function fetchSkland(url: string, init: RequestInit): Promise<Response> {
-  const connector = getSklandConnectorConfiguration()
+export async function fetchSkland(url: string, init: RequestInit, region: SklandRegion = getSklandRegionOptions().default_region): Promise<Response> {
+  let connector: ReturnType<typeof getSklandConnectorConfiguration>
+  try { connector = getSklandConnectorConfiguration(region) } catch { throw new SklandConnectorError() }
   if (!connector) return fetch(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) })
   try {
     const response = await fetch(`${connector.url}/request`, {
@@ -46,15 +62,20 @@ export async function fetchSkland(url: string, init: RequestInit): Promise<Respo
   }
 }
 
-let connectorHealth: { key: string; expiresAt: number; promise: Promise<boolean> } | undefined
+const connectorHealth = new Map<SklandRegion, { key: string; expiresAt: number; promise: Promise<boolean> }>()
 
 export async function isSklandConnectorReady(): Promise<boolean> {
+  const results = await Promise.all(getSklandRegionOptions().regions.map(isRegionReady))
+  return results.some(Boolean)
+}
+
+async function isRegionReady(region: SklandRegion): Promise<boolean> {
   try {
-    const connector = getSklandConnectorConfiguration()
-    if (!connector) return false
-    const key = `${connector.url}\n${connector.token}`
-    if (connectorHealth?.key === key && connectorHealth.expiresAt > Date.now()) return connectorHealth.promise
-    const promise = fetch(`${connector.url}/health/ready`, {
+    const connector = getSklandConnectorConfiguration(region)
+    const key = connector ? `${connector.url}\n${connector.token}` : 'local'
+    const cached = connectorHealth.get(region)
+    if (cached?.key === key && cached.expiresAt > Date.now()) return cached.promise
+    const promise = connector ? fetch(`${connector.url}/health/ready`, {
       headers: { Authorization: `Bearer ${connector.token}` },
       redirect: 'error',
       signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS + 1_000),
@@ -62,8 +83,8 @@ export async function isSklandConnectorReady(): Promise<boolean> {
       if (!response.ok) return false
       const data = await response.json()
       return data?.ok === true && data?.role === 'skland-connector'
-    }).catch(() => false)
-    connectorHealth = { key, expiresAt: Date.now() + HEALTH_CACHE_MS, promise }
+    }).catch(() => false) : checkSklandUpstreams()
+    connectorHealth.set(region, { key, expiresAt: Date.now() + HEALTH_CACHE_MS, promise })
     return promise
   } catch {
     return false

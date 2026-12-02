@@ -1,4 +1,5 @@
 import type { QueryClient } from './postgres'
+import type { SklandRegion } from '../../src/lib/skland-region'
 import { createHash, createHmac } from 'node:crypto'
 import { matchesSearch } from '../../src/lib/search'
 import type { AdminUserFilters } from '../../src/lib/admin-user-filters'
@@ -90,6 +91,7 @@ export interface UserGameAccountRecord {
 }
 
 export interface SklandBindingRecord {
+  region?: SklandRegion
   uid: string
   nickname: string
   channel_name: string
@@ -109,6 +111,7 @@ interface SklandPendingAccountOption {
 }
 
 interface SklandPendingBindingBase {
+  region?: SklandRegion
   confirmation_id: string
   encrypted_cred: string
   created_at: string
@@ -152,6 +155,7 @@ export interface FreePreviewClaimRecord {
 }
 
 interface FreePreviewPendingClaimBase {
+  region?: SklandRegion
   confirmation_id: string
   user_id: string
   encrypted_cred: string
@@ -180,6 +184,7 @@ export type FreePreviewPendingClaimRecord =
   | FreePreviewPendingConfirmationRecord
 
 interface LifetimeVoucherPendingBindingBase {
+  region?: SklandRegion
   confirmation_id: string
   user_id: string
   encrypted_cred: string
@@ -516,6 +521,13 @@ export async function deleteUserAccountInTransaction(client: QueryClient, userId
   )
   await client.query('delete from user_workspaces where user_id = $1', [userId])
   await client.query('delete from user_announcement_reads where user_id = $1', [userId])
+  await client.query(`delete from inbox_previews where recipients_json @> jsonb_build_array(jsonb_build_object('user_id',$1::text))`, [userId])
+  await client.query(`delete from inbox_campaigns c where exists(select 1 from inbox_deliveries d where d.campaign_id=c.id and d.user_id=$1)
+    and not exists(select 1 from inbox_deliveries d where d.campaign_id=c.id and d.user_id<>$1)`, [userId])
+  await client.query(`update inbox_campaigns set audience_json = jsonb_set(jsonb_set(audience_json,'{recipients}',
+    coalesce((select jsonb_agg(value) from jsonb_array_elements_text(audience_json->'recipients') where value<>$1 and lower(value)<>(select lower(email) from user_accounts where id=$1)),'[]'::jsonb)),
+    '{profile_ids}',coalesce((select jsonb_agg(value) from jsonb_array_elements_text(audience_json->'profile_ids') where value not in(select id from user_game_accounts where user_id=$1)),'[]'::jsonb))
+    where id in(select campaign_id from inbox_deliveries where user_id=$1)`, [userId])
   await client.query('delete from user_sessions where user_id = $1', [userId])
   await markPersonalUseDeclarationAcceptancesDeleted(client, userId)
   const deletedTargetHash = `deleted_user:${createHash('sha256').update(userId).digest('hex').slice(0, 16)}`
@@ -1746,6 +1758,7 @@ export function toPublicProfile(
     note: profile.note,
     skland_binding: profile.skland_binding
       ? {
+          region: profile.skland_binding.region,
           uid: profile.skland_binding.uid,
           nickname: profile.skland_binding.nickname,
           channel_name: profile.skland_binding.channel_name,

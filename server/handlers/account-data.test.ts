@@ -34,6 +34,7 @@ vi.mock('../storage/optimization-result-store', () => ({
   listOptimizationResultsForProfiles: mocks.listOptimizationResultsForProfiles,
 }))
 vi.mock('../storage/notification-store', () => ({ exportUserNotifications: mocks.exportUserNotifications }))
+vi.mock('../storage/inbox-store', () => ({ getInboxState: vi.fn().mockResolvedValue({ preferences: { system: true, marketing: true, important_only: false }, reminders: [] }) }))
 vi.mock('../storage/personal-use-declaration-store', () => ({
   listPersonalUseDeclarationAcceptancesForUser: mocks.listPersonalUseDeclarationAcceptancesForUser,
   listPersonalUseDeclarationUsageEventsForUser: mocks.listPersonalUseDeclarationUsageEventsForUser,

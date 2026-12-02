@@ -1,13 +1,16 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from 'node:crypto'
+import { z } from 'zod'
+import { endfieldRoleSchema, type EndfieldRole } from '../../src/lib/skland-attendance'
 import type { LicenseOperator } from '../../src/lib/types'
-import { fetchSkland, SklandConnectorError } from '../skland-transport'
+import { fetchSkland, getSklandRegionOptions, SklandConnectorError } from '../skland-transport'
+import type { SklandRegion } from '../../src/lib/skland-region'
 
 const APP_CODE = '4ca99fa6b56cc2ba'
 const HYPERGRYPH_BASE = 'https://as.hypergryph.com'
 const SKLAND_BASE = 'https://zonai.skland.com'
 const SKLAND_USER_AGENT = 'Skland/1.21.0 (com.hypergryph.skland; build:102100065; iOS 17.6.0; ) Alamofire/5.7.1'
 
-export type SklandClientErrorCode = 'credential_invalid' | 'credential_format_invalid' | 'request_failed'
+export type SklandClientErrorCode = 'credential_invalid' | 'credential_format_invalid' | 'request_failed' | 'account_action_required'
 export type SklandClientPublicErrorCode =
   | 'skland_account_data_failed'
   | 'skland_player_data_failed'
@@ -54,6 +57,7 @@ type IntermediateProduct = 'Originium Shard' | 'Pure Gold' | 'Orirock Cube'
 export type IntermediateInventory = Record<IntermediateProduct, number> & { LMD?: number }
 
 type SklandImportOptions = {
+  region?: SklandRegion
   uid: string
   includeInventory?: boolean
   snapshot?: { game: unknown; inventory?: unknown; fetchedAt: string }
@@ -69,12 +73,12 @@ type ApiEnvelope = {
   timestamp?: number
 }
 
-export async function createHypergryphScan(): Promise<{ scanId: string; scanUrl: string; expiresAt: string }> {
+export async function createHypergryphScan(region: SklandRegion = getSklandRegionOptions().default_region): Promise<{ scanId: string; scanUrl: string; expiresAt: string }> {
   const data = await fetchJson<ApiEnvelope>(`${HYPERGRYPH_BASE}/general/v1/gen_scan/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json;charset=utf-8' },
     body: JSON.stringify({ appCode: APP_CODE }),
-  })
+  }, region)
   if (data.status !== 0 || data.msg !== 'OK' || !isRecord(data.data) || typeof data.data.scanId !== 'string') {
     throw new SklandClientError('request_failed', '生成鹰角扫码登录二维码失败，请稍后重试。')
   }
@@ -86,27 +90,27 @@ export async function createHypergryphScan(): Promise<{ scanId: string; scanUrl:
   }
 }
 
-export async function getScanCode(scanId: string): Promise<string | null> {
+export async function getScanCode(scanId: string, region: SklandRegion = getSklandRegionOptions().default_region): Promise<string | null> {
   const url = `${HYPERGRYPH_BASE}/general/v1/scan_status?scanId=${encodeURIComponent(scanId)}`
-  const data = await fetchJson<ApiEnvelope>(url, { method: 'GET' })
+  const data = await fetchJson<ApiEnvelope>(url, { method: 'GET' }, region)
   if (data.status !== 0) return null
   if (!isRecord(data.data) || typeof data.data.scanCode !== 'string') return null
   return data.data.scanCode
 }
 
-export async function getHypergryphTokenByScanCode(scanCode: string): Promise<string> {
+export async function getHypergryphTokenByScanCode(scanCode: string, region: SklandRegion = getSklandRegionOptions().default_region): Promise<string> {
   const data = await fetchJson<ApiEnvelope>(`${HYPERGRYPH_BASE}/user/auth/v1/token_by_scan_code`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json;charset=utf-8' },
     body: JSON.stringify({ scanCode }),
-  })
+  }, region)
   if (data.status !== 0 || data.msg !== 'OK' || !isRecord(data.data) || typeof data.data.token !== 'string') {
     throw new SklandClientError('request_failed', '鹰角扫码授权已确认，但获取登录凭据失败，请重新扫码。')
   }
   return data.data.token
 }
 
-export async function getCredByHypergryphToken(token: string): Promise<string> {
+export async function getCredByHypergryphToken(token: string, region: SklandRegion = getSklandRegionOptions().default_region): Promise<string> {
   const oauth = await fetchJson<ApiEnvelope>(`${HYPERGRYPH_BASE}/user/oauth2/v2/grant`, {
     method: 'POST',
     headers: {
@@ -114,7 +118,7 @@ export async function getCredByHypergryphToken(token: string): Promise<string> {
       'Content-Type': 'application/json;charset=utf-8',
     },
     body: JSON.stringify({ appCode: APP_CODE, type: 0, token }),
-  })
+  }, region)
   if (oauth.msg !== 'OK' || !isRecord(oauth.data) || typeof oauth.data.code !== 'string') {
     throw new SklandClientError('request_failed', '鹰角授权换取森空岛 code 失败，请重新扫码。')
   }
@@ -126,15 +130,15 @@ export async function getCredByHypergryphToken(token: string): Promise<string> {
       'User-Agent': SKLAND_USER_AGENT,
     },
     body: JSON.stringify({ kind: 1, code: oauth.data.code }),
-  })
+  }, region)
   if (cred.message !== 'OK' || !isRecord(cred.data) || typeof cred.data.cred !== 'string') {
     throw new SklandClientError('request_failed', '森空岛凭据生成失败，请重新扫码。')
   }
   return cred.data.cred
 }
 
-export async function listSklandArknightsBindingsByCred(cred: string): Promise<SklandAccountOption[]> {
-  return new SklandClient(cred).getArknightsBindings()
+export async function listSklandArknightsBindingsByCred(cred: string, region: SklandRegion = getSklandRegionOptions().default_region): Promise<SklandAccountOption[]> {
+  return new SklandClient(cred, region).getArknightsBindings()
 }
 
 export async function importSklandOperatorsByCred(cred: string, options: SklandImportOptions): Promise<{
@@ -147,7 +151,7 @@ export async function importSklandOperatorsByCred(cred: string, options: SklandI
 }> {
   const selectedUid = stringValue(options.uid)
   if (!selectedUid) throw new Error('缺少要导入的森空岛 UID。')
-  const client = new SklandClient(cred)
+  const client = new SklandClient(cred, options.region)
   const bindings = options.binding ? [options.binding] : await client.getArknightsBindings()
   const binding = bindings.find((candidate) => candidate.uid === selectedUid)
   if (!binding) throw new Error('所选账号已不在森空岛绑定列表中，请重新授权。')
@@ -357,7 +361,7 @@ export class SklandClient {
   private timestamp = ''
   private tokenRequest: Promise<void> | null = null
 
-  constructor(private readonly cred: string) {}
+  constructor(private readonly cred: string, private readonly region: SklandRegion = getSklandRegionOptions().default_region) {}
 
   async getArknightsBindings(): Promise<SklandAccountOption[]> {
     const data = await this.getSigned<ApiEnvelope>('/api/v1/game/player/binding')
@@ -425,7 +429,7 @@ export class SklandClient {
   }
 
   async getCultivateInfo(): Promise<unknown> {
-    return readPublicSklandData('info', async () => {
+    return readPublicSklandData(`${this.region}:info`, async () => {
       const data = await this.getSigned<ApiEnvelope>('/api/v1/game/cultivate/info')
       return getEnvelopeData(data, '读取森空岛养成通用数据失败，请稍后重试。')
     })
@@ -438,17 +442,55 @@ export class SklandClient {
   }
 
   async getCultivateCharacter(characterId: string): Promise<unknown> {
-    return readPublicSklandData(`character:${characterId}`, async () => {
+    return readPublicSklandData(`${this.region}:character:${characterId}`, async () => {
       const query = `characterId=${encodeURIComponent(characterId)}`
       const data = await this.getSigned<ApiEnvelope>('/api/v1/game/cultivate/character', query)
       return getEnvelopeData(data, '读取森空岛干员养成材料失败，请稍后重试。')
     })
   }
 
+  async getAttendance(uid: string): Promise<unknown> {
+    return getEnvelopeData(await this.getSigned<ApiEnvelope>('/api/v1/game/attendance', `uid=${encodeURIComponent(uid)}&gameId=1`), '读取森空岛签到状态失败，请稍后重试。')
+  }
+
+  async attend(uid: string): Promise<unknown> {
+    const data = await this.getSigned<ApiEnvelope>('/api/v1/game/attendance', JSON.stringify({ gameId: 1, uid }), 'POST')
+    if (data.code !== 0 && /重复签到|已经?签到|签到过|请勿重复/.test(String(data.message))) return { already: true }
+    return getEnvelopeData(data, '森空岛签到失败，请稍后重试。')
+  }
+
+  async getEndfieldRoles(): Promise<EndfieldRole[]> {
+    const data = getEnvelopeData(await this.getSigned<ApiEnvelope>('/api/v1/game/player/binding'), '读取终末地角色失败，请稍后重试。')
+    const list = z.object({ list: z.array(z.object({ appCode: z.string(), bindingList: z.array(z.unknown()) })) }).safeParse(data)
+    if (!list.success) throw new SklandClientError('request_failed', '终末地角色列表暂时无法确认，请稍后重试。')
+    const roles = new Map<string, EndfieldRole>()
+    for (const app of list.data.list.filter((entry) => entry.appCode === 'endfield')) {
+      const parsed = z.array(z.object({ gameId: z.number().int().positive(), isDelete: z.boolean().optional(), roles: z.array(endfieldRoleSchema.omit({ gameId: true }).extend({ isBanned: z.boolean().optional() })) })).safeParse(app.bindingList)
+      if (!parsed.success) throw new SklandClientError('request_failed', '终末地角色信息暂时无法确认，请稍后重试。')
+      for (const binding of parsed.data) {
+        if (binding.isDelete) continue
+        for (const role of binding.roles) {
+          if (!role.isBanned) roles.set(`${binding.gameId}:${role.roleId}:${role.serverId}`, { gameId: binding.gameId, roleId: role.roleId, serverId: role.serverId, nickname: role.nickname, serverName: role.serverName })
+        }
+      }
+    }
+    return [...roles.values()]
+  }
+
+  async getEndfieldAttendance(role: EndfieldRole): Promise<unknown> {
+    return getEnvelopeData(await this.getSigned<ApiEnvelope>('/api/v1/game/endfield/attendance', '', 'GET', { 'sk-game-role': `${role.gameId}_${role.roleId}_${role.serverId}` }), '读取终末地签到状态失败，请稍后重试。')
+  }
+
+  async attendEndfield(role: EndfieldRole): Promise<unknown> {
+    const data = await this.getSigned<ApiEnvelope>('/api/v1/game/endfield/attendance', '', 'POST', { 'sk-game-role': `${role.gameId}_${role.roleId}_${role.serverId}`, referer: 'https://game.skland.com/', origin: 'https://game.skland.com' })
+    if (data.code !== 0 && /重复签到|已经?签到|签到过|请勿重复/.test(String(data.message))) return { already: true }
+    return getEnvelopeData(data, '终末地签到失败，请稍后重试。')
+  }
+
   private async refreshToken(): Promise<void> {
     const timestamp = `${Math.floor(Date.now() / 1000)}`
     const sign = generateSklandSign('', '/api/v1/auth/refresh', '', timestamp)
-    const data = await fetchSklandRefreshToken(timestamp, sign, this.cred, this.baseHeaders(timestamp, sign))
+    const data = await fetchSklandRefreshToken(timestamp, sign, this.cred, this.baseHeaders(timestamp, sign), this.region)
     const payload = getEnvelopeData(data, '森空岛暂时无法刷新登录状态，请稍后重试。')
     if (!isRecord(payload) || typeof payload.token !== 'string' || !payload.token.trim()) {
       throw new SklandClientError('request_failed', '森空岛登录状态响应异常，请稍后重试。')
@@ -457,23 +499,25 @@ export class SklandClient {
     this.timestamp = stringValue(data.timestamp) || timestamp
   }
 
-  private async getSigned<T>(path: string, query = ''): Promise<T> {
+  private async getSigned<T>(path: string, query = '', method: 'GET' | 'POST' = 'GET', headers: Record<string, string> = {}): Promise<T> {
     if (!this.token) {
       this.tokenRequest ??= this.refreshToken().finally(() => { this.tokenRequest = null })
       await this.tokenRequest
     }
     const timestamp = this.timestamp || `${Math.floor(Date.now() / 1000)}`
     const sign = generateSklandSign(this.token, path, query, timestamp)
-    const url = `${SKLAND_BASE}${path}${query ? `?${query}` : ''}`
+    const url = `${SKLAND_BASE}${path}${method === 'GET' && query ? `?${query}` : ''}`
     try {
       return await fetchJson<T>(url, {
-        method: 'GET',
+        method,
+        ...(method === 'POST' ? { body: query } : {}),
         headers: {
           ...this.baseHeaders(timestamp, sign),
           cred: this.cred,
           token: this.token,
+          ...headers,
         },
-      })
+      }, this.region)
     } catch (error) {
       if (error instanceof SklandClientError && (error.httpStatus === 401 || error.httpStatus === 403)) {
         throw new SklandClientError('credential_invalid', '森空岛凭据已失效，请重新扫码绑定。')
@@ -503,6 +547,7 @@ async function fetchSklandRefreshToken(
   sign: string,
   cred: string,
   baseHeaders: Record<string, string>,
+  region: SklandRegion,
 ): Promise<ApiEnvelope> {
   try {
     return await fetchJson<ApiEnvelope>(`${SKLAND_BASE}/api/v1/auth/refresh`, {
@@ -513,7 +558,7 @@ async function fetchSklandRefreshToken(
         sign,
         timestamp,
       },
-    })
+    }, region)
   } catch (error) {
     if (error instanceof SklandClientError && (error.httpStatus === 401 || error.httpStatus === 403)) {
       throw new SklandClientError('credential_invalid', '森空岛凭据已失效，请重新扫码绑定。')
@@ -528,8 +573,8 @@ function readRetryAfter(value: string | null): number | undefined {
   return Number.isFinite(milliseconds) && milliseconds > 0 ? Math.min(milliseconds, 24 * 3600_000) : undefined
 }
 
-async function fetchJson<T>(url: string, init: RequestInit): Promise<T> {
-  const response = await fetchSkland(url, init).catch((error: unknown) => {
+async function fetchJson<T>(url: string, init: RequestInit, region: SklandRegion): Promise<T> {
+  const response = await fetchSkland(url, init, region).catch((error: unknown) => {
     if (error instanceof SklandConnectorError) {
       throw new SklandClientError('request_failed', error.message, 503, 'skland_connector_unavailable')
     }
@@ -591,6 +636,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function getEnvelopeData(envelope: ApiEnvelope, message: string): unknown {
   if (!isRecord(envelope)) throw new SklandClientError('request_failed', message)
   if (envelope.code !== 0 || envelope.message !== 'OK' || envelope.data === undefined || envelope.data === null) {
+    if (['1902', '1903'].includes(String(envelope.code)) || /验证码|账号异常|账户异常|风控/.test(String(envelope.message))) {
+      throw new SklandClientError('account_action_required', '森空岛账号需要验证，请前往森空岛处理后重新授权。')
+    }
     if (isCredentialInvalidEnvelope(envelope)) {
       throw new SklandClientError('credential_invalid', '森空岛凭据已失效，请重新扫码绑定。')
     }

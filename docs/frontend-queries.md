@@ -22,7 +22,8 @@ TanStack Query v5 管理普通页面读取：库存、新手任务、优化任�
 | V2 用户公告分页 | `['user', userId, null, 'announcements', 'page', page, unreadOnly]` |
 | V2 公开公告分页 | `['public', 'announcements', 'page', page, false]` |
 | 用户反馈列表、时间线与任务反馈状态 | `['user', userId, null, 'feedback', 'list'或'thread'或'optimization-job', ...分页或反馈ID或任务ID]` |
-| 用户通知分页 | `['user', userId, null, 'notifications']` |
+| 用户通知分页、分类与详情 | `['user', userId, null, 'notifications', ...筛选或详情ID]`；右上角使用不带筛选的前缀键 |
+| 站内信偏好与横幅静默记录 | `['user', userId, null, 'inbox-state']` |
 | QQ Bot 设置 | `['user', userId, null, 'qqbot']` |
 | QQ 绑定与领取核验 | `['user', userId, null, 'qqbot-verification']` |
 | QQ 群活动与领取状态 | `['user', userId, null, 'qqbot-activities', groupId, campaignId]` |
@@ -32,6 +33,7 @@ TanStack Query v5 管理普通页面读取：库存、新手任务、优化任�
 | V2 工作台助手可用性 | `['user', userId, profileId, 'workspace-assistant', task]` |
 | 排班历史详情 | `['user', userId, profileId, 'result-history', 'detail', resultId]` |
 | 排班历史分页 | `['user', userId, profileId, 'result-history', 'pages', scope, 首屏快照]` |
+| 森空岛授权可用出口和默认地区 | `['public', 'skland-regions']` |
 | 公共内容、站点开关、注册配置、服务状态和构建版本 | `['public', 'content'或'features'或'registration-settings'或'service-status'或'service-build', ...条件]` |
 | 公开公告全量列表（横幅与提醒来源共用） | `['public', 'announcements', 'all']` |
 | 更新记录分页与定位 | `['public', 'changelog', page, ...未缓存的版本ID]` |
@@ -94,6 +96,8 @@ V2 分页按用户或公开身份、页码与未读筛选隔离。直达尚未�
 用户身份由 `UserQueryScope` 提供；后台保留已访问栏目，通过 `AdminQueryScope` 提供管理员、权限和活跃状态。后台只有当前有权限的栏目订阅读取，切换管理员会重新挂载栏目；用户反馈和 QQ Bot 表单也按用户重新挂载。
 
 反馈列表按筛选和页码查询，时间线使用 `before_revision` 分页，合并时按 revision 去重。V2 失败任务的反馈入口按任务 ID 共享状态查询；读取仅确认能否反馈及已有工单编号，点击后才创建并打开详情。创建成功使当前用户的反馈查询失效，重复点击或重新进入页面沿用已有工单；离开原视图会取消未完成的创建请求。回复保留 `expected_revision`、内容签名对应的请求幂等键、冲突提示和明确重试。成功后使同一身份下的反馈列表与时间线失效；后续读取失败不会重发回复。身份、权限或目标变化会取消未完成回复，输入保留到原有明确清除操作。
+
+站内信及横幅规则见[站内信](inbox.md)。消息列表、分类及详情共用通知查询前缀；已读、归档和偏好修改后使其他对应视图失效。偏好和横幅记录通过独立的用户级查询读取，只有服务端成功确认的阶段才展示到期横幅，读取失败时保持安静。
 
 通知每 60 秒查询，隐藏时暂停，回到前台或窗口重新聚焦时刷新。分页刷新跟随新的服务端游标并按 ID 去重；通知中的库存变化仍调用 `markInventoryStale()`。标记已读前后取消旧读取，单条标记只修改匹配 `updated_at` 的通知；迟到结果不会重建退出时删除的缓存。账号安全入口没有工作台身份时，QQ Bot 面板先确认会话再读取设置，避免在服务暂停时丢失解绑入口。QQ 群验证消息生成、更换、网站确认绑定、活动领取、解绑和通知开关仍手动提交，读取重试不重复提交。验证等待期间每 3 秒查询，隐藏时暂停，回到前台刷新；结果属于用户账号，各档案共用。验证完成后失效绑定和活动查询，并通知库存刷新。活动链接的群号和编号保留在 URL 中，登录后继续原活动。
 

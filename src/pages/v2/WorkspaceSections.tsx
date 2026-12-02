@@ -21,6 +21,7 @@ const Profiles = lazy(() => import('./pages/Accounts'))
 const AddAccount = lazy(() => import('./pages/AddAccount'))
 const Settings = lazy(() => import('./pages/Settings'))
 const Announcements = lazy(() => import('./pages/Announcements'))
+const Messages = lazy(() => import('./pages/Messages'))
 const Inventory = lazy(() => import('./pages/Inventory'))
 const Balance = lazy(() => import('./pages/Billing').then((module) => ({ default: module.Balance })))
 const Commercial = lazy(() => import('./pages/Billing').then((module) => ({ default: module.Commercial })))
@@ -77,7 +78,9 @@ export default function WorkspaceSections({ section, session, workflow, generati
   const [params] = useSearchParams()
   const location = useLocation()
   const upgrading = section === 'add-account' && params.get('mode') === 'upgrade' && Boolean(session.activeProfile && isFreePreviewProfile(session.activeProfile)) && features.cdk_redemption
-  const title = upgrading ? copy.v2.profileUpgrade.title : section === 'help' ? content.faq.title : section === 'pricing' ? content.pricing.title : sectionLabels[section]
+  const renewalRequested = section === 'add-account' && params.get('mode') === 'renew'
+  const renewing = renewalRequested && session.activeProfile?.kind === 'cdk' && Boolean(session.activeProfile.expires_at) && session.activeProfile.status === 'active' && !session.activeProfile.archived_at && features.cdk_redemption
+  const title = renewalRequested ? copy.v2.profileRenewal.title : upgrading ? copy.v2.profileUpgrade.title : section === 'help' ? content.faq.title : section === 'pricing' ? content.pricing.title : sectionLabels[section]
   const available = v2SectionAvailable(section, features)
   const pause = v2SectionPauseNotice(section, pauseNotices)
   const [openedTools, setOpenedTools] = useState<V2Section[]>([])
@@ -91,7 +94,7 @@ export default function WorkspaceSections({ section, session, workflow, generati
   const operatorsReady = Boolean(session.license?.operators.some((operator) => operator.own))
   const step = !signedIn ? 0 : !workflow || !operatorsReady ? 1 : !configConfirmed ? 2 : 3
   return <section hidden={section === 'overview'} className={`v2-feature-content v2-page-section${guided ? ' v2-first-schedule-layout' : ''}`} data-v2-section={section} aria-label={guided ? copy.v2.firstSchedule.title : title}>
-    <div className="v2-section-heading"><div><h1>{guided ? copy.v2.firstSchedule.title : title}</h1>{guided ? <p>{copy.v2.firstSchedule.description}</p> : !upgrading && descriptions[section] && <p>{descriptions[section]}</p>}</div>
+    <div className="v2-section-heading"><div><h1>{guided ? copy.v2.firstSchedule.title : title}</h1>{guided ? <p>{copy.v2.firstSchedule.description}</p> : !upgrading && !renewalRequested && descriptions[section] && <p>{descriptions[section]}</p>}</div>
       {['manual-tool', 'schedule-comparison', 'building-ratings', 'cultivation', 'thanks-recruitment', 'cultivation-projects', 'training-ratio', 'material-demand', 'depot'].includes(section) && <Link className="v2-button v2-button-secondary" to={v2Path('tools', session.activeProfile?.id)}><ArrowLeft size={16} />{copy.v2.backToTools}</Link>}
       {guided && <Link className="v2-button v2-button-secondary" to={v2Path('overview', session.activeProfile?.id)}><ArrowLeft size={16} />{copy.v2.firstSchedule.backToExample}</Link>}
       {section === 'profiles' && <div className="v2-actions">
@@ -115,12 +118,13 @@ export default function WorkspaceSections({ section, session, workflow, generati
                 : <div className="v2-panel v2-section-loading"><p>{copy.v2.profileRequired}</p><button className="v2-button v2-button-primary" type="button" onClick={() => onNavigate('profiles')}>{copy.v2.account}</button></div>
               : <>
                 {section === 'profiles' && <Profiles session={session} onOpen={onOpenProfile} onUpgrade={onUpgradeProfile} />}
-                {section === 'add-account' && (upgrading ? <ProfileUpgrade key={session.activeProfile!.id} session={session} onUpgraded={onAccountAdded} /> : <>
+                {section === 'add-account' && (renewalRequested && !renewing ? <div className="v2-panel"><p>{features.cdk_redemption ? copy.v2.profileRenewal.unavailable : copy.public.pricing_redemption.unavailable}</p><Link className="v2-text-button" to={v2Path('profiles', session.activeProfile?.id)}>{copy.public.pricing_choice.manage_action}</Link></div> : upgrading || renewing ? <ProfileUpgrade key={session.activeProfile!.id} session={session} onUpgraded={onAccountAdded} renewing={renewing} /> : <>
                   {session.activeProfile && <ProfileUpgradeEntry profile={session.activeProfile} />}
                   <AddAccount userId={session.user!.id} onAdded={onAccountAdded} onInventory={() => onNavigate('inventory')} />
                 </>)}
                 {section === 'settings' && (signedIn ? <Settings session={session} /> : <div className="v2-guest-settings"><AppearanceSettings /></div>)}
                 {section === 'announcements' && <Announcements session={session} />}
+                {section === 'messages' && <Messages key={session.user!.id} userId={session.user!.id} />}
                 {section === 'skland' && <Skland key={session.activeProfile?.id} session={session} onOpenProfile={onOpenProfile} onProfiles={() => onNavigate('profiles')} onConfig={onConfig} />}
                 {section === 'inventory' && <Inventory session={session} onProfiles={() => onNavigate('profiles')} />}
                 {section === 'balance' && <Balance userId={session.user!.id} activeProfileId={session.activeProfile?.id ?? null} redemptionEnabled={features.cdk_redemption} />}

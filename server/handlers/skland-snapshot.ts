@@ -21,7 +21,7 @@ export default async function sklandSnapshotHandler(req: Request): Promise<Respo
     const result = publicSklandSnapshot(profile.skland_binding!.uid, snapshot)
     if (result.inventory.items) {
       try {
-        const metadata = await new SklandClient(decryptSklandCredential(profile.skland_binding!.encrypted_cred)).getCultivateInfo()
+        const metadata = await new SklandClient(decryptSklandCredential(profile.skland_binding!.encrypted_cred), profile.skland_binding!.region).getCultivateInfo()
         const names = readSklandItemNames(metadata)
         result.inventory.itemNames = Object.fromEntries(Object.keys(result.inventory.items).map((id) => [id, names[id] ?? id]))
       } catch { /* Inventory quantities remain usable when public item definitions are unavailable. */ }

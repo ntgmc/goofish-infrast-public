@@ -1,0 +1,36 @@
+.skland-attendance { padding: var(--space-md); }
+.skland-attendance-heading, .skland-attendance-today, .skland-attendance-setting, .skland-attendance-history-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm) var(--space-lg); }
+.skland-attendance-heading { flex-wrap: wrap; }
+.skland-attendance-heading .v2-text-button { display: inline-flex; align-items: center; gap: var(--space-xs); min-height: 44px; }
+.skland-attendance-today { flex-wrap: wrap; padding-block: var(--space-md) var(--space-lg); }
+.skland-attendance-results { display: flex; flex-wrap: wrap; flex: 1 1 30rem; gap: var(--space-md); min-width: 0; }
+.skland-attendance-result { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
+.skland-attendance-roles { display: grid; gap: var(--space-xs); font-size: var(--text-sm); }
+.skland-attendance-role { display: flex; flex-wrap: wrap; gap: var(--space-2xs) var(--space-sm); font-size: var(--text-sm); }
+.skland-attendance-role > span { color: var(--v2-ink); }
+.skland-attendance-state { display: flex; align-items: center; gap: var(--space-xs); margin-block: var(--space-sm) var(--space-xs); font-size: var(--text-xl); line-height: 1.4; }
+.skland-attendance-state > svg { flex: none; color: var(--v2-accent); }
+.skland-attendance-awards { font-size: var(--text-sm); }
+.skland-attendance-action { display: flex; flex-direction: column; align-items: start; gap: var(--space-xs); min-width: 0; max-width: 26rem; }
+.skland-attendance-action > .v2-muted { max-width: 30ch; font-size: var(--text-xs); }
+.skland-attendance-automatic { border-top: 1px solid var(--v2-line); padding-block: var(--space-md); }
+.skland-attendance-setting { flex-wrap: wrap; cursor: pointer; min-height: 44px; }
+.skland-attendance-setting + .skland-attendance-setting { margin-top: var(--space-sm); }
+.skland-attendance-setting > span:first-child { flex: 1 1 14rem; min-width: 0; }
+.skland-attendance-setting-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2xs) var(--space-sm); }
+.skland-attendance-schedule { display: block; margin-top: var(--space-2xs); color: var(--v2-muted); font-size: var(--text-sm); line-height: 1.7; }
+.skland-attendance-details { display: flex; flex-wrap: wrap; gap: var(--space-sm) var(--space-xl); margin-top: var(--space-sm); font-size: var(--text-sm); }
+.skland-attendance-details > div { min-width: 0; }
+.skland-attendance-details dt { color: var(--v2-muted); font-size: var(--text-xs); }
+.skland-attendance-details dd { margin-top: var(--space-2xs); }
+.skland-attendance-confirm { margin-top: var(--space-md); padding: var(--space-md); background: var(--v2-accent-soft); border-radius: var(--radius-v2-control); }
+.skland-attendance-confirm > p { margin-top: var(--space-xs); }
+.skland-attendance-history.v2-disclosure { margin-top: 0; padding-bottom: 0; }
+.skland-attendance-history > ul > li { padding-block: var(--space-sm); border-top: 1px solid var(--v2-line); font-size: var(--text-sm); }
+.skland-attendance-history-date { display: block; margin-bottom: var(--space-sm); }
+.skland-attendance-history-heading { flex-wrap: wrap; }
+@media (max-width: 40rem) {
+  .skland-attendance { padding: var(--space-sm); }
+  .skland-attendance-today { gap: var(--space-md); }
+  .skland-attendance-action { width: 100%; max-width: none; }
+}

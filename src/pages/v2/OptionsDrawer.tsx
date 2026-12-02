@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import ConfigCapabilityPreview from '../../components/ConfigCapabilityPreview'
 import GuestAccountLink from '../../components/GuestAccountLink'
 import type { ConfigDiffItem } from '../../lib/workspace-history'
-import { BalanceIcon, BillingIcon, InventoryIcon, LoadingIcon, NextIcon as ArrowRight, SelectedIcon as Check, SettingsIcon, LogoutIcon as LogOut, AccountIcon as UserRound, SuccessIcon } from '../../components/icons'
+import { NotificationIcon, BalanceIcon, BillingIcon, InventoryIcon, LoadingIcon, NextIcon as ArrowRight, SelectedIcon as Check, SettingsIcon, LogoutIcon as LogOut, AccountIcon as UserRound, SuccessIcon } from '../../components/icons'
 import SklandIcon from '../../components/SklandIcon'
 import AppearanceSettings from './AppearanceSettings'
 import ConfigEditor from '../../components/ConfigEditor'
@@ -28,6 +28,7 @@ export type OptionPanel = 'operators' | 'config' | 'account' | 'settings'
 export type V2Session = ReturnType<typeof useToolSession>
 
 const accountEntries = [
+  { section: 'messages', icon: NotificationIcon },
   { section: 'skland', icon: SklandIcon },
   { section: 'inventory', icon: InventoryIcon }, { section: 'settings', icon: SettingsIcon },
   { section: 'commercial', icon: BillingIcon },

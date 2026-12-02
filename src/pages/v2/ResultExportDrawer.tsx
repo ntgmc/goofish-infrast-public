@@ -12,7 +12,7 @@ import type { ResultExportFailure } from '../tool/optimize/useResultDownloads'
 const text = copy.v2
 const imageCopy = copy.domain.result_image
 
-export default function ResultExportDrawer({ open, onOpenChange, result, prepared, shift, busy, failure, exportNotice, onRecover, onDownloadMaa, onDownloadFullResult, onDownloadSample }: {
+export default function ResultExportDrawer({ open, onOpenChange, result, prepared, shift, busy, failure, exportNotice, onRecover, onDownloadMaa, onDownloadFullResult, onDownloadSample, onRenewMaa, onRenewFullResult }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   result: OptimizeResult
@@ -25,6 +25,8 @@ export default function ResultExportDrawer({ open, onOpenChange, result, prepare
   onDownloadMaa?: () => void
   onDownloadFullResult?: () => void
   onDownloadSample?: () => void | Promise<void>
+  onRenewMaa?: () => void
+  onRenewFullResult?: () => void
 }) {
   const [imageExporting, setImageExporting] = useState(false)
   const [imageError, setImageError] = useState<{ message: string; allPlans: boolean } | null>(null)
@@ -71,7 +73,7 @@ export default function ResultExportDrawer({ open, onOpenChange, result, prepare
         <section>
           <h3>{text.maaFile}</h3><p>{text.maaFileDescription}</p>
           <p role="status">{exportNotice}</p>
-          {onDownloadMaa && <button type="button" className="v2-button v2-button-primary" disabled={busy || isRotationMode} aria-busy={busy} onClick={onDownloadMaa}>
+          {(onDownloadMaa || onRenewMaa) && <button type="button" className="v2-button v2-button-primary" disabled={busy || isRotationMode} aria-busy={busy} onClick={onRenewMaa ?? onDownloadMaa}>
             <ExportMaaIcon size={16} aria-hidden="true" />{busy ? copy.inventory.export_downloading : text.exportMaa}
           </button>}
           {failure?.format === 'maa' && onDownloadMaa && <ExportFailure failure={failure} busy={busy} onRetry={onDownloadMaa} onRecover={onRecover} />}
@@ -97,12 +99,12 @@ export default function ResultExportDrawer({ open, onOpenChange, result, prepare
           <button type="button" className="v2-button v2-button-secondary" disabled={busy} onClick={() => void exportSample()}><ExportDataIcon size={16} aria-hidden="true" />{text.sampleExport}</button>
           {sampleError && <div className="v2-export-failure" role="alert"><p className="v2-error">{sampleError}</p><p>{text.exportRetryHelp}</p><button type="button" className="v2-button v2-button-secondary" disabled={busy} onClick={() => void exportSample()}>{text.exportRetry}</button></div>}
         </section>}
-        {onDownloadFullResult && <section>
+        {(onDownloadFullResult || onRenewFullResult) && <section>
           <h3>{text.calculationFile}</h3><p>{copy.domain.components_result_panel_ResultPanel_041}</p>
-          <button type="button" className="v2-button v2-button-secondary" disabled={busy} aria-busy={busy} onClick={onDownloadFullResult}>
+          <button type="button" className="v2-button v2-button-secondary" disabled={busy} aria-busy={busy} onClick={onRenewFullResult ?? onDownloadFullResult}>
             <ExportDataIcon size={16} aria-hidden="true" />{busy ? copy.inventory.export_downloading : copy.domain.components_result_panel_ResultPanel_039}
           </button>
-          {failure?.format === 'full' && <ExportFailure failure={failure} busy={busy} onRetry={onDownloadFullResult} onRecover={onRecover} />}
+          {failure?.format === 'full' && onDownloadFullResult && <ExportFailure failure={failure} busy={busy} onRetry={onDownloadFullResult} onRecover={onRecover} />}
         </section>}
         {!result.preview_limit && <section className="v2-export-guides">
           {!isRotationMode && <MaaImportGuide compact />}

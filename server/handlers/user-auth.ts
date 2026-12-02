@@ -44,6 +44,7 @@ import { getProfileCapacityLimits } from '../storage/inventory-store'
 import { getWorkspaceOptimizationResultOverview } from '../storage/optimization-result-store'
 import { createPostgresAnnouncementStore } from '../storage/announcement-store'
 import { getFreePreviewTrial } from '../free-preview-trial'
+import { recordInboxRedemption } from '../storage/inbox-store'
 import { createPasswordHash, verifyPasswordHash, verifyPasswordHashOrDummy } from '../security/password'
 import {
   BrevoDailyQuotaExceededError,
@@ -68,6 +69,8 @@ import {
   normalizeCode,
   normalizePermissionMode,
   type CdkRecord,
+  type LegacyProfileCdkRecord,
+  type ProfileCdkRecord,
 } from './license-utils'
 import {
   CdkAlreadyRedeemedError,
@@ -574,7 +577,7 @@ export async function createOrReusePreviewProfile(
   }
 }
 
-export async function upgradePreviewProfileWithCdk(
+export async function redeemCdkForExistingProfile(
   user: UserAccountRecord,
   profileIdValue: unknown,
   codeValue: unknown,
@@ -590,7 +593,7 @@ export async function upgradePreviewProfileWithCdk(
   }
   const profile = await getProfileForUser(user.id, profileIdValue.trim())
   if (!profile) return { ok: false, status: 404, message: authCopy.api_profile_not_found }
-  if (!idempotencyKey && !isFreePreviewProfile(profile) && profile.kind !== 'metered_personal') {
+  if (!idempotencyKey && !isFreePreviewProfile(profile) && profile.kind !== 'metered_personal' && profile.kind !== 'cdk') {
     return { ok: false, status: 400, message: authCopy.api_free_profile_upgrade_only }
   }
   if (!idempotencyKey && profile.status !== 'active') {
@@ -625,10 +628,17 @@ export async function upgradePreviewProfileWithCdk(
           'select record_json from user_game_accounts where id = $1 and user_id = $2 for update', [profile.id, user.id],
         )
         const current = locked.rows[0]?.record_json
-        if (!current || (!isFreePreviewProfile(current) && current.kind !== 'metered_personal') || current.status !== 'active') throw new Error('档案当前不可用。')
+        if (!current || current.status !== 'active' || current.archived_at) {
+          throw new ProfileCdkRedemptionError(authCopy.api_profile_unavailable, 403)
+        }
+        if (!isFreePreviewProfile(current) && current.kind !== 'metered_personal' && current.kind !== 'cdk') {
+          throw new ProfileCdkRedemptionError(authCopy.api_free_profile_upgrade_only, 400)
+        }
         const cdkOrderHash = cdkRecord.license_order_hash || createAccountOrderHash(codeHash, current.id)
-        const profileExpiresAt = resolveProfileCdkExpiresAt(cdkRecord, now)
-        const metadata = getUpgradedProfileMetadata(current)
+        const renewal = current.kind === 'cdk' ? await prepareProfileCdkRenewal(client, current, cdkRecord, now) : null
+        const redeemedCdk = renewal?.record ?? cdkRecord
+        const profileExpiresAt = renewal ? renewal.expiresAt : resolveProfileCdkExpiresAt(cdkRecord, now)
+        const metadata = current.kind === 'cdk' ? current : getUpgradedProfileMetadata(current)
         const upgraded: UserGameAccountRecord = {
           ...current, kind: 'cdk', cdk_key: cdkKey, cdk_code_hash: codeHash, cdk_order_hash: cdkOrderHash,
           permission: normalizePermissionMode(cdkRecord.permission), display_name: displayName || metadata.display_name,
@@ -636,11 +646,12 @@ export async function upgradePreviewProfileWithCdk(
           expires_at: profileExpiresAt, updated_at: now,
         }
         await saveProfileInTransaction(client, upgraded)
+        await recordInboxRedemption(client, upgraded.id, user.id, current.kind === 'cdk' ? 'renewal' : 'upgrade', codeHash, now)
         await saveWorkspaceInTransaction(client, emptyWorkspace(upgraded.id))
         const record = {
-          ...cdkRecord, status: 'used' as const, used_at: now, license_order_hash: cdkOrderHash,
+          ...redeemedCdk, status: 'used' as const, used_at: now, license_order_hash: cdkOrderHash,
           profile_expires_at: profileExpiresAt,
-          operator_count: cdkRecord.operator_count ?? null, config_desc: cdkRecord.config_desc ?? null,
+          operator_count: redeemedCdk.operator_count ?? null, config_desc: redeemedCdk.config_desc ?? null,
           account_id: user.id, profile_id: upgraded.id, account_email_hash: createHash('sha256').update(user.email).digest('hex'), bound_at: now,
         }
         return { record, response: upgraded }
@@ -721,7 +732,14 @@ function profileCdkTypeFailure(record: CdkRecord): { ok: false; status: number; 
   return { ok: false, status: 409, message: authCopy.api_cdk_type_mismatch, code: 'cdk_type_mismatch' }
 }
 
+class ProfileCdkRedemptionError extends Error {
+  constructor(message: string, readonly status: number = 409) {
+    super(message)
+  }
+}
+
 function redemptionFailure(error: unknown): { ok: false; status: number; message: string; code?: string } {
+  if (error instanceof ProfileCdkRedemptionError) return { ok: false, status: error.status, message: error.message }
   if (error instanceof CdkAlreadyRedeemedError) return { ok: false, status: 409, message: authCopy.api_cdk_already_redeemed }
   if (error instanceof IdempotencyConflictError) return { ok: false, status: 409, message: authCopy.api_idempotency_conflict }
   if (error instanceof AdminRegistrationInvitationError) {
@@ -1055,6 +1073,41 @@ function normalizeProfileNote(value: unknown): string {
 
 function resolveProfileCdkExpiresAt(cdkRecord: CdkRecord, now: string): string | null {
   return getCdkProfileExpiresAt(cdkRecord) ?? addProfileCdkDuration(now, getCdkProfileDuration(cdkRecord))
+}
+
+async function prepareProfileCdkRenewal(
+  client: import('../storage/postgres').QueryClient,
+  profile: UserGameAccountRecord,
+  cdk: LegacyProfileCdkRecord | ProfileCdkRecord,
+  now: string,
+): Promise<{ expiresAt: string | null; record: LegacyProfileCdkRecord | ProfileCdkRecord }> {
+  const selected = await client.query<{ record_json: CdkRecord }>(
+    'select record_json from cdk_records where key = $1 for update', [profile.cdk_key],
+  )
+  const previous = selected.rows[0]?.record_json
+  if (profile.cdk_key ? !previous || !isProfileCdkRecord(previous) || previous.status !== 'used' : profile.authorization_source !== 'admin_grant') {
+    throw new ProfileCdkRedemptionError(authCopy.api_profile_unavailable, 403)
+  }
+  const expiresAt = (previous && getCdkProfileExpiresAt(previous)) ?? profile.expires_at
+  if (!expiresAt) throw new ProfileCdkRedemptionError(authCopy.api_profile_lifetime_no_renewal)
+  if (normalizePermissionMode(cdk.permission) !== normalizePermissionMode(previous?.permission ?? profile.permission)) {
+    throw new ProfileCdkRedemptionError(authCopy.api_profile_renewal_permission_mismatch)
+  }
+  if (getCdkProfileExpiresAt(cdk)) {
+    throw new ProfileCdkRedemptionError(authCopy.api_profile_renewal_duration_required)
+  }
+  const startsAt = new Date(Math.max(Date.parse(now), Date.parse(expiresAt))).toISOString()
+  return {
+    expiresAt: addProfileCdkDuration(startsAt, getCdkProfileDuration(cdk)),
+    record: {
+      ...cdk,
+      operator_count: previous?.operator_count ?? cdk.operator_count,
+      config_desc: previous?.config_desc ?? cdk.config_desc,
+      baseline_operator_fingerprint: previous?.baseline_operator_fingerprint,
+      latest_operator_fingerprint: previous?.latest_operator_fingerprint,
+      risk_events: previous?.risk_events,
+    },
+  }
 }
 
 async function getCdkRecordForProfile(profile: UserGameAccountRecord): Promise<CdkRecord | null> {

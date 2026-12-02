@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { promisify } from 'node:util'
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql'
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest'
-import { upgradePreviewProfileWithCdk } from './handlers/user-auth'
+import { redeemCdkForExistingProfile } from './handlers/user-auth'
 import { hashCdk } from './handlers/license-utils'
 import { createPostgresCdkRecordStore } from './storage/cdk-store'
 import { closePool, query } from './storage/postgres'
@@ -45,7 +45,7 @@ it.each([
 ])('preserves custom metadata and cleans legacy defaults on upgrade: $name / $note', async ({ name, note, suppliedName, suppliedNote, expectedName, expectedNote }) => {
   const target = await profile(name, note)
   const code = await cdk()
-  const upgrade = () => upgradePreviewProfileWithCdk(user, target.id, code, suppliedName, suppliedNote, 'upgrade')
+  const upgrade = () => redeemCdkForExistingProfile(user, target.id, code, suppliedName, suppliedNote, 'upgrade')
   const upgraded = await upgrade()
   const expected = { id: target.id, kind: 'cdk', display_name: expectedName, note: expectedNote }
   expect(upgraded).toMatchObject({ ok: true, profile: expected })
@@ -58,16 +58,16 @@ it.each([
 it('rejects reusing an upgrade key when an omitted note becomes an explicit clear', async () => {
   const target = await profile('主账号', '保留备注')
   const code = await cdk()
-  expect(await upgradePreviewProfileWithCdk(user, target.id, code, undefined, undefined, 'same-key'))
+  expect(await redeemCdkForExistingProfile(user, target.id, code, undefined, undefined, 'same-key'))
     .toMatchObject({ ok: true, profile: { note: '保留备注' } })
-  expect(await upgradePreviewProfileWithCdk(user, target.id, code, undefined, '', 'same-key'))
+  expect(await redeemCdkForExistingProfile(user, target.id, code, undefined, '', 'same-key'))
     .toMatchObject({ ok: false, status: 409 })
   expect(await getProfileById(target.id)).toMatchObject({ note: '保留备注' })
 })
 
 it('keeps legacy metadata when CDK redemption fails', async () => {
   const target = await profile('免费个人排班', '已绑定森空岛的免费个人排班档案。')
-  const result = await upgradePreviewProfileWithCdk(user, target.id, await cdk('frozen'))
+  const result = await redeemCdkForExistingProfile(user, target.id, await cdk('frozen'))
   expect(result.ok).toBe(false)
   expect(await getProfileById(target.id)).toEqual(target)
 })

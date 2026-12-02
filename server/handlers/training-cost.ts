@@ -162,7 +162,7 @@ export async function attachTrainingCostsToUpgradeSuggestions<T extends UpgradeS
 
   let context: CultivateContext
   try {
-    const client = new SklandClient(decryptSklandCredential(profile.skland_binding.encrypted_cred))
+    const client = new SklandClient(decryptSklandCredential(profile.skland_binding.encrypted_cred), profile.skland_binding.region)
     const snapshot = await getSklandSnapshot(profile, ['inventory'])
     const calInfo = await client.getCultivateInfo()
     context = createCultivateContext(client, calInfo, snapshot.inventory!.data)
