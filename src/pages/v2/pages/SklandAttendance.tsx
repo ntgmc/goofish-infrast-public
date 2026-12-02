@@ -39,6 +39,12 @@ export default function SklandAttendance({ userId, profile, onAuthorize }: { use
   const needsAuthorization = profile.skland_binding?.credential_status === 'invalid' || data?.today?.state === 'needs_action' || data?.endfield.today?.state === 'needs_action'
   const canRestore = enabled && data?.eligible && data.available && (data.settings?.requires_confirmation || data.execution_profile?.id !== profile.id)
   const role = [profile.skland_binding?.channel_name, profile.skland_binding?.nickname || profile.display_name].filter(Boolean).join(' · ')
+  const history = new Map<string, AttendanceDay[]>()
+  for (const result of [...data?.history ?? [], ...data?.endfield.history ?? []]) {
+    const results = history.get(result.day) ?? []
+    results.push(result)
+    history.set(result.day, results)
+  }
   function openConfirmation() { setEndfield(data?.settings?.endfield_enabled ?? false); setConfirm(true) }
   async function operate(action: 'enable' | 'disable' | 'sign' | 'endfield', includeEndfield = endfield) {
     try { await mutation.mutateAsync({ action, endfield: includeEndfield }); setConfirm(false); setConsent(false) } catch { /* The persistent error below keeps the user's confirmation available. */ }
@@ -88,10 +94,14 @@ export default function SklandAttendance({ userId, profile, onAuthorize }: { use
         </form>}
       </div>
       <details className="v2-disclosure skland-attendance-history"><summary>{text.history}</summary>
-        {data.history.length || data.endfield.history.length ? <ul>{[...data.history, ...data.endfield.history].sort((a, b) => b.day.localeCompare(a.day) || a.game.localeCompare(b.game)).map((day) => <li key={`${day.day}:${day.game}`}>
-          <div className="skland-attendance-history-heading"><time dateTime={day.day}>{day.day}</time><span>{text[day.game]}</span><strong>{text.states[day.state]}</strong></div>
-          <AttendanceDetails result={day} />
-          {day.attempted_at && <p className="v2-muted"><time dateTime={day.attempted_at}>{formatShanghaiDateTime(day.attempted_at)}</time></p>}</li>)}</ul> : <p className="v2-muted">{text.empty}</p>}
+        {history.size ? <ul>{[...history].sort(([a], [b]) => b.localeCompare(a)).map(([day, results]) => <li key={day}>
+          <time className="skland-attendance-history-date" dateTime={day}>{day}</time>
+          <div className="skland-attendance-results">{results.map((result) => <div className="skland-attendance-result" key={result.game}>
+            <div className="skland-attendance-history-heading"><span>{text[result.game]}</span><strong>{text.states[result.state]}</strong></div>
+            <AttendanceDetails result={result} />
+            {result.attempted_at && <p className="v2-muted"><time dateTime={result.attempted_at}>{formatShanghaiDateTime(result.attempted_at)}</time></p>}
+          </div>)}</div>
+        </li>)}</ul> : <p className="v2-muted">{text.empty}</p>}
       </details>
     </>}
   </section>

@@ -27,6 +27,7 @@
 .skland-attendance-confirm > p { margin-top: var(--space-xs); }
 .skland-attendance-history.v2-disclosure { margin-top: 0; padding-bottom: 0; }
 .skland-attendance-history > ul > li { padding-block: var(--space-sm); border-top: 1px solid var(--v2-line); font-size: var(--text-sm); }
+.skland-attendance-history-date { display: block; margin-bottom: var(--space-sm); }
 .skland-attendance-history-heading { flex-wrap: wrap; }
 @media (max-width: 40rem) {
   .skland-attendance { padding: var(--space-sm); }
