@@ -459,6 +459,7 @@ export const sectionLabels: Record<AdminSection, string> = {
   users: '用户维护',
   feedback: copy.feedback.title,
   messages: '站内信',
+  attendance: '森空岛签到',
   audit: '操作审计',
 }
 

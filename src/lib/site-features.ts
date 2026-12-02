@@ -14,6 +14,9 @@ export const SITE_FEATURE_KEYS = [
   'ai_credits',
   'depot_value',
   'skland',
+  'skland_attendance',
+  'skland_attendance_official',
+  'skland_attendance_bilibili',
   'invitations',
   'inventory',
   'onboarding_tasks',
@@ -60,7 +63,7 @@ export type ModelFeature = typeof MODEL_FEATURES[number]
 
 export const PAUSABLE_SITE_FEATURES = [
   'manual_schedule', 'schedule_comparison', 'scenario_comparison', 'cultivation_plan', 'cultivation_projects',
-  'training_ratio', 'thanks_recruitment', 'material_demand', 'depot_value', ...MODEL_FEATURES,
+  'training_ratio', 'thanks_recruitment', 'material_demand', 'depot_value', 'skland_attendance', ...MODEL_FEATURES,
 ] as const
 export type PausableSiteFeature = typeof PAUSABLE_SITE_FEATURES[number]
 export type FeaturePauseNotices = Partial<Record<PausableSiteFeature, string>>
@@ -100,6 +103,9 @@ export const DEFAULT_SITE_FEATURES: SiteFeatures = Object.freeze({
   ai_credits: false,
   depot_value: true,
   skland: true,
+  skland_attendance: false,
+  skland_attendance_official: false,
+  skland_attendance_bilibili: false,
   invitations: true,
   inventory: true,
   onboarding_tasks: true,
@@ -197,6 +203,9 @@ function effectiveSiteFeatures(raw: SiteFeatures): SiteFeatures {
     ai_credits: login && v2 && raw.ai_credits,
     depot_value: tools && raw.depot_value,
     skland: profiles && raw.skland,
+    skland_attendance: profiles && raw.skland && raw.skland_attendance,
+    skland_attendance_official: profiles && raw.skland && raw.skland_attendance && raw.skland_attendance_official,
+    skland_attendance_bilibili: profiles && raw.skland && raw.skland_attendance && raw.skland_attendance_bilibili,
     invitations: login && raw.invitations,
     inventory: login && raw.inventory,
     onboarding_tasks: login && raw.inventory && raw.onboarding_tasks,

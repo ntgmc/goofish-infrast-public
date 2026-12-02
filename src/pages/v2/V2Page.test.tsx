@@ -405,7 +405,7 @@ it('opens the Skland data page with partial game data and keeps unsupported reso
       player: { name: '测试博士', level: 120, mainStage: null, dataAt: null, lastOnline: null, operators: 200, skins: 0, furniture: null, sanity: { current: 0, max: 135 } },
       routine: { daily: null, weekly: null }, recruit: null, building: null } },
     inventory: { fetchedAt: null, state: 'unavailable', items: null, lmd: null, exp: null, error: '背包读取失败' },
-  } : { notifications: [], unread_count: 0, next_cursor: null }))
+  } : String(url).includes('/skland/attendance') ? { uid: 'skland-uid', settings: null, today: null, history: [], eligible: false, available: false, reason: '签到服务暂未开放。', execution_profile: null, next_at: null, retry_after: null } : { notifications: [], unread_count: 0, next_cursor: null }))
   const user = userEvent.setup()
   mount('/v2?section=skland&profile_id=profile-1')
   await screen.findByRole('heading', { name: /测试博士/ })

@@ -136,14 +136,20 @@ describe('Skland login and import transport', () => {
     await client.getCultivatePlayer('123')
     await client.getCultivateInfo()
     await client.getCultivateCharacter('connector-test-character')
-    expect(upstream).toHaveBeenCalledTimes(11)
+    await client.getAttendance('123')
+    await client.attend('123')
+    expect(upstream).toHaveBeenCalledTimes(13)
     const paths = upstream.mock.calls.map(([input]) => new URL(String(input)).pathname)
-    expect(new Set(paths).size).toBe(11)
+    expect(new Set(paths).size).toBe(12)
     expect(upstream.mock.calls.find(([input]) => String(input).includes('/game/player/info'))?.[1]).toMatchObject({
       headers: { cred: 'user-cred', token: 'signing-token', sign: expect.any(String) }, redirect: 'error',
     })
     const outgoing = vi.mocked(globalThis.fetch).mock.calls.filter(([input]) => String(input).startsWith(base))
-    expect(outgoing).toHaveLength(region === 'local' ? 0 : 11)
+    expect(outgoing).toHaveLength(region === 'local' ? 0 : 13)
+    const attendanceRequest = upstream.mock.calls.find(([input, init]) => String(input).includes('/game/attendance') && init?.method === 'POST')?.[1]
+    expect(attendanceRequest).toMatchObject({ method: 'POST', body: JSON.stringify({ gameId: 1, uid: '123' }) })
+    expect(new Headers(attendanceRequest?.headers).get('content-type')).toBe('application/json')
+    expect(new Headers(attendanceRequest?.headers).get('sign')).toBeTruthy()
     expect(outgoing.every(([input]) => String(input) === `${base}/request`)).toBe(true)
   })
 })

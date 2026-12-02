@@ -35,6 +35,8 @@ import optimizationHandler from './handlers/optimization'
 import userAnnouncementsHandler from './handlers/user-announcements'
 import userNotificationsHandler from './handlers/user-notifications'
 import userInboxHandler from './handlers/user-inbox'
+import sklandAttendanceHandler from './handlers/user-skland-attendance'
+import adminAttendanceHandler from './handlers/admin-skland-attendance'
 import adminMessagesHandler from './handlers/admin-messages'
 import userProfilesHandler from './handlers/user-profiles'
 import userMeteredProfilesHandler from './handlers/user-metered-profiles'
@@ -140,6 +142,8 @@ export const API_ROUTES: ReadonlyArray<readonly [path: string, handler: ApiHandl
   ['/api/user/announcements', userAnnouncementsHandler],
   ['/api/user/notifications', userNotificationsHandler],
   ['/api/user/inbox', userInboxHandler],
+  ['/api/user/skland/attendance', sklandAttendanceHandler],
+  ['/api/admin/skland-attendance', adminAttendanceHandler],
   ['/api/admin/messages', adminMessagesHandler],
   ['/api/user/feedback', userFeedbackHandler],
   ['/api/admin/feedback', adminFeedbackHandler],

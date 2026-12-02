@@ -1,4 +1,5 @@
 import type { ApiProcessHooks } from './api-process'
+import { initializeAttendanceMaintenance, shutdownAttendanceMaintenance } from './skland-attendance-maintenance'
 import { initializeInboxMaintenance, shutdownInboxMaintenance } from './inbox-maintenance'
 import {
   initializeOptimizeJobProcessing,
@@ -47,6 +48,7 @@ export function createCombinedProcessHooks(optimizerPort: OptimizerPort): ApiPro
         await waitForWorkerLifecycleStagesIdle()
         await waitForServiceStatusHistoryIdle()
         await shutdownInboxMaintenance()
+        await shutdownAttendanceMaintenance()
       } finally {
         releaseOptimizerPort()
       }
@@ -62,6 +64,7 @@ export function createCombinedProcessHooks(optimizerPort: OptimizerPort): ApiPro
         await initializeAuthDataMaintenance()
         await initializeServiceStatusHistory()
         initializeInboxMaintenance()
+        initializeAttendanceMaintenance()
         await initializeOptimizeJobProcessing()
         await initializeOptimizeWorkerRegistration()
       } catch (error) {

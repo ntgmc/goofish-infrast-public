@@ -18,7 +18,7 @@ type FeatureSettingsResponse = {
 
 const GROUPS: Array<{ label: string; features: SiteFeatureKey[] }> = [
   { label: copy.features.admin_groups.site, features: ['site'] },
-  { label: copy.features.admin_groups.account, features: ['registration', 'login', 'profiles', 'cdk_redemption', 'free_preview', 'skland'] },
+  { label: copy.features.admin_groups.account, features: ['registration', 'login', 'profiles', 'cdk_redemption', 'free_preview', 'skland', 'skland_attendance', 'skland_attendance_official', 'skland_attendance_bilibili'] },
   { label: copy.features.admin_groups.pages, features: ['v2', 'faq', 'support', 'pricing', 'changelog', 'thanks', 'service_status'] },
   { label: copy.features.admin_groups.scheduling, features: ['schedule_generation', 'one_shift_per_day', 'scenario_comparison', 'metered_billing'] },
   { label: copy.features.admin_groups.assistants, features: ['ai_credits', 'ai_schedule_explanation', 'schedule_explanation_avatar', 'ai_goal_comparison', 'ai_cultivation_advisor', 'workspace_page_help', 'ai_change_summary'] },

@@ -21,6 +21,7 @@ import FeedbackSection from './feedback/FeedbackSection'
 import RiskSection from './risk/RiskSection'
 import OperationAuditSection from './audit/OperationAuditSection'
 import MessagesSection from './messages/MessagesSection'
+import SklandAttendanceSection from './SklandAttendanceSection'
 import AdminShell, { canAccessAdminSection } from './AdminShell'
 import { useAdminController } from './useAdminController'
 import { AdminToast } from './shared/AdminToast'
@@ -81,6 +82,7 @@ export default function AdminDashboardView() {
           {section === 'overview' && <OverviewSection model={c} active={displayedSection === 'overview'} />}
           {section === 'users' && <UsersSection model={c} active={displayedSection === 'users'} search={activeSection === 'users' ? location.search : ''} />}
           {section === 'messages' && <MessagesSection />}
+          {section === 'attendance' && <SklandAttendanceSection />}
           {section === 'feedback' && <FeedbackSection search={activeSection === 'feedback' ? location.search : ''} active={displayedSection === 'feedback'} canManage={c.adminCapabilities.includes('user_manage')} canViewUser={c.adminCapabilities.includes('sensitive_data_view')} canViewTasks={c.adminCapabilities.includes('optimization_view')} />}
           {section === 'cdk' && <CdkSection model={c} active={displayedSection === 'cdk'} />}
           {section === 'risk' && <RiskSection model={c} search={activeSection === 'risk' ? location.search : ''} active={displayedSection === 'risk'} />}

@@ -37,6 +37,9 @@ async function automaticContent(client: QueryClient, event: Exclude<InboxMessage
   const template = (await client.query<{ published_content_json: MessageContent | null }>('select published_content_json from inbox_templates where id=$1', [event])).rows[0]
   const content = template?.published_content_json ?? inboxDefaultTemplates[event]
   const rendered = renderMessageContent(content, profileFacts(profile), profile.id)
+  const attendance = (await client.query<{ requires_confirmation: boolean }>('select requires_confirmation from skland_attendance_settings where user_id=$1 and profile_id=$2 and enabled', [profile.user_id, profile.id])).rows[0]
+  if (attendance && ['before_expiry', 'expired'].includes(event)) rendered.body += '\n\n维护权益到期后，每日自动签到会暂停；签到设置和最近 10 天记录保留，仍可手动签到。'
+  if (attendance && ['renewal', 'upgrade', 'rights_change'].includes(event)) rendered.body += attendance.requires_confirmation ? '\n\n自动签到需要重新确认开启，请前往森空岛数据页处理。' : '\n\n已开启的自动签到会在权益、授权和服务正常时继续，详情可在森空岛数据页查看。'
   if (profile.kind === 'free_preview') rendered.ctas = rendered.ctas.map((cta) => cta.href.includes('mode=renew') ? { label: '去升级', href: cta.href.replace('mode=renew', 'mode=upgrade') } : cta)
   return { ...rendered, category: 'entitlement', important: true }
 }

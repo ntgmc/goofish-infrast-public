@@ -18,6 +18,8 @@ import { RollingValue } from '../../../components/NumberMotion'
 import { v2Path } from '../navigation'
 import PricingBenefits from './PricingBenefits'
 import { PurchaseDialog } from './Purchase'
+import { attendanceCopy } from '../../../copy/zh-CN/attendance'
+import { useAttendanceStatus } from '../../../lib/skland-attendance-query'
 
 const text = copy.public
 const planIds = PUBLIC_PRICING_PLAN_IDS.filter((id) => id !== 'free_preview')
@@ -47,13 +49,15 @@ export default function Pricing({ session }: { session?: V2Session }) {
   const pricing = content.pricing
   const free = pricing.plans.free_preview
   const choice = text.pricing_choice
+  const attendanceAvailable = features.skland_attendance && (features.skland_attendance_official || features.skland_attendance_bilibili)
+  const sharedBenefits = [...text.pricing_cards.features, ...(attendanceAvailable ? [attendanceCopy.benefit] : [])]
   const freeAvailable = features.free_preview && features.skland && features.schedule_generation
   const redemptionAvailable = features.site && features.profiles && features.cdk_redemption
   const term = (label: string) => label.replace(/^单账号\s*/u, '').replace(/\s*CDK$/u, '')
   return <div className="v2-pricing-workspace">
     <div className="v2-pricing-intro">
       <div><h2>{choice.intro}</h2><p>{choice.description}</p></div>
-      {profile && !isFreePreviewProfile(profile) ? <PricingAccount profile={profile} /> : <div className="v2-pricing-intro-actions">
+      {profile && !isFreePreviewProfile(profile) ? <PricingAccount profile={profile} userId={session?.user?.id ?? ''} /> : <div className="v2-pricing-intro-actions">
         {profile ? !canUpgrade && features.site && features.profiles && <Link to={v2Path('profiles', profileId)} className="v2-button v2-button-secondary">{choice.manage_action}</Link>
           : freeAvailable ? <Link to="/tool/optimize/overview" className="v2-button v2-button-secondary">{choice.free_action}</Link> : <button disabled className="v2-button v2-button-secondary">{choice.free_unavailable}</button>}
         {redemptionAvailable ? <Link to={redemptionPath} className="v2-text-button">{canUpgrade ? text.purchase.upgrade_redeem : text.purchase.redeem_action}<ArrowRight size={14} aria-hidden="true" /></Link> : <span className="v2-muted">{text.pricing_redemption.unavailable}</span>}
@@ -65,7 +69,7 @@ export default function Pricing({ session }: { session?: V2Session }) {
     {mobile && <>
       <section className="v2-pricing-shared" aria-labelledby="pricing-shared-title">
         <h2 id="pricing-shared-title">{choice.shared_benefits}</h2>
-        <ul className="v2-pricing-benefits">{text.pricing_cards.features.map((feature) => <li key={feature}><Check size={16} aria-hidden="true" /><span>{feature}</span></li>)}</ul>
+        <ul className="v2-pricing-benefits">{sharedBenefits.map((feature) => <li key={feature}><Check size={16} aria-hidden="true" /><span>{feature}</span></li>)}</ul>
       </section>
       <fieldset id="pricing-plans" tabIndex={-1} className="v2-pricing-terms">
         <legend>{choice.choose_term}</legend>
@@ -90,7 +94,7 @@ export default function Pricing({ session }: { session?: V2Session }) {
             <p className="v2-pricing-audience">{getSku(id).audience}</p>
           </header>
           <ul className="v2-pricing-benefits">
-            {[...(mobile ? [] : text.pricing_cards.features), features.scenario_comparison ? text.pricing_cards.comparisons(comparisonQuotas[id]) : copy.optimize.paid_preview.lab_unavailable].map((feature) => <li key={feature}><Check size={16} aria-hidden="true" /><span>{feature}</span></li>)}
+            {[...(mobile ? [] : sharedBenefits), features.scenario_comparison ? text.pricing_cards.comparisons(comparisonQuotas[id]) : copy.optimize.paid_preview.lab_unavailable].map((feature) => <li key={feature}><Check size={16} aria-hidden="true" /><span>{feature}</span></li>)}
             <li className="v2-pricing-archive-benefit"><Check size={16} aria-hidden="true" /><details className="v2-pricing-archive"><summary><span>{text.pricing_cards.archive_gift(archiveCount)}</span><ChevronDown size={14} aria-hidden="true" /></summary><h3>{text.pricing_cards.archive_title}</h3><p>{text.pricing_cards.archive_description}</p></details></li>
           </ul>
           <div className="v2-pricing-plan-footer">
@@ -118,7 +122,9 @@ export default function Pricing({ session }: { session?: V2Session }) {
       <summary><h2>{choice.full_comparison}</h2><ChevronDown size={20} aria-hidden="true" /></summary>
       <table className="v2-pricing-comparison" aria-label={pricing.comparison_heading}>
         <thead><tr><th scope="col">{text.pages_PricingPage_008}</th><th scope="col">{choice.free_title}</th>{planIds.map((id) => <th scope="col" key={id}>{choice.term_labels[id]}</th>)}</tr></thead>
-        <tbody>{pricing.comparison_rows.map((row) => <ComparisonRow key={row.id} feature={row.feature} values={PUBLIC_PRICING_PLAN_IDS.map((id) => row[id] ?? '—')} />)}</tbody>
+        <tbody>{pricing.comparison_rows.filter((row) => row.feature !== attendanceCopy.comparisonName || attendanceAvailable).map((row) => <ComparisonRow key={row.id} feature={row.feature} values={PUBLIC_PRICING_PLAN_IDS.map((id) => row[id] ?? '—')} />)}
+          {attendanceAvailable && !pricing.comparison_rows.some((row) => row.feature === attendanceCopy.comparisonName) && <ComparisonRow feature={attendanceCopy.comparisonName} values={PUBLIC_PRICING_PLAN_IDS.map((id) => id === 'free_preview' ? attendanceCopy.manualOnly : attendanceCopy.included)} />}
+        </tbody>
       </table>
       <p className="v2-muted">{choice.export_note}</p>
     </details>
@@ -133,7 +139,8 @@ export default function Pricing({ session }: { session?: V2Session }) {
   </div>
 }
 
-function PricingAccount({ profile }: { profile: UserGameAccount }) {
+function PricingAccount({ profile, userId }: { profile: UserGameAccount; userId: string }) {
+  const attendance = useAttendanceStatus(userId, profile.skland_binding ? profile.id : '')
   const { features } = useSiteFeatures()
   const choice = text.pricing_choice
   const expiresAt = profile.expires_at
@@ -141,6 +148,7 @@ function PricingAccount({ profile }: { profile: UserGameAccount }) {
     <div className="v2-pricing-account-heading"><AccountIcon size={20} aria-hidden="true" /><div><span>{choice.current_profile}</span><strong>{profile.display_name || copy.v2.account}</strong></div><span className="v2-pricing-account-type">{profile.kind === 'cdk' && profile.status === 'active' && !profile.archived_at && expiresAt && Date.parse(expiresAt) <= Date.now() ? copy.dashboard.profile_expiry.expired_status : getProfileAccessLabel(profile)}</span></div>
     <p className="v2-pricing-account-validity">{profile.archived_at ? choice.archived : profile.status !== 'active' ? choice.profile_states[profile.status] : expiresAt ? new Date(expiresAt).getTime() <= Date.now() ? choice.expired(formatShanghaiDateTime(expiresAt)) : choice.until(formatShanghaiDateTime(expiresAt)) : profile.kind === 'cdk' ? choice.lifetime_card : null}</p>
     {profile.kind === 'cdk' && expiresAt && profile.status === 'active' && !profile.archived_at && <p>{copy.dashboard.profile_expiry.renewal_benefits}</p>}
+    {profile.skland_binding && <p>{attendance.data ? attendance.data.available ? attendance.data.eligible ? attendanceCopy.entitlement : attendance.data.reason ?? attendanceCopy.manualOnly : attendance.data.reason ?? attendanceCopy.unavailable : attendance.error ? attendanceCopy.loadError : attendanceCopy.signing} <Link className="v2-text-button" to={v2Path('skland', profile.id)}>{attendanceCopy.open}</Link></p>}
     <div className="v2-pricing-account-actions">
       {features.site && features.profiles && <Link to={v2Path('profiles', profile.id)} className="v2-text-button">{choice.manage_action}<ArrowRight size={14} aria-hidden="true" /></Link>}
       {profile.kind === 'cdk' && expiresAt && profile.status === 'active' && !profile.archived_at && features.site && features.profiles && features.cdk_redemption && <Link to={`${v2Path('add-account', profile.id)}&mode=renew`} className="v2-text-button">{choice.renew_action}<ArrowRight size={14} aria-hidden="true" /></Link>}

@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { adminMessageRequestSchema, inboxUserRequestSchema } from '../../src/lib/inbox-contracts'
+import { attendanceRequestSchema, attendanceAdminRequestSchema } from '../../src/lib/skland-attendance'
 import { SKLAND_REGIONS } from '../../src/lib/skland-region'
 import { adminAiSettingsUpdateSchema } from '../../src/lib/ai-settings'
 import { aiAcceptedPointsSchema } from '../../src/lib/ai-credits'
@@ -852,6 +853,8 @@ const ROUTE_POLICIES = new Map<string, RoutePolicy>([
   ['/api/admin/feedback', route({ GET: none(), PATCH: json('standard', requestSchemas.adminFeedbackUpdate) }, ['page', 'page_size', 'status', 'todo', 'category', 'email', 'min_wait_hours', 'user_id', 'feedback_id', 'image_id', 'before_revision'])],
   ['/api/user/notifications', route({ GET: none(), PATCH: json('standard', requestSchemas.userNotification) }, ['cursor', 'limit', 'category', 'unread', 'archived', 'id'])],
   ['/api/user/inbox', route({ GET: none(), POST: json('standard', inboxUserRequestSchema) })],
+  ['/api/user/skland/attendance', route({ GET: none(), POST: json('standard', attendanceRequestSchema) }, ['profile_id'])],
+  ['/api/admin/skland-attendance', route({ GET: none(), POST: json('admin', attendanceAdminRequestSchema) }, ['page', 'search'])],
   ['/api/admin/messages', route({ GET: none(), POST: json('admin', adminMessageRequestSchema) }, ['page', 'id'])],
   ['/api/user/profiles', route({ GET: none(), PATCH: json('standard', requestSchemas.profilePatch) })],
   ['/api/user/profiles/depot-value', route({ POST: none() })],

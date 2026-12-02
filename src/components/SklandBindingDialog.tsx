@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dial
 import SklandIcon from './SklandIcon'
 import { CloseIcon } from './icons'
 import { isSklandRegion } from '../lib/skland-region'
+import { attendanceCopy } from '../copy/zh-CN/attendance'
 
 
 export type { SklandPayload } from '../hooks/useSklandBinding'
@@ -239,6 +240,7 @@ export default function SklandBindingDialog({
               {busy ? copy.workspace.components_SklandBindingDialog_021 : copy.workspace.components_SklandBindingDialog_022}
             </button>
           )}
+          {profile?.skland_binding && sklandLogin.status === 'confirm_required' && <p className="w-full text-sm leading-6 text-ink-secondary">{attendanceCopy.reauthorization}</p>}
           {sklandLogin.status === 'confirm_required' && (
             <button type="button" onClick={confirmSklandLogin} aria-busy={busy} disabled={confirmDisabled} className="tool-primary-action">
               {purpose ? copy.skland.confirmAuthorization : isDepot ? copy.workspace.components_SklandBindingDialog_023 : copy.workspace.components_SklandBindingDialog_024}

@@ -16,14 +16,18 @@ export function useSklandSnapshot(userId: string | undefined, profile: UserGameA
   const accessError = profile ? state.accessErrors[profile.id] : undefined
   const canLoad = available && !state.blocked && !accessError
   useEffect(() => {
-    if (canLoad) void loadSklandSnapshot(userId!, profile!, { reload: true, force: resource === 'live' }).catch(() => undefined)
-  }, [canLoad, key, state.revision, userId, profile?.id, resource]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
     if (!canLoad) return
-    const check = () => { if (document.visibilityState === 'visible') void loadSklandSnapshot(userId!, profile!, { reload: true, force: resource === 'live' }).catch(() => undefined) }
+    const check = () => {
+      if (document.visibilityState !== 'visible') return
+      const current = readSklandSnapshotState(key)
+      if (resource === 'live' && current.data && current.checkedAt && Date.now() - current.checkedAt < 10 * 60_000) return
+      void loadSklandSnapshot(userId!, profile!, { reload: true, force: resource === 'live' }).catch(() => undefined)
+    }
+    check()
     window.addEventListener('focus', check)
-    return () => window.removeEventListener('focus', check)
-  }, [canLoad, key, userId, profile?.id, resource]) // eslint-disable-line react-hooks/exhaustive-deps
+    const timer = resource === 'live' ? window.setInterval(check, 10 * 60_000) : undefined
+    return () => { window.removeEventListener('focus', check); window.clearInterval(timer) }
+  }, [canLoad, key, state.revision, userId, profile?.id, resource]) // eslint-disable-line react-hooks/exhaustive-deps
   const refresh = useCallback(async () => {
     if (canLoad) return loadSklandSnapshot(userId!, profile!, { force: true }).catch(() => undefined)
   }, [canLoad, userId, profile?.id, key]) // eslint-disable-line react-hooks/exhaustive-deps

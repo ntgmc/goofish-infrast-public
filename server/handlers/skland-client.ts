@@ -8,7 +8,7 @@ const HYPERGRYPH_BASE = 'https://as.hypergryph.com'
 const SKLAND_BASE = 'https://zonai.skland.com'
 const SKLAND_USER_AGENT = 'Skland/1.21.0 (com.hypergryph.skland; build:102100065; iOS 17.6.0; ) Alamofire/5.7.1'
 
-export type SklandClientErrorCode = 'credential_invalid' | 'credential_format_invalid' | 'request_failed'
+export type SklandClientErrorCode = 'credential_invalid' | 'credential_format_invalid' | 'request_failed' | 'account_action_required'
 export type SklandClientPublicErrorCode =
   | 'skland_account_data_failed'
   | 'skland_player_data_failed'
@@ -447,6 +447,16 @@ export class SklandClient {
     })
   }
 
+  async getAttendance(uid: string): Promise<unknown> {
+    return getEnvelopeData(await this.getSigned<ApiEnvelope>('/api/v1/game/attendance', `uid=${encodeURIComponent(uid)}&gameId=1`), '读取森空岛签到状态失败，请稍后重试。')
+  }
+
+  async attend(uid: string): Promise<unknown> {
+    const data = await this.getSigned<ApiEnvelope>('/api/v1/game/attendance', JSON.stringify({ gameId: 1, uid }), 'POST')
+    if (data.code !== 0 && /重复签到|已经?签到|签到过|请勿重复/.test(String(data.message))) return { already: true }
+    return getEnvelopeData(data, '森空岛签到失败，请稍后重试。')
+  }
+
   private async refreshToken(): Promise<void> {
     const timestamp = `${Math.floor(Date.now() / 1000)}`
     const sign = generateSklandSign('', '/api/v1/auth/refresh', '', timestamp)
@@ -459,17 +469,18 @@ export class SklandClient {
     this.timestamp = stringValue(data.timestamp) || timestamp
   }
 
-  private async getSigned<T>(path: string, query = ''): Promise<T> {
+  private async getSigned<T>(path: string, query = '', method: 'GET' | 'POST' = 'GET'): Promise<T> {
     if (!this.token) {
       this.tokenRequest ??= this.refreshToken().finally(() => { this.tokenRequest = null })
       await this.tokenRequest
     }
     const timestamp = this.timestamp || `${Math.floor(Date.now() / 1000)}`
     const sign = generateSklandSign(this.token, path, query, timestamp)
-    const url = `${SKLAND_BASE}${path}${query ? `?${query}` : ''}`
+    const url = `${SKLAND_BASE}${path}${method === 'GET' && query ? `?${query}` : ''}`
     try {
       return await fetchJson<T>(url, {
-        method: 'GET',
+        method,
+        ...(method === 'POST' ? { body: query } : {}),
         headers: {
           ...this.baseHeaders(timestamp, sign),
           cred: this.cred,
@@ -594,6 +605,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function getEnvelopeData(envelope: ApiEnvelope, message: string): unknown {
   if (!isRecord(envelope)) throw new SklandClientError('request_failed', message)
   if (envelope.code !== 0 || envelope.message !== 'OK' || envelope.data === undefined || envelope.data === null) {
+    if (['1902', '1903'].includes(String(envelope.code)) || /验证码|账号异常|账户异常|风控/.test(String(envelope.message))) {
+      throw new SklandClientError('account_action_required', '森空岛账号需要验证，请前往森空岛处理后重新授权。')
+    }
     if (isCredentialInvalidEnvelope(envelope)) {
       throw new SklandClientError('credential_invalid', '森空岛凭据已失效，请重新扫码绑定。')
     }

@@ -12,6 +12,7 @@ const routes = new Map([
   ['https://zonai.skland.com/api/v1/user/auth/generate_cred_by_code', 'POST'],
   ['https://zonai.skland.com/api/v1/auth/refresh', 'GET'],
   ['https://zonai.skland.com/api/v1/game/player/binding', 'GET'],
+  ['https://zonai.skland.com/api/v1/game/attendance', 'GET POST'],
   ['https://zonai.skland.com/api/v1/game/player/info', 'GET'],
   ['https://zonai.skland.com/api/v1/game/cultivate/info', 'GET'],
   ['https://zonai.skland.com/api/v1/game/cultivate/player', 'GET'],
@@ -29,7 +30,7 @@ const requestSchema = z.object({
 }).strict().refine((request) => {
   const url = new URL(request.url)
   return !url.username && !url.password && !url.hash
-    && routes.get(`${url.origin}${url.pathname}`) === request.method
+    && routes.get(`${url.origin}${url.pathname}`)?.split(' ').includes(request.method)
     && (request.method !== 'GET' || request.body === undefined)
     && Object.keys(request.headers).every((name) => allowedHeaders.has(name.toLowerCase()))
 })
