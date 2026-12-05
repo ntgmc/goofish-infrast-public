@@ -25,6 +25,8 @@ import {
 import { resolveProfileAuthorization } from '../../handlers/profile-authorization'
 import { projectOptimizeResultForCapabilities } from '../../../src/lib/optimize-result-projection'
 import { logPerformanceEvent } from '../../performance-observation'
+import { currentFeatureAccess } from '../../feature-access'
+import { optimizationFeature } from '../../feature-data-projection'
 
 export async function submitOptimizationJob(req: Request): Promise<Response> {
   const lifecycleState = getServiceLifecycleState();
@@ -216,8 +218,10 @@ export async function listOptimizationJobs(req: Request): Promise<Response> {
   const store = getOptimizeJobStore()
   const jobs = await store.listJobsByProfile(profileId, limit + 1, before)
   const page = jobs.slice(0, limit)
+  const featureAccess = await currentFeatureAccess(auth.user.id)
+  const visiblePage = featureAccess ? page.filter(({ job }) => featureAccess[optimizationFeature(job)]) : page
   const response: OptimizationJobListResponse = {
-    jobs: page.map(({ job, queuePosition, queueWaitMs, resultAvailable, historyResultId }) => {
+    jobs: visiblePage.map(({ job, queuePosition, queueWaitMs, resultAvailable, historyResultId }) => {
       const estimate = getOptimizeJobEstimate(job)
       const runtimeEstimate = getOptimizeRuntimeEstimate(job, queuePosition, estimate, new Date(), queueWaitMs ?? null)
       return toOptimizationJobListItem(
@@ -286,6 +290,8 @@ async function canReadOptimizeJob(
   if (!profile) return { ok: false, status: 403, message: '无权查看该任务。' };
   const authorization = await resolveProfileAuthorization(profile)
   if (!authorization.ok) return { ok: false, status: authorization.status, message: authorization.message }
+  const featureAccess = await currentFeatureAccess(auth.user.id)
+  if (featureAccess && !featureAccess[optimizationFeature(job)]) return { ok: false, status: 403, message: '该功能当前未向此账号开放。' }
   if (job.source === 'scenario_comparison' && isProfileExpired(authorization.subject)) {
     return { ok: false, status: 403, message: '免费预览档案不开放场景对比实验室。' }
   }

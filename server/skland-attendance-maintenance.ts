@@ -64,6 +64,6 @@ export async function runAttendanceMaintenance(now = new Date()): Promise<void> 
         console.warn('[skland-attendance] account processing deferred')
       }
     }
-    await query("update skland_attendance_days set state='missed',retry_at=null,error='当天未完成签到。' where day<$1 and state in ('pending','running','retrying')", [day])
+    await query("update skland_attendance_days set state=case when diagnostic_json->>'uncertain'='true' then 'unknown' else 'missed' end,retry_at=null,error=case when diagnostic_json->>'uncertain'='true' then '当天签到状态未确认。' else '当天未完成签到。' end where day<$1 and state in ('pending','running','retrying')", [day])
   })
 }

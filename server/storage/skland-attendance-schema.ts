@@ -32,8 +32,9 @@ ALTER TABLE skland_attendance_settings ADD COLUMN IF NOT EXISTS endfield_enabled
 ALTER TABLE skland_attendance_settings ADD COLUMN IF NOT EXISTS endfield_enabled_at TIMESTAMPTZ;
 ALTER TABLE skland_attendance_days ADD COLUMN IF NOT EXISTS game TEXT NOT NULL DEFAULT 'arknights' CHECK(game IN ('arknights','endfield'));
 ALTER TABLE skland_attendance_days ADD COLUMN IF NOT EXISTS roles_json JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE skland_attendance_days ADD COLUMN IF NOT EXISTS diagnostic_json JSONB;
 ALTER TABLE skland_attendance_days DROP CONSTRAINT IF EXISTS skland_attendance_days_state_check;
-ALTER TABLE skland_attendance_days ADD CONSTRAINT skland_attendance_days_state_check CHECK(state IN ('pending','running','success','already','retrying','failed','missed','needs_action','skipped'));
+ALTER TABLE skland_attendance_days ADD CONSTRAINT skland_attendance_days_state_check CHECK(state IN ('pending','running','success','already','retrying','failed','missed','needs_action','skipped','unknown'));
 ALTER TABLE skland_attendance_days DROP CONSTRAINT IF EXISTS skland_attendance_days_pkey;
 ALTER TABLE skland_attendance_days ADD PRIMARY KEY(user_id,uid,day,game);
 CREATE INDEX IF NOT EXISTS idx_skland_attendance_enabled ON skland_attendance_settings(user_id,uid) WHERE enabled;

@@ -1,14 +1,17 @@
 {
-  "version": "2026-11-22.6",
-  "evaluatedAt": "2026-11-22",
+  "version": "2026-12-05.1",
+  "evaluatedAt": "2026-12-05",
   "snapshot": {
-    "game": "63c7cec73c3858d0ae913f85cc89af3cef4d744f",
-    "assets": "3fc3d11079a66f30c19f919ed78c53d0fcd527db"
+    "game": "a4a8be6de10f69f96490c0d3e7282759b8b0941c",
+    "assets": "e8236e81d6e5b1f4b0773729db00d63e76db659a",
+    "iconFallbacks": {
+      "bskill_tra_spd&limit_dream": "https://torappu.prts.wiki/assets/build_skill_icon/bskill_tra_spd%26limit_dream.png"
+    }
   },
   "sources": [
     {
       "label": "游戏基建技能快照",
-      "url": "https://github.com/Kengxxiao/ArknightsGameData/tree/63c7cec73c3858d0ae913f85cc89af3cef4d744f/zh_CN/gamedata/excel",
+      "url": "https://github.com/Kengxxiao/ArknightsGameData/tree/a4a8be6de10f69f96490c0d3e7282759b8b0941c/zh_CN/gamedata/excel",
       "use": "技能效果与解锁条件"
     },
     {
@@ -33,6 +36,14 @@
     }
   ],
   "reviews": [
+    {
+      "skills": ["trade_ord_spd&limit&bd[002]"],
+      "score": 56,
+      "usage": "赤金订单",
+      "reason": "独立提供25%订单加速；爱丽丝提供梦境后的额外加成另见组合。",
+      "conditions": "赤金供应充足、及时交单；未安排梦境来源时按25%评价。",
+      "provisional": false
+    },
     {
       "skills": [
         "power_rec_spd[000]",
@@ -139,6 +150,7 @@
     {
       "skills": [
         "trade_ord_spd[000]",
+        "trade_ord_spd&limit&bd[001]",
         "trade_ord_spd&limit[034]",
         "trade_ord_spd&limit[030]",
         "trade_ord_spd&limit[032]",
@@ -613,6 +625,7 @@
     {
       "skills": [
         "dorm_rec_all[013]",
+        "dorm_rec_all[015]",
         "dorm_rec_all[012]",
         "dorm_rec_all[010]",
         "dorm_rec_all[014]",
@@ -634,6 +647,7 @@
     {
       "skills": [
         "dorm_rec_all[020]",
+        "dorm_rec_all[031]",
         "dorm_rec_all[026]",
         "dorm_rec_all[024]",
         "dorm_rec_all[022]",
@@ -2054,7 +2068,8 @@
     },
     {
       "skills": [
-        "meet_spd_notOwned[002]"
+        "meet_spd_notOwned[002]",
+        "meet_spd_notOwned[005]"
       ],
       "score": 68,
       "usage": "线索补缺",
@@ -3251,7 +3266,8 @@
     },
     {
       "skills": [
-        "hire_spd_cost[220]"
+        "hire_spd_cost[220]",
+        "hire_spd_cost[240]"
       ],
       "score": 53,
       "usage": "公开招募",
@@ -3261,7 +3277,8 @@
     },
     {
       "skills": [
-        "hire_spd_cost[230]"
+        "hire_spd_cost[230]",
+        "hire_spd_cost[250]"
       ],
       "score": 87,
       "usage": "公开招募",
@@ -7487,6 +7504,25 @@
     }
   ],
   "combos": [
+    {
+      "id": "morphis-dream",
+      "title": "莫菲丝梦境订单",
+      "room": "trading",
+      "usage": "赤金订单",
+      "variants": [
+        {
+          "members": [
+            {"id": "char_4152_morphs", "room": "trading", "elite": 2, "level": 1, "station": "main"},
+            {"id": "char_338_iris", "room": "dormitory", "elite": 0, "level": 1, "station": "main"}
+          ],
+          "score": 85,
+          "reason": "爱丽丝在五级宿舍提供5层梦境，莫菲丝合计40%订单加速；额外占用一个宿舍位置。",
+          "conditions": "爱丽丝需在五级宿舍；一级宿舍只有1层梦境，莫菲丝合计28%。",
+          "requirements": {"dormLevel": 5},
+          "provisional": false
+        }
+      ]
+    },
     {
       "id": "shamare",
       "title": "巫恋大单组",
@@ -14256,6 +14292,13 @@
     }
   ],
   "reviewedSkills": {
+    "hire_spd_cost[240]": "f43eb8e3326b5be3e945d2f0f1802019f9a6608f43ba7c9434e1b4e673fa9ce2",
+    "hire_spd_cost[250]": "a37017ae4102d0145aa1a8dafb2ca753c2485c09725a0e6ad78b2202c806eec8",
+    "dorm_rec_all[015]": "3c51a1c33166f15191be844c005e821ab2ff426c38eb4d805eba8f676f677878",
+    "dorm_rec_all[031]": "35e2a8b838ade49c0e09795ce4d8f022500dc93ee5f9f33c93c2e6e59bf39437",
+    "meet_spd_notOwned[005]": "2837b79afade14e016bab4a572633c4dc0df1611e21730076cc936fdf8b9d707",
+    "trade_ord_spd&limit&bd[001]": "0d3a6cdde312dd2c1de5bb3ab16b5404055e7285eb2ae566be087847e39eaa12",
+    "trade_ord_spd&limit&bd[002]": "945f14409489f9921876f9b414879eb62481ea86bc121ebb762b988c31f0f2be",
     "power_rec_spd[000]": "17f7e1c1fd86f780e8b2a56c96e33426f3b5799993ede441f53c3787b1d52446",
     "dorm_rec_single[000]": "aa42cc58ce9c76baaf53242b428a27aed31f5e2c7da457866fdc774b1d91c3c0",
     "manu_formula_spd[010]": "c92c03f6a7ebb50d57aa66716050a87b8f2361b6c3bd6dfe6b77bfd972cc0312",
@@ -15036,6 +15079,9 @@
     "dorm_rec_oneself[020]": "4780622a8c0ef6d3451ee6b96e42926959d88226a487ec5a4f72403e1a5dd630"
   },
   "reviewedOperators": {
+    "char_4241_renatu": "1759642826eb4f6803221f1e43be0ef8ba091453a134467179f1659abfbd5615",
+    "char_4240_roland": "efa0c41b4129d8ba8de1638adee5b4c1c9f905399274351fa120b6a117835e8e",
+    "char_4152_morphs": "ecaca9166c501929ac26dbb49279a80b49522b151035f1ca5031d235fc61c5b8",
     "char_285_medic2": "18d861271109100098b4f213d3bec55613389da43414c78f453301eff53bc09c",
     "char_286_cast3": "0879a54abe06cdcb1cceeae706d7ad3ea65b2cabc025cfefa8b822f5429a0434",
     "char_4220_kormr": "6de39d2924c859d248e3ab7feaf34832ed4cfa9535e5aa06bf4572b114a6694d",
@@ -15476,6 +15522,7 @@
     "char_263_skadi": "94a429053f4c9fb8de0c765d9f773b98a19f96633d60406dd45682177aee3191"
   },
   "meetingStageScores": {
+    "char_4240_roland": [null, null, 78],
     "char_4220_kormr": [65],
     "char_4091_ulika": [10],
     "char_009_12fce": [50],
@@ -15529,6 +15576,9 @@
     "char_347_jaksel": [null, 65, 77]
   },
   "rarities": {
+    "char_4241_renatu": 5,
+    "char_4240_roland": 5,
+    "char_4152_morphs": 6,
     "char_285_medic2": 1,
     "char_286_cast3": 1,
     "char_4220_kormr": 1,

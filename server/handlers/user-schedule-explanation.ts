@@ -15,6 +15,9 @@ import { getProfileForUser } from '../storage/user-store'
 import { BalanceError } from '../storage/balance-store'
 import { resolveProfileAuthorization } from './profile-authorization'
 import { jsonResponse, requireUserSession } from './user-auth'
+import { featureAccessDeniedResponse } from '../feature-gate'
+import { currentFeatureAccess } from '../feature-access'
+import { aiGenerationContext, getAiPrompt } from '../ai-prompts'
 
 const generationFailed = '本次解读未能完成，未扣除积分。请稍后重试。'
 
@@ -33,12 +36,16 @@ export default async function userScheduleExplanationHandler(req: Request): Prom
     if (!authorization.ok) return jsonResponse({ error: authorization.message, code: authorization.code }, authorization.status)
     const stored = await getProfileOptimizationResult(profile.id, ids.result_id)
     if (!stored) return jsonResponse({ error: '排班结果不存在。' }, 404)
+    const access = await currentFeatureAccess(auth.user.id)
+    if (stored.source === 'manual' && access?.manual_schedule === false) return featureAccessDeniedResponse('manual_schedule')
     const result = projectOptimizeResultForCapabilities(parseOptimizeResult(stored.result), authorization.subject, Boolean(stored.job_id) && await hasTrainingDiagnosisEntitlement(stored.job_id!))
     const summary = buildScheduleExplanationSummary(result)
     const config = await getScheduleExplanationConfig()
+    if (config.accessAllowed === false) return featureAccessDeniedResponse('ai_schedule_explanation')
     const input = {
       userId: auth.user.id, profileId: profile.id, resultId: stored.id, config,
       acceptedPoints: ids.accepted_points,
+      generationContext: aiGenerationContext('schedule_explanation', JSON.stringify(summary), getAiPrompt('schedule_explanation', config), config),
       cacheKey: createHash('sha256').update(JSON.stringify([SCHEDULE_EXPLANATION_VERSION, auth.user.id, profile.id, stored.id, summary])).digest('hex'),
     }
     if (req.method === 'GET') return jsonResponse(await readScheduleExplanation(input))
@@ -57,12 +64,15 @@ export default async function userScheduleExplanationHandler(req: Request): Prom
       }
       await settleScheduleExplanation(input, attemptId, { ...generated, durationMs: Date.now() - started })
       if (!generated.text) throw new Error('ai_generation_failed')
-      return readScheduleExplanation(input)
+      const current = await getScheduleExplanationConfig()
+      if (current.accessAllowed === false) throw new Error('feature_access_denied')
+      return readScheduleExplanation({ ...input, config: current })
     }
     if (req.headers.get('accept')?.includes('text/event-stream')) return explanationStream(finish)
     return jsonResponse(await finish())
   } catch (error) {
     if (error instanceof BalanceError) return jsonResponse({ error: error.message, code: error.code }, error.status)
+    if (error instanceof Error && error.message === 'feature_access_denied') return featureAccessDeniedResponse('ai_schedule_explanation')
     if (error instanceof Error && error.message === 'ai_generation_failed') return jsonResponse({ error: generationFailed, code: 'ai_generation_failed' }, 502)
     if (error instanceof RequestInputError) return jsonResponse({ error: '解读请求无效。', code: error.code }, error.status)
     if (error instanceof ZodError) return jsonResponse({ error: '排班数据无效，无法解读。', code: 'ai_input_invalid' }, 400)
@@ -86,7 +96,7 @@ function explanationStream(finish: (onDelta: (text: string) => void) => Promise<
         .then((state) => emit({ type: 'state', state }))
         .catch((error: unknown) => emit({ type: 'error',
           error: error instanceof Error && error.message === 'ai_generation_failed' ? generationFailed : '读取排班解读失败，请稍后重试。',
-          code: error instanceof Error && error.message === 'ai_generation_failed' ? 'ai_generation_failed' : 'ai_unavailable' }))
+          code: error instanceof Error && error.message === 'ai_generation_failed' ? 'ai_generation_failed' : error instanceof Error && error.message === 'feature_access_denied' ? 'feature_access_denied' : 'ai_unavailable' }))
         .finally(() => { clearInterval(heartbeat); if (!disconnected) controller.close() })
     },
     cancel() { disconnected = true; clearInterval(heartbeat) },

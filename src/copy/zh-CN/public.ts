@@ -370,26 +370,6 @@ export const publicCopy = {
   // src/pages/PublicInfoPage.tsx
   pages_PublicInfoPage_066: "提交问题描述、操作步骤和截图，在“我的反馈”查看回复与处理进度。",
   // src/pages/PublicInfoPage.tsx
-  pages_PublicInfoPage_067: "通过网站反馈问题",
-  // src/pages/PublicInfoPage.tsx
-  pages_PublicInfoPage_068: "登录后提交反馈，可附带当前档案、结果或任务编号。在“我的反馈”查看回复和处理进度，也可在原反馈中补充信息。",
-  // src/pages/PublicInfoPage.tsx
-  pages_PublicInfoPage_069: "反馈前请准备",
-  // src/pages/PublicInfoPage.tsx
-  pages_PublicInfoPage_070: "问题发生的页面和操作步骤",
-  // src/pages/PublicInfoPage.tsx
-  pages_PublicInfoPage_071: "不含个人信息的报错文字或截图",
-  // src/pages/PublicInfoPage.tsx
-  pages_PublicInfoPage_072: "浏览器、MAA 或游戏相关版本信息",
-  // src/pages/PublicInfoPage.tsx
-  pages_PublicInfoPage_073: "请勿提交敏感信息",
-  // src/pages/PublicInfoPage.tsx
-  pages_PublicInfoPage_074: "登录密码、CDK 或订单完整信息",
-  // src/pages/PublicInfoPage.tsx
-  pages_PublicInfoPage_075: "森空岛二维码、授权凭据或 Cookie",
-  // src/pages/PublicInfoPage.tsx
-  pages_PublicInfoPage_076: "其他可直接登录账号的敏感内容",
-  // src/pages/PublicInfoPage.tsx
   pages_PublicInfoPage_077: "联系我们",
   // src/pages/PublicInfoPage.tsx
   pages_PublicInfoPage_078: "对页面内容或数据处理有疑问时，请通过网站反馈联系我们。",
@@ -573,10 +553,6 @@ export const publicCopy = {
   pages_PricingPage_016: "仅限一个游戏 UID，按所选期限有效；绑定森空岛 UID 后不支持自行更换。",
   // src/pages/PricingPage.tsx
   pages_PricingPage_017: (originalPrice: string, discountFold: number) => `原价 ${originalPrice} · ${discountFold} 折`,
-  // src/pages/PublicInfoPage.tsx
-  pages_PublicInfoPage_079: "换设备、误拦截与解冻",
-  // src/pages/PublicInfoPage.tsx
-  pages_PublicInfoPage_080: "材料齐全后，我们会在规定的工作日内首次回复；核验与解冻所需时间取决于问题复杂度。",
   // src/pages/PublicInfoPage.tsx
   pages_PublicInfoPage_081: "MaaTool 账号、游戏账号档案和 CDK 分别是什么？",
   // src/pages/PublicInfoPage.tsx

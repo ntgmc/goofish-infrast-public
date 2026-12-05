@@ -45,7 +45,8 @@ export default function AuthForm({
   collapseOptionalInvite = false,
   invitationCode,
 }: AuthFormProps) {
-  const { features } = useSiteFeatures()
+  const featureState = useSiteFeatures()
+  const features = { ...featureState.features, login: featureState.loginAvailable ?? featureState.features.login }
   const reducedMotion = useAppReducedMotion()
   const [initialInviteCode] = useState(() => (invitationCode ?? readInitialInviteCode()).trim().toUpperCase())
   const [storedMode, setStoredMode] = useState<AuthMode>(() => initialInviteCode && features.registration

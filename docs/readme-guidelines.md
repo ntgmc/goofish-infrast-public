@@ -1,64 +1,42 @@
-# README and documentation placement
+# README 与文档维护规范
 
-Read this guide when editing a README or adding/changing feature, configuration,
-deployment, or operational documentation. The root README is a compact project
-entrypoint; detailed explanations belong in the document that owns the topic.
+README 负责让新人理解项目并开始使用或开发，文档导航负责把任务带到具体主题。每项规则保留一个权威来源，其余地方给出简短说明和链接。
 
-## Root README scope
+## README 保留什么
 
-Keep `README.md` in Chinese, with a short introduction and these sections:
+根目录 README 使用中文，保持简短、标题层级浅：
 
-| Content | Scope |
+- 项目用途、网站入口和公开／私有能力边界。
+- Node.js／pnpm 要求、安装和前后端启动命令、默认地址；配置细节链接到开发指南。
+- 少量使用、开发和运维入口，指向完整文档导航。
+- 精简技术栈、常用命令、贡献、安全、许可证和第三方归属。
+
+环境变量清单、完整部署流程、API 契约、功能细则和排障放入对应主题。功能变化优先更新主题文档，只有影响入门路径时才扩展 README。
+
+## 内容归属
+
+| 内容 | 权威位置 |
 | --- | --- |
-| Project overview | One sentence explaining the application and its purpose |
-| Technology stack | A compact table of the main technologies and current versions |
-| Local development | Runtime/package-manager requirements, prerequisites, installation and frontend/backend startup commands, default local URLs |
-| Common commands | A small set of build, preview, test, and check commands |
-| Essential links and attribution | Contribution, security reporting, open-source boundary, license, and third-party attribution |
+| 按读者与任务查文档 | [文档导航](README.md) |
+| 运行环境、本地配置、启动与排障 | [本地开发](development.md) |
+| 生产前提、部署顺序、故障入口与环境待核实项 | [部署与运维](deployment.md) |
+| 发布工件及生产发布确认 | [发布工件](release-artifacts.md) |
+| 数据库版本、迁移与故障处理 | [迁移安全](database-migration.md)；当前版本来自契约文件 |
+| 备份、恢复与密钥轮换 | [灾难恢复](disaster-recovery.md) |
+| 功能、API、数据与专项排障 | 对应功能文档；QQ 接入由 [Bot 契约](qqbot-handoff.md)维护 |
+| 测试选择、必需检查与失败处理 | [验证规范](agent-validation.md) |
+| 贡献、安全与公开边界 | [贡献指南](../CONTRIBUTING.md)、[安全策略](../SECURITY.md)、[开源边界](../OPEN_SOURCE_BOUNDARY.md) |
 
-Mention required local services and configuration file locations briefly. Keep
-environment variable lists, configuration examples, deployment steps, precautions,
-API contracts, feature behavior, troubleshooting, and change/review histories out
-of the README. Keep headings shallow and avoid an exhaustive command catalog or
-an expanding documentation index.
+优先调整现有章节或合并重叠内容。只有内容可以独立阅读、服务不同任务时才新增主题文件，不为每个小标题拆文件。合并或移动后更新导航与入链。本地 agent 指令若有按任务路由，也同步维护；它不作为公开读者必须打开的文件。
 
-## Where new explanations go
+## 写作与核实
 
-Use an existing document that owns the topic before creating another one:
+- 开头说明读者能完成什么、条件和下一步，随后解释背景。步骤用有序列表，对照用表格，长句按条件与动作拆开。
+- 命令、默认值、权限、版本、路径和接口对照代码及配置核实，不把计划写成现状，不把旧版本号写成当前部署目标。
+- 命令以 `package.json` 为准，依赖版本查锁文件，当前 schema 查数据库契约，商品权益查商品目录；主题文档维护这些数据的含义和操作要求。
+- 区分公开跟踪文件与本机忽略文件。公开链接不能依赖未发布工具；私有部署内容须写明所需外部材料。
+- 保留有效业务规则、权限、确认步骤、数据保护及部署限制。无法由当前证据确认的事实写明缺少哪项验收及其主题入口。
+- 已关闭问题、逐次测试数量与实施过程查 Git 历史。长期文档保留当前行为、验收方法和未解决限制。
+- 通过来源或生成器更新生成文档、数据与冻结证据；不手工改写价格表、已发布横评或许可证。
 
-| Topic | Canonical location |
-| --- | --- |
-| Topic navigation | [Documentation index](README.md); keep the root README focused on onboarding |
-| Feature behavior and limitations | The relevant feature document under `docs/` |
-| Environment variables, external services, deployment, and troubleshooting | The relevant configuration, integration, or operations document under `docs/` |
-| Release artifacts and production release confirmation | [release-artifacts.md](release-artifacts.md) |
-| Database schema and migrations | [database-migration.md](database-migration.md) |
-| Backup and recovery | [disaster-recovery.md](disaster-recovery.md) |
-| QQ Bot integration | [qqbot-handoff.md](qqbot-handoff.md) |
-| Validation commands and completion requirements | [agent-validation.md](agent-validation.md) |
-| Contribution, security reporting, and public/private scope | [CONTRIBUTING.md](../CONTRIBUTING.md), [SECURITY.md](../SECURITY.md), [OPEN_SOURCE_BOUNDARY.md](../OPEN_SOURCE_BOUNDARY.md) |
-
-If no document owns the topic, create one focused `docs/<topic>.md` file. Keep each
-explanation in one canonical location and use links instead of copying it. Add a
-README link only when it is essential for onboarding, with a short description.
-Add a task-triggered entry in [AGENTS.md](../AGENTS.md) when future agents need to
-read the document for that kind of work; keep detailed rules in the topic file.
-
-## Updating and verifying documentation
-
-- A feature, API, configuration, or deployment change does not automatically
-  require a README addition. Update its topic document first; edit the README only
-  when its permitted content changes.
-- Verify technology versions and runtime requirements against `package.json`
-  and `pnpm-lock.yaml`; verify commands and local URLs against scripts and
-  implementation. Document current behavior without proposed or guessed settings.
-- Keep current behavior, required conditions, maintenance commands and actionable
-  troubleshooting. Use Git history for delivery reports, closed review findings
-  and old test counts; retain unresolved coverage limits without presenting them
-  as confirmed bugs. Reference code/configuration for exact values instead of
-  maintaining copied token or command inventories.
-- Update the documentation index and incoming links when merging or removing a
-  topic. Preserve generated documents, licenses and frozen published evidence.
-- Check links, headings, code fences, and the full diff for duplicated or misplaced
-  content. Follow [agent-validation.md](agent-validation.md), including
-  `git diff --check`, `pnpm run check:architecture`, and `pnpm run check:dead-code`.
+完成后检查相对链接、标题锚点、代码围栏、命令与全文差异。按[验证规范](agent-validation.md#documentation-and-agent-instruction-files)完成文档检查和两项仓库强制检查；运维契约还需对应专项验证。

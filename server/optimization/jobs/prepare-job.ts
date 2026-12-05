@@ -20,6 +20,7 @@ import { formatOptimizeJobHardTimeout, getOptimizeJobHardTimeoutMs } from '../..
 import { recordOperatorDataAnomalyBehaviorEvent } from '../../behavior-risk/service';
 import type { MeteredBillingOperation } from '../../../src/lib/metered-billing';
 import { requireMeteredBillingFeature, requireSiteFeatures } from '../../feature-gate';
+import { parseShiftHours } from '../../../src/lib/config';
 import { manualResult, validateManualPlans } from '../../../src/lib/manual-schedule';
 import { resolveManualScheduleConfig } from '../../../src/lib/manual-schedule-tool';
 
@@ -54,6 +55,11 @@ export async function prepareOptimizeJob(
     }
     const operators = body.operators;
     const config = body.config;
+    const shiftHours = parseShiftHours(config.shift_hours);
+    if (shiftHours?.length && shiftHours.every((hours) => Math.abs(hours - 24) <= 0.0001)) {
+      const gated = await requireSiteFeatures(['one_shift_per_day']);
+      if (gated) return { ok: false, response: gated };
+    }
     const profile_id = body.identity.profileId;
     const includeUpgradeSuggestions = body.kind === 'schedule' && body.includeUpgradeSuggestions;
     const history_source = body.kind === 'schedule' ? body.historySource : undefined;

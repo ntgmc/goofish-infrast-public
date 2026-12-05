@@ -57,6 +57,8 @@ import userScheduleExplanationHandler from './handlers/user-schedule-explanation
 import userWorkspaceAssistantHandler from './handlers/user-workspace-assistant'
 import adminAiSettingsHandler from './handlers/admin-ai-settings'
 import adminAiUsageHandler from './handlers/admin-ai-usage'
+import adminAiPromptsHandler from './handlers/admin-ai-prompts'
+import adminAiPromptTrialHandler from './handlers/admin-ai-prompt-trial'
 import personalUseDeclarationHandler from './handlers/personal-use-declaration'
 import accountDataHandler from './handlers/account-data'
 import usageStatsHandler from './handlers/usage-stats'
@@ -195,6 +197,8 @@ export const API_ROUTES: ReadonlyArray<readonly [path: string, handler: ApiHandl
   ['/api/user/workspace-assistant', userWorkspaceAssistantHandler],
   ['/api/admin/ai-settings', adminAiSettingsHandler],
   ['/api/admin/ai-usage', adminAiUsageHandler],
+  ['/api/admin/ai-prompts', adminAiPromptsHandler],
+  ['/api/admin/ai-prompt-trial', adminAiPromptTrialHandler],
   ['/api/user/maa-export', userResultsHandler],
   ['/api/user/full-result-export', userResultsHandler],
   ['/api/user/result-archive', userResultsHandler],

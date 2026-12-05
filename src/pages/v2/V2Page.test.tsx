@@ -99,6 +99,15 @@ function mount(path = '/v2') {
   return render(<MemoryRouter initialEntries={[path]}><V2Page /><RouteLocation /></MemoryRouter>, { wrapper: MotionPreferenceProvider })
 }
 
+it.each(['new', 'history'] as const)('preserves the support %s action through the guest login redirect', async (view) => {
+  const user = userEvent.setup()
+  mount('/v2?section=support')
+  const link = await screen.findByRole('link', { name: view === 'new' ? copy.feedback.newFeedback : copy.feedback.myFeedback })
+  await user.click(link)
+  expect(await screen.findByRole('heading', { name: copy.auth.pageTitle })).toBeVisible()
+  expect(new URLSearchParams(screen.getByTestId('route-location').textContent!).get('return_to')).toBe(`/v2?feedback=${view}`)
+})
+
 it('starts with the tutorial and restores its first step when authentication is cancelled', async () => {
   const user = userEvent.setup()
   mount('/v2')
@@ -673,7 +682,7 @@ describe('V2 results-first workspace', () => {
     const navigation = within(screen.getByRole('navigation', { name: copy.v2.navigation }))
     await user.click(navigation.getByText(copy.v2.navigationMore))
     await user.click(navigation.getByRole('link', { name: copy.v2.contactSupport }))
-    expect(await screen.findByRole('heading', { name: copy.public.pages_PublicInfoPage_067 })).toBeVisible()
+    expect(await screen.findByRole('heading', { name: copy.feedback.support.heading })).toBeVisible()
     expect(screen.getByTestId('route-location')).toHaveTextContent('section=support')
     expect(mocks.workflow).not.toHaveBeenCalled()
   })

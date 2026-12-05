@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { attendanceDay, attendanceDayStart, type AttendanceAward } from '../src/lib/skland-attendance'
-import { computeEffectiveSiteFeatures } from '../src/lib/site-features'
+import { computeEffectiveSiteFeatures, computeFeatureAccess, sklandAttendanceChannelFeature } from '../src/lib/site-features'
 import { hasCapability } from '../src/lib/product-catalog'
 import { resolveProfileAuthorization } from './handlers/profile-authorization'
 import { SklandClientError } from './handlers/skland-client'
@@ -19,13 +19,18 @@ export async function attendanceEligibility(profile: UserGameAccountRecord): Pro
     && hasCapability(authorization.subject, 'skland_auto_attendance')
   return { eligible, reason: eligible ? null : '自动签到需要有效的维护卡权益，续期后可恢复。', confirm: false }
 }
+export async function attendanceAccess(profile: UserGameAccountRecord): Promise<boolean> {
+  const access = computeFeatureAccess(await getSiteFeatureSettings(), profile.user_id)
+  const channel = sklandAttendanceChannelFeature(profile.skland_binding?.channel_name)
+  return access.v2 && access.skland_attendance && (!channel || access[channel])
+}
 export async function attendanceAvailability(profile: UserGameAccountRecord): Promise<{ available: boolean; reason: string | null }> {
   const settings = await getSiteFeatureSettings()
-  const features = computeEffectiveSiteFeatures(settings)
+  const features = computeEffectiveSiteFeatures(settings, profile.user_id)
+  if (!computeFeatureAccess(settings, profile.user_id).v2) return { available: false, reason: '该功能当前未向此账号开放。' }
   if (!features.skland_attendance) return { available: false, reason: settings.pause_notices?.skland_attendance ?? '签到服务暂未开放，请稍后查看。' }
-  const channel = profile.skland_binding?.channel_name.trim().toLowerCase() ?? ''
-  const allowed = /^(官方|官服|official)$/.test(channel) ? features.skland_attendance_official
-    : /^(b服|bilibili|哔哩哔哩|bilibili服)$/.test(channel) ? features.skland_attendance_bilibili : false
+  const channel = sklandAttendanceChannelFeature(profile.skland_binding?.channel_name)
+  const allowed = channel ? features[channel] : false
   return { available: allowed, reason: allowed ? null : '该渠道签到尚未开放，请稍后查看。' }
 }
 export function attendanceScheduledAt(userId: string, uid: string, day: string): number {
@@ -40,8 +45,8 @@ export function attendanceRetryAt(firstFailure: number, attempts: number, now: n
   return attendanceDay(new Date(retry)) === attendanceDay(new Date(now)) ? new Date(retry).toISOString() : null
 }
 const attendanceStatusSchema = z.object({
-  records: z.array(z.object({ ts: z.union([z.number(), z.string()]).transform(Number).pipe(z.number().finite().nonnegative().max(8.64e12 - 28800)), resourceId: z.string().optional(), count: z.number().finite().nonnegative().optional() })),
-  resourceInfoMap: z.record(z.string(), z.object({ name: z.string().trim().min(1).max(200) })).optional(),
+  records: z.array(z.object({ ts: z.union([z.number(), z.string()]).transform(Number).pipe(z.number().finite().nonnegative().max(8.64e12 - 28800)), resourceId: z.string().optional().catch(undefined), count: z.number().finite().nonnegative().optional().catch(undefined) })),
+  resourceInfoMap: z.record(z.string(), z.object({ name: z.string().trim().min(1).max(200) })).optional().catch(undefined),
 })
 export function readAttendanceStatus(value: unknown, day: string): { already: boolean; awards: AttendanceAward[] | null } {
   const parsed = attendanceStatusSchema.safeParse(value)
@@ -59,14 +64,14 @@ export function readEndfieldAttendanceStatus(value: unknown): { already: boolean
   return { already: parsed.data.hasToday, awards: null }
 }
 export function readEndfieldAttendanceResult(value: unknown): { already: boolean; awards: AttendanceAward[] | null } {
-  const parsed = z.object({ already: z.boolean().optional(), awardIds: z.array(z.object({ id: z.string() })).optional(), resourceInfoMap: z.record(z.string(), z.object({ name: z.string().trim().min(1).max(200), count: z.number().finite().nonnegative() })).optional() }).safeParse(value)
+  const parsed = z.object({ already: z.boolean().optional(), awardIds: z.array(z.object({ id: z.string() })).optional(), resourceInfoMap: z.record(z.string(), z.object({ name: z.string().trim().min(1).max(200), count: z.number().finite().nonnegative() })).optional().catch(undefined) }).safeParse(value)
   if (!parsed.success || !parsed.data.already && !parsed.data.awardIds) throw new SklandClientError('request_failed', '终末地签到结果暂时无法确认，请刷新记录。')
   const awards = parsed.data.awardIds?.map(({ id }) => parsed.data.resourceInfoMap?.[id])
   return { already: parsed.data.already === true, awards: awards?.every((award) => !!award) ? awards.map((award) => ({ name: award!.name, count: award!.count })) : null }
 }
-const attendanceResultSchema = z.object({ already: z.boolean().optional(), awards: z.array(z.object({ resource: z.object({ name: z.string().trim().min(1).max(200) }), count: z.number().finite().nonnegative() })).optional() })
+const attendanceResultSchema = z.object({ already: z.boolean().optional(), awards: z.array(z.object({ resource: z.object({ name: z.string().trim().min(1).max(200) }), count: z.number().finite().nonnegative() })).optional().catch(undefined) })
 export function readAttendanceResult(value: unknown): { already: boolean; awards: AttendanceAward[] | null } {
   const parsed = attendanceResultSchema.safeParse(value)
-  if (!parsed.success) throw new SklandClientError('request_failed', '签到奖励暂时无法确认，请稍后查看记录。')
+  if (!parsed.success) throw new SklandClientError('request_failed', '签到结果暂时无法确认，请核实今日状态。')
   return { already: parsed.data.already === true, awards: parsed.data.awards?.map((award) => ({ name: award.resource.name, count: award.count })) ?? null }
 }

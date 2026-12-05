@@ -6,6 +6,7 @@ import { Tabs } from '../../../components/ui/tabs'
 import { useSklandSnapshot } from '../../../hooks/useSklandSnapshot'
 import { sklandResourceState } from '../../../lib/skland-snapshot'
 import { useSiteFeatures } from '../../../lib/site-feature-context'
+import { sklandAttendanceChannelFeature } from '../../../lib/site-features'
 import SklandBackpack from './SklandBackpack'
 import { SklandOverview, SklandInfrastructure } from './SklandGamePanels'
 import type { V2Session } from '../OptionsDrawer'
@@ -27,11 +28,13 @@ export default function Skland({ session, onOpenProfile, onProfiles, onConfig }:
   onProfiles: () => void
   onConfig: () => void
 }) {
-  const { features } = useSiteFeatures()
+  const { features, access } = useSiteFeatures()
   const [tab, setTab] = useState('overview')
   const [binding, setBinding] = useState(false)
   const [changesOpen, setChangesOpen] = useState(false)
   const profile = session.activeProfile
+  const attendanceChannel = sklandAttendanceChannelFeature(profile?.skland_binding?.channel_name)
+  const attendanceAllowed = access?.skland_attendance !== false && (!attendanceChannel || access?.[attendanceChannel] !== false)
   const snapshot = useSklandSnapshot(session.user?.id, profile, true, 'live')
   const data = snapshot.data
   const [before, setBefore] = useState<SklandSnapshot | null>(null)
@@ -77,7 +80,7 @@ export default function Skland({ session, onOpenProfile, onProfiles, onConfig }:
       <p className="mt-2 text-sm leading-6 text-ink-secondary">{text.snapshotHelp}</p>
       {profile?.skland_binding && <p className="mt-2 text-sm text-ink-muted">UID {profile.skland_binding.uid}</p>}
     </section>
-    {profile?.skland_binding && session.user && <SklandAttendance key={profile.id} userId={session.user.id} profile={profile} onAuthorize={() => setBinding(true)} />}
+    {attendanceAllowed && profile?.skland_binding && session.user && <SklandAttendance key={profile.id} userId={session.user.id} profile={profile} onAuthorize={() => setBinding(true)} />}
     {refreshed && data && profile && session.user && <details className="v2-disclosure" onToggle={(event) => setChangesOpen(event.currentTarget.open)}><summary>{copy.v2.workspaceAssistant.changes}</summary>
       {changes ? <AccountChanges userId={session.user.id} profileId={profile.id} changes={changes} visible={changesOpen}>
         {features.cultivation_projects && changes.length > 0 && <p className="v2-muted">{copy.v2.workspaceAssistant.gameNext} <Link className="v2-text-button" to={v2Path('cultivation-projects', profile.id)}>{copy.cultivationProjects.openProjects}</Link></p>}

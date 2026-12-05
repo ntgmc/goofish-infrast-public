@@ -19,7 +19,7 @@ export default async function sklandAttendanceHandler(req: Request): Promise<Res
       else if (body.action === 'endfield') await configureEndfieldAttendance(auth.user.id, profileId, body.enabled)
       else {
         if (body.action === 'enable') await configureAttendance(auth.user.id, profileId, true, body.endfield_enabled)
-        await executeAttendance(auth.user.id, profileId, body.action === 'enable' ? 'automatic' : 'manual')
+        await executeAttendance(auth.user.id, profileId, body.action === 'enable' ? 'automatic' : body.action === 'check' ? 'check' : 'manual')
       }
     } else return jsonResponse({ error: '不支持的请求方式。' }, 405)
     return jsonResponse(await getAttendanceStatus(auth.user.id, profileId), 200, { 'Cache-Control': 'no-store' })

@@ -5,7 +5,7 @@ import { copy, CURRENT_LOCALE } from '../../../copy'
 import { PUBLIC_PRICING_PLAN_IDS } from '../../../lib/public-content'
 import { usePublicContent } from '../../../lib/public-content-context'
 import { useSiteFeatures } from '../../../lib/site-feature-context'
-import { METERED_BILLING_AVAILABLE } from '../../../lib/site-features'
+import { METERED_BILLING_AVAILABLE, sklandAttendanceChannelFeature } from '../../../lib/site-features'
 import { getMeteredBillingPolicy, getMeteredScheduleQuote } from '../../../lib/metered-billing'
 import { getSku, productPolicies } from '../../../lib/product-catalog'
 import { formatShanghaiDateTime, getProfileAccessLabel, isFreePreviewProfile } from '../../tool/tool-utils'
@@ -140,15 +140,17 @@ export default function Pricing({ session }: { session?: V2Session }) {
 }
 
 function PricingAccount({ profile, userId }: { profile: UserGameAccount; userId: string }) {
-  const attendance = useAttendanceStatus(userId, profile.skland_binding ? profile.id : '')
-  const { features } = useSiteFeatures()
+  const { features, access } = useSiteFeatures()
+  const attendanceChannel = sklandAttendanceChannelFeature(profile.skland_binding?.channel_name)
+  const attendanceAllowed = access?.skland_attendance !== false && (!attendanceChannel || access?.[attendanceChannel] !== false)
+  const attendance = useAttendanceStatus(userId, attendanceAllowed && profile.skland_binding ? profile.id : '')
   const choice = text.pricing_choice
   const expiresAt = profile.expires_at
   return <section className="v2-pricing-account" aria-label={choice.current_profile}>
     <div className="v2-pricing-account-heading"><AccountIcon size={20} aria-hidden="true" /><div><span>{choice.current_profile}</span><strong>{profile.display_name || copy.v2.account}</strong></div><span className="v2-pricing-account-type">{profile.kind === 'cdk' && profile.status === 'active' && !profile.archived_at && expiresAt && Date.parse(expiresAt) <= Date.now() ? copy.dashboard.profile_expiry.expired_status : getProfileAccessLabel(profile)}</span></div>
     <p className="v2-pricing-account-validity">{profile.archived_at ? choice.archived : profile.status !== 'active' ? choice.profile_states[profile.status] : expiresAt ? new Date(expiresAt).getTime() <= Date.now() ? choice.expired(formatShanghaiDateTime(expiresAt)) : choice.until(formatShanghaiDateTime(expiresAt)) : profile.kind === 'cdk' ? choice.lifetime_card : null}</p>
     {profile.kind === 'cdk' && expiresAt && profile.status === 'active' && !profile.archived_at && <p>{copy.dashboard.profile_expiry.renewal_benefits}</p>}
-    {profile.skland_binding && <p>{attendance.data ? attendance.data.available ? attendance.data.eligible ? attendanceCopy.entitlement : attendance.data.reason ?? attendanceCopy.manualOnly : attendance.data.reason ?? attendanceCopy.unavailable : attendance.error ? attendanceCopy.loadError : attendanceCopy.signing} <Link className="v2-text-button" to={v2Path('skland', profile.id)}>{attendanceCopy.open}</Link></p>}
+    {attendanceAllowed && profile.skland_binding && <p>{attendance.data ? attendance.data.available ? attendance.data.eligible ? attendanceCopy.entitlement : attendance.data.reason ?? attendanceCopy.manualOnly : attendance.data.reason ?? attendanceCopy.unavailable : attendance.error ? attendanceCopy.loadError : attendanceCopy.signing} <Link className="v2-text-button" to={v2Path('skland', profile.id)}>{attendanceCopy.open}</Link></p>}
     <div className="v2-pricing-account-actions">
       {features.site && features.profiles && <Link to={v2Path('profiles', profile.id)} className="v2-text-button">{choice.manage_action}<ArrowRight size={14} aria-hidden="true" /></Link>}
       {profile.kind === 'cdk' && expiresAt && profile.status === 'active' && !profile.archived_at && features.site && features.profiles && features.cdk_redemption && <Link to={`${v2Path('add-account', profile.id)}&mode=renew`} className="v2-text-button">{choice.renew_action}<ArrowRight size={14} aria-hidden="true" /></Link>}

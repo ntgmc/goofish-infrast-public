@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_SITE_FEATURE_SETTINGS, computeEffectiveSiteFeatures, MODEL_FEATURES } from '../../src/lib/site-features'
 import { DEFAULT_AI_SETTINGS } from '../../src/lib/ai-settings'
 
+const { query } = vi.hoisted(() => ({ query: vi.fn() }))
+vi.mock('../storage/postgres', async (original) => ({ ...await original<typeof import('../storage/postgres')>(), query }))
 const auth = vi.hoisted(() => ({ authenticateAdminRequest: vi.fn() }))
 const store = vi.hoisted(() => ({ getSiteFeatureSettings: vi.fn(), saveSiteFeatureSettings: vi.fn() }))
 const { routeHandler, getAdminAiSettings } = vi.hoisted(() => ({ routeHandler: vi.fn(), getAdminAiSettings: vi.fn() }))
@@ -20,10 +22,11 @@ describe('admin feature settings handler', () => {
   const settings = { ...DEFAULT_SITE_FEATURE_SETTINGS, revision: 2 }
 
   beforeEach(() => {
-    auth.authenticateAdminRequest.mockReset().mockResolvedValue({ ok: true })
+    auth.authenticateAdminRequest.mockReset().mockResolvedValue({ ok: true, username: 'tester' })
     store.getSiteFeatureSettings.mockReset().mockResolvedValue(settings)
     store.saveSiteFeatureSettings.mockReset().mockResolvedValue({ ...settings, revision: 3 })
     routeHandler.mockReset().mockImplementation(handler)
+    query.mockReset().mockResolvedValue({ rows: [] })
     getAdminAiSettings.mockReset().mockResolvedValue({ settings: DEFAULT_AI_SETTINGS, has_api_key: false })
   })
 
@@ -31,7 +34,7 @@ describe('admin feature settings handler', () => {
     expect((await handler(new Request('http://localhost/api/admin/feature-settings'))).status).toBe(200)
     const response = await handler(jsonRequest({ features: settings.features, expected_revision: 2 }))
     expect(response.status).toBe(200)
-    expect(store.saveSiteFeatureSettings).toHaveBeenCalledWith(settings.features, 2, undefined)
+    expect(store.saveSiteFeatureSettings).toHaveBeenCalledWith(settings.features, 2, undefined, undefined, expect.objectContaining({ actorUsername: 'tester', reason: '灰度测试' }))
   })
 
   it.each(MODEL_FEATURES)('requires usable AI settings before enabling %s, while allowing closure', async (feature) => {
@@ -47,7 +50,7 @@ describe('admin feature settings handler', () => {
     const saved = { ...settings, features: { ...settings.features, faq: false }, revision: 3 }
     store.saveSiteFeatureSettings.mockResolvedValueOnce(saved)
     expect((await handler(jsonRequest({ features: saved.features, expected_revision: 2 }))).status).toBe(200)
-    expect(store.saveSiteFeatureSettings).toHaveBeenCalledWith(saved.features, 2, undefined)
+    expect(store.saveSiteFeatureSettings).toHaveBeenCalledWith(saved.features, 2, undefined, undefined, expect.objectContaining({ reason: '灰度测试' }))
     store.getSiteFeatureSettings.mockResolvedValueOnce(saved)
     const response = await siteHandler(new Request('http://localhost/api/site/features'))
     await expect(response.json()).resolves.toMatchObject({ features: { faq: false, v2: true, profiles: true, schedule_generation: true } })
@@ -61,7 +64,7 @@ describe('admin feature settings handler', () => {
     expect(store.saveSiteFeatureSettings).not.toHaveBeenCalled()
     const pause_notices = { schedule_comparison: '正在维护' }
     expect((await handler(jsonRequest({ features, pause_notices: { schedule_comparison: ' 正在维护 ' }, expected_revision: 2 }))).status).toBe(200)
-    expect(store.saveSiteFeatureSettings).toHaveBeenCalledWith(features, 2, pause_notices)
+    expect(store.saveSiteFeatureSettings).toHaveBeenCalledWith(features, 2, pause_notices, undefined, expect.objectContaining({ reason: '灰度测试' }))
     const saved = { ...settings, features, pause_notices }
     store.getSiteFeatureSettings.mockResolvedValueOnce(saved)
     const req = new Request('http://localhost/api/site/features')
@@ -87,6 +90,17 @@ describe('admin feature settings handler', () => {
     await expect(response.json()).resolves.toMatchObject({ code: 'invalid_request', issues: expect.any(Array) })
   })
 
+  it('validates account audiences and requires an audited reason', async () => {
+    expect((await handler(jsonRequest({ features: settings.features, expected_revision: 2, reason: '' }))).status).toBe(400)
+    expect((await handler(jsonRequest({ features: settings.features, expected_revision: 2, rollouts: { registration: { mode: 'selected', user_ids: ['alpha'] } } }))).status).toBe(400)
+    expect((await handler(jsonRequest({ features: settings.features, expected_revision: 2, rollouts: { faq: { mode: 'selected', user_ids: ['deleted-account'] } } }))).status).toBe(400)
+    expect(store.saveSiteFeatureSettings).not.toHaveBeenCalled()
+    query.mockResolvedValueOnce({ rows: [{ id: 'alpha' }] })
+    expect((await handler(jsonRequest({ features: settings.features, expected_revision: 2, rollouts: { faq: { mode: 'selected', user_ids: ['alpha'] }, ai_credits: { mode: 'selected', user_ids: [] } } }))).status).toBe(200)
+    expect(store.saveSiteFeatureSettings).toHaveBeenLastCalledWith(settings.features, 2, undefined, { faq: { mode: 'selected', user_ids: ['alpha'] }, ai_credits: { mode: 'selected', user_ids: [] } },
+      expect.objectContaining({ actorUsername: 'tester', reason: '灰度测试' }))
+  })
+
   it('maps conflicts but propagates unexpected store failures', async () => {
     store.saveSiteFeatureSettings.mockRejectedValueOnce(new SettingsConflictError())
     const conflict = await handler(jsonRequest({ features: settings.features, expected_revision: 2 }))
@@ -108,7 +122,7 @@ describe('admin feature settings handler', () => {
       const response = await fetch(`http://127.0.0.1:${address.port}/api/admin/feature-settings`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', Connection: 'close' },
-        body: JSON.stringify({ features: settings.features, expected_revision: 2 }),
+        body: JSON.stringify({ features: settings.features, expected_revision: 2, reason: '灰度测试' }),
       })
       const responseText = await response.text()
       expect(response.status).toBe(500)
@@ -135,6 +149,6 @@ function jsonRequest(body: unknown): Request {
   return new Request('http://localhost/api/admin/feature-settings', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
+    body: JSON.stringify({ reason: '灰度测试', ...(body as object) }),
   })
 }

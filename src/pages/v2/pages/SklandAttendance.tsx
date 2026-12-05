@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useAttendanceStatus } from '../../../lib/skland-attendance-query'
 import { attendanceCopy as text } from '../../../copy/zh-CN/attendance'
 import { apiJson } from '../../../lib/api-client'
-import { attendanceComplete, type AttendanceStatus, type AttendanceDay } from '../../../lib/skland-attendance'
+import { attendanceComplete, type AttendanceStatus, type AttendanceDay, type AttendanceDiagnostic } from '../../../lib/skland-attendance'
 import type { UserGameAccount } from '../../../lib/types'
 import Link from '../../../components/InternalLink'
 import { Notice } from '../components/WorkspaceUI'
@@ -16,7 +16,7 @@ export default function SklandAttendance({ userId, profile, onAuthorize }: { use
   const client = useQueryClient()
   const prefix = ['user', userId, null, 'skland-attendance']
   const status = useAttendanceStatus(userId, profile.id)
-  const mutation = useMutation({ mutationFn: ({ action, endfield }: { action: 'enable' | 'disable' | 'sign' | 'endfield'; endfield?: boolean }) => apiJson<AttendanceStatus>('/api/user/skland/attendance', { method: 'POST', json: { action, profile_id: profile.id, ...(action !== 'disable' ? { consent: true } : {}), ...(action === 'enable' ? { endfield_enabled: endfield } : action === 'endfield' ? { enabled: endfield } : {}) }, fallbackMessage: text.updateError }),
+  const mutation = useMutation({ mutationFn: ({ action, endfield }: { action: 'enable' | 'disable' | 'sign' | 'endfield' | 'check'; endfield?: boolean }) => apiJson<AttendanceStatus>('/api/user/skland/attendance', { method: 'POST', json: { action, profile_id: profile.id, ...(action !== 'disable' && action !== 'check' ? { consent: true } : {}), ...(action === 'enable' ? { endfield_enabled: endfield } : action === 'endfield' ? { enabled: endfield } : {}) }, fallbackMessage: text.updateError }),
     onSuccess: async () => { await client.invalidateQueries({ queryKey: prefix }); void client.invalidateQueries({ queryKey: ['user', userId, null, 'notifications'] }) },
     onError: () => { void client.invalidateQueries({ queryKey: prefix }) },
   })
@@ -46,7 +46,7 @@ export default function SklandAttendance({ userId, profile, onAuthorize }: { use
     history.set(result.day, results)
   }
   function openConfirmation() { setEndfield(data?.settings?.endfield_enabled ?? false); setConfirm(true) }
-  async function operate(action: 'enable' | 'disable' | 'sign' | 'endfield', includeEndfield = endfield) {
+  async function operate(action: 'enable' | 'disable' | 'sign' | 'endfield' | 'check', includeEndfield = endfield) {
     try { await mutation.mutateAsync({ action, endfield: includeEndfield }); setConfirm(false); setConsent(false) } catch { /* The persistent error below keeps the user's confirmation available. */ }
   }
   return <section className="v2-panel skland-attendance" aria-labelledby="attendance-title">
@@ -65,6 +65,8 @@ export default function SklandAttendance({ userId, profile, onAuthorize }: { use
         <div className="skland-attendance-action">
           <button type="button" className={`v2-button ${completed ? 'v2-button-secondary' : 'v2-button-primary'}`} disabled={completed || busy || !data.available || cooldown > now || profile.status !== 'active' || !!profile.archived_at} onClick={() => void operate('sign')}>{completed ? text.states.already : busy ? text.signing : text.sign}</button>
           {!completed && <p className="v2-muted">{text.manualConsent}</p>}
+          {!completed && <button type="button" className="v2-button v2-button-secondary" disabled={busy || !data.available || cooldown > now || profile.status !== 'active' || !!profile.archived_at} onClick={() => void operate('check')}>{text.check}</button>}
+          {!completed && <p className="v2-muted">{text.checkHelp}</p>}
           {!completed && cooldown > now && <p className="v2-muted">{text.cooldown}：{formatShanghaiDateTime(data.retry_after!)}</p>}
         </div>
       </div>
@@ -118,9 +120,34 @@ function AttendanceDetails({ result }: { result: AttendanceDay }) {
   return <>
     {result.state === 'skipped' ? <p className="v2-muted">{text.endfieldSkipped}</p> : result.roles.length ? <ul className="skland-attendance-roles">{result.roles.map((role) => <li key={`${role.gameId}:${role.roleId}:${role.serverId}`}>
       <p>{[role.serverName, role.nickname].filter(Boolean).join(' · ')} · {text.states[role.state]}</p>
-      {role.awards && <p className="skland-attendance-awards">{role.awards.map((award) => `${award.name} × ${award.count}`).join('、') || text.noAwards}</p>}
+      {(role.state === 'success' || role.state === 'already') && <p className="skland-attendance-awards">{role.awards ? role.awards.map((award) => `${award.name} × ${award.count}`).join('、') || text.noAwards : text.unknownAwards}</p>}
       {role.error && <p className="v2-muted">{role.error}</p>}
-    </li>)}</ul> : <p className="skland-attendance-awards">{result.awards ? result.awards.map((award) => `${award.name} × ${award.count}`).join('、') || text.noAwards : text.unknownAwards}</p>}
+      {role.diagnostic && <DiagnosticDetails key={role.diagnostic.id} diagnostic={role.diagnostic} />}
+    </li>)}</ul> : attendanceComplete(result) && <p className="skland-attendance-awards">{result.awards ? result.awards.map((award) => `${award.name} × ${award.count}`).join('、') || text.noAwards : text.unknownAwards}</p>}
     {result.error && <p className="v2-muted">{result.error}</p>}
+    {result.diagnostic && !result.roles.some((role) => role.diagnostic?.id === result.diagnostic?.id) && <DiagnosticDetails key={result.diagnostic.id} diagnostic={result.diagnostic} />}
   </>
+}
+
+function DiagnosticDetails({ diagnostic }: { diagnostic: AttendanceDiagnostic }) {
+  const [feedback, setFeedback] = useState('')
+  const copy = text.diagnostics
+  return <details className="skland-attendance-diagnostic">
+    <summary>{copy.title}</summary>
+    <dl className="skland-attendance-details">
+      <div><dt>{copy.id}</dt><dd>{diagnostic.id}</dd></div>
+      <div><dt>{copy.at}</dt><dd><time dateTime={diagnostic.at}>{formatShanghaiDateTime(diagnostic.at)}</time></dd></div>
+      <div><dt>{copy.region}</dt><dd>{copy.regions[diagnostic.region]}</dd></div>
+      <div><dt>{copy.stage}</dt><dd>{copy.stages[diagnostic.stage]}</dd></div>
+      <div><dt>{copy.category}</dt><dd>{copy.categories[diagnostic.category]}</dd></div>
+      {diagnostic.http_status !== null && <div><dt>{copy.http}</dt><dd>{diagnostic.http_status}</dd></div>}
+      {diagnostic.upstream_code !== null && <div><dt>{copy.upstream}</dt><dd>{diagnostic.upstream_code}</dd></div>}
+      {diagnostic.verification && <div><dt>{copy.verification}</dt><dd>{copy.verifications[diagnostic.verification]}</dd></div>}
+      {diagnostic.verification_failure && <div><dt>{copy.verificationFailure}</dt><dd>{copy.stages[diagnostic.verification_failure.stage]} · {copy.categories[diagnostic.verification_failure.category]}{diagnostic.verification_failure.http_status !== null && ` · ${copy.http} ${diagnostic.verification_failure.http_status}`}{diagnostic.verification_failure.upstream_code !== null && ` · ${copy.upstream} ${diagnostic.verification_failure.upstream_code}`}</dd></div>}
+    </dl>
+    <button type="button" className="v2-text-button" onClick={async () => {
+      try { await navigator.clipboard.writeText(diagnostic.id); setFeedback(copy.copied) } catch { setFeedback(copy.copyFailed) }
+    }}>{copy.copy}</button>
+    <p role="status" className="v2-muted">{feedback}</p>
+  </details>
 }

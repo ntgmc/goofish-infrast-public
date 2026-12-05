@@ -1,27 +1,64 @@
 import type { SiteFeatureKey } from '../src/lib/site-features'
-import { computeEffectiveSiteFeatures, computeVisiblePauseNotices, isPausableSiteFeature } from '../src/lib/site-features'
+import { computeEffectiveSiteFeatures, isPausableSiteFeature, WORKSPACE_ASSISTANT_FEATURES } from '../src/lib/site-features'
+import { rememberFeatureSettings, resolveFeatureState, withFeatureRequest } from './feature-access'
 import { getSiteFeatureSettings } from './storage/feature-settings-store'
 
 export async function enforceFeatureGate(req: Request): Promise<Response | null> {
   if (req.method === 'OPTIONS') return null
-  const url = new URL(req.url)
-  return requireSiteFeatures(requiredFeatures(url.pathname, req.method))
+  try { return await withFeatureRequest(req, () => enforceRequestFeatures(req)) } catch {
+    return jsonResponse({ error: '功能状态暂时无法获取。', code: 'feature_settings_unavailable' }, 503, { 'Cache-Control': 'no-store' })
+  }
 }
 
-export async function requireSiteFeatures(features: readonly SiteFeatureKey[]): Promise<Response | null> {
+async function enforceRequestFeatures(req: Request): Promise<Response | null> {
+  const url = new URL(req.url)
+  if (url.pathname.startsWith('/api/admin/')) return requireGlobalSiteFeatures(requiredFeatures(url.pathname, req.method))
+  const required = requiredFeatures(url.pathname, req.method)
+  if (url.pathname.startsWith('/api/auth/') || url.pathname.startsWith('/api/integrations/')) {
+    const settings = await getSiteFeatureSettings()
+    rememberFeatureSettings(settings)
+    const effective = computeEffectiveSiteFeatures({ ...settings, rollouts: undefined })
+    const disabled = required.find((key) => !effective[key])
+    return disabled ? featureDisabledResponse(disabled) : null
+  }
+  const gated = await requireSiteFeatures(required)
+  if (gated) return gated
+  const audience = audienceFeatures(url.pathname, req.method, url.searchParams)
+  if (!audience.length) return null
+  const state = await resolveFeatureState(await getSiteFeatureSettings())
+  const denied = audience.find((key) => !state.access[key])
+  return denied ? featureAccessDeniedResponse(denied) : null
+}
+
+export async function requireSiteFeatures(features: readonly SiteFeatureKey[], userId?: string | null): Promise<Response | null> {
   if (features.length === 0) return null
   try {
     const settings = await getSiteFeatureSettings()
-    const effective = computeEffectiveSiteFeatures(settings)
-    const disabled = features.find((feature) => !effective[feature])
+    const state = await resolveFeatureState(settings, userId)
+    const denied = features.find((feature) => !state.access[feature])
+    if (denied) return featureAccessDeniedResponse(denied)
+    const disabled = features.find((feature) => !state.features[feature])
     if (!disabled) return null
-    return featureDisabledResponse(disabled, isPausableSiteFeature(disabled) ? computeVisiblePauseNotices(settings)[disabled] : undefined)
+    return featureDisabledResponse(disabled, isPausableSiteFeature(disabled) ? state.pauseNotices[disabled] : undefined)
   } catch (error) {
     console.error('feature gate settings error:', error)
     return jsonResponse({ error: '功能状态暂时无法获取。', code: 'feature_settings_unavailable' }, 503, {
       'Cache-Control': 'no-store',
     })
   }
+}
+
+export async function requireFeatureAccess(features: readonly SiteFeatureKey[], userId?: string | null): Promise<Response | null> {
+  const state = await resolveFeatureState(await getSiteFeatureSettings(), userId)
+  const denied = features.find((key) => !state.access[key])
+  return denied ? featureAccessDeniedResponse(denied) : null
+}
+
+export async function requireGlobalSiteFeatures(features: readonly SiteFeatureKey[]): Promise<Response | null> {
+  if (!features.length) return null
+  const settings = await getSiteFeatureSettings()
+  const disabled = features.find((key) => !computeEffectiveSiteFeatures({ ...settings, rollouts: undefined })[key])
+  return disabled ? featureDisabledResponse(disabled) : null
 }
 
 export function requireMeteredBillingFeature(profileKind: string): Promise<Response | null> {
@@ -81,6 +118,27 @@ function requiredFeatures(pathname: string, method: string): SiteFeatureKey[] {
   if (pathname === '/api/optimization/jobs') return method === 'POST' ? ['schedule_generation'] : ['profiles']
   if (pathname.startsWith('/api/optimization/jobs/')) return ['profiles']
   return []
+}
+
+function audienceFeatures(pathname: string, method: string, params: URLSearchParams): SiteFeatureKey[] {
+  if (pathname.startsWith('/api/admin/') || pathname.startsWith('/api/auth/') || pathname.startsWith('/api/integrations/')) return []
+  if (pathname.startsWith('/api/user/data/')) return []
+  const required = requiredFeatures(pathname, method)
+  if (pathname === '/api/depot-value' || pathname === '/api/cultivation-plan' || pathname.startsWith('/api/optimization/jobs')) required.push('v2')
+  if (pathname === '/api/user/feedback') required.push('support')
+  if (pathname === '/api/user/inbox') required.push('notifications')
+  if (pathname === '/api/user/schedule-explanation') required.push('ai_schedule_explanation', 'schedule_generation')
+  if (pathname === '/api/user/workspace-assistant') {
+    const task = params.get('task') as keyof typeof WORKSPACE_ASSISTANT_FEATURES
+    if (task in WORKSPACE_ASSISTANT_FEATURES) required.push(WORKSPACE_ASSISTANT_FEATURES[task])
+  }
+  if (pathname === '/api/user/results' || pathname.startsWith('/api/user/results/') || pathname.startsWith('/api/optimization/jobs')) required.push('schedule_generation')
+  if (pathname.startsWith('/api/user/') && pathname !== '/api/user/behavior-risk/engagement') required.push('v2', 'login')
+  return required
+}
+
+export function featureAccessDeniedResponse(feature: SiteFeatureKey): Response {
+  return jsonResponse({ error: '该功能当前未向此账号开放。', code: 'feature_access_denied', feature }, 403, { 'Cache-Control': 'no-store' })
 }
 
 export function featureDisabledResponse(feature: SiteFeatureKey, pauseNotice?: string): Response {

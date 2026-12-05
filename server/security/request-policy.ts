@@ -3,6 +3,7 @@ import { adminMessageRequestSchema, inboxUserRequestSchema } from '../../src/lib
 import { attendanceRequestSchema, attendanceAdminRequestSchema } from '../../src/lib/skland-attendance'
 import { SKLAND_REGIONS } from '../../src/lib/skland-region'
 import { adminAiSettingsUpdateSchema } from '../../src/lib/ai-settings'
+import { adminAiPromptUpdateSchema, aiPromptTrialRequestSchema } from '../../src/lib/ai-prompts'
 import { aiAcceptedPointsSchema } from '../../src/lib/ai-credits'
 import { accountDeletionSurveySchema } from '../../src/lib/account-deletion-contracts'
 import { feedbackRequestSchema, feedbackReplySchema, adminFeedbackUpdateSchema, optimizationFailureFeedbackRequestSchema } from '../../src/lib/feedback-contracts'
@@ -22,7 +23,7 @@ import {
 } from '../../src/lib/auth-constraints'
 import { publicContentDraftSchema } from '../../src/lib/public-content'
 import { imageUploadSchema } from '../../src/lib/image-upload'
-import { FEATURE_PAUSE_NOTICE_LIMIT, PAUSABLE_SITE_FEATURES, SITE_FEATURE_KEYS, type SiteFeatureKey } from '../../src/lib/site-features'
+import { FEATURE_PAUSE_NOTICE_LIMIT, FEATURE_ROLLOUT_ACCOUNT_LIMIT, PAUSABLE_SITE_FEATURES, ROLLOUT_FEATURE_KEYS, SITE_FEATURE_KEYS, type SiteFeatureKey } from '../../src/lib/site-features'
 import { listAdminIssuablePermissions } from '../../src/lib/product-catalog'
 import type { ProductPermissionMode } from '../../src/lib/types'
 import {
@@ -281,11 +282,15 @@ export const requestSchemas = {
   adminFeatureSettings: strict({
     features: siteFeaturesSchema,
     pause_notices: z.partialRecord(z.enum(PAUSABLE_SITE_FEATURES), z.string().trim().min(1).max(FEATURE_PAUSE_NOTICE_LIMIT)).optional(),
+    rollouts: z.partialRecord(z.enum(ROLLOUT_FEATURE_KEYS as [SiteFeatureKey, ...SiteFeatureKey[]]), strict({ mode: z.enum(['all', 'selected']), user_ids: z.array(shortString(128)).max(FEATURE_ROLLOUT_ACCOUNT_LIMIT) })).optional(),
+    reason: adminOperationReasonSchema,
     expected_revision: expectedRevisionSchema,
   }).refine(({ features, pause_notices }) => !PAUSABLE_SITE_FEATURES.some((feature) => features[feature] && pause_notices?.[feature]), {
     path: ['pause_notices'], message: '暂停说明只能用于已暂停的功能。',
   }),
   adminAiSettings: adminAiSettingsUpdateSchema,
+  adminAiPrompt: adminAiPromptUpdateSchema,
+  aiPromptTrial: aiPromptTrialRequestSchema,
   adminPublicContent: publicContentDraftSchema.extend({ expected_revision: expectedRevisionSchema }),
   adminRegistrationInvitationCreate: strict({
     reason: inventoryReasonSchema,
@@ -782,6 +787,8 @@ const ROUTE_POLICIES = new Map<string, RoutePolicy>([
   ['/api/admin/feature-settings', route({ GET: none(), PUT: json('admin', requestSchemas.adminFeatureSettings) })],
   ['/api/admin/ai-settings', route({ GET: none(), PUT: json('admin', requestSchemas.adminAiSettings) })],
   ['/api/admin/ai-usage', route({ GET: none() }, ['page', 'page_size', 'from', 'to', 'status', 'user_id', 'provider', 'model', 'id'])],
+  ['/api/admin/ai-prompts', route({ GET: none(), PUT: json('admin', requestSchemas.adminAiPrompt) })],
+  ['/api/admin/ai-prompt-trial', route({ GET: none(), POST: json('admin', requestSchemas.aiPromptTrial) }, ['id', 'profile_id'])],
   ['/api/admin/public-content', route({ GET: none(), PUT: json('admin', requestSchemas.adminPublicContent) })],
   ['/api/admin/public-content-image', route({ POST: json('image', requestSchemas.adminPublicContentImage) })],
   ['/api/admin/registration-invitations', route({

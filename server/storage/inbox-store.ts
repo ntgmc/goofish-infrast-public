@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto'
+import { computeFeatureAccess } from '../../src/lib/site-features'
+import { getSiteFeatureSettings } from './feature-settings-store'
 import { defaultInboxPreferences, type InboxMessagePayload, type InboxPreferences, type InboxState, type MessageContent } from '../../src/lib/inbox-contracts'
 import { query, type QueryClient, withTransaction } from './postgres'
 import { ensureDatabaseSchema } from './schema'
@@ -27,6 +29,8 @@ export async function canReceiveMessage(client: QueryClient, userId: string, con
     from user_accounts u left join inbox_preferences p on p.user_id = u.id where u.id = $1 for share of u`, [userId])
   const user = result.rows[0]
   if (!user || user.status !== 'active') return false
+  const access = computeFeatureAccess(await getSiteFeatureSettings(), userId)
+  if (!access.v2 || !access.notifications) return false
   return transactional || (content.category !== 'marketing' || user.marketing) && (content.category !== 'system' || user.system) && (!user.important_only || content.category !== 'marketing' && content.important)
 }
 export async function insertInboxMessage(client: QueryClient, input: {

@@ -14,7 +14,9 @@ describe('attendance upstream day and response boundaries', () => {
     for (const invalid of [null, {}, { records: [{ ts: 'unknown' }] }, { records: [{ ts: 1e99 }] }]) expect(() => readAttendanceStatus(invalid, '2026-12-02')).toThrow()
     expect(readAttendanceResult({})).toEqual({ already: false, awards: null })
     expect(readAttendanceResult({ awards: [{ resource: { name: '龙门币' }, count: 1000 }] }).awards).toEqual([{ name: '龙门币', count: 1000 }])
-    expect(() => readAttendanceResult({ awards: [{ resource: { name: '龙门币' }, count: -1 }] })).toThrow()
+    expect(readAttendanceResult({ awards: [{ resource: { name: '龙门币' }, count: -1 }] })).toEqual({ already: false, awards: null })
+    expect(readAttendanceStatus({ records: [{ ts: Date.parse('2026-12-02T02:00:00+08:00') / 1000, count: -1 }], resourceInfoMap: null }, '2026-12-02')).toEqual({ already: true, awards: null })
+    expect(attendanceRequestSchema.parse({ action: 'check', profile_id: 'profile' })).toEqual({ action: 'check', profile_id: 'profile' })
   })
   it('requires explicit consent for Endfield automation and leaves legacy enables opted out', () => {
     expect(attendanceRequestSchema.parse({ action: 'enable', profile_id: 'profile', consent: true })).toMatchObject({ endfield_enabled: false })
@@ -28,7 +30,8 @@ describe('attendance upstream day and response boundaries', () => {
     expect(readEndfieldAttendanceResult({ awardIds: [{ id: 'today' }], resourceInfoMap: { today: { name: '嵌晶玉', count: 200 }, tomorrow: { name: '折金票', count: 1000 } } })).toEqual({ already: false, awards: [{ name: '嵌晶玉', count: 200 }] })
     expect(readEndfieldAttendanceResult({ already: true })).toEqual({ already: true, awards: null })
     expect(readEndfieldAttendanceResult({ awardIds: [{ id: 'unknown' }] }).awards).toBeNull()
-    for (const invalid of [{}, { awardIds: null }, { awardIds: [], resourceInfoMap: { invalid: { name: 'reward', count: -1 } } }]) expect(() => readEndfieldAttendanceResult(invalid)).toThrow()
+    expect(readEndfieldAttendanceResult({ awardIds: [{ id: 'reward' }], resourceInfoMap: { reward: { name: 'reward', count: -1 } } })).toEqual({ already: false, awards: null })
+    for (const invalid of [{}, { awardIds: null }]) expect(() => readEndfieldAttendanceResult(invalid)).toThrow()
   })
   it('spreads a stable UID across the agreed execution window', () => {
     const first = attendanceScheduledAt('user', 'uid', '2026-12-02')

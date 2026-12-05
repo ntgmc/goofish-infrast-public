@@ -1943,32 +1943,32 @@
   "2026recruitment10_register_1": {
     "name": "α类迎新寻访凭证",
     "group": "other",
-    "sort": 50108
+    "sort": 50109
   },
   "2026recruitment10_register_2": {
     "name": "β类迎新寻访凭证",
     "group": "other",
-    "sort": 50108
+    "sort": 50109
   },
   "2026recruitment10_register_3": {
     "name": "γ类迎新寻访凭证",
     "group": "other",
-    "sort": 50108
+    "sort": 50109
   },
   "2026recruitment10_new_1": {
     "name": "α类新人寻访凭证",
     "group": "other",
-    "sort": 50109
+    "sort": 50110
   },
   "2026recruitment10_new_2": {
     "name": "β类新人寻访凭证",
     "group": "other",
-    "sort": 50109
+    "sort": 50110
   },
   "2026recruitment10_new_3": {
     "name": "γ类新人寻访凭证",
     "group": "other",
-    "sort": 50109
+    "sort": 50110
   },
   "voucher_recruitR4_1": {
     "name": "公开招募★4兑换券·I",
@@ -4005,6 +4005,16 @@
     "group": "other",
     "sort": 700199
   },
+  "p_char_4240_roland": {
+    "name": "罗兰的信物",
+    "group": "other",
+    "sort": 700200
+  },
+  "p_char_4241_renatu": {
+    "name": "初旬的信物",
+    "group": "other",
+    "sort": 700201
+  },
   "p_char_103_angel": {
     "name": "能天使的信物",
     "group": "other",
@@ -4704,6 +4714,11 @@
     "name": "国度的信物",
     "group": "other",
     "sort": 600140
+  },
+  "p_char_4152_morphs": {
+    "name": "莫菲丝的信物",
+    "group": "other",
+    "sort": 600141
   },
   "class_p_char_123_fang": {
     "name": "芬的中坚信物",
@@ -8154,6 +8169,11 @@
   },
   "act55side_token_record": {
     "name": "失效的记录",
+    "group": "other",
+    "sort": -10000
+  },
+  "act56side_token_gift": {
+    "name": "小仙女的赠礼",
     "group": "other",
     "sort": -10000
   }

@@ -28,10 +28,10 @@ export default async function cultivationPlanHandler(req: Request): Promise<Resp
     const binding = profile.skland_binding
     if (!binding?.encrypted_cred) return jsonResponse({ error: '请先在档案中绑定森空岛，再导入练度和材料。' }, 400)
     const featureSettings = await getSiteFeatureSettings()
-    const effectiveFeatures = computeEffectiveSiteFeatures(featureSettings)
+    const effectiveFeatures = computeEffectiveSiteFeatures(featureSettings, userId)
     if (!effectiveFeatures.skland) return featureDisabledResponse('skland')
     const feature = tool === 'cultivation' ? 'cultivation_plan' : tool
-    if (!effectiveFeatures[feature]) return featureDisabledResponse(feature, computeVisiblePauseNotices(featureSettings)[feature])
+    if (!effectiveFeatures[feature]) return featureDisabledResponse(feature, computeVisiblePauseNotices(featureSettings, userId)[feature])
     const snapshot = await getSklandSnapshot(profile)
     const data = await readCultivationPlan({ game: snapshot.game!.data, inventory: snapshot.inventory!.data,
       importedAt: snapshot.inventory!.fetchedAt, snapshotVersion: snapshot.version, warnings: Object.values(snapshot.errors),

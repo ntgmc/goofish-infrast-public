@@ -34,6 +34,8 @@ import { hasDatabaseUrl, withTransaction } from '../storage/postgres'
 import { recordAuthenticatedRequestBehaviorEvent, recordOperatorDataAnomalyBehaviorEvent } from '../behavior-risk/service'
 import { recordOperatorFingerprintInTransaction } from '../storage/cdk-store'
 import { getWorkspaceOptimizationResultOverview } from '../storage/optimization-result-store'
+import { currentFeatureAccess } from '../feature-access'
+import { projectFeatureWorkspace } from '../../src/lib/feature-data-projection'
 
 export default async (req: Request): Promise<Response> => {
 
@@ -55,9 +57,11 @@ export default async (req: Request): Promise<Response> => {
         getProfileWorkspace(profile.id),
         getWorkspaceOptimizationResultOverview(profile.id),
       ])
+      const access = await currentFeatureAccess(auth.user.id)
+      const publicWorkspace = toPublicWorkspace(workspace, capacityLimits, overview)
       return jsonResponse({
         ...(await buildAuthPayload(auth.user, profile.id)),
-        workspace: toPublicWorkspace(workspace, capacityLimits, overview),
+        workspace: access ? projectFeatureWorkspace(publicWorkspace, access) : publicWorkspace,
       })
     }
 

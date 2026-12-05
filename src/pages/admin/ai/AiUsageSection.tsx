@@ -105,6 +105,11 @@ function UsageDetail({ id, onClose }: { id: string; onClose: () => void }) {
           [text.provider, item.pricing?.provider ?? text.no_data], [text.model, item.pricing?.model ?? text.no_data], [text.protocol, item.pricing ? copy.aiSettings.protocols[item.pricing.protocol] : text.no_data], [text.request_id, item.provider_request_id ?? text.no_data],
           [text.reserved, money(item.reserved_micro_cny)], [text.cost, `${money(item.cost_micro_cny)} · ${text.bases[item.cost_basis]}`],
         ].map(([label, value]) => <div key={label} className="min-w-0"><dt className="text-xs text-ink-muted">{label}</dt><dd className="mt-1 break-all leading-6">{value}</dd></div>)}</dl>
+        {item.generation_context && <dl className="mt-5 grid min-w-0 gap-3 text-sm sm:grid-cols-2">{[
+          [copy.aiPrompts.generation_kind, item.generation_context.trial ? copy.aiPrompts.trial_kind : copy.aiPrompts.normal_kind],
+          [copy.aiPrompts.prompt_hash, item.generation_context.prompt_hash], [copy.aiPrompts.input_hash, item.generation_context.input_hash],
+          [copy.aiPrompts.revision(item.generation_context.settings_revision), copy.aiPrompts.tasks[item.generation_context.task]],
+        ].map(([label, value]) => <div key={label} className="min-w-0"><dt className="text-ink-secondary">{label}</dt><dd className="mt-1 break-all">{value}</dd></div>)}</dl>}
         {item.error_code && <p className="tool-alert tool-alert--warning mt-5">{text.errors[item.error_code as keyof typeof text.errors] ?? item.error_code}</p>}
         <TokenBreakdown item={item} />
         <section className="mt-6"><h3 className="text-base font-semibold">{text.answer}</h3><p className="mt-3 whitespace-pre-wrap break-words text-sm leading-7">{query.data?.explanation?.text ?? text.answer_missing}</p></section>

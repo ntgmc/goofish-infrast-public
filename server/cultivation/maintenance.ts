@@ -9,7 +9,7 @@ let controller: AbortController | null = null
 
 async function updateIfStale(signal: AbortSignal) {
   try {
-    const features = computeEffectiveSiteFeatures(await getSiteFeatureSettings())
+    const features = computeEffectiveSiteFeatures({ ...await getSiteFeatureSettings(), rollouts: undefined })
     if (signal.aborted || !features.cultivation_plan) return
     await refreshCultivationSnapshot(signal)
   } catch (error) {

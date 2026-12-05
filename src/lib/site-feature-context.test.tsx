@@ -14,6 +14,7 @@ vi.mock('./api-client', () => ({ apiJson }))
 
 import { FeatureRoute } from '../components/FeatureUnavailablePage'
 import { SiteFeatureProvider } from './site-feature-context'
+import { notifyFeatureSession } from './feature-session'
 
 beforeEach(() => apiJson.mockReset())
 
@@ -77,6 +78,19 @@ describe('SiteFeatureProvider', () => {
     )
     expect(await screen.findByText('Scheduling available')).toBeInTheDocument()
     expect(screen.queryByText('Retired billing')).not.toBeInTheDocument()
+  })
+
+  it('drops the previous account feature state while switching identities', async () => {
+    apiJson.mockResolvedValueOnce(DEFAULT_SITE_FEATURE_SETTINGS)
+    render(<MemoryRouter><SiteFeatureProvider><FeatureRoute feature="faq"><p>内测内容</p></FeatureRoute></SiteFeatureProvider></MemoryRouter>)
+    expect(await screen.findByText('内测内容')).toBeInTheDocument()
+    let finish!: (value: unknown) => void
+    apiJson.mockReturnValueOnce(new Promise((resolve) => { finish = resolve }))
+    await act(async () => notifyFeatureSession('other-account'))
+    expect(screen.queryByText('内测内容')).not.toBeInTheDocument()
+    await act(async () => finish({ ...DEFAULT_SITE_FEATURE_SETTINGS, features: { ...DEFAULT_SITE_FEATURE_SETTINGS.features, faq: false } }))
+    expect(await screen.findByRole('heading', { name: '该功能暂未开放' })).toBeInTheDocument()
+    expect(screen.queryByText('内测内容')).not.toBeInTheDocument()
   })
 
   it('fails closed and exposes a retry before rendering protected content', async () => {

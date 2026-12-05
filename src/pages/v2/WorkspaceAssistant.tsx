@@ -30,7 +30,7 @@ type Props = {
 }
 
 export default function WorkspaceAssistant(props: Props) {
-  const { features, pauseNotices } = useSiteFeatures()
+  const { features, pauseNotices, grayFeatures } = useSiteFeatures()
   const feature = WORKSPACE_ASSISTANT_FEATURES[props.task]
   const pause = pauseNotices?.[feature]
   if (pause) {
@@ -38,7 +38,7 @@ export default function WorkspaceAssistant(props: Props) {
     return props.fixedQuestion ? <section className="v2-workspace-assistant v2-assistant-inline"><header className="v2-assistant-heading"><AssistantTitle title={props.title} />{badge}</header><p className="v2-workspace-assistant-body">{pause}</p></section>
       : <details className="v2-workspace-assistant"><summary className="v2-assistant-heading"><AssistantTitle title={props.title} />{badge}<ExpandIcon className="v2-assistant-chevron" size={16} aria-hidden="true" /></summary><p className="v2-workspace-assistant-body">{pause}</p></details>
   }
-  return features[feature] ? <AssistantPanel key={`${props.userId}:${props.profileId}:${props.task}`} {...props} /> : null
+  return features[feature] ? <AssistantPanel key={`${props.userId}:${props.profileId}:${props.task}`} {...props} title={grayFeatures?.includes(feature) ? `${props.title} · ${copy.features.rollout.badge}` : props.title} /> : null
 }
 
 function AssistantTitle({ title, description }: { title: string; description?: string }) {

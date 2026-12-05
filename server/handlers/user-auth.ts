@@ -103,6 +103,8 @@ import { selectAuthPayloadProfiles } from './auth-payload-profiles'
 import { projectExpiredFreePreviewWorkspace } from '../free-preview-workspace'
 import { cancelAccountDeletionOnLogin } from '../account-data-lifecycle'
 import { getUpgradedProfileMetadata } from '../profile-default-metadata'
+import { currentFeatureAccess } from '../feature-access'
+import { projectFeatureAuthPayload } from '../../src/lib/feature-data-projection'
 
 const SESSION_COOKIE = 'maa_session'
 const SESSION_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/
@@ -812,7 +814,7 @@ export async function buildAuthPayload(user: UserAccountRecord, activeProfileId?
     )
   ))
   const activeWorkspace = activeProfileRecord ? workspaces.get(activeProfileRecord.id) ?? null : null
-  return {
+  const payload: AuthSuccessResponse = {
     user: toPublicUser(user),
     profiles: publicProfiles,
     active_profile: activeProfileRecord
@@ -827,6 +829,8 @@ export async function buildAuthPayload(user: UserAccountRecord, activeProfileId?
       : null,
     announcement_unread_count: announcementUnreadCount,
   }
+  const access = await currentFeatureAccess(user.id)
+  return access ? projectFeatureAuthPayload(payload, access) : payload
 }
 
 export async function verifyEmailWithToken(

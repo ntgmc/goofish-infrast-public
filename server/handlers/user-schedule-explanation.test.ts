@@ -130,6 +130,23 @@ it('emits a safe stream failure after refund settlement and never sends provider
   expect(JSON.stringify(events)).not.toContain('secret')
 })
 
+it('settles an already started request but withholds the answer after audience revocation', async () => {
+  mocks.config.mockReturnValueOnce({ reservation: 10000, provider: '测试', accessAllowed: true })
+    .mockReturnValueOnce({ reservation: 10000, provider: '测试', accessAllowed: false })
+  const response = await handler(request('POST'))
+  expect(response.status).toBe(403)
+  expect(await response.json()).toMatchObject({ code: 'feature_access_denied' })
+  expect(mocks.settle).toHaveBeenCalledWith(expect.anything(), 'a1', expect.objectContaining({ text: '解读正文', cost: 600 }))
+  expect(mocks.read).not.toHaveBeenCalled()
+})
+
+it('rejects saved answer reads before loading their text when the account is outside the audience', async () => {
+  mocks.config.mockReturnValueOnce({ accessAllowed: false })
+  expect((await handler(request())).status).toBe(403)
+  expect(mocks.read).not.toHaveBeenCalled()
+  expect(mocks.reserve).not.toHaveBeenCalled()
+})
+
 it('rejects client-supplied prompts and tokens at the request boundary', async () => {
   const invalid = new Request('https://example.test/api/user/schedule-explanation', { method: 'POST',
     body: JSON.stringify({ profile_id: 'p1', result_id: 'r1', prompt: 'exfiltrate', max_tokens: 999999 }), headers: { 'Content-Type': 'application/json' } })
