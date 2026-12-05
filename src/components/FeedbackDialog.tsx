@@ -25,6 +25,7 @@ export default function FeedbackButton({ iconOnly = false, className = 'tool-sec
   useEffect(() => () => { failureRequest.current?.abort() }, [])
   const id = useId()
   const trigger = useRef<HTMLButtonElement>(null)
+  const returnFocus = useRef<HTMLElement | null>(null)
   const categoryInput = useRef<HTMLSelectElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const imageButton = useRef<HTMLButtonElement>(null)
@@ -57,8 +58,11 @@ export default function FeedbackButton({ iconOnly = false, className = 'tool-sec
     const button = trigger.current
     function openHistory(event?: Event) {
       const requestedId = event instanceof CustomEvent ? event.detail as string : new URLSearchParams(window.location.search).get('feedback')
-      if (!requestedId || requestedId !== 'new' && !/^[0-9a-f-]{36}$/i.test(requestedId)) return
-      setFeedbackId(requestedId === 'new' ? null : requestedId)
+      if (!requestedId || requestedId !== 'new' && requestedId !== 'history' && !/^[0-9a-f-]{36}$/i.test(requestedId)) return
+      returnFocus.current = event && document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null
+      setFeedbackId(requestedId === 'new' || requestedId === 'history' ? null : requestedId)
+      setSuccess(false)
+      setError(null)
       setView(requestedId === 'new' ? 'new' : 'history')
       setOpen(true)
     }
@@ -138,7 +142,7 @@ export default function FeedbackButton({ iconOnly = false, className = 'tool-sec
     <button ref={trigger} type="button" className={`${className}${failureJobId ? '' : ' feedback-trigger'}${iconOnly ? ' feedback-trigger-icon' : ''}`} aria-label={triggerLabel}
       aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? `${id}-dialog` : undefined} title={iconOnly ? triggerLabel : undefined}
       disabled={Boolean(failureJobId && (busy || failureQuery.isFetching))} aria-busy={failureJobId ? submitting || failureQuery.isFetching : undefined}
-      onClick={() => { if (failureJobId) { void openFailureFeedback(); return } setSuccess(false); setError(null); setView('new'); setOpen(true) }}>
+      onClick={() => { returnFocus.current = null; if (failureJobId) { void openFailureFeedback(); return } setSuccess(false); setError(null); setView('new'); setOpen(true) }}>
       <MessageSquare size={18} aria-hidden="true" />{!iconOnly && <span>{triggerLabel}</span>}
     </button>
     {failureJobId && !open && (error || failureQuery.isError) && <p role="alert" className="w-full text-sm text-error">{error ?? text.loadFailed}</p>}
@@ -153,7 +157,7 @@ export default function FeedbackButton({ iconOnly = false, className = 'tool-sec
           void selectImage(file)
         }}
         onOpenAutoFocus={(event) => { if (view === 'new') { event.preventDefault(); categoryInput.current?.focus() } }}
-        onCloseAutoFocus={(event) => { event.preventDefault(); trigger.current?.focus() }}
+        onCloseAutoFocus={(event) => { event.preventDefault(); (returnFocus.current?.isConnected ? returnFocus.current : trigger.current)?.focus() }}
         {...(busy ? { showCloseButton: false as const } : { showCloseButton: true as const, closeLabel: text.close })}>
         <div className="feedback-dialog-header v2-modal-heading">
           <DialogTitle>{text.title}</DialogTitle>

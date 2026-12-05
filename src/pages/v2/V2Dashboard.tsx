@@ -172,7 +172,7 @@ export default function V2Dashboard({ session, workflow, taskCenterAction, gener
     setPanel(next)
   }, [navigate, returnTo, session.user])
   useEffect(() => {
-    if (params.get('feedback') === 'new' && !session.user) void navigate(authPath('login', returnTo), { replace: true })
+    if (['new', 'history'].includes(params.get('feedback') ?? '') && !session.user) void navigate(authPath('login', returnTo), { replace: true })
   }, [params, session.user, navigate, returnTo])
   const restrictedPreview = Boolean(session.activeProfile && hasFreePreviewAccess(session.activeProfile) && !isFreePreviewTrialActive(session.activeProfile))
   const canManual = Boolean(features.manual_schedule && !sample && session.activeProfile && session.activeProfile.kind !== 'free_preview' && !result.preview_limit

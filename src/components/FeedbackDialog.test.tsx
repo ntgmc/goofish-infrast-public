@@ -296,6 +296,31 @@ it('allows overlay dismissal for an empty form and while browsing the feedback l
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
 })
 
+it('opens feedback history from the support link and returns focus to that link', async () => {
+  mocks.api.mockResolvedValue({ items: [], pagination: { page: 1, page_size: 25, total: 0, total_pages: 0 } })
+  const user = userEvent.setup()
+  render(<MemoryRouter><div hidden><FeedbackButton /></div><FeedbackLink view="history" /></MemoryRouter>)
+  const link = screen.getByRole('link', { name: copy.feedback.myFeedback })
+  expect(link).toHaveAttribute('href', '/v2?feedback=history')
+  link.focus()
+  await user.keyboard('{Enter}')
+  expect(await screen.findByText(copy.feedback.myEmpty)).toBeVisible()
+  expect(screen.getByRole('tab', { name: copy.feedback.myFeedback })).toHaveAttribute('aria-selected', 'true')
+  expect(mocks.api.mock.calls.every(([, options]) => !options?.method)).toBe(true)
+  await user.keyboard('{Escape}')
+  await waitFor(() => expect(link).toHaveFocus())
+})
+
+it('opens feedback history directly from its URL', async () => {
+  mocks.api.mockResolvedValue({ items: [], pagination: { page: 1, page_size: 25, total: 0, total_pages: 0 } })
+  window.history.replaceState(null, '', '/v2?feedback=history')
+  try {
+    render(<FeedbackButton />)
+    expect(await screen.findByText(copy.feedback.myEmpty)).toBeVisible()
+    expect(screen.getByRole('tab', { name: copy.feedback.myFeedback })).toHaveAttribute('aria-selected', 'true')
+  } finally { window.history.replaceState(null, '', '/') }
+})
+
 it('opens the referenced report from a notification even when its sidebar trigger is hidden', async () => {
   const id = '764b3769-09e4-4261-83b8-d23896419a8f'
   mocks.api.mockImplementation(async (url) => url.includes('feedback_id=')
