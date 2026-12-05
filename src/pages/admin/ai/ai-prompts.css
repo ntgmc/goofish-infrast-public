@@ -1,0 +1,26 @@
+.ai-prompts { min-width: 0; }
+.ai-prompt-heading, .ai-prompt-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+.ai-prompt-heading { justify-content: space-between; margin-bottom: .75rem; }
+.ai-prompt-tasks { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; }
+.ai-prompt-tasks label { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.75rem; cursor: pointer; }
+.ai-prompt-tasks input { accent-color: var(--color-brand-600); }
+.ai-prompt-editor { display: block; width: 100%; min-width: 0; resize: vertical; line-height: 1.7; font-size: 1rem; }
+.ai-prompt-trial { border-top: 1px solid var(--color-surface-3); padding-top: 1.5rem; min-width: 0; }
+.ai-prompt-input, .ai-prompt-answer pre { max-height: 26rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .875rem; line-height: 1.7; }
+.ai-prompt-input { padding: 1rem; border-radius: .5rem; background: var(--color-surface-2); }
+.ai-prompt-comparison { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: 1.5rem; align-items: start; }
+.ai-prompt-round { min-width: 0; border-top: 1px solid var(--color-surface-3); padding-top: 1rem; }
+.ai-prompt-metrics { display: grid; gap: .5rem; }
+.ai-prompt-metrics > div { display: grid; grid-template-columns: minmax(0, 7rem) minmax(0, 1fr); gap: .75rem; }
+.ai-prompt-metrics dd { overflow-wrap: anywhere; }
+.ai-prompt-trial .admin-settings-fields { grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); }
+.ai-prompt-trial summary { cursor: pointer; padding-block: .75rem; }
+.ai-prompt-answer { overflow-wrap: anywhere; line-height: 1.8; }
+.ai-prompt-answer .v2-explanation-body { padding: 0; }
+.ai-prompt-answer p + p, .ai-prompt-answer :is(ul, ol, blockquote, pre, table) { margin-top: .75rem; }
+.ai-prompt-answer :is(ul, ol) { padding-left: 1.5rem; }
+.ai-prompt-answer ul { list-style: disc; }
+.ai-prompt-answer ol { list-style: decimal; }
+.ai-prompt-answer a { text-decoration: underline; color: var(--color-brand-600); }
+.ai-prompt-answer table { display: block; max-width: 100%; overflow-x: auto; }
+.ai-prompt-answer :is(th, td) { padding: .5rem; border: 1px solid var(--color-surface-3); text-align: start; }

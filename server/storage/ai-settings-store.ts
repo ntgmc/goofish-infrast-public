@@ -8,6 +8,9 @@ import { query, withTransaction } from './postgres'
 import { ensureDatabaseSchema } from './schema'
 import { SettingsConflictError } from './settings-conflict'
 import { resolveFeatureState } from '../feature-access'
+import { DEFAULT_AI_PROMPTS } from '../ai-prompts'
+import type { AdminAiPrompts, adminAiPromptUpdateSchema } from '../../src/lib/ai-prompts'
+import type { z } from 'zod'
 
 interface StoredAiSettings { settings: AiSettings; encrypted_api_key: string | null; revision: number; updated_at: Date | null }
 export class AiSettingsValidationError extends Error {
@@ -29,7 +32,7 @@ export async function getScheduleExplanationConfig(feature: ModelFeature = 'ai_s
   const [stored, features] = await Promise.all([readStoredSettings(), getSiteFeatureSettings()])
   const state = await resolveFeatureState(features)
   const enabled = state.features[feature] && aiConfigurationIssues(stored.settings, Boolean(stored.encrypted_api_key)).length === 0
-  return { ...stored.settings, enabled, accessAllowed: state.access[feature], creditsAccessAllowed: state.access.ai_credits, creditsEnabled: state.features.ai_credits,
+  return { ...stored.settings, settingsRevision: stored.revision, enabled, accessAllowed: state.access[feature], creditsAccessAllowed: state.access.ai_credits, creditsEnabled: state.features.ai_credits,
     apiKey: enabled ? decryptKey(stored.encrypted_api_key!) : '',
     reservation: getAiRequestReservation(stored.settings),
     dailyBudget: Math.floor(stored.settings.dailyBudget * 1e6), monthlyBudget: Math.floor(stored.settings.monthlyBudget * 1e6) }
@@ -66,6 +69,32 @@ export async function saveAdminAiSettings(update: AiSettingsUpdate, actorUsernam
     await recordAdminOperationAuditInTransaction(client, { actorUsername, action: 'ai.settings.update', targetType: 'ai_settings', targetId: 'global',
       reason: update.reason, requestId, before, after: { settings: update.settings, enabled: update.enabled, has_api_key: Boolean(encryptedKey),
         api_key_action: update.clear_api_key ? 'cleared' : update.api_key ? 'replaced' : 'unchanged' } })
+  })
+}
+
+export async function getAdminAiPrompts(): Promise<AdminAiPrompts> {
+  const stored = await readStoredSettings()
+  const prompts: AdminAiPrompts['prompts'] = { ...DEFAULT_AI_PROMPTS }
+  for (const task of Object.keys(prompts) as Array<keyof typeof prompts>) prompts[task] = stored.settings.prompts[task] ?? prompts[task]
+  return { prompts, defaults: DEFAULT_AI_PROMPTS, revision: stored.revision, updated_at: stored.updated_at?.toISOString() ?? null }
+}
+
+export async function saveAdminAiPrompt(update: z.infer<typeof adminAiPromptUpdateSchema>, actorUsername: string, requestId: string) {
+  await ensureDatabaseSchema()
+  await withTransaction(async (client) => {
+    await client.query("select pg_advisory_xact_lock(hashtext('ai-settings'))")
+    const rows = await client.query<StoredAiSettings>('select settings, encrypted_api_key, revision, updated_at from ai_settings where key = $1 for update', ['global'])
+    const previous = rows.rows[0]
+    if ((previous?.revision ?? 0) !== update.expected_revision) throw new SettingsConflictError()
+    const settings = aiSettingsSchema.parse(previous?.settings ?? DEFAULT_AI_SETTINGS)
+    const before = settings.prompts[update.task]
+    const prompt = update.prompt === DEFAULT_AI_PROMPTS[update.task] ? null : update.prompt
+    settings.prompts = { ...settings.prompts, [update.task]: prompt }
+    await client.query(`insert into ai_settings (key, settings, encrypted_api_key, revision, updated_at) values ('global', $1::jsonb, $2, $3, now())
+      on conflict (key) do update set settings = excluded.settings, revision = excluded.revision, updated_at = excluded.updated_at`,
+    [JSON.stringify(settings), previous?.encrypted_api_key ?? null, update.expected_revision + 1])
+    await recordAdminOperationAuditInTransaction(client, { actorUsername, action: 'ai.prompt.publish', targetType: 'ai_prompt', targetId: update.task,
+      reason: update.reason, requestId, before: { prompt: before }, after: { prompt, revision: update.expected_revision + 1 } })
   })
 }
 

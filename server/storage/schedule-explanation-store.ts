@@ -6,6 +6,10 @@ import { query, withTransaction, type QueryClient } from './postgres'
 import type { AiCreditService } from '../../src/lib/ai-credits'
 import { normalizeStoredPoints, pointsToMinor } from '../../src/lib/balance-contracts'
 import { reserveAiCredits, settleAiCredits } from './ai-credit-store'
+import type { AiGenerationContext } from '../../src/lib/ai-prompts'
+import type { WorkspaceAssistantReply } from '../../src/lib/workspace-assistant'
+
+export class AiPromptTrialConflictError extends Error {}
 
 interface ExplanationInput {
   userId: string
@@ -15,6 +19,8 @@ interface ExplanationInput {
   config: ScheduleExplanationConfig
   service?: AiCreditService
   acceptedPoints?: string
+  generationContext?: AiGenerationContext
+  trial?: { requestId: string; requestHash: string }
 }
 
 export async function readScheduleExplanation(input: ExplanationInput) {
@@ -27,6 +33,14 @@ export async function reserveScheduleExplanation(input: ExplanationInput) {
     // Keep supplier expenses after a crash, but return unused credits.
     await releaseInterruptedRequests(client)
     const state = await readState(client, input)
+    if (input.trial) {
+      const previous = await client.query<{ request_hash: string }>('select request_hash from ai_prompt_trials where user_id = $1 and request_id = $2::uuid',
+        [input.userId, input.trial.requestId])
+      if (previous.rows[0]) {
+        if (previous.rows[0].request_hash !== input.trial.requestHash) throw new AiPromptTrialConflictError()
+        return { state, attemptId: null }
+      }
+    }
     if (!state.available) return { state, attemptId: null }
     const charge = state.credits.charge
     if (pointsToMinor(charge) > pointsToMinor(input.acceptedPoints ?? '0.00')) {
@@ -37,15 +51,19 @@ export async function reserveScheduleExplanation(input: ExplanationInput) {
     const { provider, protocol, model, inputPrice, outputPrice, cachedInputPrice, cacheWritePrice, cacheWrite1hPrice } = input.config
     const pricing: AiPriceSnapshot = { provider, protocol, model, inputPrice, outputPrice, cachedInputPrice, cacheWritePrice, cacheWrite1hPrice }
     await client.query(`insert into ai_schedule_usage (id, user_id, cache_key, status, cost_micro_cny, created_at,
-      profile_id, result_id, pricing, cost_basis, reserved_micro_cny, credit_service, points_amount)
-      values ($1, $2, $3, 'pending', $4, now(), $5, $6, $7::jsonb, 'reserved', $4, $8, $9::numeric)`,
+      profile_id, result_id, pricing, cost_basis, reserved_micro_cny, credit_service, points_amount, generation_context)
+      values ($1, $2, $3, 'pending', $4, now(), $5, $6, $7::jsonb, 'reserved', $4, $8, $9::numeric, $10::jsonb)`,
     [attemptId, input.userId, input.cacheKey, input.config.reservation,
-      input.resultId ? input.profileId : null, input.resultId, JSON.stringify(pricing), input.service ?? 'schedule_explanation', charge])
+      input.resultId ? input.profileId : null, input.resultId, JSON.stringify(pricing), input.service ?? 'schedule_explanation', charge,
+      input.generationContext ? JSON.stringify(input.generationContext) : null])
+    if (input.trial) await client.query(`insert into ai_prompt_trials (attempt_id, request_id, user_id, profile_id, result_id, task, request_hash)
+      values ($1, $2::uuid, $3, $4, $5, $6, $7)`,
+    [attemptId, input.trial.requestId, input.userId, input.profileId, input.resultId, input.service ?? 'schedule_explanation', input.trial.requestHash])
     return { state: { ...state, available: false, pending: true }, attemptId }
   })
 }
 
-export async function settleScheduleExplanation(input: ExplanationInput, attemptId: string, result: AiGenerationAccounting & { text: string | null; durationMs: number }) {
+export async function settleScheduleExplanation(input: ExplanationInput, attemptId: string, result: AiGenerationAccounting & { text: string | null; durationMs: number; trialReply?: WorkspaceAssistantReply | null }) {
   const { text, cost, costBasis, usage, breakdown, providerRequestId, errorCode, durationMs } = result
   await withTransaction(async (client) => {
     await client.query("select pg_advisory_xact_lock(hashtext('schedule-explanation-budget'))")
@@ -58,6 +76,11 @@ export async function settleScheduleExplanation(input: ExplanationInput, attempt
     if (!attempt) return
     await settleAiCredits(client, { attemptId, userId: attempt.user_id, service: attempt.credit_service,
       amount: attempt.points_amount, succeeded: Boolean(text) })
+    if (input.trial) {
+      if (text && attempt.user_id) await client.query('update ai_prompt_trials set response_json = $2::jsonb where attempt_id = $1',
+        [attemptId, JSON.stringify({ text, reply: result.trialReply ?? null })])
+      return
+    }
     if (!text || !attempt.user_id || !input.resultId) return
     await client.query(`insert into ai_schedule_explanations (cache_key, user_id, profile_id, result_id, explanation, created_at)
       select $1, $2, history.profile_id, history.id, $5, now() from optimization_result_history history
@@ -68,7 +91,7 @@ export async function settleScheduleExplanation(input: ExplanationInput, attempt
 }
 
 async function readState(client: QueryClient, input: ExplanationInput): Promise<ScheduleExplanationState> {
-  const cached = input.resultId ? await client.query<{ explanation: string; created_at: Date }>(
+  const cached = input.resultId && !input.trial ? await client.query<{ explanation: string; created_at: Date }>(
     'select explanation, created_at from ai_schedule_explanations where cache_key = $1 and user_id = $2 and profile_id = $3 and result_id = $4',
     [input.cacheKey, input.userId, input.profileId, input.resultId],
   ) : { rows: [] }

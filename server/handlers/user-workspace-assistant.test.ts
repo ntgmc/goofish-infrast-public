@@ -57,6 +57,15 @@ it('checks the requested task on reads and blocks disabled tasks before reservin
   expect(mocks.generate).not.toHaveBeenCalled()
 })
 
+it('uses the published task prompt and records its actual fingerprint for new calls', async () => {
+  mocks.config.mockResolvedValue({ enabled: true, settingsRevision: 8, reservation: 900, prompts: { cultivation: '按已给候选排序' } })
+  await call()
+  expect(mocks.generate).toHaveBeenCalledWith(expect.any(String), expect.anything(), '按已给候选排序')
+  expect(mocks.reserve).toHaveBeenCalledWith(expect.objectContaining({ generationContext: expect.objectContaining({
+    task: 'cultivation', trial: false, settings_revision: 8, prompt_hash: expect.stringMatching(/^[a-f0-9]{64}$/),
+  }) }))
+})
+
 it('sends the intended summary without identifiers and only returns candidate keys from that request', async () => {
   const valid = await call({ ...body, accepted_points: '3.00' })
   expect(mocks.reserve).toHaveBeenCalledWith(expect.objectContaining({ service: 'cultivation', acceptedPoints: '3.00' }))

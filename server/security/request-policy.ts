@@ -3,6 +3,7 @@ import { adminMessageRequestSchema, inboxUserRequestSchema } from '../../src/lib
 import { attendanceRequestSchema, attendanceAdminRequestSchema } from '../../src/lib/skland-attendance'
 import { SKLAND_REGIONS } from '../../src/lib/skland-region'
 import { adminAiSettingsUpdateSchema } from '../../src/lib/ai-settings'
+import { adminAiPromptUpdateSchema, aiPromptTrialRequestSchema } from '../../src/lib/ai-prompts'
 import { aiAcceptedPointsSchema } from '../../src/lib/ai-credits'
 import { accountDeletionSurveySchema } from '../../src/lib/account-deletion-contracts'
 import { feedbackRequestSchema, feedbackReplySchema, adminFeedbackUpdateSchema, optimizationFailureFeedbackRequestSchema } from '../../src/lib/feedback-contracts'
@@ -288,6 +289,8 @@ export const requestSchemas = {
     path: ['pause_notices'], message: '暂停说明只能用于已暂停的功能。',
   }),
   adminAiSettings: adminAiSettingsUpdateSchema,
+  adminAiPrompt: adminAiPromptUpdateSchema,
+  aiPromptTrial: aiPromptTrialRequestSchema,
   adminPublicContent: publicContentDraftSchema.extend({ expected_revision: expectedRevisionSchema }),
   adminRegistrationInvitationCreate: strict({
     reason: inventoryReasonSchema,
@@ -784,6 +787,8 @@ const ROUTE_POLICIES = new Map<string, RoutePolicy>([
   ['/api/admin/feature-settings', route({ GET: none(), PUT: json('admin', requestSchemas.adminFeatureSettings) })],
   ['/api/admin/ai-settings', route({ GET: none(), PUT: json('admin', requestSchemas.adminAiSettings) })],
   ['/api/admin/ai-usage', route({ GET: none() }, ['page', 'page_size', 'from', 'to', 'status', 'user_id', 'provider', 'model', 'id'])],
+  ['/api/admin/ai-prompts', route({ GET: none(), PUT: json('admin', requestSchemas.adminAiPrompt) })],
+  ['/api/admin/ai-prompt-trial', route({ GET: none(), POST: json('admin', requestSchemas.aiPromptTrial) }, ['id', 'profile_id'])],
   ['/api/admin/public-content', route({ GET: none(), PUT: json('admin', requestSchemas.adminPublicContent) })],
   ['/api/admin/public-content-image', route({ POST: json('image', requestSchemas.adminPublicContentImage) })],
   ['/api/admin/registration-invitations', route({

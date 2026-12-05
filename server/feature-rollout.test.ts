@@ -109,6 +109,20 @@ describe('account feature rollouts', () => {
     expect(qualified.optimization_idempotency).toEqual([{ job_id: null }])
   })
 
+  it('filters exported trial answers by task eligibility and visible report access', () => {
+    const access = computeFeatureAccess(settings({ ai_cultivation_advisor: ['alpha'], manual_schedule: ['alpha'] }), 'beta')
+    const exported = { coverage: {}, workspaces: [], profiles: [], inventory: { onboarding_tasks: [] },
+      optimization_results: [{ id: 'r1', source: 'generated' }, { id: 'manual', source: 'manual' }],
+      ai_prompt_trials: [
+        { task: 'cultivation', result_id: null, response_json: { text: 'hidden-cultivation' } },
+        { task: 'schedule_explanation', result_id: 'manual', response_json: { text: 'hidden-manual' } },
+        { task: 'schedule_explanation', result_id: 'r1', response_json: { text: 'visible-answer' } },
+      ] } as unknown as PersonalDataExportV4
+    const filtered = projectFeatureDataExport(exported, access)
+    expect(filtered.ai_prompt_trials).toEqual([exported.ai_prompt_trials![2]])
+    expect(JSON.stringify(filtered)).not.toContain('hidden-')
+  })
+
   it('preserves a saved list while its audience is open to all', () => {
     const config = settings({ faq: ['alpha'] })
     config.rollouts!.faq!.mode = 'all'

@@ -17,6 +17,7 @@ import { resolveProfileAuthorization } from './profile-authorization'
 import { jsonResponse, requireUserSession } from './user-auth'
 import { featureAccessDeniedResponse } from '../feature-gate'
 import { currentFeatureAccess } from '../feature-access'
+import { aiGenerationContext, getAiPrompt } from '../ai-prompts'
 
 const generationFailed = '本次解读未能完成，未扣除积分。请稍后重试。'
 
@@ -44,6 +45,7 @@ export default async function userScheduleExplanationHandler(req: Request): Prom
     const input = {
       userId: auth.user.id, profileId: profile.id, resultId: stored.id, config,
       acceptedPoints: ids.accepted_points,
+      generationContext: aiGenerationContext('schedule_explanation', JSON.stringify(summary), getAiPrompt('schedule_explanation', config), config),
       cacheKey: createHash('sha256').update(JSON.stringify([SCHEDULE_EXPLANATION_VERSION, auth.user.id, profile.id, stored.id, summary])).digest('hex'),
     }
     if (req.method === 'GET') return jsonResponse(await readScheduleExplanation(input))

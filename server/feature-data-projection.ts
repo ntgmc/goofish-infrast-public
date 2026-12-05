@@ -15,7 +15,7 @@ const exportFeatures: Partial<Record<keyof PersonalDataExportV4, SiteFeatureKey>
   optimization_results: 'schedule_generation', legacy_workspace: 'schedule_generation',
   optimize_jobs: 'schedule_generation', optimize_job_attempts: 'schedule_generation', optimization_job_effects: 'schedule_generation',
   optimization_submissions: 'schedule_generation', optimization_idempotency: 'schedule_generation',
-  ai_schedule_explanations: 'ai_schedule_explanation', ai_schedule_usage: 'ai_credits',
+  ai_schedule_explanations: 'ai_schedule_explanation', ai_schedule_usage: 'ai_credits', ai_prompt_trials: 'profiles',
   depot_samples: 'depot_value', invitation_code: 'invitations', invitations: 'invitations',
   qqbot_registration: 'qqbot', qqbot_binding: 'qqbot', qqbot_notifications: 'qqbot',
   metered_personal_claim: 'metered_billing',
@@ -52,6 +52,12 @@ export function projectFeatureDataExport(data: PersonalDataExportV4, access: Sit
   if (result.ai_schedule_explanations) {
     const visibleResults = new Set((result.optimization_results as PersonalDataExportV4['optimization_results'] | undefined)?.map((item) => item.id))
     result.ai_schedule_explanations = data.ai_schedule_explanations?.filter((item) => visibleResults.has(item.result_id as string))
+  }
+  if (result.ai_prompt_trials) {
+    const services: Record<string, SiteFeatureKey> = { schedule_explanation: 'ai_schedule_explanation', comparison: 'ai_goal_comparison', cultivation: 'ai_cultivation_advisor', changes: 'ai_change_summary' }
+    const visibleResults = new Set((result.optimization_results as PersonalDataExportV4['optimization_results'] | undefined)?.map((item) => item.id))
+    result.ai_prompt_trials = data.ai_prompt_trials?.filter((item) => access[services[String(item.task)]!]
+      && (item.task !== 'schedule_explanation' || visibleResults.has(item.result_id as string)))
   }
   if (result.ai_schedule_usage) {
     const services: Record<string, SiteFeatureKey> = { schedule_explanation: 'ai_schedule_explanation', comparison: 'ai_goal_comparison', cultivation: 'ai_cultivation_advisor', changes: 'ai_change_summary' }

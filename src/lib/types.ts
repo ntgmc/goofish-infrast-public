@@ -1237,6 +1237,7 @@ export interface PersonalDataExportV4 {
   optimization_results: WorkspaceResultHistoryExportItem[];
   ai_schedule_explanations?: PersonalDataExportRecord[];
   ai_schedule_usage?: PersonalDataExportRecord[];
+  ai_prompt_trials?: PersonalDataExportRecord[];
   legacy_workspace: PersonalDataExportRecord | null;
   usage_events: unknown[];
   optimize_jobs: PersonalDataExportRecord[];

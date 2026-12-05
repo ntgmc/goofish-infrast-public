@@ -9,7 +9,8 @@ import type { AiGenerationAccounting } from '../../src/lib/ai-usage'
 import { getAiUsage, listAiUsage } from './ai-usage-store'
 import { closePool, query } from './postgres'
 import { migrateDatabaseSchema } from './schema'
-import { readScheduleExplanation, reserveScheduleExplanation, settleScheduleExplanation } from './schedule-explanation-store'
+import { readScheduleExplanation, reserveScheduleExplanation, settleScheduleExplanation, AiPromptTrialConflictError } from './schedule-explanation-store'
+import { readAiPromptTrial } from './ai-prompt-trial-store'
 
 let container: StartedPostgreSqlContainer
 beforeAll(async () => {
@@ -41,6 +42,43 @@ async function fixture(balance = '20.00') {
   await adjustBalance({ userId, kind: 'admin_credit', amount: balance, referenceType: 'test', referenceId: randomUUID() })
   return { userId, profileId, resultId, cacheKey: randomUUID(), acceptedPoints: '4.00', config: { ...config, creditPrices: { ...config.creditPrices } } }
 }
+
+it('charges one trial for concurrent duplicate requests and replays its output without replacing the formal explanation', async () => {
+  const base = await fixture()
+  const formal = await reserveScheduleExplanation(base)
+  await settleScheduleExplanation(base, formal.attemptId!, accounted('正式解读', 600))
+  const requestId = randomUUID()
+  const input = { ...base, cacheKey: `trial:${requestId}`, trial: { requestId, requestHash: 'same-input-and-prompt' } }
+  const requests = await Promise.all([reserveScheduleExplanation(input), reserveScheduleExplanation(input)])
+  expect(requests.filter((request) => request.attemptId)).toHaveLength(1)
+  const attemptId = requests.find((request) => request.attemptId)!.attemptId!
+  await settleScheduleExplanation(input, attemptId, accounted('试运行回答', 700))
+  expect(await reserveScheduleExplanation(input)).toMatchObject({ attemptId: null })
+  expect(await readAiPromptTrial(input.userId, requestId)).toMatchObject({ text: '试运行回答', item: { status: 'succeeded' } })
+  expect(await readScheduleExplanation(base)).toMatchObject({ explanation: { text: '正式解读' } })
+  expect((await getBalanceSummary(input.userId)).available).toBe('18.00')
+  expect((await query('select * from ai_schedule_usage where user_id = $1', [input.userId])).rows).toHaveLength(2)
+  await expect(reserveScheduleExplanation({ ...input, trial: { ...input.trial, requestHash: 'changed-input' } })).rejects.toBeInstanceOf(AiPromptTrialConflictError)
+})
+
+it('creates a fresh paid trial only for a new request ID and preserves successful output after the next failure', async () => {
+  const base = await fixture()
+  const firstId = randomUUID(), secondId = randomUUID()
+  const first = { ...base, cacheKey: firstId, trial: { requestId: firstId, requestHash: 'same-content' } }
+  const a = await reserveScheduleExplanation(first)
+  await settleScheduleExplanation(first, a.attemptId!, accounted('上一轮成功', 600))
+  const second = { ...base, cacheKey: secondId, trial: { requestId: secondId, requestHash: 'same-content' } }
+  const b = await reserveScheduleExplanation(second)
+  expect(b.attemptId).not.toBeNull()
+  await settleScheduleExplanation(second, b.attemptId!, accounted(null, 700))
+  expect(await readAiPromptTrial(base.userId, firstId)).toMatchObject({ text: '上一轮成功' })
+  expect(await readAiPromptTrial(base.userId, secondId)).toMatchObject({ text: null, item: { status: 'failed', cost_micro_cny: 700 } })
+  expect((await getBalanceSummary(base.userId)).available).toBe('19.00')
+  await query('delete from optimization_result_history where profile_id = $1 and id = $2', [base.profileId, base.resultId])
+  expect(await readAiPromptTrial(base.userId, firstId)).toBeNull()
+  expect((await query('select * from ai_prompt_trials where user_id = $1', [base.userId])).rows).toHaveLength(0)
+  expect((await query('select id from ai_schedule_usage where user_id = $1', [base.userId])).rows).toHaveLength(2)
+})
 
 it.each(AI_CREDIT_SERVICES)('charges the configured price for %s once and preserves pending AI funds during reconciliation', async (service) => {
   const input = { ...await fixture(), service }

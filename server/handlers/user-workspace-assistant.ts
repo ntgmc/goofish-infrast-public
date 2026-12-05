@@ -8,7 +8,7 @@ import { generateAiText } from '../schedule-explanation'
 import { getScheduleExplanationConfig } from '../storage/ai-settings-store'
 import { readScheduleExplanation, reserveScheduleExplanation, settleScheduleExplanation } from '../storage/schedule-explanation-store'
 import { getProfileForUser } from '../storage/user-store'
-import { assistantInstructions } from '../workspace-assistant'
+import { aiGenerationContext, getAiPrompt } from '../ai-prompts'
 import { BalanceError } from '../storage/balance-store'
 import { resolveProfileAuthorization } from './profile-authorization'
 import { jsonResponse, requireUserSession } from './user-auth'
@@ -31,10 +31,13 @@ export default async function userWorkspaceAssistantHandler(req: Request): Promi
     if (!authorization.ok) return jsonResponse({ error: authorization.message, code: authorization.code }, authorization.status)
     const config = await getScheduleExplanationConfig(WORKSPACE_ASSISTANT_FEATURES[task.data])
     if (config.accessAllowed === false) return featureAccessDeniedResponse(WORKSPACE_ASSISTANT_FEATURES[task.data])
+    const content = body ? JSON.stringify(body.task === 'comparison' ? { question: body.question, context: body.context } : { question: body.question, candidates: body.candidates }) : ''
+    const prompt = getAiPrompt(task.data, config)
     const input = {
       userId: auth.user.id, profileId: profile.id, resultId: null,
       cacheKey: createHash('sha256').update(JSON.stringify(['workspace-assistant', auth.user.id, profile.id, body])).digest('hex'),
       config, service: task.data, acceptedPoints: body?.accepted_points,
+      generationContext: aiGenerationContext(task.data, content, prompt, config),
     }
     if (!body) return jsonResponse(await readScheduleExplanation(input))
     if (!config.enabled) return jsonResponse({ reply: null, state: await readScheduleExplanation(input) })
@@ -43,8 +46,7 @@ export default async function userWorkspaceAssistantHandler(req: Request): Promi
     const started = Date.now()
     let generated: AiGenerationAccounting & { text: string | null }
     try {
-      const content = body.task === 'comparison' ? { question: body.question, context: body.context } : { question: body.question, candidates: body.candidates }
-      generated = await generateAiText(JSON.stringify(content), config, assistantInstructions[body.task])
+      generated = await generateAiText(content, config, prompt)
     } catch (error) {
       const local = error instanceof Error && (error.message === 'explanation_disabled' || error.message === 'explanation_input_too_large')
       generated = { text: null, cost: local ? 0 : config.reservation, costBasis: local ? 'usage' : 'reserved', usage: null, breakdown: null, providerRequestId: null,

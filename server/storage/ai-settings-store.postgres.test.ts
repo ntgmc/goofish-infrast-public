@@ -3,7 +3,8 @@ import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 import { DEFAULT_AI_SETTINGS, type AiSettingsUpdate } from '../../src/lib/ai-settings'
 import { closePool, query } from './postgres'
 import { migrateDatabaseSchema } from './schema'
-import { AiSettingsValidationError, getAdminAiSettings, getScheduleExplanationConfig, saveAdminAiSettings } from './ai-settings-store'
+import { AiSettingsValidationError, getAdminAiSettings, getScheduleExplanationConfig, saveAdminAiSettings, getAdminAiPrompts, saveAdminAiPrompt } from './ai-settings-store'
+import { DEFAULT_AI_PROMPTS } from '../ai-prompts'
 import { saveSiteFeatureSettings } from './feature-settings-store'
 import { SettingsConflictError } from './settings-conflict'
 let container: StartedPostgreSqlContainer
@@ -53,6 +54,22 @@ it('serializes edits and rolls back credential and feature changes on conflicts'
   expect((await getScheduleExplanationConfig()).apiKey).not.toBe('must-not-save')
   expect((await getAdminAiSettings()).revision).toBe(next.revision)
 })
+it('publishes one prompt atomically while preserving credentials and model settings and rejects stale publications', async () => {
+  const previous = await getAdminAiSettings()
+  const key = (await query('select encrypted_api_key from ai_settings')).rows[0].encrypted_api_key
+  await saveAdminAiPrompt({ task: 'cultivation', prompt: '只选择最合适的一项', expected_revision: previous.revision, reason: '调整候选排序' }, 'test-admin', 'prompt-publish')
+  expect(await getAdminAiPrompts()).toMatchObject({ prompts: { cultivation: '只选择最合适的一项', comparison: DEFAULT_AI_PROMPTS.comparison }, revision: previous.revision + 1 })
+  expect((await query('select encrypted_api_key from ai_settings')).rows[0].encrypted_api_key).toBe(key)
+  expect((await getAdminAiSettings()).settings.model).toBe(previous.settings.model)
+  expect((await getScheduleExplanationConfig('ai_cultivation_advisor')).prompts.cultivation).toBe('只选择最合适的一项')
+  await expect(saveAdminAiPrompt({ task: 'cultivation', prompt: '不能覆盖', expected_revision: previous.revision, reason: '旧版本修改' }, 'test-admin', 'stale-prompt')).rejects.toBeInstanceOf(SettingsConflictError)
+  const audit = await query('select before_json, after_json from admin_operation_audit where action = $1 and request_id = $2', ['ai.prompt.publish', 'prompt-publish'])
+  expect(audit.rows).toHaveLength(1)
+  expect(audit.rows[0].after_json).toMatchObject({ prompt: '只选择最合适的一项', revision: previous.revision + 1 })
+  await saveAdminAiPrompt({ task: 'cultivation', prompt: DEFAULT_AI_PROMPTS.cultivation, expected_revision: previous.revision + 1, reason: '恢复默认' }, 'test-admin', 'prompt-default')
+  expect((await getAdminAiSettings()).settings.prompts.cultivation).toBeNull()
+})
+
 it('preserves an omitted key, accepts rotation, follows feature switches and clears only explicitly', async () => {
   await update({ api_key: 'rotated-token', settings: { ...settings, protocol: 'openai_responses', dailyAttemptLimit: 25 } })
   await update({ settings: { ...settings, protocol: 'anthropic_messages', concurrencyLimit: 5 } })

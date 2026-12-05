@@ -106,6 +106,7 @@ async function exportData(userId: string): Promise<Response> {
     sklandSnapshots,
     aiExplanations,
     aiUsage,
+    aiPromptTrials,
   ] = await Promise.all([
     getUserById(userId),
     listProfileWorkspaces(profileIds),
@@ -269,6 +270,8 @@ async function exportData(userId: string): Promise<Response> {
     query('select uid, version::text, record_json, updated_at from skland_snapshots where user_id = $1 order by uid', [userId]),
     query('select profile_id, result_id, explanation, created_at from ai_schedule_explanations where user_id = $1 order by created_at', [userId]),
     query('select id, status, credit_service, points_amount::text, created_at from ai_schedule_usage where user_id = $1 order by created_at', [userId]),
+    query(`select trial.profile_id, trial.result_id, trial.task, trial.response_json, usage.status, usage.created_at
+      from ai_prompt_trials trial join ai_schedule_usage usage on usage.id = trial.attempt_id where trial.user_id = $1 order by usage.created_at`, [userId]),
   ])
 
   const safeProfiles = profiles.map((profile) => {
@@ -310,6 +313,7 @@ async function exportData(userId: string): Promise<Response> {
     optimization_results: profileIds.flatMap((profileId) => optimizationResultsByProfile.get(profileId) ?? []),
     ai_schedule_explanations: aiExplanations.rows,
     ai_schedule_usage: aiUsage.rows,
+    ai_prompt_trials: aiPromptTrials.rows,
     legacy_workspace: legacyWorkspace.rows[0]?.record_json ?? null,
     usage_events: usage.rows.map((row) => row.record_json),
     optimize_jobs: jobs.rows,

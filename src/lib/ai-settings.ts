@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { aiSettingsCopy } from '../copy/zh-CN/ai-settings'
 import { aiCreditPricesSchema, DEFAULT_AI_CREDIT_PRICES } from './ai-credits'
+import { aiPromptOverridesSchema, DEFAULT_AI_PROMPT_OVERRIDES } from './ai-prompts'
 const messages = aiSettingsCopy.validation
 
 export const AI_PROTOCOLS = ['openai_chat', 'openai_responses', 'anthropic_messages'] as const
@@ -26,6 +27,7 @@ export const aiSettingsSchema = z.strictObject({
   dailyBudget: z.number().positive().max(100000),
   monthlyBudget: z.number().positive().max(1000000),
   creditPrices: aiCreditPricesSchema.default(DEFAULT_AI_CREDIT_PRICES),
+  prompts: aiPromptOverridesSchema,
   dailyAttemptLimit: z.number().int().min(1).max(1000),
   concurrencyLimit: z.number().int().min(1).max(10),
   maxInputTokens: z.number().int().min(2048).max(128000),
@@ -36,7 +38,7 @@ export type AiSettings = z.infer<typeof aiSettingsSchema>
 export const DEFAULT_AI_SETTINGS: AiSettings = {
   provider: '', protocol: 'openai_chat', baseURL: '', model: '', inputPrice: 0, outputPrice: 0,
   cachedInputPrice: null, cacheWritePrice: null, cacheWrite1hPrice: null,
-  requestCap: 0.05, dailyBudget: 10, monthlyBudget: 200, creditPrices: DEFAULT_AI_CREDIT_PRICES,
+  requestCap: 0.05, dailyBudget: 10, monthlyBudget: 200, creditPrices: DEFAULT_AI_CREDIT_PRICES, prompts: DEFAULT_AI_PROMPT_OVERRIDES,
   dailyAttemptLimit: 20, concurrencyLimit: 1, maxInputTokens: 8000, maxOutputTokens: 800, timeoutMs: 45000,
 }
 export interface AdminAiSettings {

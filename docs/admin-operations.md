@@ -83,6 +83,21 @@ using the existing feature-settings JSON record. A stale draft receives a
 conflict without overwriting newer settings. AI configuration changes preserve
 these audiences.
 
+## AI prompt publication and trials
+
+AI 服务 → 提示词调试 uses `admin_manage` to edit and publish four task prompts.
+Publication requires a reason and the current AI settings revision; the prompt
+and `ai.prompt.publish` audit commit in one transaction without changing model
+credentials, prices, switches or audiences. Prompt and connection edits share a
+revision, so stale drafts must reload before saving.
+
+Trials also require the normal website session in the same browser. Only that
+account's authorized profiles and reports can be used, with current feature
+access, credit charges and spending limits. Every explicit rerun has a fresh
+request ID; resending that ID replays its existing state. Trial output stays
+separate from saved user explanations. Details and data retention are in
+[AI prompt debugging](ai-schedule-explanation.md#提示词调试与发布).
+
 ## Optimization submission rate exemption
 
 The `security_admin` role includes `optimization_rate_limit_bypass`. Log in to
