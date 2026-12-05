@@ -40,8 +40,8 @@ export function attendanceRetryAt(firstFailure: number, attempts: number, now: n
   return attendanceDay(new Date(retry)) === attendanceDay(new Date(now)) ? new Date(retry).toISOString() : null
 }
 const attendanceStatusSchema = z.object({
-  records: z.array(z.object({ ts: z.union([z.number(), z.string()]).transform(Number).pipe(z.number().finite().nonnegative().max(8.64e12 - 28800)), resourceId: z.string().optional(), count: z.number().finite().nonnegative().optional() })),
-  resourceInfoMap: z.record(z.string(), z.object({ name: z.string().trim().min(1).max(200) })).optional(),
+  records: z.array(z.object({ ts: z.union([z.number(), z.string()]).transform(Number).pipe(z.number().finite().nonnegative().max(8.64e12 - 28800)), resourceId: z.string().optional().catch(undefined), count: z.number().finite().nonnegative().optional().catch(undefined) })),
+  resourceInfoMap: z.record(z.string(), z.object({ name: z.string().trim().min(1).max(200) })).optional().catch(undefined),
 })
 export function readAttendanceStatus(value: unknown, day: string): { already: boolean; awards: AttendanceAward[] | null } {
   const parsed = attendanceStatusSchema.safeParse(value)
@@ -59,14 +59,14 @@ export function readEndfieldAttendanceStatus(value: unknown): { already: boolean
   return { already: parsed.data.hasToday, awards: null }
 }
 export function readEndfieldAttendanceResult(value: unknown): { already: boolean; awards: AttendanceAward[] | null } {
-  const parsed = z.object({ already: z.boolean().optional(), awardIds: z.array(z.object({ id: z.string() })).optional(), resourceInfoMap: z.record(z.string(), z.object({ name: z.string().trim().min(1).max(200), count: z.number().finite().nonnegative() })).optional() }).safeParse(value)
+  const parsed = z.object({ already: z.boolean().optional(), awardIds: z.array(z.object({ id: z.string() })).optional(), resourceInfoMap: z.record(z.string(), z.object({ name: z.string().trim().min(1).max(200), count: z.number().finite().nonnegative() })).optional().catch(undefined) }).safeParse(value)
   if (!parsed.success || !parsed.data.already && !parsed.data.awardIds) throw new SklandClientError('request_failed', '终末地签到结果暂时无法确认，请刷新记录。')
   const awards = parsed.data.awardIds?.map(({ id }) => parsed.data.resourceInfoMap?.[id])
   return { already: parsed.data.already === true, awards: awards?.every((award) => !!award) ? awards.map((award) => ({ name: award!.name, count: award!.count })) : null }
 }
-const attendanceResultSchema = z.object({ already: z.boolean().optional(), awards: z.array(z.object({ resource: z.object({ name: z.string().trim().min(1).max(200) }), count: z.number().finite().nonnegative() })).optional() })
+const attendanceResultSchema = z.object({ already: z.boolean().optional(), awards: z.array(z.object({ resource: z.object({ name: z.string().trim().min(1).max(200) }), count: z.number().finite().nonnegative() })).optional().catch(undefined) })
 export function readAttendanceResult(value: unknown): { already: boolean; awards: AttendanceAward[] | null } {
   const parsed = attendanceResultSchema.safeParse(value)
-  if (!parsed.success) throw new SklandClientError('request_failed', '签到奖励暂时无法确认，请稍后查看记录。')
+  if (!parsed.success) throw new SklandClientError('request_failed', '签到结果暂时无法确认，请核实今日状态。')
   return { already: parsed.data.already === true, awards: parsed.data.awards?.map((award) => ({ name: award.resource.name, count: award.count })) ?? null }
 }
