@@ -99,7 +99,7 @@ V2 结果页支持按需生成当前排班的中文解读，帮助用户判断�
 
 ## 部署与验证
 
-先应用 schema 版本 `2026-11-20.2`，再启动新 API。历史迁移校验值保持不变。部署后在后台完成配置，再打开功能开关。
+先按[迁移流程](database-migration.md)应用目标工件的数据库契约，再启动新 API、完成后台配置并打开功能开关。
 
 ```sh
 pnpm test server/ai-usage-accounting.test.ts server/schedule-explanation.test.ts server/handlers/user-schedule-explanation.test.ts server/handlers/admin-ai-settings.test.ts server/handlers/admin-ai-usage.test.ts src/pages/admin/ai/AiSettingsSection.test.tsx src/pages/admin/ai/AiUsageSection.test.tsx src/pages/v2/ScheduleExplanation.test.tsx

@@ -1,9 +1,8 @@
 # V2 工作台与管理后台
 
-首页 `/` 默认使用 V2，`/v2` 继续可用。工作台以 `section` 选择页面，
-`profile_id` 保留当前游戏账号。页面组件位于 `src/pages/v2/pages/`，
-`WorkspaceSections.tsx` 负责装配，共用账号、任务和工具的业务 hook。
-视觉和交互规范见[设计规范](../design.md)。
+首页 `/` 和 `/v2` 均进入当前工作台。首次操作按[产品流程](../PRODUCT.md#用户与流程)准备数据并生成排班；本文用于查页面地址、权限和管理入口。
+
+工作台地址使用 `/v2?section=<页面标识>`，`profile_id` 保留当前游戏账号档案。页面组件位于 `src/pages/v2/pages/`，由 `WorkspaceSections.tsx` 装配；视觉和交互规范见[设计规范](../design.md)。
 
 ## 页面入口
 
@@ -13,13 +12,17 @@
 | `generation` | 数据准备、首次教程、生成进度与恢复；`pages/Generation.tsx`、`FirstScheduleGuide.tsx` |
 | `plans` | 历史分页、归档、恢复、删除与常用配置；`pages/History.tsx` |
 | `lab` | 组合生产、排班与无人机条件，比较并应用配置；`pages/Comparison.tsx` |
-| `tools`、`manual-tool` | 工具目录和独立手动排班；`pages/Tools.tsx` |
+| `tools`、`manual-tool`、`schedule-comparison` | 工具目录、独立手动排班与已有排班比较；`pages/Tools.tsx`、`pages/ScheduleComparison.tsx` |
+| `building-ratings` | 公开干员用途与联动组合；[基建技能评级](building-skill-ratings.md) |
+| `skland` | 森空岛概览、游戏背包、基建与签到；[共享数据](skland-data-cache.md)、[签到](skland-attendance.md) |
 | `cultivation`、`cultivation-projects`、`training-ratio`、`material-demand` | 练度推荐、自选目标、钱书建议和公开趋势；见[养成规划](cultivation-planning.md) |
 | `depot` | 森空岛或 JSON 仓库分析；`pages/Depot.tsx` |
 | `profiles`、`add-account` | 选择档案、编辑名称备注、免费绑定、CDK 兑换与原档案升级；`pages/Accounts.tsx`、`pages/AddAccount.tsx` |
 | `inventory` | 道具、使用确认、任务与记录；`pages/Inventory.tsx` |
 | `commercial`、`balance` | 按次档案管理、积分兑换与流水；`pages/Billing.tsx`，受各自服务开关控制 |
 | `announcements` | 公告索引、阅读、未读筛选与标记；`pages/Announcements.tsx` |
+| `messages` | 登录账号的站内信与接收偏好；[站内信](inbox.md) |
+| `benchmarks` | 公开三站排班对比，也可访问 `/v2/benchmarks`；[横评说明](site-benchmark.md) |
 | `settings` | 安全、偏好、通知和隐私；`pages/Settings.tsx` |
 | `pricing`、`purchase` | 权益比较和商品购买；`pages/Pricing.tsx`、`pages/Purchase.tsx` |
 | `help`、`terms`、`privacy`、`disclaimer`、`support` | 帮助、法律正文与联系入口；`pages/Documents.tsx` |
@@ -76,9 +79,7 @@
 | `GET /api/site/public-content-image?id=<SHA-256>` | 返回公开原图 |
 | `public_content_images` | 按内容地址去重保存字节；公开内容 JSON 只保存图片 URL，随 PostgreSQL 备份保留 |
 
-部署前按[迁移流程](database-migration.md)应用 schema `2026-11-09.1`。
-开发及生产 Nginx 对图片上传单独设置 2 MB 请求上限，以容纳 base64；
-其余后台请求上限与限流沿用原配置，无需额外磁盘或对象存储。
+部署前按[迁移流程](database-migration.md)应用目标工件的 schema。图片随数据库备份保存，不要求额外对象存储。上传限额与代理配置见[Nginx 部署](nginx-deployment.md)。
 
 ## 管理后台
 
@@ -96,6 +97,9 @@
 | `/admin/invitations`、`/admin/registration` | 邀请奖励、注册策略、邮件容量与注册邀请 |
 | `/admin/announcements`、`/admin/content` | 公告、横幅与公开内容的草稿和发布 |
 | `/admin/features` | 功能开关、暂停说明与保存状态 |
+| `/admin/ai` | AI 服务、价格和用量；[AI 配置](ai-schedule-explanation.md#管理后台配置) |
+| `/admin/feedback`、`/admin/messages` | [反馈处理](feedback-follow-up.md)、[站内信发送](inbox.md#后台工作流) |
+| `/admin/skland-attendance` | 签到记录与受控重试；[开放与权限](skland-attendance.md#开放与后台) |
 | `/admin/audit` | 跨业务只读操作审计；[权限与字段](admin-operations.md#global-operation-audit) |
 | `/admin/setup` | 管理员账号设置，与普通用户维护区分 |
 

@@ -1,8 +1,7 @@
 # Agent validation
 
 Use this guide when changing repository files, as required by `AGENTS.md`.
-Choose the targeted tests for each changed area, then run the required build,
-HTTP, public-export, database, and release checks.
+Choose targeted tests and additional checks for the affected area below; every file change also requires the two mandatory repository checks. Setup prerequisites are in [local development](development.md), and the full topic map is in the [documentation index](README.md).
 
 ## Test-writing policy
 
@@ -42,8 +41,7 @@ pnpm test src/path/to/feature.test.tsx server/path/to/feature.test.ts
 ```
 
 Use `pnpm run test:postgres` for `*.postgres.test.ts` files; it uses
-`vitest.postgres.config.ts`, requires a reachable PostgreSQL database, and runs
-serially. The ordinary `pnpm test` run excludes PostgreSQL tests.
+`vitest.postgres.config.ts` and runs serially. These tests start PostgreSQL 16 with Testcontainers and require a reachable Docker runtime; setting `DATABASE_URL` alone does not replace Docker. The migration data verifier instead connects to the database provided by `DATABASE_URL`. The ordinary `pnpm test` run excludes PostgreSQL tests.
 
 ## Change-to-test matrix
 
@@ -233,10 +231,7 @@ gate:
 pnpm run check:local
 ```
 
-`check:local` includes catalog, generators, migration verifiers, backup
-contracts, release tests, workflow contracts, the full Vitest suite, build,
-architecture, copy, API, and route checks. It may require PostgreSQL or other
-environment services; report unavailable external prerequisites separately.
+`check:local` includes catalog, generators, migration-verifier unit tests, backup contracts, release tests, workflow contracts, the ordinary Vitest suite, build, architecture, copy, API, and route checks. It does not run `test:postgres` or verify a live migrated database; run those separately when the change requires them. Report unavailable prerequisites separately.
 
 ### Historical service-status changes
 

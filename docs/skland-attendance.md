@@ -52,7 +52,7 @@ API／combined 进程启动 `skland-attendance-maintenance.ts`，每分钟检查
 
 用户接口为 `/api/user/skland/attendance`（GET／POST），后台接口为 `/api/admin/skland-attendance`（GET／POST）。请求经过现有 session／admin 鉴权和统一请求 schema 校验，结果禁止缓存。签到日记录不包含凭据。Connector 允许固定 `zonai.skland.com/api/v1/game/attendance` 和 `/api/v1/game/endfield/attendance` GET／POST，后者使用已签名请求及 `sk-game-role: {gameId}_{roleId}_{serverId}`，不接触数据库。终末地角色从现有 `/api/v1/game/player/binding` 的 `appCode=endfield`、`bindingList[].roles` 读取，不改变明日方舟绑定与账号选择流程。
 
-数据库契约版本为 `2026-12-05.1`；本次迁移新增可空的 `diagnostic_json` 并允许 `unknown` 状态，保留原有设置、历史与次数，不改写历史迁移账本。新版本启动前先应用受控迁移。既有用户的终末地自动选项保持原设置。
+诊断信息保存于可空的 `diagnostic_json`，当天结果支持 `unknown` 状态。部署前按[迁移流程](database-migration.md)应用目标工件的数据库契约，保留已有设置、历史、次数及终末地自动选项。
 
 ## 站内信
 

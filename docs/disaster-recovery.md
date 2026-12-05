@@ -1,136 +1,87 @@
-# Production disaster recovery
+# 生产备份与灾难恢复
 
-Production has a 24-hour RPO and a four-hour RTO. The source of truth is the
-encrypted S3-compatible backup bucket; a local PostgreSQL disk is never a
-backup target.
+运维目标是最多丢失 24 小时数据（RPO），并在四小时内恢复服务（RTO）。必须通过目标环境的恢复演练核实是否达标。恢复依据是独立 S3 兼容存储中的加密备份，本机 PostgreSQL 磁盘不能代替备份。
 
-## Backup setup
+正常发布见[部署指南](deployment.md)，数据库操作见[迁移安全](database-migration.md)。本文保留生产备份、密钥与私有 worker 的运维约束；真实主机、隧道和托管单元需由部署环境确认。
 
-Install `age`, `rclone`, PostgreSQL client tools, GNU tar, and the repository's
-`deploy/systemd/goofish-backup.*` units on the production server. Create an
-append-only S3-compatible bucket in a separate account or project. Enable
-versioning and configure lifecycle retention for 35 daily backups and 12
-monthly backups. The backup identity may write and list only this bucket; it
-must not have object-read permission.
+<a id="backup-setup"></a>
 
-Create `/etc/goofish-infrast-v1/backup.env` from
-`deploy/systemd/backup.env.example`, with mode `0600`. `BACKUP_AGE_RECIPIENT`
-is an age public recipient only. The matching age private key must never be
-placed on the production server or in the bucket.
+## 配置备份
 
-Create a dedicated Ed25519 signing key for backup manifests. Configure its
-private path as `BACKUP_MANIFEST_SIGNING_KEY` on the backup host and publish the
-public key in an OpenSSH allowed-signers file under the identity
-`goofish-backup:<environment>`. Recovery hosts receive only that allowed-signers
-file through a separately controlled channel. Set `BACKUP_ENVIRONMENT` and pin
-`BACKUP_EXPECTED_DATABASE_FINGERPRINT` after reviewing the non-secret
-host/port/database/user fingerprint emitted by `scripts/write-pg-service.mjs`.
-The signing key and database password are written only to mode-0600 files; the
-PostgreSQL URL is never passed in a process argument.
-Also set `BACKUP_GIT_SHA` to the deployed full commit SHA when `APP_DIR` is not
-a Git checkout. A backup fails before dumping unless the expected fingerprint
-matches and `goofish_schema_migrations` records the release schema as completed
-with a SHA-256 checksum.
+安装 `age`、`rclone`、PostgreSQL 客户端工具、GNU tar、OpenSSH 签名工具、Node.js 及脚本所需的常规 Linux 工具。使用同版本的 [backup-postgres.sh](../scripts/backup-postgres.sh)、[restore-postgres.sh](../scripts/restore-postgres.sh) 及配套 Node 工具。公开运行工件不包含这两个 shell 脚本，须另外部署；仓库也没有 `goofish-backup.*` 单元或 `backup.env.example`，由运维创建服务、每日定时任务和权限为 `0600` 的 `/etc/goofish-infrast-v1/backup.env`。
 
-Generate the age identity offline, record its public-key fingerprint, then split
-the private key using 2-of-2 Shamir secret sharing. Each of two named recovery
-custodians stores one encrypted offline share and the fingerprint. Recovery
-requires both shares and must be recorded in the incident log.
+在独立账号或项目建立 S3 兼容备份存储，启用版本保留，目标为 35 份每日备份和 12 份月备份。权限目标是追加写入、仅列举本桶，备份身份不授予对象读取权限，恢复身份独立管理。**当前脚本还会用 `rclone hashsum SHA-256` 校验远端并删除超期对象，与纯追加写入权限存在冲突。** 部署前需核实目标存储的远端哈希能力及删除／保留策略；解决前不能认为这套权限可直接运行，也不能直接放宽权限来跳过审查。
 
-Install and enable the timer:
+配置文件通过服务管理器注入环境，脚本不自动读取它。主要变量为：
 
-```bash
-sudo install -m 0644 deploy/systemd/goofish-backup.service /etc/systemd/system/goofish-backup.service
-sudo install -m 0644 deploy/systemd/goofish-backup.timer /etc/systemd/system/goofish-backup.timer
-sudo chmod 0750 scripts/backup-postgres.sh scripts/restore-postgres.sh
-sudo systemctl daemon-reload
-sudo systemctl enable --now goofish-backup.timer
-sudo systemctl start goofish-backup.service
-sudo systemctl list-timers goofish-backup.timer
-```
+| 变量 | 要求 |
+| --- | --- |
+| `BACKUP_DATABASE_URL` 或 `DATABASE_URL` | 数据库连接，放在受保护配置中 |
+| `APP_DIR`、`BACKUP_GIT_SHA` | 对应部署目录及完整发布 SHA；非 Git 发布目录必须提供 SHA |
+| `BACKUP_ENVIRONMENT` | 环境名称，与 manifest 签名身份一致 |
+| `BACKUP_S3_REMOTE` | 已配置的 rclone 目标，例如 `s3-encrypted:goofish-production-backup` |
+| `BACKUP_AGE_RECIPIENT` | age 公钥，匹配私钥不得放在生产机或桶中 |
+| `BACKUP_MANIFEST_SIGNING_KEY` | 独立 Ed25519 manifest 签名私钥文件 |
+| `BACKUP_EXPECTED_DATABASE_FINGERPRINT` | 经复核的数据库指纹，生成方式见下文 |
+| `BACKUP_CONFIG_PATHS` | 冒号分隔的实际配置路径；默认值包含环境专属路径，需逐一核对 |
+| `BACKUP_TMPDIR` | tmpfs 临时目录，默认 `/run/goofish-backup` |
+| `BACKUP_HEALTHCHECK_URL` | 成功后发送的心跳地址，同样按敏感配置保护 |
 
-Each daily or monthly set contains an encrypted dump, encrypted runtime config,
-a signed JSON manifest, and its signature. The manifest binds the environment,
-Git SHA, database fingerprint, schema version, object paths, exact sizes, and
-SHA-256 digests. The health-check endpoint receives a heartbeat only after all
-four objects match their local size and digest. Configure its expected period
-to 24 hours and alert after 26 hours. Treat any failed unit, invalid signature,
-missed heartbeat, or backup older than 24 hours as P0 until a new verified set
-exists.
+创建独立的 Ed25519 签名密钥，将私钥路径配置为 `BACKUP_MANIFEST_SIGNING_KEY`，公钥以 `goofish-backup:<环境名>` 身份写入 OpenSSH allowed-signers 文件。恢复机通过单独受控渠道获取该文件。运行 `scripts/write-pg-service.mjs` 生成不含密码的主机／端口／数据库／用户指纹，人工复核后固定为 `BACKUP_EXPECTED_DATABASE_FINGERPRINT`；参数见该[工具源码](../scripts/write-pg-service.mjs)。签名私钥和数据库密码仅放在 `0600` 文件中，连接串不作为进程参数传递。
 
-## Restore drill
+备份开始前会检查数据库指纹，以及本次发布对应的迁移账本是否已完成并带 SHA-256 checksum。非 Git 发布目录必须设置 `BACKUP_GIT_SHA`。
 
-Perform a full isolated drill quarterly and before retiring a key. Provision a
-clean PostgreSQL database and a disposable application host. Reconstruct the
-age identity only on that recovery host, use a tmpfs `RESTORE_TMPDIR`, then run:
+离线生成 age 私钥并记录公钥指纹，用 2-of-2 Shamir 方案拆成两份，由两名指定保管人分别加密离线保存。恢复需要两份材料，重建过程记入事故记录；仓库不提供私钥拆分工具，运维需提前准备并演练。
 
-```bash
+备份服务设置实际工作目录、受保护的 EnvironmentFile 和 `bash /实际路径/scripts/backup-postgres.sh`，服务账号需能读取待备份配置并写入 tmpfs。定时任务每日执行；先手动运行并核对四个远端对象，再启用定时任务。
+
+每套备份包含加密数据库 dump、加密运行配置、签名 JSON manifest 和签名文件。manifest 绑定环境、Git SHA、数据库指纹、schema 版本、对象路径、大小和 SHA-256。四个对象与本地大小及摘要一致后才发送心跳。心跳预期周期为 24 小时，26 小时无心跳告警；服务失败、签名无效、心跳缺失或备份超过 24 小时均按 P0 处理，直到产生新的已验证备份。
+
+<a id="restore-drill"></a>
+
+## 恢复演练
+
+每季度以及退役密钥前，在隔离环境完整演练一次。准备全新空 PostgreSQL 库与临时应用主机，仅在恢复机重建 age 私钥，临时目录使用 tmpfs。通过受保护配置注入 `RESTORE_DATABASE_URL`，再执行：
+
+```sh
 BACKUP_S3_REMOTE=s3-encrypted:goofish-production-backup \
-RESTORE_DATABASE_URL=postgresql://goofish_restore:...@127.0.0.1:5432/goofish_restore \
+RESTORE_TMPDIR=/run/goofish-restore \
 RESTORE_AGE_IDENTITY=/run/recovery/age-identity.txt \
 RESTORE_MANIFEST_ALLOWED_SIGNERS=/run/recovery/backup-allowed-signers \
-scripts/restore-postgres.sh \
+bash scripts/restore-postgres.sh \
   --manifest-object daily/2026-07-14T021700Z.manifest.json \
   --environment production \
-  --expected-target-fingerprint <reviewed-target-sha256> \
+  --expected-target-fingerprint <已复核的目标指纹> \
   --change-id INCIDENT-2026-001 \
   --confirm-empty-target
 ```
 
-The script verifies the manifest signature before downloading its paired
-objects, checks both ciphertext digests, holds a host maintenance lock, rejects
-active connections, and refuses any target that already has user tables. It
-does not support `pg_restore --clean` or in-place replacement. Restore into a
-new database, verify it, and switch traffic through a separately reviewed
-change. A production database with existing data must never be made eligible by
-weakening these checks.
+替换对象名、环境、文件路径、目标 SHA-256 指纹及变更编号。恢复脚本先验证 manifest 签名，再下载配对对象并验证密文摘要；持有主机维护锁，拒绝有活动连接或已有用户表的目标。只能恢复到新库，不使用 `pg_restore --clean` 或原地覆盖，也不能削弱检查来让现有生产库成为合格目标。
 
-The configuration archive is extracted for review only. Do not overwrite
-production configuration automatically. Restore the reviewed EnvironmentFile,
-systemd unit, and Nginx configuration to a fresh host, verify the public
-artifact attestation, deploy the Git commit recorded in the signed manifest,
-then run `pnpm run check:migration` and verify `/api/health` reports the expected
-API build metadata and PostgreSQL schema identity. Record elapsed time and
-require it to stay within the four-hour RTO.
+配置归档只解压供审阅。将审核过的 EnvironmentFile、systemd 单元和 Nginx 配置放到新主机，验证工件 attestation，部署签名 manifest 中记录的 Git 版本，再运行[迁移数据验证器](database-migration.md#执行迁移)。公开运行归档缺少 `check:migration` 所需的源码构建工具，组合检查只在对应源码工作区执行。
 
-Validate a historical CDK, a historical signed license, a current free-preview
-claim, a stored depot sample removal path, and a stored Skland credential. Do
-not log decrypted credentials or restored secret values.
+确认 `/api/health/ready` 的构建信息和 PostgreSQL 身份；验证历史 CDK、历史签名许可、当前免费体验领取、仓库样本撤回及已保存森空岛凭据。不要输出解密凭据或恢复出的密钥。记录耗时并与四小时 RTO 对照，验证通过后再按受控变更切换流量。
 
-## Key rotation
+<a id="key-rotation"></a>
 
-`CDK_HASH_SECRET_PREVIOUS` and `MAA_ADMIN_SECRET_PREVIOUS` provide one previous
-key slot. New CDKs and signatures use the current value; reads accept current
-and previous values. A historical CDK hash cannot be rehashed without its
-plaintext code, so retain the previous CDK secret until every legacy CDK has
-expired, been redeemed, or been replaced.
+## 密钥轮换
 
-Set `SKLAND_CREDENTIAL_KEY_ID` before rotating
-`SKLAND_CREDENTIAL_SECRET`. Keep the old secret and ID in their `_PREVIOUS`
-variables, then run `node scripts/rekey-skland-credentials.mjs` for an audit and
-`node scripts/rekey-skland-credentials.mjs --apply` in a controlled maintenance
-window. V1 and previous-key credentials remain readable during the window; new
-and migrated records use `SKLAND-V2:<key-id>`. Resolve every reported invalid
-credential before removing the previous secret.
+所有用途使用独立密钥，API 与 worker 的共享配置保持一致。下表中的旧值只能在对应验证完成后退役。
 
-`DEPOT_SAMPLE_HASH_SECRET` and `FREE_PREVIEW_UID_HASH_SECRET` are independent,
-required production secrets. They intentionally do not fall back to
-`CDK_HASH_SECRET`.
+| 用途 | 轮换与退役条件 |
+| --- | --- |
+| CDK 与基础签名 | `CDK_HASH_SECRET_PREVIOUS`、`MAA_ADMIN_SECRET_PREVIOUS` 各保留一个旧值槽。新 CDK／签名使用当前值，读取接受当前与旧值。CDK 摘要无法在没有明文时重算，旧密钥须保留到旧 CDK 全部过期、兑换或替换 |
+| 森空岛凭据 | 轮换 `SKLAND_CREDENTIAL_SECRET` 前设置 `SKLAND_CREDENTIAL_KEY_ID`，旧密钥与 ID 放入各自 `_PREVIOUS` 变量。先执行 `node scripts/rekey-skland-credentials.mjs` 审计，再在受控窗口执行同命令加 `--apply`。V1 与旧密钥记录在窗口内仍可读，新记录及迁移记录使用 `SKLAND-V2:<key-id>`；处理完所有无效记录再移除旧值 |
+| 免费体验 UID 与仓库样本 | `FREE_PREVIEW_UID_HASH_SECRET`、`DEPOT_SAMPLE_HASH_SECRET` 是生产独立配置，不回退到 `CDK_HASH_SECRET`。仓库样本轮换见下文；免费体验标识的退役需另行核实已有领取记录的兼容性 |
+| 行为风险证据 | 独立的 `BEHAVIOR_RISK_HMAC_SECRET` 和 `BEHAVIOR_RISK_HMAC_KEY_VERSION` 在 API／worker 保持一致。轮换可配置 `BEHAVIOR_RISK_HMAC_PREVIOUS_SECRET` 及不同的 `BEHAVIOR_RISK_HMAC_PREVIOUS_KEY_VERSION`，新事件保留当前和旧值的关联摘要；移除旧值前核对过渡期关联与 90 天保留规则。缺少有效配置时停止采集，不回退到原始标识或其他密钥；实现见 [service.ts](../server/behavior-risk/service.ts) |
 
-Rotate depot-sample hashing with one current and one previous slot. Before the
-deployment, move the old `DEPOT_SAMPLE_HASH_SECRET` and
-`DEPOT_SAMPLE_HASH_KEY_VERSION` values to
-`DEPOT_SAMPLE_HASH_SECRET_PREVIOUS` and
-`DEPOT_SAMPLE_HASH_PREVIOUS_KEY_VERSION`, then install a new current secret and
-a new, distinct key version. Apply the same four values to every API process in
-one maintenance window. New samples use the current key; a successful sample
-save atomically removes the matching previous-key row. Distribution queries
-also deduplicate by contributor profile while both slots are active. Account
-deletion checks both secrets after deleting profile-linked samples, so keep the
-previous slot configured until the verification below is clean.
+森空岛重加密脚本不自动读取 `.env`，须先注入数据库及密钥配置；它不在公开运行归档中，使用对应源码工作区执行。
 
-After deployment, exercise a consented depot valuation and its sample-revoke
-path, then audit rotation progress without selecting hashes or profile IDs:
+### 仓库样本密钥
+
+部署前将旧的 `DEPOT_SAMPLE_HASH_SECRET`、`DEPOT_SAMPLE_HASH_KEY_VERSION` 移到 `DEPOT_SAMPLE_HASH_SECRET_PREVIOUS`、`DEPOT_SAMPLE_HASH_PREVIOUS_KEY_VERSION`，配置新的当前密钥及不同的版本号。同一维护窗口内对所有 API 进程使用一致的四个值。
+
+新样本使用当前密钥，成功保存时原子删除匹配旧密钥的行。过渡期分布查询按贡献档案去重；账号注销先删档案关联样本，再检查两把密钥。部署后，用授权账号验证估值、撤回与含旧密钥样本的注销流程，再检查计数，不查询摘要或档案 ID：
 
 ```sql
 SELECT uid_hash_key_version, count(*)
@@ -148,55 +99,18 @@ SELECT count(*) AS duplicate_contributors
   ) duplicates;
 ```
 
-Do not remove the previous slot while its key version still has rows unless a
-reviewed retention/deletion migration intentionally removes those rows. In
-particular, hash-only legacy rows cannot be recomputed or found during account
-deletion once their secret is gone. Record the pre/post counts, confirm the
-duplicate-contributor query returns zero, verify account deletion with a
-previous-key sample, and only then remove both previous-slot variables in a
-later deployment. Roll back by restoring the original secret as the current
-slot with its original key version; never reuse a key-version label for a
-different secret.
+旧版本仍有行时保留旧值，除非经过审核的保留／删除迁移已处理这些行。只有摘要的旧记录在丢失密钥后无法重算，也无法在注销时定位。记录前后计数，确认重复贡献者为零并完成上述注销验证，再在后续部署移除两项旧值。回滚时恢复原密钥及原版本号，不能让同一版本号指向不同密钥。
 
-`BEHAVIOR_RISK_HMAC_SECRET` is also independent and must match on the API and
-Worker processes. It never falls back to raw identifiers or another product
-secret. Record `BEHAVIOR_RISK_HMAC_KEY_VERSION` with each rotation; signals
-written under different key versions intentionally stop linking, while the old
-HMAC-only evidence expires under the 90-day behavior-risk retention policy.
+<a id="hangzhou-worker-or-wireguard-outage"></a>
 
-## Hangzhou worker or WireGuard outage
+## 计算节点或隧道故障
 
-The Seoul API remains the queue authority when the Hangzhou worker or the
-WireGuard tunnel is unavailable. It continues to accept, query, cancel, expire,
-and recover PostgreSQL-backed jobs, but `APP_ROLE=api` prevents it from claiming
-CPU work. During a prolonged incident, lower the global and analysis queue
-limits or temporarily suspend submissions so admitted jobs do not accumulate
-beyond operational capacity.
+对于首尔 API、杭州计算节点的部署，远端 worker 或 WireGuard 不可用时，API 继续负责 PostgreSQL 队列的接收、查询、取消、过期和恢复。`APP_ROLE=api` 不领取计算任务；故障持续时降低全局／分析队列容量或暂停提交，避免超出可承受积压。
 
-A capacity-reviewed private combined deployment may instead run the service
-host with `APP_ROLE=all`, `ALLOW_PRODUCTION_COMBINED_PROCESS=true`, and Aliyun
-worker autoscaling enabled. That topology keeps exactly one local optimization
-thread available while the remote ECS instance is stopped. It starts the
-designated instance only when the queued count is strictly above the configured
-scale-up threshold. It requests a non-forced `StopCharging` stop only after the
-queue has remained at or below the scale-down threshold for the full idle
-window and the global running count is zero. Do not enable this topology on a
-service host that has not been load-tested for one CPU-bound optimization plus
-normal API traffic.
+仅持有私有组合构建且完成容量评估的环境，可使用 `APP_ROLE=all`、`ALLOW_PRODUCTION_COMBINED_PROCESS=true` 与阿里云 worker 弹性伸缩。该拓扑在远端 ECS 停止时保留一个本机优化线程：排队数严格超过升配阈值时启动指定实例；队列不高于降配阈值持续整个空闲窗口，且全局运行数为零后，才请求非强制 `StopCharging` 停机。主机需先完成一个 CPU 密集任务与正常 API 并行的负载验证；公开 API 入口不接受此角色。
 
-Do not expose PostgreSQL publicly as a recovery shortcut. Restore
-`wg-quick@wg0.service`, verify a recent handshake, run
-`scripts/check-worker-link.mjs` with the worker EnvironmentFile, and require the
-inactive worker slot readiness check to pass before resuming normal admission.
-Expired running leases are safely returned to the queue; ownership checks stop
-a stale worker from committing results after recovery.
+不要为恢复计算而把 PostgreSQL 暴露公网。使用 WireGuard 的环境须恢复实际隧道单元，确认近期握手、数据库可达及 worker 就绪后再恢复常规提交。公开仓库没有 `scripts/check-worker-link.mjs`、私有 worker 入口或备用服务单元，使用同版本私有运维手册。过期租约会返回队列，所有权校验防止旧 worker 在恢复后写入过期结果。
 
-Deployments that remain `APP_ROLE=api` still require the separate standby worker
-procedure for urgent local execution. Keep that unit disabled by default with
-concurrency one, and disable it again as soon as Hangzhou readiness is restored.
+继续使用 `APP_ROLE=api` 的部署，紧急本机计算需要独立备用 worker 流程；单元默认关闭，并发为一，远端就绪后立即停用。API 与 worker 回滚使用同一已验证 main SHA，保留当前及上一版工件，记录两端版本不一致的时段。
 
-Worker rollback uses the same validated main SHA as API rollback. Keep the
-current and previous worker releases protected from cleanup and record any
-period in which API and worker SHAs differ. The current worker accepts persisted
-payload versions 2 and 3 so an API rollback does not strand already admitted
-jobs.
+当前[公开任务载荷校验](../server/optimization/jobs/shared.ts)只接受版本 3。回滚前核对旧应用、worker 与已入队任务的兼容性，保证队列内任务仍可执行。
