@@ -34,7 +34,8 @@ TanStack Query v5 管理普通页面读取：库存、新手任务、优化任�
 | 排班历史详情 | `['user', userId, profileId, 'result-history', 'detail', resultId]` |
 | 排班历史分页 | `['user', userId, profileId, 'result-history', 'pages', scope, 首屏快照]` |
 | 森空岛授权可用出口和默认地区 | `['public', 'skland-regions']` |
-| 公共内容、站点开关、注册配置、服务状态和构建版本 | `['public', 'content'或'features'或'registration-settings'或'service-status'或'service-build', ...条件]` |
+| 当前账号的功能状态与灰度资格 | `['public', 'features', userId或null或首次身份未确定的undefined]` |
+| 公共内容、注册配置、服务状态和构建版本 | `['public', 'content'或'registration-settings'或'service-status'或'service-build', ...条件]` |
 | 公开公告全量列表（横幅与提醒来源共用） | `['public', 'announcements', 'all']` |
 | 更新记录分页与定位 | `['public', 'changelog', page, ...未缓存的版本ID]` |
 | 后台栏目读取（反馈、设置、道具、行为风控、服务历史、死信） | `['admin', adminUsername, 'panels', capabilities, name, ...条件]` |
@@ -54,6 +55,8 @@ TanStack Query v5 管理普通页面读取：库存、新手任务、优化任�
 没有活动档案时使用 `null`；公告阅读状态属于用户账号，档案位置固定为 `null`，供同一用户的所有档案共用。没有已确认的用户身份时禁用用户查询；V2 访客只读取公开公告查询。后台查询按管理员会话、权限和完整筛选条件隔离，不属于某个游戏档案；无访问权限或离开对应页面时使用禁用查询并脱离原查询，取消无人订阅的请求。
 
 `useToolSession` 应用会话响应时删除其他用户的查询；退出账号删除全部用户查询并取消在途请求。账号安全页的退出和注销申请成功后同样清理。后台退出或会话失效由 `resetAdminState` 删除后台查询。用户会话与管理员会话分别清理。
+
+站点功能状态虽然沿用 `public` 查询前缀，响应按登录 Cookie 判断账号，禁止共享缓存。新鲜期为 0，导航、回到窗口、登录、退出和切换账号时重读。身份变化取消并删除旧功能查询；确认资格收回后取消并清理用户查询，受限组件卸载并隐藏已有内容。状态读取失败时关闭功能，重试成功后恢复。后台保存使整个功能查询前缀失效。名单和修改原因仅通过后台接口读取，前端普通响应只含当前账号的判断及内测标记。
 
 ## 刷新与修改
 

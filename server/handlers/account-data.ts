@@ -28,6 +28,8 @@ import type { PersonalDataExportV4 } from '../../src/lib/types'
 
 const MAX_PERSONAL_DATA_EXPORT_BYTES = 16 * 1024 * 1024
 import { PERSONAL_DATA_EXPORT_COVERAGE } from '../personal-data-export'
+import { currentFeatureAccess } from '../feature-access'
+import { projectFeatureDataExport } from '../feature-data-projection'
 
 export default async function accountDataHandler(req: Request): Promise<Response> {
   try {
@@ -115,6 +117,10 @@ async function exportData(userId: string): Promise<Response> {
     ),
     query(
       `select id, status, owner_key, profile_id, billing_user_id, source, result_json,
+              case when source = 'scenario_comparison' then 'scenario_comparison'
+                when payload_json #>> '{request,manual_schedule_purpose}' = 'comparison' then 'schedule_comparison'
+                when payload_json #> '{request,manual_schedule}' is not null and payload_json #> '{request,manual_schedule}' <> 'null'::jsonb then 'manual_schedule'
+                else 'schedule_generation' end as feature_key,
               error_message, failure_kind, public_error_code, created_at, started_at, finished_at, updated_at
          from optimize_jobs
         where billing_user_id = $1 or profile_id = any($2::text[]) or owner_key = any($3::text[])
@@ -355,7 +361,8 @@ async function exportData(userId: string): Promise<Response> {
     deletion_request: deletion.rows[0] ?? null,
   } satisfies PersonalDataExportV4
 
-  const serialized = JSON.stringify(body, null, 2)
+  const access = await currentFeatureAccess(userId)
+  const serialized = JSON.stringify(access ? projectFeatureDataExport(body, access) : body, null, 2)
   if (Buffer.byteLength(serialized, 'utf8') > MAX_PERSONAL_DATA_EXPORT_BYTES) {
     return jsonResponse({
       error: '个人数据导出超过单次下载上限，请联系管理员分批处理。',

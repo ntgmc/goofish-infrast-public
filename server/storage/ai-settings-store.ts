@@ -7,6 +7,7 @@ import { getSiteFeatureSettings } from './feature-settings-store'
 import { query, withTransaction } from './postgres'
 import { ensureDatabaseSchema } from './schema'
 import { SettingsConflictError } from './settings-conflict'
+import { resolveFeatureState } from '../feature-access'
 
 interface StoredAiSettings { settings: AiSettings; encrypted_api_key: string | null; revision: number; updated_at: Date | null }
 export class AiSettingsValidationError extends Error {
@@ -17,7 +18,7 @@ export async function getAdminAiSettings(): Promise<AdminAiSettings> {
   const [stored, features] = await Promise.all([readStoredSettings(), getSiteFeatureSettings()])
   return { settings: stored.settings, has_api_key: Boolean(stored.encrypted_api_key), revision: stored.revision,
     updated_at: stored.updated_at?.toISOString() ?? null, enabled: features.features.ai_schedule_explanation,
-    effective_enabled: computeEffectiveSiteFeatures(features).ai_schedule_explanation, feature_revision: features.revision }
+    effective_enabled: computeEffectiveSiteFeatures({ ...features, rollouts: undefined }).ai_schedule_explanation, feature_revision: features.revision }
 }
 
 export async function getAiCreditPrices() {
@@ -26,8 +27,9 @@ export async function getAiCreditPrices() {
 
 export async function getScheduleExplanationConfig(feature: ModelFeature = 'ai_schedule_explanation') {
   const [stored, features] = await Promise.all([readStoredSettings(), getSiteFeatureSettings()])
-  const enabled = computeEffectiveSiteFeatures(features)[feature] && aiConfigurationIssues(stored.settings, Boolean(stored.encrypted_api_key)).length === 0
-  return { ...stored.settings, enabled, creditsEnabled: computeEffectiveSiteFeatures(features).ai_credits,
+  const state = await resolveFeatureState(features)
+  const enabled = state.features[feature] && aiConfigurationIssues(stored.settings, Boolean(stored.encrypted_api_key)).length === 0
+  return { ...stored.settings, enabled, accessAllowed: state.access[feature], creditsAccessAllowed: state.access.ai_credits, creditsEnabled: state.features.ai_credits,
     apiKey: enabled ? decryptKey(stored.encrypted_api_key!) : '',
     reservation: getAiRequestReservation(stored.settings),
     dailyBudget: Math.floor(stored.settings.dailyBudget * 1e6), monthlyBudget: Math.floor(stored.settings.monthlyBudget * 1e6) }

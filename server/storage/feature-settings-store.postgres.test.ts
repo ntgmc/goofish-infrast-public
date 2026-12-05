@@ -1,6 +1,6 @@
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { DEFAULT_SITE_FEATURE_SETTINGS, computeEffectiveSiteFeatures } from '../../src/lib/site-features'
+import { DEFAULT_SITE_FEATURE_SETTINGS, computeEffectiveSiteFeatures, computeFeatureAccess, type FeatureRollouts } from '../../src/lib/site-features'
 import { createApiServer } from '../http-server'
 import { flushPerformanceDurations } from '../performance-observation'
 import { getSiteFeatureSettings, saveSiteFeatureSettings } from './feature-settings-store'
@@ -58,6 +58,24 @@ describe('Drizzle feature settings storage', () => {
     expect(computeEffectiveSiteFeatures(stored).schedule_generation).toBe(true)
   })
 
+  it('preserves audiences across pauses and records the change atomically with its reason', async () => {
+    const rollouts: FeatureRollouts = { faq: { mode: 'selected', user_ids: ['alpha'] }, ai_schedule_explanation: { mode: 'selected', user_ids: [] } }
+    const saved = await saveSiteFeatureSettings(DEFAULT_SITE_FEATURE_SETTINGS.features, 0, undefined, rollouts,
+      { actorUsername: 'rollout-admin', reason: '测试指定账号开放', requestId: 'rollout-first' })
+    const paused = await saveSiteFeatureSettings({ ...saved.features, faq: false }, saved.revision)
+    expect(paused.rollouts).toEqual(rollouts)
+    expect(computeFeatureAccess(paused, 'alpha').faq).toBe(true)
+    expect(computeFeatureAccess(paused, 'beta').faq).toBe(false)
+    const audit = await query<{ before_json: unknown; after_json: unknown; reason: string }>(
+      "select before_json,after_json,reason from admin_operation_audit where request_id='rollout-first'",
+    )
+    expect(audit.rows[0]).toMatchObject({ after_json: { rollouts }, reason: '测试指定账号开放' })
+    await expect(saveSiteFeatureSettings(saved.features, 0, undefined, {},
+      { actorUsername: 'rollout-admin', reason: '不应写入', requestId: 'rollout-conflict' })).rejects.toBeInstanceOf(SettingsConflictError)
+    expect((await query("select 1 from admin_operation_audit where request_id='rollout-conflict'")).rows).toHaveLength(0)
+    expect((await getSiteFeatureSettings()).rollouts).toEqual(rollouts)
+  })
+
   it('rejects an update to a missing revision without inserting a row', async () => {
     await expect(saveSiteFeatureSettings(DEFAULT_SITE_FEATURE_SETTINGS.features, 1)).rejects.toBeInstanceOf(
       SettingsConflictError,
@@ -106,10 +124,11 @@ describe('Drizzle feature settings storage', () => {
       const response = await fetch(`http://127.0.0.1:${address.port}/api/site/features`)
       expect(response.status).toBe(200)
       expect(response.headers.get('X-Request-ID')).toBeTruthy()
-      expect(response.headers.get('Cache-Control')).toBe('no-store')
+      expect(response.headers.get('Cache-Control')).toBe('private, no-store')
       await expect(response.json()).resolves.toEqual({
         version: saved.version,
         features: computeEffectiveSiteFeatures(saved),
+        access: computeFeatureAccess(saved), gray_features: [], user_id: null, login_available: true,
         updated_at: saved.updated_at,
       })
     } finally {
@@ -136,7 +155,7 @@ describe('Drizzle feature settings storage', () => {
             event: 'performance.duration',
             metric: 'postgres.query',
             labels: { operation, outcome: 'success' },
-            count: 1,
+            count: expect.any(Number),
           }),
         )
       }

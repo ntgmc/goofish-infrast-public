@@ -19,6 +19,9 @@ import { copy } from '../../copy/index'
 import { resetSklandProfileSnapshot, syncSklandSnapshotSession } from '../../lib/skland-snapshot-client'
 import { useTaskDraft } from '../../lib/task-drafts'
 import { canonicalJson } from '../../lib/crypto'
+import { notifyFeatureSession } from '../../lib/feature-session'
+import { useSiteFeatures } from '../../lib/site-feature-context'
+import { projectFeatureWorkspace } from '../../lib/feature-data-projection'
 
 
 export type WorkspacePatch = {
@@ -34,13 +37,16 @@ const CONFIG_SAVE_DEBOUNCE_MS = 600
 
 export function useToolSession(requestedProfileId?: string | null, rememberLastProfile = false, loadAnnouncementPopups = true) {
   const queryClient = useQueryClient()
+  const { access, userId: featureAccount } = useSiteFeatures()
   const [authStatus, setAuthStatus] = useState<AuthStatus>('loading')
   const [authError, setAuthError] = useState<Error | null>(null)
   const [authRequestVersion, setAuthRequestVersion] = useState(0)
   const [user, setUser] = useState<AuthUser | null>(null)
+  const featureUser = useRef<string | null | undefined>(undefined)
   const [profiles, setProfiles] = useState<UserGameAccount[]>([])
   const [activeProfile, setActiveProfile] = useState<UserGameAccount | null>(null)
   const [workspace, setWorkspace] = useState<UserWorkspace | null>(null)
+  const visibleWorkspace = useMemo(() => access ? projectFeatureWorkspace(workspace, access) : workspace, [workspace, access])
   const [license, setLicense] = useState<LicenseFile | null>(null)
   const [eliteOverrides, setEliteOverridesState] = useState<Record<string, number>>({})
   const [configOverride, setConfigOverrideState] = useTaskDraft<LicenseConfig | null>(`workspace:${user?.id ?? 'guest'}:${activeProfile?.id ?? 'none'}:config`, null)
@@ -87,6 +93,10 @@ export function useToolSession(requestedProfileId?: string | null, rememberLastP
   ) => {
     syncSklandSnapshotSession(payload)
     const nextUser = payload?.user ?? null
+    if (featureUser.current !== nextUser?.id) {
+      featureUser.current = nextUser?.id
+      notifyFeatureSession(nextUser?.id ?? null)
+    }
     queryClient.removeQueries({ predicate: ({ queryKey }) => queryKey[0] === 'user' && queryKey[1] !== nextUser?.id })
     const nextProfiles = payload?.profiles ?? []
     const nextProfile = payload?.active_profile ?? null
@@ -154,6 +164,12 @@ export function useToolSession(requestedProfileId?: string | null, rememberLastP
     setAuthStatus('loading')
     setAuthRequestVersion((current) => current + 1)
   }, [])
+  const accountChanged = authStatus === 'authenticated' && featureAccount !== undefined && featureAccount !== user?.id
+  useEffect(() => {
+    if (!accountChanged) return
+    applyAuthPayload(null)
+    retryAuth()
+  }, [accountChanged, applyAuthPayload, retryAuth])
 
   useEffect(() => {
     if (requestedProfileId && activeProfileRef.current?.id === requestedProfileId && loadedAuthVersionRef.current === authRequestVersion) return
@@ -363,16 +379,16 @@ export function useToolSession(requestedProfileId?: string | null, rememberLastP
   const activeCdkProfile = activeProfile && isSchedulableProfile(activeProfile) ? activeProfile : cdkProfiles[0] ?? null
 
   return {
-    authStatus,
+    authStatus: accountChanged ? 'loading' as const : authStatus,
     authError,
     retryAuth,
-    authLoading: authStatus === 'loading',
+    authLoading: authStatus === 'loading' || accountChanged,
     user,
     profiles,
     activeProfile,
     activeCdkProfile,
     cdkProfiles,
-    workspace,
+    workspace: visibleWorkspace,
     license,
     setLicense,
     eliteOverrides,

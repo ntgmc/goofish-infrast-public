@@ -7,7 +7,7 @@ import { qqBotVerificationActionSchema, qqBotVerificationProofSchema } from '../
 import { actOnQqBotVerification, getUserQqBotVerification, listQqBotMembershipChecks, listUserQqBotActivities, recordQqBotVerification } from '../storage/qqbot-verification-store'
 import { QqBotError } from '../storage/qqbot-store'
 import { InventoryError } from '../storage/inventory-store'
-import { requireSiteFeatures } from '../feature-gate'
+import { requireGlobalSiteFeatures, requireSiteFeatures } from '../feature-gate'
 
 export default async function qqBotVerificationsHandler(req: Request): Promise<Response> {
   try {
@@ -21,7 +21,7 @@ export default async function qqBotVerificationsHandler(req: Request): Promise<R
       if (req.method === 'POST') {
         const body = await getValidatedJson(req, qqBotVerificationProofSchema, true)
         if (body.action === 'membership') {
-          const gate = await requireSiteFeatures(['inventory'])
+          const gate = await requireGlobalSiteFeatures(['inventory'])
           if (gate) return gate
         }
         return json({ schema_version: 1, ...await recordQqBotVerification(body) })

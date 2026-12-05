@@ -52,6 +52,11 @@ export const SITE_FEATURE_KEYS = [
 export type SiteFeatureKey = typeof SITE_FEATURE_KEYS[number]
 export type SiteFeatures = Record<SiteFeatureKey, boolean>
 
+export const ROLLOUT_FEATURE_KEYS = SITE_FEATURE_KEYS.filter((key) => key !== 'registration' && key !== 'website_events')
+export type FeatureRollout = { mode: 'all' | 'selected'; user_ids: string[] }
+export type FeatureRollouts = Partial<Record<SiteFeatureKey, FeatureRollout>>
+export const FEATURE_ROLLOUT_ACCOUNT_LIMIT = 500
+
 export const WORKSPACE_ASSISTANT_FEATURES = {
   comparison: 'ai_goal_comparison',
   cultivation: 'ai_cultivation_advisor',
@@ -80,6 +85,7 @@ export interface SiteFeatureSettingsV1 {
   version: 1
   features: SiteFeatures
   pause_notices?: FeaturePauseNotices
+  rollouts?: FeatureRollouts
   updated_at: string | null
 }
 
@@ -168,16 +174,48 @@ export function normalizeSiteFeatureSettings(value: unknown): SiteFeatureSetting
     const notice = value.trim()
     if (notice && notice.length <= FEATURE_PAUSE_NOTICE_LIMIT) pauseNotices[feature] = notice
   }
+  const storedRollouts = isRecord(source.rollouts) ? source.rollouts : {}
   return {
     version: 1,
     features,
+    ...(Object.keys(storedRollouts).length > 0 && { rollouts: Object.fromEntries(ROLLOUT_FEATURE_KEYS
+      .filter((key) => isRecord(storedRollouts[key]) && Array.isArray(storedRollouts[key].user_ids))
+      .map((key) => {
+        const rollout = storedRollouts[key] as FeatureRollout
+        return [key, { mode: rollout.mode === 'all' ? 'all' : 'selected', user_ids: [...new Set(rollout.user_ids.filter((id) => typeof id === 'string' && id.length > 0))] }]
+      })) }),
     ...(Object.keys(pauseNotices).length > 0 && { pause_notices: pauseNotices }),
     updated_at: typeof source.updated_at === 'string' ? source.updated_at : null,
   }
 }
 
-export function computeEffectiveSiteFeatures(settings: SiteFeatureSettingsV1): SiteFeatures {
-  return effectiveSiteFeatures(normalizeSiteFeatureSettings(settings).features)
+export function computeEffectiveSiteFeatures(settings: SiteFeatureSettingsV1, userId?: string | null): SiteFeatures {
+  const normalized = normalizeSiteFeatureSettings(settings)
+  return effectiveSiteFeatures(applyFeatureRollouts(normalized.features, normalized.rollouts, userId))
+}
+
+export function sklandAttendanceChannelFeature(channelName: string | undefined): 'skland_attendance_official' | 'skland_attendance_bilibili' | undefined {
+  const channel = channelName?.trim().toLowerCase() ?? ''
+  if (/^(官方|官服|official)$/.test(channel)) return 'skland_attendance_official'
+  if (/^(b服|bilibili|哔哩哔哩|bilibili服)$/.test(channel)) return 'skland_attendance_bilibili'
+  return undefined
+}
+
+// Audience access is independent of maintenance switches, so revocation also blocks saved content.
+export function computeFeatureAccess(settings: SiteFeatureSettingsV1, userId?: string | null): SiteFeatures {
+  const all = Object.fromEntries(SITE_FEATURE_KEYS.map((key) => [key, true])) as SiteFeatures
+  const access = effectiveSiteFeatures(applyFeatureRollouts(all, settings.rollouts, userId))
+  access.metered_billing = access.profiles && applyFeatureRollouts(all, settings.rollouts, userId).metered_billing
+  return access
+}
+
+function applyFeatureRollouts(features: SiteFeatures, rollouts: FeatureRollouts | undefined, userId?: string | null): SiteFeatures {
+  const next = { ...features }
+  for (const key of ROLLOUT_FEATURE_KEYS) {
+    const rollout = rollouts?.[key]
+    if (rollout?.mode === 'selected' && (!userId || !rollout.user_ids.includes(userId))) next[key] = false
+  }
+  return next
 }
 
 function effectiveSiteFeatures(raw: SiteFeatures): SiteFeatures {
@@ -239,12 +277,15 @@ function effectiveSiteFeatures(raw: SiteFeatures): SiteFeatures {
   }
 }
 
-export function computeVisiblePauseNotices(settings: SiteFeatureSettingsV1): FeaturePauseNotices {
-  const { features, pause_notices } = normalizeSiteFeatureSettings(settings)
+export function computeVisiblePauseNotices(settings: SiteFeatureSettingsV1, userId?: string | null): FeaturePauseNotices {
+  const normalized = normalizeSiteFeatureSettings(settings)
+  const features = applyFeatureRollouts(normalized.features, normalized.rollouts, userId)
+  const { pause_notices } = normalized
+  const access = computeFeatureAccess(normalized, userId)
   const visible: FeaturePauseNotices = {}
   for (const feature of PAUSABLE_SITE_FEATURES) {
     const notice = pause_notices?.[feature]
-    if (notice && effectiveSiteFeatures({ ...features, [feature]: true })[feature]) visible[feature] = notice
+    if (notice && access[feature] && effectiveSiteFeatures({ ...features, [feature]: true })[feature]) visible[feature] = notice
   }
   return visible
 }

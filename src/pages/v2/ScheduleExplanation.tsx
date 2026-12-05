@@ -21,7 +21,8 @@ const TOOLBAR_MEDIA = '(max-width: 39.999rem)'
 export default function ScheduleExplanation({ userId, profileId, resultId, sample, result }: {
   userId?: string; profileId?: string; resultId?: string; sample: boolean; result: OptimizeResult
 }) {
-  const { features, pauseNotices } = useSiteFeatures()
+  const { features, pauseNotices, access } = useSiteFeatures()
+  if (access?.ai_schedule_explanation === false) return null
   if (!features.ai_schedule_explanation && !features.schedule_explanation_avatar) return null
   const pause = pauseNotices?.ai_schedule_explanation
   if (sample) return <ExplanationWindow sample>
@@ -35,6 +36,7 @@ export default function ScheduleExplanation({ userId, profileId, resultId, sampl
 
 function PersonalExplanation({ userId, profileId, resultId, generationEnabled, pause }: { userId: string; profileId: string; resultId: string; generationEnabled: boolean; pause?: string }) {
   const client = useQueryClient()
+  const { grayFeatures } = useSiteFeatures()
   const resolveHref = useInternalHref()
   const active = useRef(true)
   const streamAbort = useRef<AbortController | null>(null)
@@ -72,6 +74,7 @@ function PersonalExplanation({ userId, profileId, resultId, generationEnabled, p
   const reason = generationEnabled ? state?.reason : 'disabled'
   const error = (state?.explanation ? null : mutation.error) ?? query.error
   return <ExplanationWindow busy={Boolean(pending)}>
+    {grayFeatures?.includes('ai_schedule_explanation') && <p className="v2-explanation-note">{copy.features.rollout.badge}</p>}
     {pause && <p role="status" className="v2-explanation-status">{pause}</p>}
     {state?.explanation ? <>
       <ExplanationMarkdown>{state.explanation.text}</ExplanationMarkdown>

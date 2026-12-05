@@ -1,4 +1,6 @@
 import type { QueryClient } from './postgres'
+import { computeFeatureAccess } from '../../src/lib/site-features'
+import { getSiteFeatureSettings } from './feature-settings-store'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { query, withTransaction } from './postgres'
 import { ensureDatabaseSchema } from './schema'
@@ -56,6 +58,8 @@ export async function bindQqBotAccount(qqNumber: string, code: string): Promise<
     )
     const userId = token.rows[0]?.user_id
     if (!userId) throw new QqBotError('binding_code_invalid', '绑定码已失效，请在网站重新生成。', 400)
+    const access = computeFeatureAccess(await getSiteFeatureSettings(), userId)
+    if (!access.v2 || !access.qqbot) throw new QqBotError('feature_access_denied', '该功能当前未向此账号开放。', 403)
     const account = await client.query('select id from user_accounts where id = $1 and status = $2 for update', [userId, 'active'])
     if (!account.rowCount) throw new QqBotError('account_unavailable', '网站账号暂时不可用。', 403)
     const consumed = await client.query(
@@ -131,10 +135,10 @@ export async function listQqBotScheduleNotifications(limit: number, cursor: stri
   await ensureSchema()
   await query("delete from qqbot_schedule_notifications where created_at < now() - interval '7 days'")
   const result = await query<{
-    id: string; binding_id: string; qq_number: string; profile_id: string; profile_name: string
+    id: string; user_id: string; binding_id: string; qq_number: string; profile_id: string; profile_name: string
     result_id: string; title: string; created_at: string
   }>(
-    `select notification.id, binding.id as binding_id, binding.qq_number, notification.profile_id,
+    `select notification.id, binding.user_id, binding.id as binding_id, binding.qq_number, notification.profile_id,
             profile.display_name as profile_name, notification.result_id, notification.title, notification.created_at
      from qqbot_schedule_notifications notification
      join qqbot_account_bindings binding on binding.id = notification.binding_id
@@ -146,9 +150,14 @@ export async function listQqBotScheduleNotifications(limit: number, cursor: stri
      order by notification.created_at, notification.id limit $1`,
     [limit + 1, after?.createdAt ?? null, after?.id ?? null],
   )
-  const notifications = result.rows.slice(0, limit)
+  const page = result.rows.slice(0, limit)
+  const settings = await getSiteFeatureSettings()
+  const notifications = page.filter((row) => {
+    const access = computeFeatureAccess(settings, row.user_id)
+    return access.v2 && access.qqbot && access.schedule_generation
+  }).map(({ user_id: _userId, ...row }) => row)
   const hasMore = result.rows.length > limit
-  const last = notifications.at(-1)
+  const last = page.at(-1)
   return {
     notifications, has_more: hasMore,
     next_cursor: hasMore && last ? Buffer.from(JSON.stringify({

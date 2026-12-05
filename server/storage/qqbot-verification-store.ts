@@ -1,4 +1,6 @@
 import type { QueryClient } from './postgres'
+import { computeFeatureAccess } from '../../src/lib/site-features'
+import { getSiteFeatureSettings } from './feature-settings-store'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import type { QqBotCampaign } from '../../src/lib/qqbot-reward-contracts'
 import type { QqBotActivity, QqBotVerification, QqBotVerificationAction, QqBotVerificationProof } from '../../src/lib/qqbot-verification-contracts'
@@ -76,11 +78,15 @@ export async function actOnQqBotVerification(userId: string, input: QqBotVerific
 
 export async function listQqBotMembershipChecks() {
   await ensureDatabaseSchema()
-  const result = await query<Pick<Verification, 'id' | 'qq_number' | 'group_id'>>(
-    `select id, qq_number, group_id from qqbot_web_verifications
+  const result = await query<Pick<Verification, 'id' | 'user_id' | 'qq_number' | 'group_id'>>(
+    `select id, user_id, qq_number, group_id from qqbot_web_verifications
      where kind = 'membership' and status = 'pending' and expires_at > now() order by created_at limit 25`,
   )
-  return result.rows
+  const settings = await getSiteFeatureSettings()
+  return result.rows.filter((row) => {
+    const access = computeFeatureAccess(settings, row.user_id)
+    return access.v2 && access.qqbot && access.inventory
+  }).map(({ user_id: _userId, ...row }) => row)
 }
 
 export async function recordQqBotVerification(input: QqBotVerificationProof) {
@@ -93,6 +99,8 @@ export async function recordQqBotVerification(input: QqBotVerificationProof) {
     )
     const candidate = matched.rows[0]
     if (!candidate) throw new QqBotError('verification_missing', '验证申请不存在或与当前 QQ、群号不匹配。', 404)
+    const access = computeFeatureAccess(await getSiteFeatureSettings(), candidate.user_id)
+    if (!access.v2 || !access.qqbot || (candidate.campaign_id && !access.inventory)) throw new QqBotError('feature_access_denied', '该功能当前未向此账号开放。', 403)
     // Use the same user -> verification lock order as website confirmation and unbinding.
     await lockActiveUser(client, candidate.user_id)
     const row = (await client.query<Verification>('select * from qqbot_web_verifications where id = $1 for update', [candidate.id])).rows[0]

@@ -33,6 +33,56 @@ off start with saved-schedule comparison or cultivation projects turned off,
 respectively. Saving the settings persists each switch separately. Existing
 schedules, jobs and cultivation targets are preserved when a switch is closed.
 
+## Account feature rollouts
+
+Under 站点管理 → 功能开关, each account-owned feature can be opened to all
+accounts or restricted to a list of existing accounts. Search by email or user
+ID, add the matching account, and enter a reason before saving. Each feature
+has its own list, with a maximum of 500 accounts. An empty restricted list
+opens the feature to nobody. Membership covers every profile owned by that
+website account; administrator status grants no implicit membership. Global
+registration and public QQ group announcements retain their existing controls.
+
+A selected account must also satisfy parent feature audiences, profile rights,
+and the existing service conditions. Model assistants additionally require AI
+credit access to start a paid request; use the existing balance management to
+issue test credits. Normal points, request limits, concurrent use limits and
+site spending budgets still apply. The editor flags selected accounts that
+lack parent availability or AI credit access.
+
+Accounts outside the audience have no entry and receive `feature_access_denied`
+on direct API access. Revocation blocks both new operations and saved content,
+including history, results returned through other modules, and corresponding
+personal data export fields. Data remains under its existing retention rules.
+Exports keep the account safety entry and identify omitted sections through
+`restricted_fields`; restoration uses the account's current rights. Deleting
+an account removes its IDs from feature audiences and advances the settings
+revision.
+
+Changing to full access, pausing or closing preserves the selected accounts;
+only explicit removal or account deletion removes a member. Existing historical-read rules still
+apply to members while paused; nonmembers cannot use pause to read history.
+Selected users see an 内测 badge. Guests can sign in before eligibility is
+checked, including when the site, workspace or login audience is restricted.
+Password recovery, logout, account deletion and the management console retain
+their existing access rules.
+
+Saved settings govern subsequent server requests immediately. The browser
+refreshes on navigation, window focus, reload and identity changes, and clears
+restricted cached content after receiving the new state. There is no live push.
+Started model calls finish and settle normally; failure refunds and actual
+provider spending remain unchanged, and a revoked user cannot read the final
+response. Content already delivered to a browser or download cannot be recalled.
+Automatic attendance and personal QQ operations use the owning website account;
+revocation stops new work while retaining settings. Shared site data refreshes
+remain global, with access checked when users read them.
+
+Saving requires `admin_manage`, a reason, and `expected_revision`. The settings,
+audiences and `feature.settings.update` audit are written in one transaction
+using the existing feature-settings JSON record. A stale draft receives a
+conflict without overwriting newer settings. AI configuration changes preserve
+these audiences.
+
 ## Optimization submission rate exemption
 
 The `security_admin` role includes `optimization_rate_limit_bypass`. Log in to

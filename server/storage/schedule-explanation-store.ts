@@ -91,7 +91,7 @@ async function readState(client: QueryClient, input: ExplanationInput): Promise<
     `select (available - reserved + coalesce((select sum(points_amount) from ai_schedule_usage
        where user_id = $1 and status = 'pending' and created_at <= now() - interval '2 minutes'), 0))::text as available,
        debt::text from user_balance_accounts where user_id = $1`, [input.userId])
-  const available = normalizeStoredPoints(balance.rows[0]?.available ?? '0')
+  const available = config.creditsAccessAllowed === false ? '0.00' : normalizeStoredPoints(balance.rows[0]?.available ?? '0')
   const price = config.creditsEnabled ? config.creditPrices[input.service ?? 'schedule_explanation'] : null
   const charge = !explanation && price ? price : '0.00'
   const paymentReason = !price ? 'unpriced'

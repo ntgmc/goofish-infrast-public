@@ -31,8 +31,9 @@ import { authCopy } from '../../src/copy/zh-CN/auth'
 import { AUTH_RESEND_COOLDOWN_SECONDS } from '../../src/lib/auth-constraints'
 import type { RecoveryAcceptedResponse, RegistrationAcceptedResponse } from '../../src/lib/types'
 import { getRegistrationSettings } from '../storage/registration-settings-store'
-import { requireSiteFeatures } from '../feature-gate'
+import { featureAccessDeniedResponse, requireSiteFeatures } from '../feature-gate'
 import { recordRequestBehaviorEvent } from '../behavior-risk/service'
+import { currentFeatureAccess } from '../feature-access'
 
 export default async (req: Request): Promise<Response> => {
 
@@ -120,6 +121,8 @@ export default async (req: Request): Promise<Response> => {
         return jsonResponse({ error: loggedIn.message, ...(loggedIn.code && { code: loggedIn.code }) }, loggedIn.status)
       }
       await rateLimit.attempt.refund()
+      const access = await currentFeatureAccess(loggedIn.user.id)
+      if (access && !access.login) return featureAccessDeniedResponse('login')
       await recordRequestBehaviorEvent({
         req,
         eventType: 'login',

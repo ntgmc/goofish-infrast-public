@@ -1,5 +1,5 @@
 import { routesCopy } from '../../copy/zh-CN/routes'
-import type { FeaturePauseNotices, PausableSiteFeature, SiteFeatures } from '../../lib/site-features'
+import type { FeaturePauseNotices, PausableSiteFeature, SiteFeatureKey, SiteFeatures } from '../../lib/site-features'
 import { METERED_BILLING_AVAILABLE } from '../../lib/site-features'
 
 const V2_SECTIONS = ['overview', 'generation', 'plans', 'lab', 'tools', 'manual-tool', 'schedule-comparison', 'building-ratings', 'value-clock', 'cultivation', 'thanks-recruitment', 'cultivation-projects', 'training-ratio', 'material-demand', 'depot', 'skland', 'profiles', 'add-account', 'inventory', 'commercial', 'balance', 'announcements', 'messages', 'settings', 'help', 'updates', 'terms', 'privacy', 'disclaimer', 'support', 'status', 'pricing', 'purchase', 'benchmarks'] as const
@@ -30,6 +30,17 @@ const sectionFeatures: Partial<Record<V2Section, PausableSiteFeature>> = {
   'manual-tool': 'manual_schedule', 'schedule-comparison': 'schedule_comparison', lab: 'scenario_comparison',
   cultivation: 'cultivation_plan', 'cultivation-projects': 'cultivation_projects', 'training-ratio': 'training_ratio',
   'thanks-recruitment': 'thanks_recruitment', 'material-demand': 'material_demand', depot: 'depot_value',
+}
+
+export function v2SectionFeature(section: V2Section): SiteFeatureKey | undefined {
+  const other: Partial<Record<V2Section, SiteFeatureKey>> = {
+    overview: 'schedule_generation', generation: 'schedule_generation', plans: 'schedule_generation',
+    tools: 'tools', profiles: 'profiles', 'add-account': 'profiles', skland: 'skland', inventory: 'inventory',
+    messages: 'notifications', balance: 'ai_credits', announcements: 'announcements', commercial: 'metered_billing',
+    status: 'service_status', support: 'support', pricing: 'pricing', purchase: 'pricing', help: 'faq', updates: 'changelog',
+    'building-ratings': 'building_rating_radar', 'value-clock': 'base_value_dashboard',
+  }
+  return sectionFeatures[section] ?? other[section]
 }
 
 export function v2SectionPauseNotice(section: V2Section, notices?: FeaturePauseNotices): string | undefined {

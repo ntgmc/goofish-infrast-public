@@ -1,7 +1,7 @@
 import { attendanceComplete, attendanceDay, attendanceDayStart, type AttendanceStatus, type AttendanceGame, type AttendanceRoleResult, type AttendanceDay } from '../src/lib/skland-attendance'
 import { resolveProfileAuthorization } from './handlers/profile-authorization'
 import { decryptSklandCredential, SklandClient, SklandClientError } from './handlers/skland-client'
-import { AttendanceError, attendanceAvailability, attendanceEligibility, attendanceRetryAt, attendanceScheduledAt, readAttendanceResult, readAttendanceStatus, readEndfieldAttendanceResult, readEndfieldAttendanceStatus } from './skland-attendance-policy'
+import { AttendanceError, attendanceAccess, attendanceAvailability, attendanceEligibility, attendanceRetryAt, attendanceScheduledAt, readAttendanceResult, readAttendanceStatus, readEndfieldAttendanceResult, readEndfieldAttendanceStatus } from './skland-attendance-policy'
 import { attendanceProfile, ensureAttendanceSettings, notifyAttendance, pauseAttendance, readAttendanceDays, readAttendanceSettings } from './storage/skland-attendance-store'
 import { query, withPostgresAdvisoryLock, withTransaction } from './storage/postgres'
 import { ensureDatabaseSchema } from './storage/schema'
@@ -15,6 +15,7 @@ export async function getAttendanceStatus(userId: string, profileId: string, now
   const profile = await attendanceProfile(userId, profileId)
   const uid = profile?.skland_binding?.uid
   if (!profile || !uid) throw new AttendanceError('请先为当前档案绑定森空岛角色。', 400)
+  if (!await attendanceAccess(profile)) throw new AttendanceError('该功能当前未向此账号开放。', 403)
   const [settings, history, endfieldHistory, eligibility, availability] = await Promise.all([readAttendanceSettings(userId, uid), readAttendanceDays(userId, uid, now), readAttendanceDays(userId, uid, now, 'endfield'), attendanceEligibility(profile), attendanceAvailability(profile)])
   const today = history.find((row) => row.day === attendanceDay(now)) ?? null
   const endfieldToday = endfieldHistory.find((row) => row.day === attendanceDay(now)) ?? null

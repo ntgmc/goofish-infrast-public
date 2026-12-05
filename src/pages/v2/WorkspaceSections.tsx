@@ -12,7 +12,7 @@ import { isFreePreviewProfile, isSchedulableProfile } from '../tool/tool-utils'
 import type { OptimizationTaskCenterController } from '../tool/optimize/useOptimizationTaskCenter'
 import type { AuthSuccessResponse } from '../../lib/types'
 import type { V2Session } from './OptionsDrawer'
-import { sectionLabels, V2_GUEST_SECTIONS, v2Path, v2SectionAvailable, v2SectionPauseNotice, type V2Section } from './navigation'
+import { sectionLabels, V2_GUEST_SECTIONS, v2Path, v2SectionAvailable, v2SectionFeature, v2SectionPauseNotice, type V2Section } from './navigation'
 import { V2SectionLoading } from './V2LoadingScreen'
 import FirstScheduleGuide from './FirstScheduleGuide'
 import ProfileUpgrade, { ProfileUpgradeEntry } from './ProfileUpgrade'
@@ -73,7 +73,7 @@ export default function WorkspaceSections({ section, session, workflow, generati
   firstSchedule?: boolean
   configConfirmed?: boolean
 }) {
-  const { features, pauseNotices } = useSiteFeatures()
+  const { features, pauseNotices, access, grayFeatures, userId, loginAvailable } = useSiteFeatures()
   const { content } = usePublicContent()
   const [params] = useSearchParams()
   const location = useLocation()
@@ -81,7 +81,8 @@ export default function WorkspaceSections({ section, session, workflow, generati
   const renewalRequested = section === 'add-account' && params.get('mode') === 'renew'
   const renewing = renewalRequested && session.activeProfile?.kind === 'cdk' && Boolean(session.activeProfile.expires_at) && session.activeProfile.status === 'active' && !session.activeProfile.archived_at && features.cdk_redemption
   const title = renewalRequested ? copy.v2.profileRenewal.title : upgrading ? copy.v2.profileUpgrade.title : section === 'help' ? content.faq.title : section === 'pricing' ? content.pricing.title : sectionLabels[section]
-  const available = v2SectionAvailable(section, features)
+  const available = v2SectionAvailable(section, features) && (!['generation', 'plans', 'overview'].includes(section) || access?.schedule_generation !== false)
+  const audienceDenied = access?.[v2SectionFeature(section)!] === false
   const pause = v2SectionPauseNotice(section, pauseNotices)
   const [openedTools, setOpenedTools] = useState<V2Section[]>([])
   useEffect(() => {
@@ -105,8 +106,11 @@ export default function WorkspaceSections({ section, session, workflow, generati
     {guided && <FirstScheduleGuide step={step} />}
     <div className="v2-section-body">
       <Suspense fallback={<V2SectionLoading label={section === 'inventory' ? copy.inventory.loading : undefined} />}>
+        {grayFeatures?.includes(v2SectionFeature(section)!) && available ? <p className="v2-muted">{copy.features.rollout.badge}</p> : null}
         {section === 'overview' ? null : pause ? <div className="v2-panel v2-section-loading v2-feature-pause-notice" role="status"><h2>{copy.features.paused_title}</h2><p>{pause}</p></div>
-          : !available ? <p className="v2-panel v2-section-loading" role="status">{section === 'balance' ? copy.balance.unavailable : copy.v2.featureUnavailable}</p>
+          : !available ? <div className="v2-panel v2-section-loading" role="status">{audienceDenied
+            ? !userId && !signedIn && loginAvailable ? <GuestAccountLink label={copy.features.rollout.login_action} description={copy.features.rollout.login_help} /> : <p>{copy.features.rollout.denied_body}</p>
+            : <p>{section === 'balance' ? copy.balance.unavailable : copy.v2.featureUnavailable}</p>}</div>
           : section === 'generation' && !signedIn ? <div className="v2-first-schedule-task">
             <GuestAccountLink label={features.registration ? copy.v2.guestAccount.firstSchedule : copy.auth.components_AuthForm_008} description={copy.v2.guestAccount.firstScheduleHelp} />
           </div>

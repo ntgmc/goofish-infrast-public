@@ -6,6 +6,7 @@ import { nodeRequestToWebRequest, releaseWebRequestResources } from './http-adap
 import { RequestBodyTooLargeError } from './request-body-limits'
 import { API_ROUTES, type ApiHandler } from './routes'
 import { enforceFeatureGate } from './feature-gate'
+import { withFeatureRequest } from './feature-access'
 import { isServiceReady } from './lifecycle'
 import { applyHttpSecurityHeaders, isSecureIncomingRequest } from './security/http-security'
 import { inspectIncomingRequest, type HttpBoundaryDecision } from './security/http-boundary'
@@ -124,11 +125,13 @@ export function createApiServer(): Server {
     const webRequest = requests.get(request.raw)
     if (!webRequest) throw new Error('HTTP boundary did not initialize the request')
     const drainingOptimization = !isServiceReady() && request.routeOptions.url?.startsWith('/api/optimization/')
-    if (featureGate && !drainingOptimization) {
-      const gated = await enforceFeatureGate(webRequest)
-      if (gated) return sendResponse(request, reply, gated)
-    }
-    return sendResponse(request, reply, await handler(webRequest))
+    return withFeatureRequest(webRequest, async () => {
+      if (featureGate && !drainingOptimization) {
+        const gated = await enforceFeatureGate(webRequest)
+        if (gated) return sendResponse(request, reply, gated)
+      }
+      return sendResponse(request, reply, await handler(webRequest))
+    })
   }
   for (const [path, handler, featureGate = true] of API_ROUTES) {
     app.all(path, (request, reply) => handle(request, reply, handler, featureGate))

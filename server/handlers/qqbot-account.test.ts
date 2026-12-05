@@ -12,7 +12,7 @@ vi.mock('../storage/qqbot-store', async (original) => ({
 vi.mock('./user-results', () => ({ handleUserResultsRequest: mocks.handleUserResultsRequest }))
 vi.mock('../storage/user-store', () => ({ listProfilesForUser: mocks.listProfilesForUser }))
 vi.mock('../security/persistent-rate-limit', () => ({ reservePersistentRateLimit: mocks.reservePersistentRateLimit }))
-vi.mock('../feature-gate', () => ({ requireSiteFeatures: mocks.requireSiteFeatures }))
+vi.mock('../feature-gate', () => ({ requireSiteFeatures: mocks.requireSiteFeatures, requireFeatureAccess: vi.fn(async () => null), requireGlobalSiteFeatures: mocks.requireSiteFeatures }))
 import handler from './qqbot-account'
 
 const token = 'test-private-qqbot-token-at-least-32-bytes'
@@ -90,7 +90,7 @@ describe('QQ bot private account boundary', () => {
     mocks.requireSiteFeatures.mockResolvedValue(Response.json({ code: 'feature_disabled' }, { status: 503 }))
     expect((await handler(request('maa-export', exportBody))).status).toBe(503)
     expect(mocks.handleUserResultsRequest).toHaveBeenCalledOnce()
-    expect(mocks.requireSiteFeatures).toHaveBeenLastCalledWith(['profiles', 'inventory', 'maa_export'])
+    expect(mocks.requireSiteFeatures).toHaveBeenLastCalledWith(['qqbot', 'v2', 'profiles', 'inventory', 'maa_export'], 'user-1')
   })
 
   it('requires valid paging and propagates persistent rate limits', async () => {

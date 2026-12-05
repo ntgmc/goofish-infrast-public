@@ -13,8 +13,15 @@ import { Tabs } from './ui/tabs'
 import FeedbackHistory from './FeedbackHistory'
 import FeedbackImage from './FeedbackImage'
 import './FeedbackDialog.css'
+import { useSiteFeatures } from '../lib/site-feature-context'
 
-export default function FeedbackButton({ iconOnly = false, className = 'tool-secondary-action', profileId, failureJobId }: { iconOnly?: boolean; className?: string; profileId?: string; failureJobId?: string }) {
+type FeedbackButtonProps = { iconOnly?: boolean; className?: string; profileId?: string; failureJobId?: string }
+export default function FeedbackButton(props: FeedbackButtonProps) {
+  const { access } = useSiteFeatures()
+  return access?.support === false ? null : <AvailableFeedbackButton {...props} />
+}
+
+function AvailableFeedbackButton({ iconOnly = false, className = 'tool-secondary-action', profileId, failureJobId }: FeedbackButtonProps) {
   const text = copy.feedback
   const client = useQueryClient()
   const owner = usePrivateQueryScope('user')

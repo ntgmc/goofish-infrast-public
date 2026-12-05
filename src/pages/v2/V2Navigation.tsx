@@ -6,7 +6,7 @@ import FeedbackButton from '../../components/FeedbackDialog'
 import { copy } from '../../copy'
 import { useSiteFeatures } from '../../lib/site-feature-context'
 import type { OptionPanel, V2Session } from './OptionsDrawer'
-import { sectionLabels, v2Path, v2SectionAvailable, v2SectionPauseNotice, type V2Section } from './navigation'
+import { sectionLabels, v2Path, v2SectionAvailable, v2SectionFeature, v2SectionPauseNotice, type V2Section } from './navigation'
 
 const text = copy.v2
 const workspaceEntries = ['overview', 'generation', 'plans', 'lab'] as const
@@ -28,7 +28,7 @@ export default function V2Navigation({ section, session, operatorCount, sampleOp
   onPanel: (panel: OptionPanel) => void
   onClose: () => void
 }) {
-  const { features, pauseNotices } = useSiteFeatures()
+  const { features, pauseNotices, access, grayFeatures } = useSiteFeatures()
   const location = useLocation()
   const more = useRef<HTMLDetailsElement>(null)
   useEffect(() => {
@@ -48,11 +48,13 @@ export default function V2Navigation({ section, session, operatorCount, sampleOp
   const moreCurrent = moreEntries.some((entry) => entry === section)
   function item(entry: typeof workspaceEntries[number] | typeof utilityEntries[number] | typeof moreEntries[number], label = sectionLabels[entry]) {
     const pause = v2SectionPauseNotice(entry, pauseNotices)
+    const feature = v2SectionFeature(entry)
+    if (feature && access?.[feature] === false) return null
     if (!pause && !v2SectionAvailable(entry, features)) return null
     const Icon = icons[entry]
     const current = section === entry
     const active = current || entry === 'tools' && (toolSections.includes(section) || !signedIn && section === 'cultivation-projects')
-    const contents = <><Icon size={19} aria-hidden="true" /><span>{label}</span>{pause && <small className="v2-feature-pause-badge">{copy.features.paused_title}</small>}
+    const contents = <><Icon size={19} aria-hidden="true" /><span>{label}</span>{pause ? <small className="v2-feature-pause-badge">{copy.features.paused_title}</small> : feature && grayFeatures?.includes(feature) ? <small className="v2-feature-pause-badge">{copy.features.rollout.badge}</small> : null}
       {entry === 'announcements' && session.announcementUnreadCount > 0 && <small>{session.announcementUnreadCount}</small>}</>
     return <Link key={entry} className={`v2-nav-item ${active ? 'v2-nav-active' : ''}`} to={v2Path(entry, session.activeProfile?.id)}
       state={{ authBackTo: `${location.pathname}${location.search}${location.hash}` }}

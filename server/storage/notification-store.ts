@@ -1,4 +1,6 @@
 import type { QueryClient } from './postgres'
+import type { SiteFeatures } from '../../src/lib/site-features'
+import { currentFeatureAccess } from '../feature-access'
 import { randomUUID } from 'node:crypto'
 import type {
   UserNotification,
@@ -160,6 +162,7 @@ export async function listUserNotifications(
   await ensureSchema()
   const limit = normalizeLimit(options.limit)
   const cursor = decodeCursor(options.cursor)
+  const featureClause = notificationFeatureClause(await currentFeatureAccess(userId))
   return withTransaction(async (client) => {
     await client.query('set transaction isolation level repeatable read read only')
     const snapshot = cursor?.asOf ?? new Date((await client.query<{ as_of: string }>(
@@ -178,13 +181,13 @@ export async function listUserNotifications(
         where n.user_id = $1 and n.updated_at <= $3::timestamptz
           and ($4::text is null or n.category=$4) and (not $5::boolean or n.read_at is null)
           and (($6::boolean and n.archived_at is not null) or (not $6::boolean and n.archived_at is null))
-          and ($7::text is null or n.id=$7) ${cursorClause}
+          and ($7::text is null or n.id=$7) ${cursorClause} ${featureClause}
         order by ${prioritySql} desc, n.updated_at desc, n.id desc limit $2`,
       values,
     )
     const unread = await client.query<{ count: string }>(
-      `select count(*)::text as count from user_notifications
-        where user_id = $1 and read_at is null and archived_at is null and updated_at <= $2::timestamptz`,
+      `select count(*)::text as count from user_notifications n
+        where user_id = $1 and read_at is null and archived_at is null and updated_at <= $2::timestamptz ${featureClause}`,
       [userId, snapshot],
     )
     const rows = notifications.rows.slice(0, limit)
@@ -227,9 +230,10 @@ export async function markAllUserNotificationsRead(userId: string, now = new Dat
 
 export async function exportUserNotifications(userId: string): Promise<UserNotification[]> {
   await ensureSchema()
+  const featureClause = notificationFeatureClause(await currentFeatureAccess(userId))
   const result = await query<StoredNotification>(
     `select id, type, title, body, action_kind, payload_json, read_at, created_at, updated_at,category,important,profile_id,archived_at,opened_at
-       from user_notifications where user_id = $1 order by created_at asc, id asc`,
+       from user_notifications n where user_id = $1 ${featureClause} order by created_at asc, id asc`,
     [userId],
   )
   return result.rows.map(toPublicNotification)
@@ -357,9 +361,21 @@ function decodeCursor(value: string | null | undefined): { asOf: string; updated
   }
 }
 
+function notificationFeatureClause(access: SiteFeatures | null): string {
+  if (!access) return ''
+  if (!access.notifications || !access.v2) return 'and false'
+  return [
+    !access.inventory && "and n.type <> 'item_grant'",
+    !access.support && "and n.type <> 'feedback_update'",
+    !access.profiles && 'and n.profile_id is null',
+    (!access.skland_attendance || !access.skland_attendance_official || !access.skland_attendance_bilibili) && "and n.source_type <> 'skland_attendance'",
+  ].filter(Boolean).join(' ')
+}
+
 async function countUnread(userId: string): Promise<number> {
+  const featureClause = notificationFeatureClause(await currentFeatureAccess(userId))
   const result = await query<{ count: string }>(
-    'select count(*)::text as count from user_notifications where user_id = $1 and read_at is null and archived_at is null',
+    `select count(*)::text as count from user_notifications n where user_id = $1 and read_at is null and archived_at is null ${featureClause}`,
     [userId],
   )
   return Number(result.rows[0]?.count ?? 0)

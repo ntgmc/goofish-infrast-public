@@ -7,8 +7,10 @@ import { InventoryError } from '../storage/inventory-store'
 import { PersonalUseDeclarationRequiredError } from '../storage/personal-use-declaration-store'
 import { OptimizationResultMutationError } from '../storage/optimization-result-store'
 import userResultsHandler from './user-results'
+import { computeFeatureAccess, DEFAULT_SITE_FEATURE_SETTINGS } from '../../src/lib/site-features'
 
 const mocks = vi.hoisted(() => ({
+  featureAccess: vi.fn(),
   consumeInventoryItemImmediately: vi.fn(),
   getProfileCapacityLimitsInTransaction: vi.fn(),
   recordPersonalUseDeclarationUsage: vi.fn(),
@@ -30,6 +32,7 @@ const mocks = vi.hoisted(() => ({
   clientQuery: vi.fn(),
 }))
 
+vi.mock('../feature-access', () => ({ currentFeatureAccess: mocks.featureAccess }))
 vi.mock('../storage/inventory-store', () => {
   class MockInventoryError extends Error {
     constructor(
@@ -133,6 +136,7 @@ beforeEach(() => {
   vi.useFakeTimers()
   vi.setSystemTime(new Date(FREE_PREVIEW_LIMITED_CDK_ACTIVITY.startsAt))
   vi.clearAllMocks()
+  mocks.featureAccess.mockResolvedValue(null)
   mocks.requireUserSession.mockResolvedValue({
     user: { id: 'user-1' },
     tokenHash: 'session-hash',
@@ -171,6 +175,16 @@ beforeEach(() => {
 })
 
 describe('result history mutations', () => {
+  it('blocks mutations and cached replays for manual results after audience revocation', async () => {
+    mocks.featureAccess.mockResolvedValue({ ...computeFeatureAccess(DEFAULT_SITE_FEATURE_SETTINGS), manual_schedule: false })
+    mocks.getProfileOptimizationResult.mockResolvedValue({ ...storedHistoryItem(), source: 'manual' })
+    mocks.getValidatedJson.mockResolvedValue({ ...exportBody, action: 'restore' })
+    const response = await userResultsHandler(new Request('http://localhost/api/user/results', { method: 'POST' }))
+    expect(response.status).toBe(403)
+    expect(await response.json()).toMatchObject({ code: 'feature_access_denied', feature: 'manual_schedule' })
+    expect(mocks.withTransaction).not.toHaveBeenCalled()
+  })
+
   it('archives by profile and result ID and returns a fresh summary overview', async () => {
     mocks.getValidatedJson.mockResolvedValue({ ...exportBody, action: 'archive' })
 
