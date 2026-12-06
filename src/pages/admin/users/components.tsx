@@ -228,7 +228,7 @@ function UserBalanceCard({
     const normalizedAmount = normalizePointsAmount(amount)
     const normalizedReason = reason.trim()
     if (!normalizedAmount) {
-      setValidationError('积分金额必须是 0.01 到 1000000.00 之间、最多两位小数的字符串。')
+      setValidationError(copy.admin.balance_amount_invalid)
       return
     }
     if (!normalizedReason || normalizedReason.length > 500) {
@@ -440,7 +440,7 @@ function EffectiveCommercialAdminControls({ userId }: { userId: string }) {
   }
   return <div className="mt-5 border-t border-surface-3 pt-4">
     <h4 className="text-sm font-semibold text-ink-primary">商用账户控制</h4>
-    {loading && <p className="mt-2 text-sm text-ink-muted" role="status">正在加载商用账户真实状态…</p>}
+    {loading && <p className="mt-2 text-sm text-ink-muted" role="status">{copy.admin.commercial_loading}</p>}
     {limits && <>
       <p className="mt-1 text-xs text-ink-muted">档案用量：活跃 {limits.active} / {limits.active_limit}，总量 {limits.total} / {limits.total_limit}；状态：{limits.suspended ? '已暂停' : '正常'}；revision {limits.revision}</p>
       <p className="mt-1 text-xs text-ink-muted">计算中任务 {limits.inflight_jobs} 个 · 暂扣 {formatPoints(limits.inflight_reserved)} 积分。暂停只阻止新任务，计算中任务仍会继续并结算。</p>

@@ -114,6 +114,6 @@ export function buildCultivationData(snapshot: PrtsSnapshot, playerInfo: unknown
     groups: [...groups.values()],
     itemNames: { ...snapshot.itemNames, ...specialCatalog?.itemNames, exp: '作战经验', '4001': '龙门币' },
     stats: { homeworks: recommendation.homeworks, owned: player.characters.size, missingOperators: missingOperators.size, incomplete: recommendation.invalid + [...candidates.values()].filter((row) => row.warnings.length).length },
-    warnings: [...snapshot.warnings, ...(snapshot.homeworks.some((row) => !row.uploadedAt) ? ['部分作业缺少发布时间，暂不参与推荐；请重新导入作业数据或等待同步补齐。'] : []), ...(pricing.status === 'fresh' ? [] : [pricing.status === 'stale' ? '材料价格使用有效期内的历史价格' : '材料价格暂不可用，未估价材料不会按零成本处理']), ...(specialCatalog?.status === 'unavailable' ? ['道具资料暂不可用，请稍后重新导入。'] : specialCatalog?.status === 'stale' ? ['道具资料更新暂不可用，当前使用上次数据。'] : [])],
+    warnings: [...snapshot.warnings, ...(snapshot.homeworks.some((row) => !row.uploadedAt) ? ['部分作业缺少发布时间，暂未纳入推荐，请稍后刷新。'] : []), ...(pricing.status === 'fresh' ? [] : [pricing.status === 'stale' ? '材料价格使用有效期内的历史价格' : '材料价格暂不可用，未估价材料不会按零成本处理']), ...(specialCatalog?.status === 'unavailable' ? ['道具资料暂不可用，请稍后重新导入。'] : specialCatalog?.status === 'stale' ? ['道具资料更新暂不可用，当前使用上次数据。'] : [])],
   }
 }

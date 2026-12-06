@@ -192,14 +192,14 @@ export async function prepareOptimizeJob(
       }
       if (billingOperation === 'incremental_recompute') {
         if (isPreviewProfile) {
-          return fail({ error: '免费预览可以直接重新生成完整排班，无需选择“增量重算”。', code: 'operation_not_available' }, 409);
+          return fail({ error: '免费预览请直接重新生成完整排班。', code: 'operation_not_available' }, 409);
         }
         if (!baselineHistoryId) {
-          return fail({ error: '个人增量重算必须绑定一份已有成功结果。', code: 'baseline_required' }, 409);
+          return fail({ error: '请先选择一份已有的成功排班，再重新优化。', code: 'baseline_required' }, 409);
         }
         const baseline = await getProfileOptimizationResult(activeProfileId, baselineHistoryId);
         if (!baseline || baseline.archived_at) {
-          return fail({ error: '增量重算基线不存在或已归档，请先选择最新成功结果。', code: 'baseline_not_found' }, 409);
+          return fail({ error: '用于重算的原排班不存在或已封存，请选择普通历史中的成功排班。', code: 'baseline_not_found' }, 409);
         }
       }
       if (isPreviewProfile && !manualSimulation && !profile.skland_binding) {

@@ -193,5 +193,5 @@ function draftStatusMessage(
   if (status === 'saving') return '正在自动保存本机草稿…'
   if (restored) return `已恢复本机草稿${savedAt ? ` · ${formatDate(savedAt)}` : ''}`
   if (status === 'saved') return `草稿已自动保存${savedAt ? ` · ${formatDate(savedAt)}` : ''}`
-  return '更改会在停顿 500ms 后自动保存为本机草稿，正式发布前不会影响前台。'
+  return copy.admin.announcement_draft_autosave
 }

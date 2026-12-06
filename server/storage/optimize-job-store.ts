@@ -1101,7 +1101,7 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
                end,
                error_message = case
                  when started_at is not null and started_at <= ($1::timestamptz - ($4::integer * interval '1 millisecond')) then $5
-                 when failure_count + 1 >= $2 then coalesce(error_message, '任务执行租约已过期，请重试。')
+                 when failure_count + 1 >= $2 then coalesce(error_message, '计算意外中断，请重新提交。')
                  else null
                end,
                failure_kind = case
@@ -1854,7 +1854,7 @@ export function createMemoryOptimizeJobStore(
         if (job.cancel_requested_at || job.status !== 'running' || (!leaseExpired && !timedOut)) continue
         recovered += 1
         const failureKind: OptimizeJobFailureKind = timedOut ? 'timed_out' : 'lease_lost'
-        const errorMessage = timedOut ? timedOutMessage : '任务执行租约已过期，请重试。'
+        const errorMessage = timedOut ? timedOutMessage : '计算意外中断，请重新提交。'
         const attempt = attempts.get(`${job.id}:${job.attempt_count}`)
         if (attempt) {
           attempt.status = timedOut ? 'timed_out' : 'lease_lost'

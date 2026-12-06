@@ -177,7 +177,7 @@ describe('optimization job attempt lifecycle', () => {
     await expect(store.getJob(job.id)).resolves.toMatchObject({
       status: 'dead_lettered',
       failure_count: 2,
-      error_message: '任务执行租约已过期，请重试。',
+      error_message: '计算意外中断，请重新提交。',
       public_error_code: 'execution_retries_exhausted',
     })
   })

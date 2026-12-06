@@ -11,6 +11,29 @@ import {
 } from './public-content'
 
 describe('public content settings', () => {
+  it('updates saved recompute wording without changing custom fields or the input', () => {
+    const stored = { ...cloneDefaultPublicContentSettings(), defaults_revision: 22 }
+    for (const planId of PUBLIC_PRICING_PLAN_IDS) {
+      if (planId !== 'free_preview') stored.pricing.plans[planId].summary = copy.publicContent.legacy_recompute_summaries[planId]
+    }
+    const row = stored.pricing.comparison_rows.find((item) => item.feature === copy.publicContent.pricing_comparison_recompute)!
+    row.feature = copy.publicContent.legacy_recompute_feature
+    row.single_account_monthly = '管理员自定义权益说明'
+    stored.pricing.plans.single_account_annual.summary = '管理员自定义方案说明'
+    const original = structuredClone(stored)
+    const migrated = normalizePublicContentSettings(stored)
+    for (const planId of ['single_account_monthly', 'single_account_half_year', 'single_account_lifetime'] as const) {
+      expect(migrated.pricing.plans[planId].summary).toBe(DEFAULT_PUBLIC_CONTENT_DRAFT.pricing.plans[planId].summary)
+    }
+    expect(migrated.pricing.plans.single_account_annual.summary).toBe('管理员自定义方案说明')
+    expect(migrated.pricing.comparison_rows.find((item) => item.id === row.id)).toEqual({ ...row, feature: copy.publicContent.pricing_comparison_recompute })
+    expect(migrated.defaults_revision).toBe(PUBLIC_CONTENT_DEFAULTS_REVISION)
+    expect(stored).toEqual(original)
+    expect(normalizePublicContentSettings(migrated)).toEqual(migrated)
+    row.feature = '管理员自定义项目'
+    expect(normalizePublicContentSettings(stored).pricing.comparison_rows).toEqual(stored.pricing.comparison_rows)
+  })
+
   it('updates the saved default renewal instructions while preserving custom answers and removed FAQs', () => {
     const stored = { ...cloneDefaultPublicContentSettings(), defaults_revision: 21 }
     const expiry = stored.faq.items.find((item) => item.id === 'profile-expiry')!

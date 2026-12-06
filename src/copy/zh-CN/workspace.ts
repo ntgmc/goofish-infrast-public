@@ -362,7 +362,7 @@ export const workspaceCopy = {
   // src/pages/tool/WorkspaceSetupPage.tsx
   pages_tool_WorkspaceSetupPage_072: "扫码或粘贴凭据后，核对昵称和 UID，再确认绑定并导入数据。",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_073: "重新绑定森空岛",
+  pages_tool_WorkspaceSetupPage_073: "重新授权森空岛",
   // src/pages/tool/WorkspaceSetupPage.tsx
   pages_tool_WorkspaceSetupPage_074: "绑定森空岛",
   // src/pages/tool/WorkspaceSetupPage.tsx
@@ -370,7 +370,7 @@ export const workspaceCopy = {
   // src/pages/tool/WorkspaceSetupPage.tsx
   pages_tool_WorkspaceSetupPage_076: "刷新森空岛数据",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_077: "重新绑定森空岛",
+  pages_tool_WorkspaceSetupPage_077: "重新授权森空岛",
   // src/pages/tool/WorkspaceSetupPage.tsx
   pages_tool_WorkspaceSetupPage_078: "再次刷新",
   // src/pages/tool/WorkspaceSetupPage.tsx
@@ -392,7 +392,7 @@ export const workspaceCopy = {
   // src/pages/tool/WorkspaceSetupPage.tsx
   pages_tool_WorkspaceSetupPage_087: "源石碎片",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_088: "森空岛凭据已失效。请重新绑定森空岛后再刷新。",
+  pages_tool_WorkspaceSetupPage_088: "森空岛授权已失效，请重新授权后刷新数据。",
   // src/pages/tool/WorkspaceSetupPage.tsx
   pages_tool_WorkspaceSetupPage_089: "当前账号尚未绑定森空岛。请先完成绑定。",
   // src/pages/tool/WorkspaceSetupPage.tsx
@@ -402,15 +402,15 @@ export const workspaceCopy = {
   // src/pages/tool/WorkspaceSetupPage.tsx
   pages_tool_WorkspaceSetupPage_092: "。请稍后重试。",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_093: "凭据格式无效，请重新绑定",
+  pages_tool_WorkspaceSetupPage_093: "授权信息无效，请重新授权",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_094: "凭据已失效，请重新绑定",
+  pages_tool_WorkspaceSetupPage_094: "授权已失效，请重新授权",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_095: "凭据不可用，请重新绑定",
+  pages_tool_WorkspaceSetupPage_095: "授权不可用，请重新授权",
   // src/pages/tool/WorkspaceSetupPage.tsx
   pages_tool_WorkspaceSetupPage_096: "导入干员数据失败，请稍后重试",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_097: "干员数据已通过校验并导入。",
+  pages_tool_WorkspaceSetupPage_097: "干员数据已导入。",
   // src/pages/tool/optimize/useOptimizeWorkspace.ts
   pages_tool_optimize_useOptimizeWorkspace_001: "请填写配置名称。",
   // src/pages/tool/optimize/useOptimizeWorkspace.ts

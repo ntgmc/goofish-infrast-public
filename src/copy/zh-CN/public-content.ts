@@ -1,4 +1,12 @@
 export const publicContentCopy = {
+  pricing_comparison_recompute: '基于已有排班重算',
+  legacy_recompute_feature: '个人增量重算',
+  legacy_recompute_summaries: {
+    single_account_monthly: '30 天内不限次数生成排班和增量重算，任务优先处理。支持 MAA JSON 导出、完整计算数据下载和高级分析。',
+    single_account_half_year: '90 天内不限次数生成排班和增量重算，任务优先处理。支持 MAA JSON 导出、完整计算数据下载和高级分析。',
+    single_account_annual: '365 天内不限次数生成排班和增量重算，任务优先处理。支持 MAA JSON 导出、完整计算数据下载和高级分析。',
+    single_account_lifetime: '长期不限次数生成排班和增量重算，任务优先处理。支持配置切换、MAA JSON 导出、完整计算数据下载、高级分析、练度建议和自定义配置。',
+  },
   pricing_comparison_presets: '基建预设',
   pricing_comparison_skland: '森空岛扫码导入',
   legacy_free_skland_comparison: '✅ 扫码绑定 UID，导入干员与练度',

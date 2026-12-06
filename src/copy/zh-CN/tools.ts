@@ -220,11 +220,11 @@ export const toolsCopy = {
   // src/pages/DepotValuePage.tsx
   pages_DepotValuePage_029: "正在读取...",
   // src/pages/DepotValuePage.tsx
-  pages_DepotValuePage_030: "重新绑定并分析",
+  pages_DepotValuePage_030: "重新授权并分析",
   // src/pages/DepotValuePage.tsx
   pages_DepotValuePage_031: "使用森空岛库存",
   // src/pages/DepotValuePage.tsx
-  pages_DepotValuePage_032: "当前选择的森空岛凭据已失效。请重新绑定后再读取仓库库存。",
+  pages_DepotValuePage_032: "森空岛授权已失效，请重新授权后读取仓库库存。",
   // src/pages/DepotValuePage.tsx
   pages_DepotValuePage_033: "正在准备账号...",
   // src/pages/DepotValuePage.tsx

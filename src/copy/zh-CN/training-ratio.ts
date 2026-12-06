@@ -1,7 +1,7 @@
 export const trainingRatioCopy = {
   title: '钱书平衡建议',
   description: '选择培养目标，结合当前练度和库存，安排接下来需要的钱与经验。',
-  goals: '培养目标', goalsHint: '按已持有干员计算；已完成的等级和模组不再重复计费。',
+  goals: '培养目标', goalsHint: '按已持有干员计算，已完成的等级和模组不计入需求。',
   rarities: { low: '一至三星', four: '四星', five: '五星', six: '六星' },
   goalChoices: { none: '不练', practical: '实用等级', max: '精二满级', lowMax: '满级' },
   practicalLevels: { four: '精二 40 级', five: '精二 50 级', six: '精二 60 级' },

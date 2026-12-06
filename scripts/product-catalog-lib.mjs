@@ -90,7 +90,7 @@ export function renderPrice(value) {
 | --- | ---: | --- | --- |
 ${publicSkus.map(([, sku]) => `| ${tableCell(sku.label)} | ${tableCell(formatPublicPrice(sku))} | ${tableCell(sku.summary)} | ${tableCell(sku.audience)} |`).join('\n')}
 | ${tableCell(metered.personal.label)} | ${personalPoints} 积分/成功主排班 | 高级版单次结果，不含场景对比 | 偶尔排班、按次付费的个人用户 |
-| 个人增量重算 | ${incrementalPoints} 积分/成功重算 | 绑定同一 UID 的已有成功结果，用于练度提高或新增干员后的重新优化 | 已有方案、只需跟进干员数据变化的个人用户 |
+| 基于已有排班重算 | ${incrementalPoints} 积分/成功重算 | 绑定同一 UID 的已有成功结果，用于练度提高或新增干员后的重新优化 | 已有方案、只需跟进干员数据变化的个人用户 |
 | 场景对比包 | ${scenarioPoints} 积分/成功对比 | 一次最多比较 3 个额外基建配置，输出效率指标、差距与适用条件 | 想比较多种基建配置但不需要长期权益的用户 |
 | ${tableCell(metered.commercial.label)} | ${commercialLowest} 到 ${commercialHighest} 积分/成功主排班 | 标价 ${metered.commercial.list_price_points} 积分，累计等级自动折扣 | 已获授权处理多个 UID 的服务商 |
 
@@ -104,12 +104,12 @@ ${publicSkus.map(([, sku]) => `| ${tableCell(sku.label)} | ${tableCell(formatPub
 ## 排班与重算
 
 - 完整个人排班：根据当前干员和配置生成一份可直接使用的新轮换方案。
-- 个人增量重算：绑定同一档案的已有成功结果，重新计算并生成一份完整的新排班；付费 CDK 已包含，个人按次档案按成功任务计费。
+- 基于已有排班重算：绑定同一档案的已有成功结果，重新计算并生成一份完整的新排班；付费 CDK 已包含，个人按次档案按成功任务计费。
 
 ## 按次排班规则
 
 - ${metered.personal.label}档案每个网站账号终身最多 1 个，每次成功主排班扣除 ${metered.personal.main_schedule_points} 积分（约 10 元）。
-- 个人增量重算每次成功扣除 ${incrementalPoints} 积分（约 7 元），须使用同一档案的一份已有成功结果作为参考。当前版本会重新执行完整计算。
+- 基于已有排班重算每次成功扣除 ${incrementalPoints} 积分（约 7 元），须使用同一档案的一份已有成功结果作为参考。当前版本会重新执行完整计算。
 - 场景对比包每次成功扣除 ${scenarioPoints} 积分（约 3 元），一次最多提交 3 个额外基建配置；已有场景券仍可替代积分包且不会重复消耗。
 - ${metered.commercial.label}标价 ${metered.commercial.list_price_points} 积分。Lv1 到 Lv4 实扣依次为 ${commercialCharges.join(' / ')} 积分，最低价不低于个人按次价。
 - 提交后暂扣所需积分，排班成功生成并保存后才正式扣除。失败、取消、等待过期或最终无法完成时，暂扣积分会退回。
@@ -126,7 +126,7 @@ ${publicSkus.map(([, sku]) => `| ${tableCell(sku.label)} | ${tableCell(formatPub
 ## 单账号卡账号规则
 
 - 完整个人排班：30 天、90 天和 365 天卡均可在有效期内不限次数生成，终身卡可长期不限次数生成。
-- 个人增量重算：所有有效付费 CDK 均已包含，绑定同一档案的已有成功结果后即可不限次数使用。
+- 基于已有排班重算：所有有效付费 CDK 均已包含，绑定同一档案的已有成功结果后即可不限次数使用。
 - 场景对比额度：30 天卡 ${scenarioQuotas.month} 次、90 天卡 ${scenarioQuotas.half_year} 次、365 天卡 ${scenarioQuotas.year} 次，终身卡无限；每次最多提交 3 个额外基建配置。周期卡额度用完后不能继续提交场景对比，个人按次档案可购买 ${scenarioPoints} 积分场景对比包。
 
 ${value.policies.public_disclosures.map((line) => `- ${line}`).join('\n')}

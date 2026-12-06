@@ -46,7 +46,7 @@ async function prepareSource(info: { mtimeMs: number; size: number }) {
     }
   }
   const prepared = prepareRecommendations(catalog, homeworks())
-  if (missingDates) catalog.warnings.push('部分作业缺少发布时间，暂不参与推荐；请重新导入作业数据或等待同步补齐。')
+  if (missingDates) catalog.warnings.push('部分作业缺少发布时间，暂未纳入推荐，请稍后刷新。')
   const after = await stat(prtsSnapshotPath())
   if (after.mtimeMs !== info.mtimeMs || after.size !== info.size) throw new Error('Public snapshot changed while building evidence')
   return { catalog, prepared }

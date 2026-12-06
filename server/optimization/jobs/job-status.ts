@@ -31,7 +31,7 @@ import { optimizationFeature } from '../../feature-data-projection'
 export async function submitOptimizationJob(req: Request): Promise<Response> {
   const lifecycleState = getServiceLifecycleState();
   if (lifecycleState === 'draining' || lifecycleState === 'stopped') {
-    const response = jsonResponse({ error: '服务正在重启或排空任务，请稍后重试。', code: 'service_draining' }, 503)
+    const response = jsonResponse({ error: '排班服务正在维护，请稍后重试。', code: 'service_draining' }, 503)
     response.headers.set('Retry-After', '60')
     return response
   }
