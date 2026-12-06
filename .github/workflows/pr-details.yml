@@ -1,24 +1,22 @@
 name: PR Details
 
 on:
-  pull_request_target:
-    types:
-      - opened
-      - reopened
-      - synchronize
-      - ready_for_review
+  workflow_run:
+    workflows: [Quality Checks]
+    types: [completed]
 
 permissions:
   contents: read
   pull-requests: write
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  group: ${{ github.workflow }}-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
   cancel-in-progress: true
 
 jobs:
   update-pr-details:
     name: Update PR Details
+    if: github.event.workflow_run.event == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -28,8 +26,19 @@ jobs:
           script: |
             const markerStart = '<!-- pr-details:start -->';
             const markerEnd = '<!-- pr-details:end -->';
-            const pr = context.payload.pull_request;
             const { owner, repo } = context.repo;
+            const run = context.payload.workflow_run;
+            const pullRequests = await github.paginate(github.rest.repos.listPullRequestsAssociatedWithCommit, {
+              owner,
+              repo,
+              commit_sha: run.head_sha,
+              per_page: 100,
+            });
+            const pr = pullRequests.find((entry) => entry.state === 'open' && entry.head.sha === run.head_sha);
+            if (!pr) {
+              core.info('No open pull request matches this workflow commit.');
+              return;
+            }
             const pull_number = pr.number;
 
             const commits = await github.paginate(github.rest.pulls.listCommits, {

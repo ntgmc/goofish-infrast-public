@@ -86,9 +86,7 @@ describe('CompactHeaderMenu', () => {
 
     const menu = screen.getByRole('menu')
     expect(menu).toBeVisible()
-    expect(menu).toHaveStyle({
-      maxHeight: 'min(32rem, calc(100dvh - 5rem), var(--radix-dropdown-menu-content-available-height))',
-    })
+    expect(menu.style.maxHeight).toBe('min(32rem, calc(100dvh - 5rem), var(--radix-dropdown-menu-content-available-height))')
     expect(menu.closest('[data-radix-popper-content-wrapper]')).toHaveStyle({ position: 'fixed' })
     expect(document.body.style.pointerEvents).toBe('')
     expect(document.body.style.overflow).toBe('')

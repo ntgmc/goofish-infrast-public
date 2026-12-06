@@ -5,6 +5,7 @@ import { VALIDATION_JOBS } from './ci-validation-reuse.mjs'
 
 const quality = normalize(await readFile('.github/workflows/quality-checks.yml', 'utf8'))
 const security = normalize(await readFile('.github/workflows/security-analysis.yml', 'utf8'))
+const prDetails = normalize(await readFile('.github/workflows/pr-details.yml', 'utf8'))
 
 test('keeps generation, relevance, release, and migrated-data checks in the quality workflow', () => {
   for (const command of [
@@ -75,6 +76,51 @@ test('builds fresh SHA-bound release artifacts alongside validation on pushes an
   assert.match(release, /run: pnpm run build/)
   assert.doesNotMatch(release, /pnpm run check:public-export/)
 })
+
+test('updates PR details from checked API metadata without checking out contribution code', async () => {
+  assert.match(prDetails, /workflow_run:\n {4}workflows: \[Quality Checks\]/)
+  assert.match(prDetails, /if: github\.event\.workflow_run\.event == 'pull_request'/)
+  assert.doesNotMatch(prDetails, /pull_request_target:|actions\/checkout|download-artifact/)
+  const updates = await runPrDetails([{ number: 12, state: 'open', head: { sha: 'checked-head' }, body: 'Maintainer notes.' }])
+  assert.equal(updates.length, 1)
+  assert.equal(updates[0].pull_number, 12)
+  assert.match(updates[0].body, /^Maintainer notes\./)
+  assert.ok(updates[0].body.includes('fix: preserve \\| status'))
+})
+
+test('leaves closed pull requests and newer unchecked heads unchanged', async () => {
+  assert.deepEqual(await runPrDetails([
+    { number: 12, state: 'closed', head: { sha: 'checked-head' } },
+    { number: 13, state: 'open', head: { sha: 'newer-head' } },
+  ]), [])
+})
+
+async function runPrDetails(pullRequests) {
+  const updates = []
+  const listPullRequests = () => {}
+  const listCommits = () => {}
+  const github = {
+    rest: {
+      repos: { listPullRequestsAssociatedWithCommit: listPullRequests },
+      pulls: { listCommits, update: async (value) => updates.push(value) },
+    },
+    paginate: async (method, params) => {
+      if (method === listPullRequests) {
+        assert.equal(params.commit_sha, 'checked-head')
+        return pullRequests
+      }
+      assert.equal(method, listCommits)
+      return [{ sha: 'checked-head', commit: { message: 'fix: preserve | status' } }]
+    },
+  }
+  const script = prDetails.split('          script: |\n')[1].replace(/^ {12}/gm, '')
+  const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor
+  await new AsyncFunction('github', 'context', 'core', script)(github, {
+    repo: { owner: 'owner', repo: 'public' },
+    payload: { workflow_run: { head_sha: 'checked-head' } },
+  }, { info() {} })
+  return updates
+}
 
 function job(id) {
   const block = quality.split(`\n  ${id}:\n`)[1]
