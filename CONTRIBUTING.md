@@ -10,6 +10,10 @@ or OptimizerPort contract.
 3. Choose tests and run the required checks in [agent validation](docs/agent-validation.md).
 4. Submit a pull request explaining the resulting behavior and validation.
 
+After a pull request's Quality Checks workflow finishes, PR Details updates its
+commit summary if the pull request is still open at the checked commit. This
+metadata workflow reads GitHub API data without checking out contribution code.
+
 Contributions are submitted under Apache License 2.0. The [documentation index](docs/README.md)
 routes product, feature, integration and deployment work to its topic guide.
 

@@ -107,7 +107,7 @@ describe('PostgreSQL optimization job read projections', () => {
       expect(entry.job.payload_json).toEqual({
         kind: null,
         estimate: payload.estimate,
-        request: { include_upgrade_suggestions: false, upgrade_suggestions_allowed: false, manual_schedule: false, manual_schedule_purpose: null },
+        request: { include_upgrade_suggestions: false, upgrade_suggestions_allowed: false },
         effectiveConfig: { schedule_mode: 'maa', Fiammetta: { enable: null } },
       })
       const fullJob = await store.getJob(job.id)
