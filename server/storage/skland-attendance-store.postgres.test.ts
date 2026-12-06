@@ -430,7 +430,7 @@ describe('attendance real storage and execution', () => {
     await executeAttendance(user.id, profile.id, 'automatic')
     expect(endfieldSign).toHaveBeenCalledTimes(attempts)
     await configureEndfieldAttendance(user.id, profile.id, false)
-    expect((await status()).endfield.today).toMatchObject({ state: 'unknown', retry_at: null })
+    expect((await status()).endfield.today).toMatchObject({ state: 'failed', retry_at: null, diagnostic: { uncertain: false } })
   })
   it.each([429, 503])('stops both games when upstream %s requires a longer wait', async (httpStatus) => {
     endfieldRoles.mockResolvedValue([endfieldRole])
