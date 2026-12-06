@@ -1143,7 +1143,7 @@ describe('V2 results-first workspace', () => {
     expect(dialog.querySelector('input, select, textarea')).not.toBeNull()
     await user.click(document.querySelector('[data-slot="dialog-overlay"]')!)
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    expect(screen.getByTestId('route-location')).not.toHaveTextContent('panel=')
+    await waitFor(() => expect(screen.getByTestId('route-location')).not.toHaveTextContent('panel='))
     expect(session.setConfigOverride).not.toHaveBeenCalled()
     expect(workflow.handleGenerate).not.toHaveBeenCalled()
   })
