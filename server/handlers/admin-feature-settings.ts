@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto'
+import { query } from '../storage/postgres'
 import { computeEffectiveSiteFeatures, MODEL_FEATURES } from '../../src/lib/site-features'
 import { aiConfigurationIssues } from '../../src/lib/ai-settings'
 import { getAdminAiSettings } from '../storage/ai-settings-store'
@@ -25,8 +27,14 @@ export default async function adminFeatureSettingsHandler(req: Request): Promise
       const ai = await getAdminAiSettings()
       if (aiConfigurationIssues(ai.settings, ai.has_api_key).length) return jsonResponse({ error: '请先在 AI 服务中完成连接、密钥和计价配置。', code: 'ai_settings_incomplete' }, 400)
     }
-    const { features, expected_revision, pause_notices } = parsed.data
-    return settingsResponse(await saveSiteFeatureSettings(features, expected_revision, pause_notices))
+    const { features, expected_revision, pause_notices, rollouts, reason } = parsed.data
+    const members = [...new Set(Object.values(rollouts ?? {}).flatMap((rollout) => rollout.user_ids))]
+    if (members.length) {
+      const users = await query<{ id: string }>('select id from user_accounts where id = any($1::text[])', [members])
+      if (users.rows.length !== members.length) return jsonResponse({ error: '灰度名单包含已删除或不存在的账号，请重新选择。', code: 'rollout_user_not_found' }, 400)
+    }
+    return settingsResponse(await saveSiteFeatureSettings(features, expected_revision, pause_notices, rollouts,
+      { actorUsername: authentication.username, reason, requestId: req.headers.get('x-request-id')?.trim() || randomUUID() }))
   } catch (error) {
     if (error instanceof SettingsConflictError) return settingsConflictResponse()
     throw error

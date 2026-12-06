@@ -28,6 +28,8 @@ import type { PersonalDataExportV4 } from '../../src/lib/types'
 
 const MAX_PERSONAL_DATA_EXPORT_BYTES = 16 * 1024 * 1024
 import { PERSONAL_DATA_EXPORT_COVERAGE } from '../personal-data-export'
+import { currentFeatureAccess } from '../feature-access'
+import { projectFeatureDataExport } from '../feature-data-projection'
 
 export default async function accountDataHandler(req: Request): Promise<Response> {
   try {
@@ -104,6 +106,7 @@ async function exportData(userId: string): Promise<Response> {
     sklandSnapshots,
     aiExplanations,
     aiUsage,
+    aiPromptTrials,
   ] = await Promise.all([
     getUserById(userId),
     listProfileWorkspaces(profileIds),
@@ -115,6 +118,10 @@ async function exportData(userId: string): Promise<Response> {
     ),
     query(
       `select id, status, owner_key, profile_id, billing_user_id, source, result_json,
+              case when source = 'scenario_comparison' then 'scenario_comparison'
+                when payload_json #>> '{request,manual_schedule_purpose}' = 'comparison' then 'schedule_comparison'
+                when payload_json #> '{request,manual_schedule}' is not null and payload_json #> '{request,manual_schedule}' <> 'null'::jsonb then 'manual_schedule'
+                else 'schedule_generation' end as feature_key,
               error_message, failure_kind, public_error_code, created_at, started_at, finished_at, updated_at
          from optimize_jobs
         where billing_user_id = $1 or profile_id = any($2::text[]) or owner_key = any($3::text[])
@@ -263,6 +270,8 @@ async function exportData(userId: string): Promise<Response> {
     query('select uid, version::text, record_json, updated_at from skland_snapshots where user_id = $1 order by uid', [userId]),
     query('select profile_id, result_id, explanation, created_at from ai_schedule_explanations where user_id = $1 order by created_at', [userId]),
     query('select id, status, credit_service, points_amount::text, created_at from ai_schedule_usage where user_id = $1 order by created_at', [userId]),
+    query(`select trial.profile_id, trial.result_id, trial.task, trial.response_json, usage.status, usage.created_at
+      from ai_prompt_trials trial join ai_schedule_usage usage on usage.id = trial.attempt_id where trial.user_id = $1 order by usage.created_at`, [userId]),
   ])
 
   const safeProfiles = profiles.map((profile) => {
@@ -304,6 +313,7 @@ async function exportData(userId: string): Promise<Response> {
     optimization_results: profileIds.flatMap((profileId) => optimizationResultsByProfile.get(profileId) ?? []),
     ai_schedule_explanations: aiExplanations.rows,
     ai_schedule_usage: aiUsage.rows,
+    ai_prompt_trials: aiPromptTrials.rows,
     legacy_workspace: legacyWorkspace.rows[0]?.record_json ?? null,
     usage_events: usage.rows.map((row) => row.record_json),
     optimize_jobs: jobs.rows,
@@ -355,7 +365,8 @@ async function exportData(userId: string): Promise<Response> {
     deletion_request: deletion.rows[0] ?? null,
   } satisfies PersonalDataExportV4
 
-  const serialized = JSON.stringify(body, null, 2)
+  const access = await currentFeatureAccess(userId)
+  const serialized = JSON.stringify(access ? projectFeatureDataExport(body, access) : body, null, 2)
   if (Buffer.byteLength(serialized, 'utf8') > MAX_PERSONAL_DATA_EXPORT_BYTES) {
     return jsonResponse({
       error: '个人数据导出超过单次下载上限，请联系管理员分批处理。',

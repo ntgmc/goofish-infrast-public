@@ -34,6 +34,7 @@ vi.mock('./entitlements', async (original) => ({
   ...await original<typeof import('./entitlements')>(), recordScheduleGenerate: vi.fn(async () => undefined),
 }))
 import { prepareOptimizeJob } from './prepare-job'
+import { withFeatureAccount } from '../../feature-access'
 
 const operators: LicenseOperator[] = ['芬', '克洛丝'].map((name) => ({
   id: name, name, own: true, elite: 1, rarity: 3,
@@ -72,6 +73,18 @@ describe('manual schedule admission', () => {
       if (!result.ok) throw new Error('Expected scheduling admission')
       expect(result.prepared.billing).toBeUndefined()
     }
+  })
+
+  it('enforces the daily-shift audience on direct submissions before admitting work', async () => {
+    mocks.features.mockResolvedValue({ ...DEFAULT_SITE_FEATURE_SETTINGS,
+      features: { ...DEFAULT_SITE_FEATURE_SETTINGS.features, one_shift_per_day: true }, rollouts: { one_shift_per_day: { mode: 'selected', user_ids: ['user-1'] } } })
+    const denied = await withFeatureAccount('other', () => prepareOptimizeJob(request({ manualSchedule: undefined, config: { ...config, shift_hours: [24, 24, 24] } })))
+    expect(denied.ok).toBe(false)
+    if (denied.ok) throw new Error('Expected audience rejection')
+    expect(denied.response.status).toBe(403)
+    expect(mocks.profile).not.toHaveBeenCalled()
+    const allowed = await withFeatureAccount('user-1', () => prepareOptimizeJob(request({ manualSchedule: undefined, config: { ...config, shift_hours: [24, 24, 24] } })))
+    expect(allowed.ok).toBe(true)
   })
 
   it('rejects obsolete point confirmations before creating a billable schedule', async () => {

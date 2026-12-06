@@ -1,18 +1,21 @@
 import { attendanceComplete, attendanceDay, attendanceDayStart, type AttendanceStatus, type AttendanceGame, type AttendanceRoleResult, type AttendanceDay } from '../src/lib/skland-attendance'
 import { resolveProfileAuthorization } from './handlers/profile-authorization'
 import { decryptSklandCredential, SklandClient, SklandClientError } from './handlers/skland-client'
-import { AttendanceError, attendanceAvailability, attendanceEligibility, attendanceRetryAt, attendanceScheduledAt, readAttendanceResult, readAttendanceStatus, readEndfieldAttendanceResult, readEndfieldAttendanceStatus } from './skland-attendance-policy'
+import { AttendanceError, attendanceAccess, attendanceAvailability, attendanceEligibility, attendanceRetryAt, attendanceScheduledAt, readAttendanceResult, readAttendanceStatus, readEndfieldAttendanceResult, readEndfieldAttendanceStatus } from './skland-attendance-policy'
 import { attendanceProfile, ensureAttendanceSettings, notifyAttendance, pauseAttendance, readAttendanceDays, readAttendanceSettings } from './storage/skland-attendance-store'
 import { query, withPostgresAdvisoryLock, withTransaction } from './storage/postgres'
 import { ensureDatabaseSchema } from './storage/schema'
 import type { UserGameAccountRecord } from './storage/user-store'
+import { AttendanceAttemptError, attendanceMustWait, runAttendanceAttempt } from './skland-attendance-attempt'
+import { getSklandRegionOptions } from './skland-transport'
 
-type Source = 'automatic' | 'manual' | 'admin'
+type Source = 'automatic' | 'manual' | 'admin' | 'check'
 export async function getAttendanceStatus(userId: string, profileId: string, now = new Date()): Promise<AttendanceStatus> {
   await ensureDatabaseSchema()
   const profile = await attendanceProfile(userId, profileId)
   const uid = profile?.skland_binding?.uid
   if (!profile || !uid) throw new AttendanceError('请先为当前档案绑定森空岛角色。', 400)
+  if (!await attendanceAccess(profile)) throw new AttendanceError('该功能当前未向此账号开放。', 403)
   const [settings, history, endfieldHistory, eligibility, availability] = await Promise.all([readAttendanceSettings(userId, uid), readAttendanceDays(userId, uid, now), readAttendanceDays(userId, uid, now, 'endfield'), attendanceEligibility(profile), attendanceAvailability(profile)])
   const today = history.find((row) => row.day === attendanceDay(now)) ?? null
   const endfieldToday = endfieldHistory.find((row) => row.day === attendanceDay(now)) ?? null
@@ -46,7 +49,7 @@ export async function configureAttendance(userId: string, profileId: string, ena
       on conflict(user_id,uid) do update set profile_id=case when $4 then $3 else skland_attendance_settings.profile_id end,enabled=$4,
       requires_confirmation=false,pause_reason=null,issue_since=null,enabled_at=case when $4 then now() else skland_attendance_settings.enabled_at end,
       endfield_enabled=$5,endfield_enabled_at=case when $5 then coalesce(skland_attendance_settings.endfield_enabled_at,now()) end,updated_at=now()`, [userId, uid, profileId, enabled, enabled && endfieldEnabled])
-    if (!enabled) await client.query("update skland_attendance_days set state='failed',retry_at=null,error='自动签到已关闭，可手动重试。' where user_id=$1 and uid=$2 and day=$3 and state='retrying'", [userId, uid, attendanceDay()])
+    if (!enabled) await client.query("update skland_attendance_days set state=case when diagnostic_json->>'uncertain'='true' then 'unknown' else 'failed' end,retry_at=null,error='自动签到已关闭，可手动核实或重试。' where user_id=$1 and uid=$2 and day=$3 and state='retrying'", [userId, uid, attendanceDay()])
   })
 }
 export async function configureEndfieldAttendance(userId: string, profileId: string, enabled: boolean): Promise<void> {
@@ -59,7 +62,7 @@ export async function configureEndfieldAttendance(userId: string, profileId: str
     const changed = await client.query(`update skland_attendance_settings set endfield_enabled=$3,endfield_enabled_at=case when $3 then coalesce(endfield_enabled_at,now()) end,updated_at=now()
       where user_id=$1 and uid=$2 and enabled and (not $3 or profile_id=$4 and not requires_confirmation) returning uid`, [userId, uid, enabled, profileId])
     if (!changed.rowCount) throw new AttendanceError('请先开启当前档案的自动签到。')
-    if (!enabled) await client.query("update skland_attendance_days set state='failed',retry_at=null,error='终末地自动签到已关闭，可手动重试。' where user_id=$1 and uid=$2 and game='endfield' and day=$3 and state='retrying'", [userId, uid, attendanceDay()])
+    if (!enabled) await client.query("update skland_attendance_days set state=case when diagnostic_json->>'uncertain'='true' then 'unknown' else 'failed' end,retry_at=null,error='终末地自动签到已关闭，可手动核实或重试。' where user_id=$1 and uid=$2 and game='endfield' and day=$3 and state='retrying'", [userId, uid, attendanceDay()])
   })
 }
 export async function executeAttendance(userId: string, profileId: string, source: Source, now = new Date()): Promise<void> {
@@ -72,7 +75,7 @@ export async function executeAttendance(userId: string, profileId: string, sourc
     const current = await validateExecution(userId, profileId, uid, source)
     const day = attendanceDay(now)
     const settings = await readAttendanceSettings(userId, uid)
-    const games: AttendanceGame[] = source === 'manual' || settings?.endfield_enabled ? ['arknights', 'endfield'] : ['arknights']
+    const games: AttendanceGame[] = source === 'manual' || source === 'check' || settings?.endfield_enabled ? ['arknights', 'endfield'] : ['arknights']
     const pending: Array<{ game: AttendanceGame; previous: AttendanceDay | undefined }> = []
     for (const game of games) {
       const previous = (await readAttendanceDays(userId, uid, now, game)).find((row) => row.day === day)
@@ -93,11 +96,13 @@ export async function executeAttendance(userId: string, profileId: string, sourc
         client ??= new SklandClient(decryptSklandCredential(current.skland_binding!.encrypted_cred), current.skland_binding!.region)
         const result = game === 'endfield' ? await executeEndfieldAttendance(client, userId, uid, day, current, source, previous?.roles ?? [])
           : await executeArknightsAttendance(client, userId, uid, day, current, source)
-        await query(`update skland_attendance_days set state=$4,finished_at=now(),retry_at=null,error=null,awards_json=$5::jsonb where user_id=$1 and uid=$2 and day=$3 and game=$6`, [userId, uid, day, result.skipped ? 'skipped' : result.already ? 'already' : 'success', result.awards ? JSON.stringify(result.awards) : null, game])
+        const checkedUnsigned = source === 'check' && !result.already && !result.skipped
+        const state = result.skipped ? 'skipped' : result.already ? 'already' : checkedUnsigned ? previous?.retry_at ? 'retrying' : 'pending' : 'success'
+        await query(`update skland_attendance_days set state=$4,finished_at=now(),retry_at=case when $7 then retry_at end,error=$8,awards_json=$5::jsonb,diagnostic_json=$9::jsonb where user_id=$1 and uid=$2 and day=$3 and game=$6`, [userId, uid, day, state, result.awards ? JSON.stringify(result.awards) : null, game, checkedUnsigned, checkedUnsigned ? '森空岛尚无今日签到记录，可点击“立即签到”。' : null, result.diagnostic ? JSON.stringify(result.diagnostic) : null])
         await query('update skland_attendance_settings set pause_reason=null,issue_since=null where user_id=$1 and uid=$2 and profile_id=$3 and enabled and not requires_confirmation', [userId, uid, profileId])
       } catch (error) {
         await recordFailure(userId, uid, day, current, source, error, now, game)
-        if (error instanceof SklandClientError && (error.httpStatus === 429 || (error.retryAfterMs ?? 0) > 60_000)) break
+        if (attendanceMustWait(error)) break
       }
     }
   })
@@ -108,40 +113,38 @@ async function validateBeforePost(userId: string, uid: string, day: string, prof
   if (latest.skland_binding!.encrypted_cred !== profile.skland_binding!.encrypted_cred) throw new AttendanceError('授权已更新，请稍后重试。')
 }
 async function executeArknightsAttendance(client: SklandClient, userId: string, uid: string, day: string, profile: UserGameAccountRecord, source: Source) {
-  let result = readAttendanceStatus(await client.getAttendance(uid), day)
-  if (!result.already) {
-    await validateBeforePost(userId, uid, day, profile, source, 'arknights')
-    result = readAttendanceResult(await client.attend(uid))
-  }
+  const result = await runAttendanceAttempt(() => client.getAttendance(uid).then((value) => readAttendanceStatus(value, day)),
+    source === 'check' ? null : () => client.attend(uid).then(readAttendanceResult),
+    () => validateBeforePost(userId, uid, day, profile, source, 'arknights'), profile.skland_binding!.region ?? getSklandRegionOptions().default_region)
   return { ...result, skipped: false }
 }
 async function executeEndfieldAttendance(client: SklandClient, userId: string, uid: string, day: string, profile: UserGameAccountRecord, source: Source, previous: AttendanceRoleResult[]) {
-  const roles = await client.getEndfieldRoles()
+  const region = profile.skland_binding!.region ?? getSklandRegionOptions().default_region
+  const roles = await client.getEndfieldRoles().catch((error) => { throw new AttendanceAttemptError(error, 'roles', region, true) })
   const results: AttendanceRoleResult[] = []
   let failure: unknown
   for (const role of roles) {
-    const completed = previous.find((entry) => entry.gameId === role.gameId && entry.roleId === role.roleId && entry.serverId === role.serverId && entry.state !== 'failed')
+    const completed = previous.find((entry) => entry.gameId === role.gameId && entry.roleId === role.roleId && entry.serverId === role.serverId && (entry.state === 'success' || entry.state === 'already'))
     if (completed) results.push(completed)
     else {
       try {
         await validateBeforePost(userId, uid, day, profile, source, 'endfield')
-        let result = readEndfieldAttendanceStatus(await client.getEndfieldAttendance(role))
-        if (!result.already) {
-          await validateBeforePost(userId, uid, day, profile, source, 'endfield')
-          result = readEndfieldAttendanceResult(await client.attendEndfield(role))
-        }
-        results.push({ ...role, state: result.already ? 'already' : 'success', awards: result.awards, error: null })
+        const result = await runAttendanceAttempt(() => client.getEndfieldAttendance(role).then(readEndfieldAttendanceStatus),
+          source === 'check' ? null : () => client.attendEndfield(role).then(readEndfieldAttendanceResult),
+          () => validateBeforePost(userId, uid, day, profile, source, 'endfield'), region)
+        results.push({ ...role, state: result.already ? 'already' : source === 'check' ? 'pending' : 'success', awards: result.awards, error: null, diagnostic: result.diagnostic ?? null })
       } catch (error) {
         failure = error
-        results.push({ ...role, state: 'failed', awards: null, error: error instanceof SklandClientError && error.code === 'account_action_required' ? error.message : '本角色签到未完成，请稍后重试。' })
+        results.push({ ...role, state: error instanceof AttendanceAttemptError && error.uncertain ? 'unknown' : 'failed', awards: null, error: error instanceof AttendanceAttemptError || error instanceof AttendanceError ? error.message : '本角色签到状态未确认，请稍后核实。', diagnostic: error instanceof AttendanceAttemptError ? error.diagnostic : null })
       }
     }
     await query("update skland_attendance_days set roles_json=$4::jsonb where user_id=$1 and uid=$2 and day=$3 and game='endfield'", [userId, uid, day, JSON.stringify(results)])
-    if (failure instanceof AttendanceError || failure instanceof SklandClientError && (failure.code !== 'request_failed' || failure.httpStatus === 429 || (failure.retryAfterMs ?? 0) > 60_000)) break
+    const cause = failure instanceof AttendanceAttemptError ? failure.retryError : failure
+    if (cause instanceof AttendanceError || cause instanceof SklandClientError && cause.code !== 'request_failed' || attendanceMustWait(failure)) break
   }
   if (failure) throw failure
   if (!roles.length) await query("update skland_attendance_days set roles_json='[]'::jsonb where user_id=$1 and uid=$2 and day=$3 and game='endfield'", [userId, uid, day])
-  return { skipped: roles.length === 0, already: results.length > 0 && results.every((entry) => entry.state === 'already'), awards: results.flatMap((entry) => entry.awards ?? []) }
+  return { skipped: roles.length === 0, already: results.length > 0 && results.every((entry) => entry.state === 'already' || source === 'check' && entry.state === 'success'), awards: results.length && results.every((entry) => entry.awards !== null) ? results.flatMap((entry) => entry.awards!) : null, diagnostic: results.find((entry) => entry.diagnostic)?.diagnostic ?? null }
 }
 async function validateExecution(userId: string, profileId: string, uid: string, source: Source, game: AttendanceGame = 'arknights'): Promise<UserGameAccountRecord> {
   const profile = await attendanceProfile(userId, profileId)
@@ -153,7 +156,7 @@ async function validateExecution(userId: string, profileId: string, uid: string,
   if (!authorization.ok) throw new AttendanceError(authorization.message)
   const availability = await attendanceAvailability(profile)
   if (!availability.available) throw new AttendanceError(availability.reason!)
-  if (source !== 'manual') {
+  if (source !== 'manual' && source !== 'check') {
     const settings = await readAttendanceSettings(userId, uid)
     if (!settings?.enabled || settings.requires_confirmation || settings.profile_id !== profileId || game === 'endfield' && !settings.endfield_enabled) throw new AttendanceError('自动签到未开启，请确认当前执行档案。')
     const eligibility = await attendanceEligibility(profile)
@@ -162,21 +165,24 @@ async function validateExecution(userId: string, profileId: string, uid: string,
   return profile
 }
 async function recordFailure(userId: string, uid: string, day: string, profile: UserGameAccountRecord, source: Source, error: unknown, now: Date, game: AttendanceGame): Promise<void> {
+  now = new Date(Math.max(now.getTime(), Date.now()))
   if (error instanceof AttendanceError) {
     await query(`update skland_attendance_days set state=$4,retry_at=null,error=$5,auto_attempts=greatest(0,auto_attempts-$6) where user_id=$1 and uid=$2 and day=$3 and game=$7`, [userId, uid, day, attendanceDay() === day ? 'pending' : 'missed', error.message, source === 'automatic' ? 1 : 0, game])
     return
   }
+  const attempt = error instanceof AttendanceAttemptError ? error : new AttendanceAttemptError(error, 'prepare', profile.skland_binding!.region ?? getSklandRegionOptions().default_region, true)
+  error = attempt.retryError
   const invalid = error instanceof SklandClientError && ['credential_invalid', 'credential_format_invalid'].includes(error.code)
-  const actionRequired = invalid || error instanceof SklandClientError && (error.code === 'account_action_required' || !!error.httpStatus && error.httpStatus >= 400 && error.httpStatus < 500 && error.httpStatus !== 429)
-  const message = invalid ? '森空岛授权已失效，请重新授权。' : actionRequired ? error instanceof Error ? error.message : '签到需要处理，请检查授权。' : '签到暂未完成，将在可用时重试。'
+  const actionRequired = invalid || error instanceof SklandClientError && error.code === 'account_action_required'
+  const message = actionRequired ? attempt.message : '签到暂未完成，将在可用时重试。'
   const delay = error instanceof SklandClientError ? error.retryAfterMs ?? 0 : 0
   await withTransaction(async (client) => {
     const row = (await client.query<{ auto_attempts: number; first_failure_at: string | null; retry_at: string | null }>('select auto_attempts,first_failure_at::text,retry_at::text from skland_attendance_days where user_id=$1 and uid=$2 and day=$3 and game=$4 for update', [userId, uid, day, game])).rows[0]!
     const first = row.first_failure_at ? Date.parse(row.first_failure_at) : now.getTime()
     const retry = actionRequired ? null : source === 'automatic' ? attendanceRetryAt(first, row.auto_attempts, now.getTime(), delay) : row.retry_at
-    const state = attendanceDay() !== day ? 'missed' : actionRequired ? 'needs_action' : retry ? 'retrying' : 'failed'
-    const detail = actionRequired ? message : retry ? '签到暂未完成，将在当天继续重试。' : source === 'automatic' ? '今日自动重试已结束，可稍后手动重试。' : '本次签到未完成，请稍后手动重试。'
-    await client.query(`update skland_attendance_days set state=$4,error=$5,retry_at=$6,first_failure_at=case when $7 then coalesce(first_failure_at,$8) else first_failure_at end where user_id=$1 and uid=$2 and day=$3 and game=$9`, [userId, uid, day, state, detail, retry, source === 'automatic', now.toISOString(), game])
+    const state = attendanceDay() !== day ? attempt.uncertain ? 'unknown' : 'missed' : actionRequired ? 'needs_action' : retry ? 'retrying' : attempt.uncertain ? 'unknown' : 'failed'
+    const detail = `${attempt.message}${actionRequired ? '' : retry ? '将在当天自动重试。' : source === 'automatic' ? '今日自动重试已结束，可手动核实。' : '请稍后核实或重试。'}`
+    await client.query(`update skland_attendance_days set state=$4,error=$5,retry_at=$6,diagnostic_json=$10::jsonb,first_failure_at=case when $7 then coalesce(first_failure_at,$8) else first_failure_at end where user_id=$1 and uid=$2 and day=$3 and game=$9`, [userId, uid, day, state, detail, retry, source === 'automatic', now.toISOString(), game, JSON.stringify(attempt.diagnostic)])
     await client.query('update skland_attendance_settings set retry_after=$3 where user_id=$1 and uid=$2', [userId, uid, new Date(now.getTime() + Math.max(60_000, delay)).toISOString()])
     if (invalid) await client.query(`update user_game_accounts set record_json=jsonb_set(record_json,'{skland_binding}',(record_json->'skland_binding') || $3::jsonb),updated_at=now()
       where user_id=$1 and id=$2 and record_json->'skland_binding'->>'encrypted_cred'=$4`, [userId, profile.id, JSON.stringify({ credential_status: 'invalid', credential_invalid_at: now.toISOString(), credential_invalid_reason: 'expired_or_revoked' }), profile.skland_binding!.encrypted_cred])

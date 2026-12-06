@@ -5,7 +5,8 @@ import { useAdminDraftQuery } from '../../../lib/admin-draft-query'
 import { ApiError } from '../../../lib/api-client'
 import { adminApiJson } from '../../../lib/admin-api-client'
 import type { AdminSiteFeatureSettingsV1, PausableSiteFeature, SiteFeatureKey } from '../../../lib/site-features'
-import { computeEffectiveSiteFeatures, FEATURE_PAUSE_NOTICE_LIMIT, isPausableSiteFeature, METERED_BILLING_AVAILABLE, normalizeSiteFeatureSettings, PAUSABLE_SITE_FEATURES } from '../../../lib/site-features'
+import FeatureRolloutField from './FeatureRolloutField'
+import { computeEffectiveSiteFeatures, MODEL_FEATURES, ROLLOUT_FEATURE_KEYS, FEATURE_PAUSE_NOTICE_LIMIT, isPausableSiteFeature, METERED_BILLING_AVAILABLE, normalizeSiteFeatureSettings, PAUSABLE_SITE_FEATURES } from '../../../lib/site-features'
 import { copy } from '../../../copy/index'
 import { SectionLoader } from '../../../components/SessionLoader'
 import { AdminToast } from '../shared/AdminToast'
@@ -31,12 +32,13 @@ export default function FeatureSettingsSection() {
   const [groupId, setGroupId] = useState('registration')
   const [settings, setSettings] = useState<AdminSiteFeatureSettingsV1 | null>(null)
   const [saving, setSaving] = useState(false)
+  const [reason, setReason] = useState('')
   const [dirty, setDirty] = useState(false)
   const [conflict, setConflict] = useState(false)
   const [writeError, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [invalidNotice, setInvalidNotice] = useState<PausableSiteFeature | null>(null)
-  const effective = settings ? computeEffectiveSiteFeatures(settings) : null
+  const effective = settings ? computeEffectiveSiteFeatures({ ...settings, rollouts: undefined }) : null
   const text = copy.features.admin_availability
 
   const applyResponse = useCallback((data: FeatureSettingsResponse) => {
@@ -46,6 +48,7 @@ export default function FeatureSettingsSection() {
     setInvalidNotice(null)
     setDirty(false)
     setConflict(false)
+    setReason('')
   }, [])
 
   const client = useQueryClient()
@@ -71,8 +74,28 @@ export default function FeatureSettingsSection() {
     setNotice(null)
   }
 
+  const rolloutField = (feature: SiteFeatureKey) => {
+    if (!settings || !ROLLOUT_FEATURE_KEYS.includes(feature as never)) return null
+    const blocked = (settings.rollouts?.[feature]?.mode === 'selected' ? settings.rollouts[feature].user_ids : []).filter((userId) => {
+      const available = computeEffectiveSiteFeatures({ ...settings, features: { ...settings.features, [feature]: true } }, userId)
+      return !available[feature] || MODEL_FEATURES.includes(feature as typeof MODEL_FEATURES[number]) && !available.ai_credits
+    })
+    return <><FeatureRolloutField feature={feature} rollout={settings.rollouts?.[feature]} disabled={saving} onChange={(rollout) => {
+      setSettings((current) => {
+        if (!current) return current
+        return { ...current, rollouts: { ...current.rollouts, [feature]: rollout } }
+      })
+      setDirty(true); setConflict(false); setNotice(null)
+    }} />{blocked.length > 0 && <p className="tool-notice" role="status">{copy.features.rollout.blocked_accounts(blocked.length)}</p>}</>
+  }
+
   const save = async () => {
     if (!settings) return
+    if (reason.trim().length < 2) {
+      setError(copy.features.rollout.reason_required)
+      document.getElementById('feature-change-reason')?.focus()
+      return
+    }
     const empty = PAUSABLE_SITE_FEATURES.find((feature) => settings.pause_notices?.[feature]?.trim() === '')
     if (empty) {
       setInvalidNotice(empty)
@@ -86,12 +109,12 @@ export default function FeatureSettingsSection() {
     try {
       const data = await adminApiJson<FeatureSettingsResponse>('/api/admin/feature-settings', {
         method: 'PUT',
-        json: { features: settings.features, expected_revision: settings.revision, ...(settings.pause_notices && { pause_notices: settings.pause_notices }) },
+        json: { features: settings.features, expected_revision: settings.revision, rollouts: settings.rollouts ?? {}, reason: reason.trim(), ...(settings.pause_notices && { pause_notices: settings.pause_notices }) },
         fallbackMessage: copy.features.admin_save_failed,
       })
       await query.write(data)
       applyResponse(data)
-      void client.invalidateQueries({ queryKey: SITE_FEATURE_QUERY_KEY, exact: true })
+      void client.invalidateQueries({ queryKey: SITE_FEATURE_QUERY_KEY })
       setNotice(copy.features.admin_saved)
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 409) {
@@ -147,7 +170,7 @@ export default function FeatureSettingsSection() {
               if (isPausableSiteFeature(feature)) {
                 const pauseNotice = settings.pause_notices?.[feature]
                 const mode = rawEnabled ? 'open' : pauseNotice === undefined ? 'hidden' : 'paused'
-                const availableIfOpen = rawEnabled ? effectiveEnabled : computeEffectiveSiteFeatures({ ...settings, features: { ...settings.features, [feature]: true } })[feature]
+                const availableIfOpen = rawEnabled ? effectiveEnabled : computeEffectiveSiteFeatures({ ...settings, rollouts: undefined, features: { ...settings.features, [feature]: true } })[feature]
                 const fieldId = `pause-notice-${feature}`
                 return <div key={feature} className="admin-feature-card" data-mode={mode}>
                   <div className="admin-feature-card-row">
@@ -168,6 +191,7 @@ export default function FeatureSettingsSection() {
                   </div>
                   {!availableIfOpen && mode !== 'hidden' && <p className="text-xs leading-5 text-ink-secondary">{mode === 'paused' ? text.inherited : copy.features.admin_raw_on_effective_off}</p>}
                   {feature === 'ai_schedule_explanation' && mode === 'paused' && !settings.features.schedule_explanation_avatar && <p className="text-xs leading-5 text-ink-secondary">{text.avatar_hidden}</p>}
+                  {rolloutField(feature)}
                   {mode === 'paused' && <div className="admin-feature-notice">
                     <label htmlFor={fieldId} className="text-xs font-semibold text-ink-primary">{text.notice_label(label)}</label>
                     <textarea id={fieldId} className="tool-field" rows={3} maxLength={FEATURE_PAUSE_NOTICE_LIMIT} required disabled={saving}
@@ -179,7 +203,7 @@ export default function FeatureSettingsSection() {
                 </div>
               }
               return (
-                <label key={feature} className="admin-feature-option">
+                <div key={feature} className="admin-feature-card"><label className="admin-feature-option flex items-start gap-3">
                   <input
                     type="checkbox"
                     name={feature}
@@ -195,13 +219,16 @@ export default function FeatureSettingsSection() {
                       {effectiveEnabled ? copy.features.admin_effective_on : rawEnabled ? copy.features.admin_raw_on_effective_off : copy.features.admin_effective_off}
                     </span>
                   </span>
-                </label>
+                </label>{rolloutField(feature)}</div>
               )
             })}
           </div>
         </section>
       ))}
 
+      <label className="grid max-w-2xl gap-2 text-sm" htmlFor="feature-change-reason"><span>{copy.features.rollout.reason}</span>
+        <input id="feature-change-reason" className="tool-field" value={reason} minLength={2} maxLength={500} required disabled={saving} onChange={(event) => setReason(event.currentTarget.value)} />
+      </label>
       <div className="admin-savebar"><span className="text-sm text-ink-muted">{dirty ? '有待保存的修改' : '已与线上配置同步'}</span>
         <button type="button" onClick={() => void save()} disabled={saving} className="tool-primary-action">
           {saving ? copy.features.admin_saving : copy.features.admin_save}

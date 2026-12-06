@@ -1688,6 +1688,10 @@ function memoryStorePlugin() {
   return {
     name: 'skland-handler-memory-store',
     setup(build) {
+      build.onResolve({ filter: /(^|[\\/])feature-settings-store(\.ts)?$/ }, () => ({ path: 'memory-feature-settings', namespace: 'skland-smoke' }))
+      build.onLoad({ filter: /^memory-feature-settings$/, namespace: 'skland-smoke' }, () => ({
+        contents: 'export async function getSiteFeatureSettings() { return { version: 1, features: {}, updated_at: null } }', loader: 'js',
+      }))
       build.onResolve({ filter: /(^|[\\/])user-store(\.ts)?$/ }, () => ({
         path: 'memory-user-store',
         namespace: 'skland-smoke',

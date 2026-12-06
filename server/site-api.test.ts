@@ -2,7 +2,7 @@ import { once } from 'node:events'
 import { request as httpRequest } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { DEFAULT_SITE_FEATURE_SETTINGS, computeEffectiveSiteFeatures } from '../src/lib/site-features'
+import { DEFAULT_SITE_FEATURE_SETTINGS, computeEffectiveSiteFeatures, computeFeatureAccess } from '../src/lib/site-features'
 import { cloneDefaultPublicContentSettings } from '../src/lib/public-content'
 
 const stores = vi.hoisted(() => ({ getSiteFeatureSettings: vi.fn(), getPublicContentSettings: vi.fn() }))
@@ -57,7 +57,8 @@ describe('Fastify public site routes through the real HTTP server', () => {
       const response = await fetch(`http://127.0.0.1:${port}${path}`)
       expect(response.status).toBe(200)
       expect(response.headers.get('X-Request-ID')).toBeTruthy()
-      expect(response.headers.get('Cache-Control')).toBe('no-store')
+      expect(response.headers.get('Cache-Control')).toBe(path.endsWith('features') ? 'private, no-store' : 'no-store')
+      if (path.endsWith('features')) expect(response.headers.get('Vary')).toBe('Cookie')
       expect(response.headers.get('X-Content-Type-Options')).toBe('nosniff')
       expect(response.headers.get('Content-Type')).toContain('application/json')
       const body = await response.json()
@@ -66,6 +67,7 @@ describe('Fastify public site routes through the real HTTP server', () => {
           ? {
               version: 1,
               features: computeEffectiveSiteFeatures(DEFAULT_SITE_FEATURE_SETTINGS),
+              access: computeFeatureAccess(DEFAULT_SITE_FEATURE_SETTINGS), gray_features: [], user_id: null, login_available: true,
               updated_at: DEFAULT_SITE_FEATURE_SETTINGS.updated_at,
             }
           : cloneDefaultPublicContentSettings(),

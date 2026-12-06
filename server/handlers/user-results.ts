@@ -41,6 +41,10 @@ import { resolveProfileAuthorization } from './profile-authorization'
 import { getRequestClientIp } from '../security/client-ip'
 import { hasTrainingDiagnosisEntitlement } from '../optimization/jobs/entitlements'
 import { recordMaaExport } from './usage-stats'
+import { currentFeatureAccess } from '../feature-access'
+import { featureAccessDeniedResponse } from '../feature-gate'
+import { projectFeatureWorkspace } from '../../src/lib/feature-data-projection'
+import type { UserWorkspace } from '../../src/lib/types'
 
 export default async function userResultsHandler(req: Request): Promise<Response> {
   return handleUserResultsRequest(req, () => requireUserSession(req))
@@ -61,6 +65,8 @@ export async function handleUserResultsRequest(
   try {
     const auth = await authenticate()
     if (!auth) return jsonResponse({ error: '请先登录。' }, 401)
+    const resultAccess = await currentFeatureAccess(auth.user.id)
+    if (resultAccess?.schedule_generation === false) return featureAccessDeniedResponse('schedule_generation')
 
     if (req.method === 'GET' && (isResultListRequest || isResultDetailRequest)) {
       const profileId = readRequiredQueryParameter(url, 'profile_id')
@@ -81,11 +87,15 @@ export async function handleUserResultsRequest(
         if (cursor && cursor.length > 512) {
           return jsonResponse({ error: '结果列表加载位置已失效，请重新打开列表。', code: 'result_cursor_invalid' }, 400)
         }
-        return jsonResponse(await listProfileOptimizationResults(profile.id, scope, { cursor, limit }))
+        const page = await listProfileOptimizationResults(profile.id, scope, { cursor, limit })
+        const access = await currentFeatureAccess(auth.user.id)
+        return jsonResponse(access && !access.manual_schedule ? { ...page, items: page.items.filter((item) => item.source !== 'manual') } : page)
       }
 
       const stored = await getProfileOptimizationResult(profile.id, detailResultId!)
       if (!stored) return jsonResponse({ error: '排班结果不存在。', code: 'result_not_found' }, 404)
+      const featureAccess = await currentFeatureAccess(auth.user.id)
+      if (stored.source === 'manual' && featureAccess?.manual_schedule === false) return featureAccessDeniedResponse('manual_schedule')
       const parsed = parseOptimizeResult(JSON.parse(JSON.stringify(stored.result)))
       const result = projectOptimizeResultForCapabilities(parsed, authorization.subject, Boolean(stored.job_id) && await hasTrainingDiagnosisEntitlement(stored.job_id!))
       if (url.searchParams.get('training_costs') === 'latest' && result.upgrade_suggestions?.length) {
@@ -119,6 +129,8 @@ export async function handleUserResultsRequest(
       }
       const historyItem = await getProfileOptimizationResult(profile.id, body.result_id)
       if (!historyItem) return jsonResponse({ error: '排班结果不存在。' }, 404)
+      const featureAccess = await currentFeatureAccess(auth.user.id)
+      if (historyItem.source === 'manual' && featureAccess?.manual_schedule === false) return featureAccessDeniedResponse('manual_schedule')
       const result = parseOptimizeResult(JSON.parse(JSON.stringify(historyItem.result)))
       const behaviorDeclaration = isFreePreviewProfile(profile) || profile.kind === 'metered_personal'
         ? await recordPersonalUseDeclarationUsage({
@@ -158,6 +170,8 @@ export async function handleUserResultsRequest(
       const authorization = access.authorization!
       const historyItem = await getProfileOptimizationResult(profile.id, body.result_id)
       if (!historyItem) return jsonResponse({ error: '排班结果不存在。' }, 404)
+      const featureAccess = await currentFeatureAccess(auth.user.id)
+      if (historyItem.source === 'manual' && featureAccess?.manual_schedule === false) return featureAccessDeniedResponse('manual_schedule')
       if (historyItem.result.schedule_mode === 'rotation') {
         return jsonResponse({ error: '轮班制结果不能导出为 MAA JSON。' }, 409)
       }
@@ -219,6 +233,10 @@ export async function handleUserResultsRequest(
     const access = await resolveResultProfileAccess(auth.user.id, body.profile_id)
     if (access.response) return access.response
     const profile = access.profile!
+    if (resultAccess?.manual_schedule === false) {
+      const stored = await getProfileOptimizationResult(profile.id, body.result_id)
+      if (stored?.source === 'manual') return featureAccessDeniedResponse('manual_schedule')
+    }
     const requestHash = createHash('sha256').update(stableJsonStringify({
       profile_id: body.profile_id,
       result_id: body.result_id,
@@ -282,7 +300,8 @@ export async function handleUserResultsRequest(
       )
       return result
     })
-    return jsonResponse(response)
+    return jsonResponse(resultAccess && response.workspace ? { ...response,
+      workspace: projectFeatureWorkspace(response.workspace as UserWorkspace, resultAccess) } : response)
   } catch (error) {
     if (error instanceof PersonalUseDeclarationRequiredError) {
       return jsonResponse({ error: error.message, code: error.code }, error.status)

@@ -1,4 +1,5 @@
 import type { AiSettings } from './ai-settings'
+import type { AiGenerationContext } from './ai-prompts'
 
 export interface AiTokenUsage {
   input_tokens: number
@@ -38,6 +39,7 @@ export interface AiUsageRecord {
   reserved_micro_cny: number | null
   cost_basis: AiCostBasis
   pricing: AiPriceSnapshot | null
+  generation_context?: AiGenerationContext | null
   usage: AiTokenUsage | null
   breakdown: AiCostBreakdown | null
   provider_request_id: string | null

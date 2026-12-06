@@ -1,13 +1,15 @@
 import { useRef, useState } from 'react'
-import { SupportIcon as ArrowUpRight, SearchIcon as Search } from '../../../components/icons'
+import { SearchIcon as Search, NextIcon as ArrowRight } from '../../../components/icons'
 import { copy } from '../../../copy'
 import { matchesSearch } from '../../../lib/search'
 import { legalContent, pageMeta, EFFECTIVE_DATE, type PublicInfoPageKind } from '../../../lib/legal-content'
 import { usePublicContent } from '../../../lib/public-content-context'
 import { groupFaqItems } from '../../../lib/faq-groups'
 import { productPolicies } from '../../../lib/product-catalog'
+import { useSiteFeatures } from '../../../lib/site-feature-context'
+import InternalLink from '../../../components/InternalLink'
 import { FeedbackLink } from '../../../components/PublicFooter'
-import { EmptyState, Notice, SectionTitle } from '../components/WorkspaceUI'
+import { EmptyState, SectionTitle } from '../components/WorkspaceUI'
 
 export default function Documents({ page }: { page: PublicInfoPageKind }) {
   if (page === 'faq') return <Help />
@@ -41,8 +43,46 @@ function Help() {
 }
 
 function Support() {
-  return <div className="v2-support-workspace"><section className="v2-support-entry"><ArrowUpRight size={32} aria-hidden="true" /><h2>{copy.public.pages_PublicInfoPage_067}</h2><p>{copy.public.pages_PublicInfoPage_068}</p><FeedbackLink className="v2-button v2-button-primary" /></section>
-    <div className="v2-support-preparation"><SectionTitle title={copy.public.pages_PublicInfoPage_069} /><ol className="v2-support-steps">{[copy.public.pages_PublicInfoPage_070, copy.public.pages_PublicInfoPage_071, copy.public.pages_PublicInfoPage_072].map((item, i) => <li key={item}><span className="v2-step-number">{i + 1}</span>{item}</li>)}</ol><SectionTitle title={copy.public.pages_PublicInfoPage_073} /><ul className="v2-prose-list">{[copy.public.pages_PublicInfoPage_074, copy.public.pages_PublicInfoPage_075, copy.public.pages_PublicInfoPage_076].map((item) => <li key={item}>{item}</li>)}</ul></div>
-    <section className="v2-service-requests"><SectionTitle title={copy.public.pages_PublicInfoPage_079} description={copy.public.pages_PublicInfoPage_080} /><div className="v2-support-information"><ul>{productPolicies.support.required_information.map((item) => <li key={item}>{item}</li>)}</ul><ul>{productPolicies.support.forbidden_information.map((item) => <li key={item}>{item}</li>)}</ul></div><Notice>{productPolicies.support.sla_statement}</Notice></section>
+  const text = copy.feedback.support
+  const { features } = useSiteFeatures()
+  return <div className="v2-support-workspace">
+    <div className="v2-support-start">
+      <section className="v2-support-entry">
+        <h2>{text.heading}</h2>
+        <p>{text.intro}</p>
+        <div className="v2-actions">
+          <FeedbackLink className="v2-button v2-button-primary">{copy.feedback.newFeedback}<ArrowRight size={16} aria-hidden="true" /></FeedbackLink>
+          <FeedbackLink className="v2-button v2-button-secondary" view="history">{copy.feedback.myFeedback}</FeedbackLink>
+        </div>
+        <p className="v2-muted">{text.accountHint}</p>
+      </section>
+      <section className="v2-support-follow-up">
+        <h2>{text.followUpHeading}</h2>
+        <p>{text.followUpHint}</p>
+      </section>
+    </div>
+    {(features.faq || features.service_status) && <nav className="v2-support-shortcuts" aria-label={text.shortcuts}>
+      {features.faq && <InternalLink to="/faq"><span><strong>{text.faqTitle}</strong><small>{text.faqHint}</small></span><ArrowRight size={18} aria-hidden="true" /></InternalLink>}
+      {features.service_status && <InternalLink to="/status"><span><strong>{text.statusTitle}</strong><small>{text.statusHint}</small></span><ArrowRight size={18} aria-hidden="true" /></InternalLink>}
+    </nav>}
+    <div className="v2-support-information">
+      <section>
+        <h2>{text.preparationHeading}</h2>
+        <ul className="v2-prose-list">{text.preparation.map((item) => <li key={item}>{item}</li>)}</ul>
+        <p>{text.contextHint}</p>
+      </section>
+      <section className="v2-support-privacy">
+        <h2>{text.privacyHeading}</h2>
+        <p>{text.privacyHint}</p>
+        <p>{productPolicies.support.forbidden_information.join('、')}。</p>
+      </section>
+    </div>
+    <div className="v2-support-review">
+      <details>
+        <summary>{text.reviewHeading}</summary>
+        <div><p>{text.reviewHint}</p><p>{text.orderHint}</p></div>
+      </details>
+      <p className="v2-support-response">{productPolicies.support.sla_statement}</p>
+    </div>
   </div>
 }

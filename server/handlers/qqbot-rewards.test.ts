@@ -9,7 +9,7 @@ vi.mock('../storage/qqbot-store', async (original) => ({
 }))
 vi.mock('../storage/qqbot-reward-store', () => ({ deliverQqBotReward: mocks.deliverQqBotReward, listQqBotRewardItems: mocks.listQqBotRewardItems, listQqBotCampaigns: mocks.listQqBotCampaigns }))
 vi.mock('../security/persistent-rate-limit', () => ({ reservePersistentRateLimit: mocks.reservePersistentRateLimit }))
-vi.mock('../feature-gate', () => ({ requireSiteFeatures: mocks.requireSiteFeatures }))
+vi.mock('../feature-gate', () => ({ requireSiteFeatures: mocks.requireSiteFeatures, requireGlobalSiteFeatures: mocks.requireSiteFeatures }))
 import handler from './qqbot-rewards'
 import { QqBotError } from '../storage/qqbot-store'
 import { InventoryError } from '../storage/inventory-store'
@@ -25,6 +25,7 @@ beforeEach(() => {
   vi.stubEnv('WEBSITE_RELEASE_CONFIRMATION_TOKEN', 'test-release-token-at-least-32-bytes')
   mocks.reservePersistentRateLimit.mockResolvedValue({ allowed: true, attempt: { retain: vi.fn() } })
   mocks.requireSiteFeatures.mockResolvedValue(null)
+  mocks.getQqBotAccount.mockResolvedValue({ binding: { id: 'binding' }, user: { id: 'user-id' } })
 })
 afterEach(() => vi.unstubAllEnvs())
 
@@ -49,7 +50,7 @@ describe('QQ bot rewards integration boundary', () => {
     const response = await handler(request('member-account?qq_number=123456789'))
     expect(response.headers.get('Cache-Control')).toBe('private, no-store')
     expect(await response.json()).toEqual({ schema_version: 1, user_id: 'user-id' })
-    expect(mocks.requireSiteFeatures).not.toHaveBeenCalled()
+    expect(mocks.requireSiteFeatures).toHaveBeenCalledWith(['qqbot'], 'user-id')
     expect((await handler(request('member-account?qq_number=email@example.test'))).status).toBe(400)
   })
 

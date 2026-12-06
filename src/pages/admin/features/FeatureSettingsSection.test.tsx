@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen, waitFor } from '../../../test/private-query-render'
+import { cleanup, render, screen, waitFor, within } from '../../../test/private-query-render'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../../lib/api-client'
@@ -10,6 +10,12 @@ const { adminApiJson } = vi.hoisted(() => ({ adminApiJson: vi.fn() }))
 vi.mock('../../../lib/admin-api-client', () => ({ adminApiJson }))
 
 import FeatureSettingsSection from './FeatureSettingsSection'
+
+async function saveSettings(user: ReturnType<typeof userEvent.setup>) {
+  const reason = screen.getByLabelText('修改原因')
+  if (!(reason as HTMLInputElement).value) await user.type(reason, '灰度测试')
+  await user.click(screen.getByRole('button', { name: '保存功能开关' }))
+}
 
 describe('FeatureSettingsSection', () => {
   beforeEach(() => {
@@ -53,16 +59,16 @@ describe('FeatureSettingsSection', () => {
     const radar = screen.getByRole('checkbox', { name: /基建评级雷达图/ })
     expect(radar).not.toBeChecked()
     await user.click(radar)
-    await user.click(screen.getByRole('button', { name: '保存功能开关' }))
+    await saveSettings(user)
     await screen.findByText('功能开关已保存并立即生效。')
     expect(settings.features.building_rating_radar).toBe(true)
     await user.click(screen.getByRole('button', { name: '重新加载' }))
     expect(await screen.findByRole('checkbox', { name: /基建评级雷达图/ })).toBeChecked()
     await user.click(screen.getByRole('checkbox', { name: /基建评级雷达图/ }))
-    await user.click(screen.getByRole('button', { name: '保存功能开关' }))
+    await saveSettings(user)
     await waitFor(() => expect(settings.features.building_rating_radar).toBe(false))
     expect(adminApiJson).toHaveBeenLastCalledWith('/api/admin/feature-settings', expect.objectContaining({
-      json: { expected_revision: 6, features: expect.objectContaining({ building_rating_radar: false }) },
+      json: expect.objectContaining({ expected_revision: 6, features: expect.objectContaining({ building_rating_radar: false }), reason: '灰度测试' }),
     }))
   })
 
@@ -73,12 +79,12 @@ describe('FeatureSettingsSection', () => {
     await user.selectOptions(screen.getByRole('combobox', { name: '按目标比较方案' }), 'open')
     await user.click(screen.getByRole('checkbox', { name: /^暂停生成时保留排班解读头像/ }))
     await user.click(screen.getByRole('checkbox', { name: /^当前页面使用助手/ }))
-    await user.click(screen.getByRole('button', { name: '保存功能开关' }))
+    await saveSettings(user)
     await waitFor(() => expect(adminApiJson).toHaveBeenLastCalledWith('/api/admin/feature-settings', expect.objectContaining({
-      json: { expected_revision: 2, features: expect.objectContaining({
+      json: expect.objectContaining({ expected_revision: 2, features: expect.objectContaining({
         ai_schedule_explanation: false, schedule_explanation_avatar: false, ai_goal_comparison: true,
         ai_cultivation_advisor: false, workspace_page_help: false, ai_change_summary: false,
-      }) },
+      }) }),
     })))
   })
 
@@ -90,6 +96,7 @@ describe('FeatureSettingsSection', () => {
     await user.selectOptions(screen.getByRole('combobox', { name: '比较已有排班' }), 'hidden')
     const reason = screen.getByRole('textbox', { name: '养成项目的暂停说明' })
     const save = screen.getByRole('button', { name: '保存功能开关' })
+    await user.type(screen.getByLabelText('修改原因'), '灰度测试')
     await user.click(save)
     expect(screen.getByRole('alert')).toHaveTextContent('请填写暂停说明后再保存。')
     await waitFor(() => expect(reason).toHaveFocus())
@@ -109,7 +116,7 @@ describe('FeatureSettingsSection', () => {
     await user.click(registration)
     let resolve!: (value: unknown) => void
     adminApiJson.mockReturnValueOnce(new Promise((done) => { resolve = done }))
-    await user.click(screen.getByRole('button', { name: '保存功能开关' }))
+    await saveSettings(user)
     const login = screen.getByRole('checkbox', { name: /登录与普通会话/ })
     expect(login).toBeDisabled()
     await user.click(login)
@@ -137,17 +144,17 @@ describe('FeatureSettingsSection', () => {
       settings: savedSettings,
       effective_features: computeEffectiveSiteFeatures(savedSettings),
     })
-    await user.click(screen.getByRole('button', { name: '保存功能开关' }))
+    await saveSettings(user)
     await waitFor(() => expect(adminApiJson).toHaveBeenLastCalledWith('/api/admin/feature-settings', expect.objectContaining({
       method: 'PUT',
-      json: { features: expect.objectContaining({ registration: false, login: true, site: true, one_shift_per_day: true }), expected_revision: 2 },
+      json: expect.objectContaining({ features: expect.objectContaining({ registration: false, login: true, site: true, one_shift_per_day: true }), expected_revision: 2 }),
     })))
     await user.click(screen.getByRole('tab', { name: '账号与档案' }))
     await user.click(screen.getByRole('checkbox', { name: /登录与普通会话/ }))
-    await user.click(screen.getByRole('button', { name: '保存功能开关' }))
+    await saveSettings(user)
     await waitFor(() => expect(adminApiJson).toHaveBeenLastCalledWith('/api/admin/feature-settings', expect.objectContaining({
       method: 'PUT',
-      json: { features: expect.objectContaining({ registration: false, login: false }), expected_revision: 3 },
+      json: expect.objectContaining({ features: expect.objectContaining({ registration: false, login: false }), expected_revision: 3 }),
     })))
   })
 
@@ -166,11 +173,11 @@ describe('FeatureSettingsSection', () => {
     await user.click(screen.getByRole('tab', { name: '页面' }))
     expect(screen.queryByRole('checkbox', { name: /V1 旧版入口/ })).not.toBeInTheDocument()
     await user.click(screen.getByRole('checkbox', { name: /排班工作台/ }))
-    await user.click(screen.getByRole('button', { name: '保存功能开关' }))
+    await saveSettings(user)
     await waitFor(() => expect(adminApiJson).toHaveBeenLastCalledWith('/api/admin/feature-settings', expect.objectContaining({
-      json: { expected_revision: 5, features: {
+      json: expect.objectContaining({ expected_revision: 5, features: {
         ...DEFAULT_SITE_FEATURE_SETTINGS.features, tools: false, depot_value: false, v2: false,
-      } },
+      } }),
     })))
   })
 
@@ -197,10 +204,10 @@ describe('FeatureSettingsSection', () => {
       revision: 6,
     }
     adminApiJson.mockResolvedValue({ settings: saved })
-    await user.click(screen.getByRole('button', { name: '保存功能开关' }))
+    await saveSettings(user)
     await waitFor(() => expect(adminApiJson).toHaveBeenLastCalledWith('/api/admin/feature-settings', expect.objectContaining({
       method: 'PUT',
-      json: { features: saved.features, expected_revision: 5 },
+      json: expect.objectContaining({ features: saved.features, expected_revision: 5 }),
     })))
     await screen.findByText('功能开关已保存并立即生效。')
     await user.click(screen.getByRole('button', { name: '重新加载' }))
@@ -222,13 +229,40 @@ describe('FeatureSettingsSection', () => {
     expect(screen.getByRole('button', { name: '保存功能开关' })).toBeInTheDocument()
   })
 
+  it('requires a change reason and saves independently selected audiences with paused features', async () => {
+    const user = userEvent.setup()
+    const settings = { ...DEFAULT_SITE_FEATURE_SETTINGS, revision: 2 }
+    adminApiJson.mockImplementation(async (path) => path.startsWith('/api/admin/users')
+      ? { app_users: [{ id: 'alpha', email: 'alpha@example.test', status: 'active' }] } : { settings })
+    render(<FeatureSettingsSection />)
+    await user.click(await screen.findByRole('tab', { name: '工作台助手' }))
+    await user.click(screen.getByRole('button', { name: '保存功能开关' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('请填写至少两个字')
+    const audience = screen.getByRole('combobox', { name: 'AI 排班解读的开放范围' })
+    await user.selectOptions(audience, 'selected')
+    const card = within(audience.closest('.admin-feature-card') as HTMLElement)
+    await user.type(card.getByRole('searchbox'), 'alpha@example.test')
+    await user.click(card.getByRole('button', { name: '查找账号' }))
+    await user.click(await card.findByRole('button', { name: '加入名单' }))
+    expect(card.getByText('已选 1 个账号')).toBeInTheDocument()
+    await user.selectOptions(audience, 'all')
+    await user.selectOptions(audience, 'selected')
+    expect(card.getByText('已选 1 个账号')).toBeInTheDocument()
+    await user.selectOptions(screen.getByRole('combobox', { name: 'AI 排班解读' }), 'paused')
+    await user.type(screen.getByRole('textbox', { name: 'AI 排班解读的暂停说明' }), '暂停测试')
+    await saveSettings(user)
+    expect(adminApiJson).toHaveBeenLastCalledWith('/api/admin/feature-settings', expect.objectContaining({ json: expect.objectContaining({
+      rollouts: { ai_schedule_explanation: { mode: 'selected', user_ids: ['alpha'] } }, reason: '灰度测试', pause_notices: { ai_schedule_explanation: '暂停测试' },
+    }) }))
+  })
+
   it('keeps the local draft when a stale revision conflicts', async () => {
     const user = userEvent.setup()
     render(<FeatureSettingsSection />)
     const registration = await screen.findByRole('checkbox', { name: /用户注册/ })
     await user.click(registration)
     adminApiJson.mockRejectedValueOnce(new ApiError('conflict', 409, { code: 'settings_conflict' }, '/api/admin/feature-settings'))
-    await user.click(screen.getByRole('button', { name: '保存功能开关' }))
+    await saveSettings(user)
     expect(await screen.findByRole('alert')).toHaveTextContent('线上功能开关已被其他管理员更新')
     expect(registration).not.toBeChecked()
     const reload = screen.getByRole('button', { name: '重新加载线上配置' })

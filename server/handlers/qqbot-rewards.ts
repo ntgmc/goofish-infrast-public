@@ -6,7 +6,7 @@ import { authenticateWebsiteIntegrationRequest, websiteIntegrationResponse } fro
 import { getQqBotAccount, QqBotError } from '../storage/qqbot-store'
 import { deliverQqBotReward, listQqBotRewardItems, listQqBotCampaigns } from '../storage/qqbot-reward-store'
 import { InventoryError } from '../storage/inventory-store'
-import { requireSiteFeatures } from '../feature-gate'
+import { requireGlobalSiteFeatures, requireSiteFeatures } from '../feature-gate'
 
 export default async function qqBotRewardsHandler(req: Request): Promise<Response> {
   const authentication = authenticateWebsiteIntegrationRequest(req, 'WEBSITE_QQBOT_TOKEN')
@@ -22,9 +22,11 @@ export default async function qqBotRewardsHandler(req: Request): Promise<Respons
       const qq = url.searchParams.get('qq_number') ?? ''
       if (!/^[1-9][0-9]{4,11}$/.test(qq)) throw new QqBotError('qq_number_invalid', 'QQ number is invalid', 400)
       const { user } = await getQqBotAccount(qq)
+      const gate = await requireSiteFeatures(['qqbot'], user.id)
+      if (gate) return gate
       return websiteIntegrationResponse({ schema_version: 1, user_id: user.id })
     }
-    const gate = await requireSiteFeatures(['inventory'])
+    const gate = await requireGlobalSiteFeatures(['inventory'])
     if (gate) return gate
     if (url.pathname.endsWith('/reward-campaigns') && req.method === 'GET') {
       const groupId = url.searchParams.get('group_id') ?? ''
@@ -39,6 +41,9 @@ export default async function qqBotRewardsHandler(req: Request): Promise<Respons
     }
     if (url.pathname.endsWith('/rewards') && req.method === 'POST') {
       const body = await getValidatedJson(req, requestSchemas.qqBotReward, true)
+      const { user } = await getQqBotAccount(body.qq_number)
+      const gate = await requireSiteFeatures(['qqbot', 'inventory'], user.id)
+      if (gate) return gate
       return websiteIntegrationResponse(await deliverQqBotReward(body), 201)
     }
     return websiteIntegrationResponse({ error: 'Method not allowed' }, 405)

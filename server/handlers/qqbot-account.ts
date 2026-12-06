@@ -8,7 +8,8 @@ import {
   QqBotError, setQqBotNotifications, unbindQqBotAccount,
 } from '../storage/qqbot-store'
 import { listProfilesForUser } from '../storage/user-store'
-import { requireSiteFeatures } from '../feature-gate'
+import { requireFeatureAccess, requireSiteFeatures } from '../feature-gate'
+import { withFeatureAccount } from '../feature-access'
 import { handleUserResultsRequest } from './user-results'
 
 const BASE = '/api/integrations/qqbot'
@@ -43,6 +44,8 @@ export default async function qqBotAccountHandler(req: Request): Promise<Respons
     if (path === `${BASE}/account` && req.method === 'PATCH') {
       const body = await getValidatedJson(req, requestSchemas.qqBotAccountPreferences, true)
       const { user, binding: currentBinding } = await getQqBotAccount(body.qq_number)
+      const gate = await requireSiteFeatures(['qqbot'], user.id)
+      if (gate && body.notifications_enabled) return gate
       const binding = await setQqBotNotifications(user.id, body.notifications_enabled, currentBinding.id)
       return websiteIntegrationResponse({ schema_version: 1, binding_id: binding.id, notifications_enabled: binding.notifications_enabled })
     }
@@ -57,7 +60,8 @@ export default async function qqBotAccountHandler(req: Request): Promise<Respons
       const { user, binding } = await getQqBotAccount(body.qq_number)
       if (body.binding_id !== binding.id) throw new QqBotError('binding_changed', 'QQ 绑定已变化，请重新查询。', 409)
       if (body.automatic && !binding.notifications_enabled) throw new QqBotError('notifications_disabled', 'QQ 通知已关闭。', 403)
-      const gate = await requireSiteFeatures(['profiles', 'inventory', 'maa_export'])
+      const gate = await requireSiteFeatures(['qqbot', 'v2', 'profiles', 'inventory', 'maa_export'], user.id)
+        ?? await requireFeatureAccess(['schedule_generation'], user.id)
       if (gate) return gate
       return await forwardResultRequest(req, '/api/user/maa-export', {
         profile_id: body.profile_id, result_id: body.result_id,
@@ -68,7 +72,8 @@ export default async function qqBotAccountHandler(req: Request): Promise<Respons
       const qqNumber = url.searchParams.get('qq_number') ?? ''
       if (!/^[1-9][0-9]{4,11}$/.test(qqNumber)) throw new QqBotError('qq_number_invalid', 'QQ number is invalid', 400)
       const { binding, user } = await getQqBotAccount(qqNumber)
-      const gate = await requireSiteFeatures(['profiles'])
+      const gate = await requireSiteFeatures(['qqbot', 'v2', 'profiles'], user.id)
+        ?? await requireFeatureAccess(['schedule_generation'], user.id)
       if (gate) return gate
       if (path === `${BASE}/account`) {
         const profiles = await listProfilesForUser(user.id)
@@ -85,7 +90,7 @@ export default async function qqBotAccountHandler(req: Request): Promise<Respons
         if (value !== null) target.searchParams.set(key, value)
       }
       if (!target.searchParams.has('scope')) target.searchParams.set('scope', 'active')
-      return noStore(await handleUserResultsRequest(new Request(target, { headers: requestHeaders(req) }), async () => ({ user, tokenHash: null })))
+      return withFeatureAccount(user.id, async () => noStore(await handleUserResultsRequest(new Request(target, { headers: requestHeaders(req) }), async () => ({ user, tokenHash: null }))))
     }
     return websiteIntegrationResponse({ error: 'Method not allowed' }, 405)
   } catch (error) {
@@ -102,9 +107,9 @@ async function forwardResultRequest(
 ): Promise<Response> {
   const headers = requestHeaders(req)
   headers.set('Content-Type', 'application/json')
-  return noStore(await handleUserResultsRequest(new Request(new URL(path, req.url), {
+  return withFeatureAccount(user.id, async () => noStore(await handleUserResultsRequest(new Request(new URL(path, req.url), {
     method: 'POST', headers, body: JSON.stringify(body),
-  }), async () => ({ user, tokenHash: null })))
+  }), async () => ({ user, tokenHash: null }))))
 }
 
 function requestHeaders(req: Request): Headers {

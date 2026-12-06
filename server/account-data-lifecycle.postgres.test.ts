@@ -17,6 +17,7 @@ import { ensureDatabaseSchema } from './storage/schema'
 import { insertUserAccountForRegistration, RegistrationEmailConflictError, RegistrationEmailDeletedError, type UserAccountRecord, type UserGameAccountRecord } from './storage/user-store'
 import { createPasswordHash } from './security/password'
 import { loginUser } from './handlers/user-auth'
+import { getSiteFeatureSettings, saveSiteFeatureSettings } from './storage/feature-settings-store'
 
 const mocks = vi.hoisted(() => ({
   recordAccountDeletedBehaviorEvent: vi.fn(),
@@ -47,6 +48,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await query('truncate table account_deletion_records, account_deletion_email_outbox, user_accounts cascade')
+  await query('delete from feature_settings')
   mocks.recordAccountDeletedBehaviorEvent.mockReset().mockResolvedValue(undefined)
   mocks.sendAccountDeletionReceiptEmail.mockReset().mockResolvedValue(undefined)
 })
@@ -246,6 +248,11 @@ describe('account deletion PostgreSQL lifecycle', () => {
     const user = await seedUser('worker-race@example.test', now)
     const profile = await seedProfile(user.id, now)
     await seedOptimizationResidue(user.id, profile.id, now)
+    const settings = await getSiteFeatureSettings()
+    await saveSiteFeatureSettings(settings.features, settings.revision, undefined, {
+      faq: { mode: 'selected', user_ids: [user.id, 'retained-account'] },
+      support: { mode: 'all', user_ids: [user.id] },
+    })
     const accepted = await requestAccountDeletion(user, now)
     const dueAt = new Date(accepted.scheduledFor)
 
@@ -256,6 +263,9 @@ describe('account deletion PostgreSQL lifecycle', () => {
 
     expect(counts.reduce((total, count) => total + count, 0)).toBe(1)
     expect(await readUserStatus(user.id)).toBeNull()
+    expect(await getSiteFeatureSettings()).toMatchObject({ revision: settings.revision + 2, rollouts: {
+      faq: { mode: 'selected', user_ids: ['retained-account'] }, support: { mode: 'all', user_ids: [] },
+    } })
     expect(await countOwnerRows('optimization_submissions', profile.id)).toBe(0)
     expect(await countOwnerRows('optimization_idempotency', profile.id)).toBe(0)
     expect(await countOwnerRows('optimization_dead_letters', profile.id)).toBe(0)

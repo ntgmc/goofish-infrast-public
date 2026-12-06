@@ -1,13 +1,14 @@
-import type { AdminSiteFeatureSettingsV1, FeaturePauseNotices, SiteFeatures } from '../../src/lib/site-features'
+import type { AdminSiteFeatureSettingsV1, FeaturePauseNotices, FeatureRollouts, SiteFeatures } from '../../src/lib/site-features'
 import {
   DEFAULT_SITE_FEATURE_SETTINGS,
   SITE_FEATURE_KEYS,
   normalizeSiteFeatureSettings,
 } from '../../src/lib/site-features'
-import { and, eq, sql } from 'drizzle-orm'
+import { eq } from 'drizzle-orm'
 import { getDrizzle } from './drizzle'
 import { featureSettings } from './drizzle-schema'
-import { retryPostgresQuery } from './postgres'
+import { retryPostgresQuery, withTransaction } from './postgres'
+import { recordAdminOperationAuditInTransaction, type AdminOperationAuditInput } from './admin-operation-audit-store'
 import { ensureDatabaseSchema } from './schema'
 import { SettingsConflictError } from './settings-conflict'
 
@@ -41,24 +42,25 @@ export async function getSiteFeatureSettings(): Promise<AdminSiteFeatureSettings
   return { ...normalizeSiteFeatureSettings(row?.recordJson), revision: row?.revision ?? 0 }
 }
 
-export async function saveSiteFeatureSettings(features: SiteFeatures, expectedRevision: number, pauseNotices?: FeaturePauseNotices): Promise<AdminSiteFeatureSettingsV1> {
+export async function saveSiteFeatureSettings(features: SiteFeatures, expectedRevision: number, pauseNotices?: FeaturePauseNotices,
+  rollouts?: FeatureRollouts, audit?: Pick<AdminOperationAuditInput, 'actorUsername' | 'reason' | 'requestId'>): Promise<AdminSiteFeatureSettingsV1> {
   await ensureSchema()
-  const updatedAt = new Date().toISOString()
-  const existingNotices = pauseNotices === undefined && expectedRevision > 0 ? (await getSiteFeatureSettings()).pause_notices : undefined
-  const saved = normalizeSiteFeatureSettings({ features, pause_notices: pauseNotices ?? existingNotices, updated_at: updatedAt })
-  const values = { recordJson: saved, updatedAt }
-  const rows = await retryPostgresQuery(() => expectedRevision === 0
-    ? getDrizzle().insert(featureSettings)
-      .values({ key: FEATURE_SETTINGS_KEY, ...values, revision: 1 })
-      .onConflictDoNothing({ target: featureSettings.key })
-      .returning({ revision: featureSettings.revision })
-    : getDrizzle().update(featureSettings)
-      .set({ ...values, revision: sql`${featureSettings.revision} + 1` })
-      .where(and(eq(featureSettings.key, FEATURE_SETTINGS_KEY), eq(featureSettings.revision, expectedRevision)))
-      .returning({ revision: featureSettings.revision }))
-  const revision = rows[0]?.revision
-  if (revision === undefined) throw new SettingsConflictError()
-  return { ...saved, revision }
+  return withTransaction(async (client) => {
+    await client.query("select pg_advisory_xact_lock(hashtext('ai-settings'))")
+    const previous = await client.query<{ record_json: unknown; revision: number }>('select record_json, revision from feature_settings where key = $1 for update', [FEATURE_SETTINGS_KEY])
+    const row = previous.rows[0]
+    if ((row?.revision ?? 0) !== expectedRevision) throw new SettingsConflictError()
+    const before = normalizeSiteFeatureSettings(row?.record_json)
+    const saved = normalizeSiteFeatureSettings({ features, pause_notices: pauseNotices ?? before.pause_notices,
+      rollouts: rollouts ?? before.rollouts, updated_at: new Date().toISOString() })
+    const revision = expectedRevision + 1
+    await client.query(`insert into feature_settings (key, record_json, revision, updated_at) values ($1, $2::jsonb, $3, $4)
+      on conflict (key) do update set record_json = excluded.record_json, revision = excluded.revision, updated_at = excluded.updated_at`,
+    [FEATURE_SETTINGS_KEY, JSON.stringify(saved), revision, saved.updated_at])
+    if (audit) await recordAdminOperationAuditInTransaction(client, { ...audit, action: 'feature.settings.update',
+      targetType: 'feature_settings', targetId: FEATURE_SETTINGS_KEY, before, after: saved })
+    return { ...saved, revision }
+  })
 }
 
 async function ensureSchema(): Promise<void> {

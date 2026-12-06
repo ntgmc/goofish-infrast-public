@@ -71,8 +71,8 @@ export default function V2Page() {
   if (!publicPage && session.authStatus === 'loading') return <V2LoadingScreen />
   if (!publicPage && session.authStatus === 'error') return <V2LoadingScreen error={copy.common.pages_ToolPage_003} onRetry={session.retryAuth} retryLabel={copy.common.pages_ToolPage_005} />
 
-  if (session.authStatus === 'authenticated' && features.features.site && features.features.profiles && session.user && session.activeProfile && session.license && isSchedulableProfile(session.activeProfile)) {
-    return <SessionProviders session={session}><ConnectedDashboard key={session.activeProfile.id} session={session} /></SessionProviders>
+  if (session.authStatus === 'authenticated' && features.features.site && features.features.profiles && features.access?.schedule_generation !== false && session.user && session.activeProfile && session.license && isSchedulableProfile(session.activeProfile)) {
+    return <SessionProviders session={session}><ConnectedDashboard key={`${session.activeProfile.id}:${JSON.stringify(features.access)}`} session={session} /></SessionProviders>
   }
 
   return <SessionProviders session={session}><V2Dashboard session={session} result={SAMPLE_RESULT} operators={session.workspace?.operators ?? operators} config={activeConfig}

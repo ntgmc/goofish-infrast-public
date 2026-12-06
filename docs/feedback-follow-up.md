@@ -34,7 +34,7 @@ Users may attach their current profile and enter a result or task ID. The server
 
 After completing an account/profile operation or item grant, administrators can select one of the user's 50 most recent operations when saving follow-up. The server verifies the operation's owner and saves its source, ID, action, reason and timestamp as a private timeline snapshot in the same transaction. User-facing replies still explain the outcome separately. The combined user timeline is deferred; this version provides links.
 
-Public support, pricing and footer contact entries use website feedback. `/support` remains the help address; submission links open the feedback dialog for signed-in users and lead guests to login before submission. QQ group configuration remains available for community use.
+Public support, pricing and footer contact entries use website feedback. `/support` provides **提交问题** and **我的反馈**, preparation and privacy guidance, manual-review instructions, and links to enabled FAQ and service-status pages. The first-response time comes from the product catalog. Feedback links open the submission form (`/v2?feedback=new`) or history (`/v2?feedback=history`) for signed-in users; guests log in and return to the selected action. Closing a dialog opened from a support link restores focus to that link. QQ group configuration remains available for community use.
 
 ## Storage and privacy
 

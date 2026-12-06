@@ -29,6 +29,9 @@
 .skland-attendance-history > ul > li { padding-block: var(--space-sm); border-top: 1px solid var(--v2-line); font-size: var(--text-sm); }
 .skland-attendance-history-date { display: block; margin-bottom: var(--space-sm); }
 .skland-attendance-history-heading { flex-wrap: wrap; }
+.skland-attendance-diagnostic { margin-top: var(--space-sm); font-size: var(--text-sm); }
+.skland-attendance-diagnostic > summary { width: fit-content; padding-block: var(--space-xs); cursor: pointer; }
+.skland-attendance-diagnostic > .v2-text-button { min-height: 44px; }
 @media (max-width: 40rem) {
   .skland-attendance { padding: var(--space-sm); }
   .skland-attendance-today { gap: var(--space-md); }

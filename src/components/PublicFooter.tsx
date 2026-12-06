@@ -66,10 +66,10 @@ function GitHubIcon({ className = '' }: { className?: string }) {
   )
 }
 
-export function FeedbackLink({ className = '', children }: { className?: string; children?: React.ReactNode }) {
-  return <Link className={className} to="/v2?feedback=new" onClick={(event) => {
+export function FeedbackLink({ className = '', children, view = 'new' }: { className?: string; children?: React.ReactNode; view?: 'new' | 'history' }) {
+  return <Link className={className} to={`/v2?feedback=${view}`} onClick={(event) => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     const trigger = document.querySelector('.feedback-trigger')
-    if (trigger) { event.preventDefault(); trigger.dispatchEvent(new CustomEvent('goofish:open-feedback', { detail: 'new' })) }
-  }}>{children ?? copy.feedback.submit}</Link>
+    if (trigger) { event.preventDefault(); event.currentTarget.focus(); trigger.dispatchEvent(new CustomEvent('goofish:open-feedback', { detail: view })) }
+  }}>{children ?? (view === 'history' ? copy.feedback.myFeedback : copy.feedback.submit)}</Link>
 }

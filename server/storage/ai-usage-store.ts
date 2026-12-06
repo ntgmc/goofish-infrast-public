@@ -4,7 +4,7 @@ import { query, withTransaction } from './postgres'
 import { ensureDatabaseSchema } from './schema'
 
 const recordColumns = `id, user_id, profile_id, result_id, status, created_at, settled_at, duration_ms,
-  cost_micro_cny::float8, reserved_micro_cny::float8, cost_basis, pricing, usage,
+  cost_micro_cny::float8, reserved_micro_cny::float8, cost_basis, pricing, generation_context, usage,
   cost_breakdown as breakdown, provider_request_id, error_code`
 const totalsSql = `count(*)::int as requests,
   count(*) filter (where status = 'succeeded')::int as succeeded,

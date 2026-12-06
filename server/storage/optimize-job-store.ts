@@ -572,7 +572,9 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
              'estimate', job.payload_json->'estimate',
              'request', jsonb_build_object(
                'include_upgrade_suggestions', job.payload_json #> '{request,include_upgrade_suggestions}',
-               'upgrade_suggestions_allowed', job.payload_json #> '{request,upgrade_suggestions_allowed}'),
+               'upgrade_suggestions_allowed', job.payload_json #> '{request,upgrade_suggestions_allowed}',
+               'manual_schedule', coalesce(job.payload_json #> '{request,manual_schedule}' <> 'null'::jsonb, false),
+               'manual_schedule_purpose', job.payload_json #> '{request,manual_schedule_purpose}'),
              'effectiveConfig', jsonb_build_object(
                'schedule_mode', job.payload_json #> '{effectiveConfig,schedule_mode}',
                'Fiammetta', jsonb_build_object('enable', job.payload_json #> '{effectiveConfig,Fiammetta,enable}'))
@@ -1998,6 +2000,8 @@ function toJobSummary(job: OptimizeJobRecord): OptimizeJobSummaryRecord {
       request: payload && 'request' in payload ? {
         include_upgrade_suggestions: payload.request?.include_upgrade_suggestions,
         upgrade_suggestions_allowed: payload.request?.upgrade_suggestions_allowed,
+        manual_schedule: Boolean(payload.request?.manual_schedule),
+        manual_schedule_purpose: payload.request?.manual_schedule_purpose,
       } : undefined,
       effectiveConfig: payload && 'effectiveConfig' in payload ? {
         schedule_mode: payload.effectiveConfig?.schedule_mode,

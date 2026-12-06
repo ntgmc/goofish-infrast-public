@@ -1,53 +1,57 @@
-# Database migration safety
+# 数据库迁移与故障处理
 
-`goofish-database-migrate.service` stopped during a production migration with
-this error:
+生产 API 和 worker 启动时只验证数据库，先完成目标版本的受控迁移，再启动新应用。当前版本与最低应用版本以 [database-schema-contract.json](../server/database-schema-contract.json) 为准；各功能最初引入时的版本号不能作为本次部署目标。
 
-```text
-Database migration 2026-08-06.1 checksum does not match the current application.
-Publish schema changes under a new migration version.
-```
+迁移由 [schema.ts](../server/storage/schema.ts) 和迁移账本 `goofish_schema_migrations` 管理，不使用 Drizzle Kit。开发 API 启动时自动迁移；生产和 worker 不自动执行 DDL。
 
-## Why the failure happened
+## 执行迁移
 
-`server/storage/schema.ts` computes `DATABASE_SCHEMA_CHECKSUM` from the complete
-schema SQL, the current personal-use declaration, and the minimum app version.
-The migration ledger stores that checksum under the schema contract's version.
-If the application changes any checksum input but keeps the old version, the
-migrator must reject the release instead of silently changing the meaning of a
-completed migration.
+1. 确认工件目标版本、数据库环境及备份可用。使用有 DDL 权限的迁移身份，按部署环境的维护流程安排窗口。
+2. 源码工作区先运行 `pnpm run build`；已验证工件直接使用其 `server/dist/migrate.js`，不要重新构建。
+3. 以 API 角色运行迁移，必须显式设置 `ALLOW_DATABASE_MIGRATION=true`。根目录已有受保护的 `.env` 时可执行：
 
-The incident was caused by the `skland_uid_mismatch` event-type and constraint
-change in commit `cb22095`. The schema SQL changed while
-`server/database-schema-contract.json` remained at `2026-08-06.1`.
+   ```sh
+   APP_ROLE=api ALLOW_DATABASE_MIGRATION=true pnpm run migrate:database
+   ```
 
-## Versioning rules
+   工件环境通过服务管理器注入配置时，在发布目录执行：
 
-- When schema SQL, the schema declaration input, or the minimum app version
-  changes, publish a new unused `YYYY-MM-DD.sequence` migration version.
-- Increment the sequence for additional migrations on the same date.
-- Keep the old `goofish_schema_migrations` row and checksum unchanged.
-- Do not delete ledger rows or overwrite a historical checksum to make a
-  release start.
-- The new migration runs the existing idempotent migration phases and records a
-  new completed ledger row after validation succeeds.
+   ```sh
+   APP_ROLE=api ALLOW_DATABASE_MIGRATION=true node server/dist/migrate.js
+   ```
 
-## Production response
+   两种方式都必须提供正确的 `DATABASE_URL`。允许迁移的变量只用于本次命令，不作为普通 API／worker 的常驻配置。
+4. 确认命令退出码为 0，目标版本的账本状态为 `completed`。再验证数据；验证器不自动读取 `.env`，本地配置示例为：
 
-1. Compare the release's schema contract and schema SQL with the last completed
-   ledger version.
-2. If the checksum mismatch is caused by an intentional schema change, bump the
-   contract version and redeploy the complete release artifact.
-3. Run the controlled database migration service and verify the new version is
-   `completed` before starting API or Worker processes.
-4. If the checksum is unchanged but migration still fails, investigate the
-   actual PostgreSQL error; do not bypass the checksum guard.
-5. After a successful migration, re-check management-console and risk-control
-   views that depend on the changed schema.
+   ```sh
+   node --env-file=.env scripts/verify-migrated-data.mjs
+   ```
 
-## Validation
+   已外部注入 `DATABASE_URL` 时省略 `--env-file=.env`。若有迁移前导出，可增加 `--export /path/to/export.json` 比对键与内容校验和；无导出时只能验证现存库的结构与一致性，不能证明历史数据完整无损。
+5. 启动新 API／worker，确认 `/api/health/ready` 中的数据库版本和构建信息符合目标，再检查依赖本次变更的管理页面与业务流程。完整顺序见[部署指南](deployment.md)。
 
-For schema changes, run the closest schema tests first, then the repository
-checks required by [`docs/agent-validation.md`](agent-validation.md). PostgreSQL
-integration tests are preferred when the configured database environment is
-available.
+迁移会使用数据库 advisory lock，分阶段执行幂等 DDL，校验后才记录完成。执行失败可能已经完成部分阶段；保留原始错误和账本，在修正原因后用同一已验证版本重试。
+
+## 修改 schema 的规则
+
+- 修改 schema SQL、自用声明校验输入或最低应用版本时，必须发布新的未使用版本 `YYYY-MM-DD.sequence`；同日继续递增序号。
+- 保留所有历史 `goofish_schema_migrations` 行与校验和，不删除旧行，也不覆盖历史 checksum 来使发布通过。
+- 新版本执行现有幂等迁移阶段，验证成功后记录自己的完成行。
+- `DATABASE_SCHEMA_CHECKSUM` 根据完整 schema SQL、当前自用声明及最低应用版本计算；不能只看某个功能表是否已存在。
+
+## 迁移失败时
+
+| 错误或现象 | 处理 |
+| --- | --- |
+| `checksum does not match the current application` | 对比目标契约、SQL 与最后完成版本。若修改了校验输入却沿用旧版本，发布新契约和完整工件后重试 |
+| 缺少迁移许可、角色错误或无数据库连接 | 检查本次进程的 `ALLOW_DATABASE_MIGRATION`、`APP_ROLE=api` 和 `DATABASE_URL`，不要改变普通应用的安全边界 |
+| checksum 未变但 PostgreSQL 报错 | 排查实际权限、约束、锁或连接错误，保留失败阶段，不跳过校验 |
+| 迁移成功但应用不就绪 | 核对运行工件、连接的数据库及最低应用版本，避免 API 与 worker 版本不兼容 |
+
+历史上曾因 SQL 变更仍沿用 `2026-08-06.1` 而触发 checksum 拒绝。这个错误表示校验阻止了旧版本含义被改写，不应通过改账本绕过。
+
+## 验证与回滚
+
+schema／存储变更的测试和门禁统一见[验证规范](agent-validation.md#storage-postgresql-schema-and-migrations)，包括 PostgreSQL 集成、构建、路由和已迁移数据校验。`pnpm run check:migration` 组合构建、路由和数据校验，不执行迁移，且需预先向进程提供 `DATABASE_URL`。
+
+回滚应用前先验证旧应用与当前 schema 及已入队任务兼容。需要恢复数据时，按[灾难恢复](disaster-recovery.md)进入全新空库并验证后切换，不在现有库覆盖恢复。

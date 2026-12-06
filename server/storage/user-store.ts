@@ -539,6 +539,14 @@ export async function deleteUserAccountInTransaction(client: QueryClient, userId
       where target_id = $1 or before_json->>'user_id' = $1 or after_json->>'user_id' = $1`,
     [userId, deletedTargetHash],
   )
+  await client.query("select pg_advisory_xact_lock(hashtext('ai-settings'))")
+  await client.query(`update feature_settings set
+    record_json = record_json || jsonb_build_object('rollouts', (
+      select jsonb_object_agg(key, jsonb_set(value, '{user_ids}', (value->'user_ids') - $1::text)) from jsonb_each(record_json->'rollouts')
+    ), 'updated_at', now()), revision = revision + 1, updated_at = now()
+    where key = 'global' and exists (
+      select 1 from jsonb_each(coalesce(record_json->'rollouts', '{}'::jsonb)) where value->'user_ids' ? $1
+    )`, [userId])
   await client.query('delete from user_game_accounts where user_id = $1', [userId])
   await client.query('delete from user_accounts where id = $1', [userId])
 }

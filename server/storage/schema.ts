@@ -1525,6 +1525,7 @@ ALTER TABLE ai_schedule_usage DROP COLUMN IF EXISTS quota_period;
 ALTER TABLE ai_schedule_usage ADD COLUMN IF NOT EXISTS profile_id TEXT;
 ALTER TABLE ai_schedule_usage ADD COLUMN IF NOT EXISTS result_id TEXT;
 ALTER TABLE ai_schedule_usage ADD COLUMN IF NOT EXISTS pricing JSONB;
+ALTER TABLE ai_schedule_usage ADD COLUMN IF NOT EXISTS generation_context JSONB;
 ALTER TABLE ai_schedule_usage ADD COLUMN IF NOT EXISTS usage JSONB;
 ALTER TABLE ai_schedule_usage ADD COLUMN IF NOT EXISTS cost_breakdown JSONB;
 ALTER TABLE ai_schedule_usage ADD COLUMN IF NOT EXISTS cost_basis TEXT NOT NULL DEFAULT 'legacy';
@@ -1552,6 +1553,19 @@ CREATE TABLE IF NOT EXISTS ai_schedule_explanations (
   result_id TEXT NOT NULL,
   explanation TEXT NOT NULL CHECK (char_length(explanation) BETWEEN 1 AND 4000),
   created_at TIMESTAMPTZ NOT NULL,
+  FOREIGN KEY (profile_id, result_id) REFERENCES optimization_result_history(profile_id, id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS ai_prompt_trials (
+  attempt_id TEXT PRIMARY KEY REFERENCES ai_schedule_usage(id) ON DELETE CASCADE,
+  request_id UUID NOT NULL,
+  user_id TEXT NOT NULL REFERENCES user_accounts(id) ON DELETE CASCADE,
+  profile_id TEXT NOT NULL REFERENCES user_game_accounts(id) ON DELETE CASCADE,
+  result_id TEXT,
+  task TEXT NOT NULL CHECK (task IN ('schedule_explanation', 'comparison', 'cultivation', 'changes')),
+  request_hash TEXT NOT NULL,
+  response_json JSONB,
+  UNIQUE (user_id, request_id),
   FOREIGN KEY (profile_id, result_id) REFERENCES optimization_result_history(profile_id, id) ON DELETE CASCADE
 );
 
@@ -2785,6 +2799,7 @@ const API_ONLY_RUNTIME_TABLES = new Set([
   'ai_settings',
   'ai_schedule_usage',
   'ai_schedule_explanations',
+  'ai_prompt_trials',
   'website_notification_events',
   'qqbot_registration_qualifications',
   'personal_use_declaration_versions',

@@ -25,6 +25,7 @@ export class SklandClientError extends Error {
     readonly httpStatus?: number,
     readonly publicCode?: SklandClientPublicErrorCode,
     readonly retryAfterMs?: number,
+    readonly details: { kind?: 'timeout' | 'network' | 'response' | 'upstream'; upstreamCode?: number; stage?: 'refresh' } = {},
   ) {
     super(message)
     this.name = 'SklandClientError'
@@ -455,7 +456,7 @@ export class SklandClient {
 
   async attend(uid: string): Promise<unknown> {
     const data = await this.getSigned<ApiEnvelope>('/api/v1/game/attendance', JSON.stringify({ gameId: 1, uid }), 'POST')
-    if (data.code !== 0 && /重复签到|已经?签到|签到过|请勿重复/.test(String(data.message))) return { already: true }
+    if (data.code !== 0 && /重复签到|已经?签到|签到过了/.test(String(data.message))) return { already: true }
     return getEnvelopeData(data, '森空岛签到失败，请稍后重试。')
   }
 
@@ -483,20 +484,25 @@ export class SklandClient {
 
   async attendEndfield(role: EndfieldRole): Promise<unknown> {
     const data = await this.getSigned<ApiEnvelope>('/api/v1/game/endfield/attendance', '', 'POST', { 'sk-game-role': `${role.gameId}_${role.roleId}_${role.serverId}`, referer: 'https://game.skland.com/', origin: 'https://game.skland.com' })
-    if (data.code !== 0 && /重复签到|已经?签到|签到过|请勿重复/.test(String(data.message))) return { already: true }
+    if (data.code !== 0 && /重复签到|已经?签到|签到过了/.test(String(data.message))) return { already: true }
     return getEnvelopeData(data, '终末地签到失败，请稍后重试。')
   }
 
   private async refreshToken(): Promise<void> {
-    const timestamp = `${Math.floor(Date.now() / 1000)}`
-    const sign = generateSklandSign('', '/api/v1/auth/refresh', '', timestamp)
-    const data = await fetchSklandRefreshToken(timestamp, sign, this.cred, this.baseHeaders(timestamp, sign), this.region)
-    const payload = getEnvelopeData(data, '森空岛暂时无法刷新登录状态，请稍后重试。')
-    if (!isRecord(payload) || typeof payload.token !== 'string' || !payload.token.trim()) {
-      throw new SklandClientError('request_failed', '森空岛登录状态响应异常，请稍后重试。')
+    try {
+      const timestamp = `${Math.floor(Date.now() / 1000)}`
+      const sign = generateSklandSign('', '/api/v1/auth/refresh', '', timestamp)
+      const data = await fetchSklandRefreshToken(timestamp, sign, this.cred, this.baseHeaders(timestamp, sign), this.region)
+      const payload = getEnvelopeData(data, '森空岛暂时无法刷新登录状态，请稍后重试。')
+      if (!isRecord(payload) || typeof payload.token !== 'string' || !payload.token.trim()) {
+        throw new SklandClientError('request_failed', '森空岛登录状态响应异常，请稍后重试。', undefined, undefined, undefined, { kind: 'response' })
+      }
+      this.token = payload.token
+      this.timestamp = stringValue(data.timestamp) || timestamp
+    } catch (error) {
+      if (error instanceof SklandClientError) error.details.stage = 'refresh'
+      throw error
     }
-    this.token = payload.token
-    this.timestamp = stringValue(data.timestamp) || timestamp
   }
 
   private async getSigned<T>(path: string, query = '', method: 'GET' | 'POST' = 'GET', headers: Record<string, string> = {}): Promise<T> {
@@ -520,7 +526,7 @@ export class SklandClient {
       }, this.region)
     } catch (error) {
       if (error instanceof SklandClientError && (error.httpStatus === 401 || error.httpStatus === 403)) {
-        throw new SklandClientError('credential_invalid', '森空岛凭据已失效，请重新扫码绑定。')
+        throw new SklandClientError('credential_invalid', '森空岛凭据已失效，请重新扫码绑定。', error.httpStatus, error.publicCode, error.retryAfterMs, error.details)
       }
       throw error
     }
@@ -561,7 +567,7 @@ async function fetchSklandRefreshToken(
     }, region)
   } catch (error) {
     if (error instanceof SklandClientError && (error.httpStatus === 401 || error.httpStatus === 403)) {
-      throw new SklandClientError('credential_invalid', '森空岛凭据已失效，请重新扫码绑定。')
+      throw new SklandClientError('credential_invalid', '森空岛凭据已失效，请重新扫码绑定。', error.httpStatus, error.publicCode, error.retryAfterMs, error.details)
     }
     throw error
   }
@@ -577,6 +583,10 @@ async function fetchJson<T>(url: string, init: RequestInit, region: SklandRegion
   const response = await fetchSkland(url, init, region).catch((error: unknown) => {
     if (error instanceof SklandConnectorError) {
       throw new SklandClientError('request_failed', error.message, 503, 'skland_connector_unavailable')
+    }
+    const timeout = error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')
+    if (timeout || error instanceof TypeError) {
+      throw new SklandClientError('request_failed', timeout ? '连接森空岛超时，请稍后重试。' : '无法连接森空岛，请稍后重试。', undefined, undefined, undefined, { kind: timeout ? 'timeout' : 'network' })
     }
     throw error
   })
@@ -595,7 +605,7 @@ async function fetchJson<T>(url: string, init: RequestInit, region: SklandRegion
       readRetryAfter(response.headers.get('Retry-After')),
     )
   }
-  if (!isRecord(data)) throw new SklandClientError('request_failed', '鹰角或森空岛接口响应异常，请稍后重试。')
+  if (!isRecord(data)) throw new SklandClientError('request_failed', '鹰角或森空岛接口响应异常，请稍后重试。', undefined, undefined, undefined, { kind: 'response' })
   return data as T
 }
 
@@ -634,15 +644,16 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function getEnvelopeData(envelope: ApiEnvelope, message: string): unknown {
-  if (!isRecord(envelope)) throw new SklandClientError('request_failed', message)
+  if (!isRecord(envelope)) throw new SklandClientError('request_failed', message, undefined, undefined, undefined, { kind: 'response' })
+  const upstreamCode = typeof envelope.code === 'number' && Number.isFinite(envelope.code) ? envelope.code : undefined
   if (envelope.code !== 0 || envelope.message !== 'OK' || envelope.data === undefined || envelope.data === null) {
     if (['1902', '1903'].includes(String(envelope.code)) || /验证码|账号异常|账户异常|风控/.test(String(envelope.message))) {
-      throw new SklandClientError('account_action_required', '森空岛账号需要验证，请前往森空岛处理后重新授权。')
+      throw new SklandClientError('account_action_required', '森空岛账号需要验证，请前往森空岛处理后重新授权。', undefined, undefined, undefined, { upstreamCode })
     }
     if (isCredentialInvalidEnvelope(envelope)) {
-      throw new SklandClientError('credential_invalid', '森空岛凭据已失效，请重新扫码绑定。')
+      throw new SklandClientError('credential_invalid', '森空岛凭据已失效，请重新扫码绑定。', undefined, undefined, undefined, { upstreamCode })
     }
-    throw new SklandClientError('request_failed', message)
+    throw new SklandClientError('request_failed', message, undefined, undefined, undefined, { kind: upstreamCode !== undefined && upstreamCode !== 0 ? 'upstream' : 'response', upstreamCode })
   }
   return envelope.data
 }

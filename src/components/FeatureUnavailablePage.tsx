@@ -1,4 +1,5 @@
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
+import { authPath } from '../lib/auth-navigation'
 import { isPausableSiteFeature, type SiteFeatureKey } from '../lib/site-features'
 import { useSiteFeatures } from '../lib/site-feature-context'
 import SessionLoader from './SessionLoader'
@@ -18,7 +19,7 @@ export function FeatureRoute({ feature, children, renderPending }: {
   if (state.status === 'loading') return renderPending?.('loading', state.retry) ?? <SessionLoader label={copy.features.loading} />
   if (state.status === 'error') return renderPending?.('error', state.retry) ?? <FeatureUnavailablePage loadError onRetry={state.retry} />
   if (!state.features[feature]) return <FeatureUnavailablePage feature={feature} pauseNotice={isPausableSiteFeature(feature) ? state.pauseNotices?.[feature] : undefined} />
-  return children
+  return <>{state.grayFeatures?.includes(feature) && <p className="px-4 pt-3 text-sm text-ink-secondary" role="status">{copy.features.rollout.badge}</p>}{children}</>
 }
 
 export default function FeatureUnavailablePage({
@@ -32,13 +33,16 @@ export default function FeatureUnavailablePage({
   onRetry?: () => void
   pauseNotice?: string
 }) {
+  const state = useSiteFeatures()
+  const location = useLocation()
+  const needsLogin = !loadError && state.access?.[feature] === false && !state.userId && state.loginAvailable
   const siteClosed = feature === 'site'
   const title = loadError
     ? copy.features.load_failed_title
     : pauseNotice ? copy.features.paused_title : siteClosed ? copy.features.site_closed_title : copy.features.closed_title
   const body = loadError
     ? copy.features.load_failed_body
-    : pauseNotice ?? (siteClosed ? copy.features.site_closed_body : copy.features.closed_body)
+    : pauseNotice ?? (state.access?.[feature] === false ? copy.features.rollout.denied_body : siteClosed ? copy.features.site_closed_body : copy.features.closed_body)
   const StatusIcon = loadError ? InfoIcon : PauseIcon
   return (
     <main className="v2-app feature-unavailable-page" tabIndex={-1} data-route-focus>
@@ -58,8 +62,9 @@ export default function FeatureUnavailablePage({
                 <p className="feature-unavailable-eyebrow">{feature === 'skland' && <SklandIcon />}<span>{copy.features.feature_labels[feature]}</span></p>
               </div>
               <h1 id="feature-unavailable-title" className="feature-unavailable-title">{title}</h1>
-              <p className="feature-unavailable-body">{body}</p>
+              <p className="feature-unavailable-body">{needsLogin ? copy.features.rollout.login_help : body}</p>
               <div className="feature-unavailable-actions">
+                {needsLogin && <Link to={authPath('login', `${location.pathname}${location.search}`)} className="tool-primary-action">{copy.features.rollout.login_action}</Link>}
                 {loadError && onRetry && <button type="button" onClick={onRetry} className="tool-primary-action"><RefreshIcon aria-hidden="true" size={16} /><span>{copy.features.retry}</span></button>}
                 <Link to="/" className={loadError ? 'tool-secondary-action' : 'tool-primary-action'}><span>{copy.features.back_home}</span><ArrowRight aria-hidden="true" size={16} /></Link>
                 <Link to="/account-safety" className="tool-secondary-action"><SecurityIcon aria-hidden="true" size={16} /><span>{copy.features.account_safety}</span></Link>

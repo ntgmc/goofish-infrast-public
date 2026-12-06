@@ -208,6 +208,7 @@ describe('request validation boundary', () => {
     expect(requestSchemas.adminFeatureSettings.safeParse({
       features: DEFAULT_SITE_FEATURES,
       expected_revision: 0,
+      reason: '灰度测试',
     }).success).toBe(true)
     expect(requestSchemas.adminFeatureSettings.safeParse({
       features: Object.fromEntries(Object.entries(DEFAULT_SITE_FEATURES).filter(([key]) => key !== 'inventory')),

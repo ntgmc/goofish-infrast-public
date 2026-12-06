@@ -12,6 +12,7 @@ export const PERSONAL_DATA_EXPORT_COVERAGE = {
   optimization_result_history: { disposition: 'export', field: 'optimization_results' },
   ai_schedule_explanations: { disposition: 'export', field: 'ai_schedule_explanations' },
   ai_schedule_usage: { disposition: 'export', field: 'ai_schedule_usage' },
+  ai_prompt_trials: { disposition: 'export', field: 'ai_prompt_trials' },
   user_workspaces: { disposition: 'export', field: 'legacy_workspace' },
   usage_events: { disposition: 'export', field: 'usage_events' },
   optimize_jobs: { disposition: 'export', field: 'optimize_jobs' },
