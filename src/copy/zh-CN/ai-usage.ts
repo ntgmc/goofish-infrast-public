@@ -9,7 +9,7 @@ export const aiUsageCopy = {
   filters_help: '默认查看最近 30 天，可查询不超过 366 天。时间输入使用设备时区，按日统计采用北京时间；账号、服务商和模型按完整名称匹配。',
   invalid_range: '请选择先后顺序正确且不超过 366 天的时间范围。',
   loading: '正在加载 AI 用量…', load_failed: '加载 AI 记录失败，请重试。',
-  empty: '所选范围内没有 AI 调用记录。', no_data: '未记录', deleted_user: '账号已删除', no_result: '关联结果已删除或未记录',
+  empty: '所选范围内没有 AI 调用记录。', no_data: '未记录', deleted_user: '账号已删除', no_profile: '档案已删除或未记录', no_result: '排班结果已删除或未记录', unrelated_result: '此调用未关联排班结果',
   totals: '所选范围汇总', daily: '每日用量', models: '按服务商与模型统计', calls: '调用明细',
   requests: '调用次数', succeeded: '成功', failed: '失败', pending: '进行中',
   metered: '有 token 记录', cache_reported: '有缓存明细',
@@ -30,4 +30,6 @@ export const aiUsageCopy = {
   ordinary_input: '普通输入', cache_read: '缓存命中', write_5m: '5 分钟缓存写入', write_1h: '1 小时缓存写入',
   snapshot: '单价来自当次调用保存的配置，当前设置的修改不影响历史记录。费用以百万分之一元计入预算，合计向上取整。',
   answer: '已保存的解读', answer_missing: '此记录没有可读取的已保存解读。',
+  diagnostics: '失败调用的输入与输出', system_prompt: '系统提示词', request_input: '实际输入', response_output: '模型返回文本',
+  output_missing: '未收到模型返回文本。', diagnostics_missing: '此调用未保存输入和输出，或关联数据已删除，无法还原。',
 } as const

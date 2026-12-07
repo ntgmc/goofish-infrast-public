@@ -117,9 +117,9 @@ describe('schedule explanation call bounds', () => {
     expect(mocks.constructor).toHaveBeenCalledWith(expect.objectContaining({ maxRetries: 0, timeout: 45000 }))
     expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ max_tokens: 800 }))
     mocks.create.mockResolvedValue({ choices: [{ finish_reason: 'length', message: { content: '不完整' } }], usage: { prompt_tokens: 500, completion_tokens: 800 } })
-    expect(await generateScheduleExplanation(buildScheduleExplanationSummary(result), config)).toMatchObject({ text: null, cost: 2100, errorCode: 'incomplete_output' })
+    expect(await generateScheduleExplanation(buildScheduleExplanationSummary(result), config)).toMatchObject({ text: null, outputText: '不完整', cost: 2100, errorCode: 'incomplete_output' })
     mocks.create.mockRejectedValue(new Error('provider error'))
-    await expect(generateScheduleExplanation(buildScheduleExplanationSummary(result), config)).rejects.toThrow('provider error')
+    await expect(generateScheduleExplanation(buildScheduleExplanationSummary(result), config)).resolves.toMatchObject({ text: null, outputText: null, cost: config.reservation, errorCode: 'provider_error' })
     expect(mocks.create).toHaveBeenCalledTimes(3)
   })
 
@@ -145,7 +145,15 @@ describe('schedule explanation call bounds', () => {
     upstream.mockResolvedValueOnce(new Response(JSON.stringify({ content: [{ type: 'text', text: '片段' }], stop_reason: 'max_tokens' })))
     expect(await generateScheduleExplanation(summary, { ...config, protocol: 'anthropic_messages' })).toMatchObject({ text: null, cost: config.reservation, costBasis: 'reserved' })
     upstream.mockResolvedValueOnce(new Response('private provider body', { status: 401 }))
-    await expect(generateScheduleExplanation(summary, { ...config, protocol: 'anthropic_messages' })).rejects.toThrow('ai_provider_failed')
+    await expect(generateScheduleExplanation(summary, { ...config, protocol: 'anthropic_messages' })).resolves.toMatchObject({ text: null, outputText: null, errorCode: 'provider_error' })
+  })
+
+  it.each(['openai_chat', 'openai_responses'] as const)('retains refusal text from %s without accepting it as an explanation', async (protocol) => {
+    mocks.create.mockResolvedValue({ status: 'completed', output_text: '', output: [{ type: 'message', content: [{ type: 'refusal', refusal: '无法回答该请求。' }] }],
+      choices: [{ finish_reason: 'stop', message: { content: null, refusal: '无法回答该请求。' } }] })
+    expect(await generateScheduleExplanation(buildScheduleExplanationSummary(result), { ...config, protocol })).toMatchObject({
+      text: null, outputText: '无法回答该请求。', errorCode: 'incomplete_output',
+    })
   })
 
   it('rejects disabled calls or oversized inputs before contacting the provider', async () => {

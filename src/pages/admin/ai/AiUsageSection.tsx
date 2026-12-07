@@ -70,7 +70,7 @@ export default function AiUsageSection() {
       </section>
       {data.items.length === 0 ? <p className="tool-panel p-6 text-sm text-ink-muted">{text.empty}</p> : <>
         <section className="tool-panel min-w-0 p-4 sm:p-6"><h3 className="mb-2 text-base font-semibold">{text.calls}</h3><p className="mb-3 text-xs text-ink-muted">{text.table_hint}</p><div role="region" aria-label={text.calls} tabIndex={0} className="ai-table-scroll"><table><thead><tr>{[text.time, text.identity, text.model_column, text.status, text.tokens, text.fee, text.actions].map((label) => <th scope="col" key={label}>{label}</th>)}</tr></thead><tbody>{data.items.map((item) => <tr key={item.id}>
-          <th scope="row"><time dateTime={item.created_at}>{formatDate(item.created_at)}</time></th><td><span className="ai-record-id">{item.user_id ?? text.deleted_user}</span><small className="ai-record-id">{item.profile_id ?? text.no_result}</small></td>
+          <th scope="row"><time dateTime={item.created_at}>{formatDate(item.created_at)}</time></th><td><span className="ai-record-id">{item.user_id ?? text.deleted_user}</span><small className="ai-record-id">{item.profile_id ?? text.no_profile}</small></td>
           <td><span className="ai-model-name">{item.pricing?.provider ?? text.no_data}<small>{item.pricing?.model ?? text.no_data}</small></span></td><td>{text.statuses[item.status]}</td>
           <td>{text.input} / {text.output}<small>{count(item.usage?.input_tokens)} / {count(item.usage?.output_tokens)}</small><small>{text.cache_read} {count(item.usage?.cached_input_tokens)} · {text.writes} {count(item.usage?.cache_write_tokens)}</small></td>
           <td>{money(item.cost_micro_cny)}<small>{text.bases[item.cost_basis]}</small></td><td><button className="tool-secondary-action" type="button" onClick={() => setSelected(item.id)}>{text.detail}</button></td>
@@ -100,7 +100,7 @@ function UsageDetail({ id, onClose }: { id: string; onClose: () => void }) {
       {query.isFetching && <p role="status">{text.details_loading}</p>}{query.error && <div role="alert" className="tool-alert tool-alert--error">{getApiErrorMessage(query.error, text.details_failed)}<button type="button" className="tool-secondary-action ml-3" onClick={() => void query.refetch()}>{text.retry}</button></div>}
       {item && <>
         <dl className="grid min-w-0 gap-4 text-sm sm:grid-cols-2">{[
-          [text.id, item.id], [text.status, text.statuses[item.status]], [text.user, item.user_id ?? text.deleted_user], [text.profile, item.profile_id ?? text.no_data], [text.result, item.result_id ?? text.no_data],
+          [text.id, item.id], [text.status, text.statuses[item.status]], [text.user, item.user_id ?? text.deleted_user], [text.profile, item.profile_id ?? text.no_profile], [text.result, item.result_id ?? (item.generation_context && item.generation_context.task !== 'schedule_explanation' ? text.unrelated_result : text.no_result)],
           [text.time, formatDate(item.created_at)], [text.settled, item.settled_at ? formatDate(item.settled_at) : text.no_data], [text.duration, item.duration_ms === null ? text.no_data : `${count(item.duration_ms)} ms`],
           [text.provider, item.pricing?.provider ?? text.no_data], [text.model, item.pricing?.model ?? text.no_data], [text.protocol, item.pricing ? copy.aiSettings.protocols[item.pricing.protocol] : text.no_data], [text.request_id, item.provider_request_id ?? text.no_data],
           [text.reserved, money(item.reserved_micro_cny)], [text.cost, `${money(item.cost_micro_cny)} · ${text.bases[item.cost_basis]}`],
@@ -111,8 +111,14 @@ function UsageDetail({ id, onClose }: { id: string; onClose: () => void }) {
           [copy.aiPrompts.revision(item.generation_context.settings_revision), copy.aiPrompts.tasks[item.generation_context.task]],
         ].map(([label, value]) => <div key={label} className="min-w-0"><dt className="text-ink-secondary">{label}</dt><dd className="mt-1 break-all">{value}</dd></div>)}</dl>}
         {item.error_code && <p className="tool-alert tool-alert--warning mt-5">{text.errors[item.error_code as keyof typeof text.errors] ?? item.error_code}</p>}
+        {item.status === 'failed' && <section className="mt-6" aria-label={text.diagnostics}><h3 className="text-base font-semibold">{text.diagnostics}</h3>
+          {query.data?.diagnostics ? <dl className="mt-3 space-y-4">{[
+            [text.system_prompt, query.data.diagnostics.system], [text.request_input, query.data.diagnostics.input], [text.response_output, query.data.diagnostics.output || text.output_missing],
+          ].map(([label, value]) => <div key={label} className="min-w-0"><dt className="text-sm text-ink-secondary">{label}</dt><dd className="mt-2"><pre className="whitespace-pre-wrap [overflow-wrap:anywhere] text-sm leading-7">{value}</pre></dd></div>)}</dl>
+            : <p className="mt-3 text-sm leading-7 text-ink-secondary">{text.diagnostics_missing}</p>}
+        </section>}
         <TokenBreakdown item={item} />
-        <section className="mt-6"><h3 className="text-base font-semibold">{text.answer}</h3><p className="mt-3 whitespace-pre-wrap break-words text-sm leading-7">{query.data?.explanation?.text ?? text.answer_missing}</p></section>
+        {item.status !== 'failed' && <section className="mt-6"><h3 className="text-base font-semibold">{text.answer}</h3><p className="mt-3 whitespace-pre-wrap break-words text-sm leading-7">{query.data?.explanation?.text ?? text.answer_missing}</p></section>}
       </>}
     </div>
   </section></AdminDetailDialog>
@@ -122,14 +128,16 @@ function TokenBreakdown({ item }: { item: AiUsageRecord }) {
   const { usage, pricing, breakdown } = item
   const ordinary = usage?.cached_input_tokens != null ? usage.input_tokens - usage.cached_input_tokens - usage.cache_write_tokens : null
   const rows = [
-    [text.ordinary_input, ordinary, pricing?.inputPrice, breakdown?.input],
-    [text.cache_read, usage?.cached_input_tokens, pricing?.cachedInputPrice, breakdown?.cached_input],
-    [text.write_5m, usage?.cache_write_5m_tokens, pricing?.cacheWritePrice, breakdown?.cache_write_5m],
-    [text.write_1h, usage?.cache_write_1h_tokens, pricing?.cacheWrite1hPrice, breakdown?.cache_write_1h],
-    [text.output, usage?.output_tokens, pricing?.outputPrice, breakdown?.output],
+    [text.ordinary_input, ordinary, pricing?.inputPrice, breakdown?.input, true],
+    [text.cache_read, usage?.cached_input_tokens, pricing?.cachedInputPrice, breakdown?.cached_input, true],
+    [text.write_5m, usage?.cache_write_5m_tokens, pricing?.cacheWritePrice, breakdown?.cache_write_5m,
+      pricing?.protocol === 'anthropic_messages' && pricing.cacheWritePrice != null || (usage?.cache_write_5m_tokens ?? 0) > 0 || (breakdown?.cache_write_5m ?? 0) > 0],
+    [text.write_1h, usage?.cache_write_1h_tokens, pricing?.cacheWrite1hPrice, breakdown?.cache_write_1h,
+      pricing?.protocol === 'anthropic_messages' && pricing.cacheWrite1hPrice != null || (usage?.cache_write_1h_tokens ?? 0) > 0 || (breakdown?.cache_write_1h ?? 0) > 0],
+    [text.output, usage?.output_tokens, pricing?.outputPrice, breakdown?.output, true],
   ] as const
   return <section className="mt-6"><h3 className="mb-3 text-base font-semibold">{text.breakdown}</h3><p className="mb-3 text-sm leading-6 text-ink-secondary">{text.input} {count(usage?.input_tokens)} · {text.writes} {count(usage?.cache_write_tokens)}</p>
-    <p className="mb-3 text-xs text-ink-muted">{text.table_hint}</p><div role="region" aria-label={text.breakdown} tabIndex={0} className="ai-table-scroll"><table><thead><tr>{[text.category, text.count, text.unit_price, text.fee].map((label) => <th scope="col" key={label}>{label}</th>)}</tr></thead><tbody>{rows.map(([label, tokens, price, fee]) => <tr key={label}><th scope="row">{label}</th><td>{count(tokens)}</td><td>{price == null ? text.no_data : price.toLocaleString(CURRENT_LOCALE, { maximumFractionDigits: 12 })}</td><td>{money(fee)}</td></tr>)}</tbody></table></div>
+    <p className="mb-3 text-xs text-ink-muted">{text.table_hint}</p><div role="region" aria-label={text.breakdown} tabIndex={0} className="ai-table-scroll"><table><thead><tr>{[text.category, text.count, text.unit_price, text.fee].map((label) => <th scope="col" key={label}>{label}</th>)}</tr></thead><tbody>{rows.filter(([, , , , visible]) => visible).map(([label, tokens, price, fee]) => <tr key={label}><th scope="row">{label}</th><td>{count(tokens)}</td><td>{price == null ? text.no_data : price.toLocaleString(CURRENT_LOCALE, { maximumFractionDigits: 12 })}</td><td>{money(fee)}</td></tr>)}</tbody></table></div>
     <p className="mt-3 text-xs leading-6 text-ink-muted">{text.snapshot} {text.pricing_note}</p>
   </section>
 }

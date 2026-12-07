@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { AiGenerationAccounting } from '../../src/lib/ai-usage'
+import type { AiGenerationResult } from '../../src/lib/ai-usage'
 import { aiPromptTrialRequestSchema, type AiPromptSample } from '../../src/lib/ai-prompts'
 import { parseWorkspaceAssistantReply } from '../../src/lib/workspace-assistant'
 import { projectOptimizeResultForCapabilities } from '../../src/lib/optimize-result-projection'
@@ -60,7 +60,8 @@ export default async function adminAiPromptTrialHandler(req: Request): Promise<R
       cacheKey: hashAiInput(`ai-prompt-trial:${auth.user.id}:${body.action === 'run' ? body.request_id : 'prepare'}`),
       ...(body.action === 'run' ? { acceptedPoints: body.accepted_points, trial: { requestId: body.request_id,
         requestHash: hashAiInput(JSON.stringify([body.sample, body.prompt, body.input_hash])) },
-      generationContext: aiGenerationContext(body.sample.task, content, body.prompt, config, true) } : {}) }
+      generationContext: aiGenerationContext(body.sample.task, content, body.prompt, config, true),
+      diagnostics: { system: body.prompt, input: content } } : {}) }
     if (body.action === 'prepare') return jsonResponse({ user_id: auth.user.id, sample: body.sample, content, input_hash: inputHash,
       state: await readScheduleExplanation({ ...input, resultId: null }) })
     if (body.input_hash !== inputHash) return jsonResponse({ error: '报告或可见数据已变化，请重新固定测试输入。', code: 'trial_input_changed' }, 409)
@@ -70,10 +71,10 @@ export default async function adminAiPromptTrialHandler(req: Request): Promise<R
       return existing ? readTrial(auth.user.id, body.request_id) : jsonResponse({ state, trial: null })
     }
     const started = Date.now()
-    let generated: AiGenerationAccounting & { text: string | null }
+    let generated: AiGenerationResult
     try { generated = await generateAiText(content, config, body.prompt) } catch (error) {
       const local = error instanceof Error && (error.message === 'explanation_disabled' || error.message === 'explanation_input_too_large')
-      generated = { text: null, cost: local ? 0 : config.reservation, costBasis: local ? 'usage' : 'reserved', usage: null, breakdown: null,
+      generated = { text: null, outputText: null, cost: local ? 0 : config.reservation, costBasis: local ? 'usage' : 'reserved', usage: null, breakdown: null,
         providerRequestId: null, errorCode: local ? error.message === 'explanation_disabled' ? 'disabled' : 'input_too_large' : 'provider_error' }
     }
     const reply = body.sample.task !== 'schedule_explanation' && generated.text ? parseWorkspaceAssistantReply(generated.text, body.sample) : null

@@ -41,7 +41,7 @@ it.each(['completed', 'incomplete'] as const)('settles Responses %s usage includ
   vi.stubGlobal('fetch', upstream)
   const delta = vi.fn()
   await expect(generateScheduleExplanation(summary, { ...config, protocol: 'openai_responses' }, delta)).resolves.toMatchObject({
-    text: status === 'completed' ? '**库存**' : null, cost: 480, costBasis: 'usage', providerRequestId: 'openai-request',
+    text: status === 'completed' ? '**库存**' : null, outputText: '**库存**', cost: 480, costBasis: 'usage', providerRequestId: 'openai-request',
     errorCode: status === 'completed' ? null : 'incomplete_output',
   })
   expect(delta).toHaveBeenCalledWith('**库存**')
@@ -61,7 +61,7 @@ it.each(['end_turn', 'max_tokens'])('merges Anthropic input/cache details with f
   vi.stubGlobal('fetch', upstream)
   const delta = vi.fn()
   await expect(generateScheduleExplanation(summary, { ...config, protocol: 'anthropic_messages', cacheWritePrice: 1.25, cacheWrite1hPrice: 2 }, delta)).resolves.toMatchObject({
-    text: stop === 'end_turn' ? '**库存**' : null, cost: 558, costBasis: 'usage', providerRequestId: 'anthropic-request',
+    text: stop === 'end_turn' ? '**库存**' : null, outputText: '**库存**', cost: 558, costBasis: 'usage', providerRequestId: 'anthropic-request',
     usage: { input_tokens: 1000, output_tokens: 50, cached_input_tokens: 700, cache_write_5m_tokens: 150, cache_write_1h_tokens: 50 },
   })
   expect(delta).toHaveBeenCalledExactlyOnceWith('**库存**')
@@ -74,17 +74,35 @@ it.each(['openai_chat', 'openai_responses', 'anthropic_messages'] as const)('doe
   const upstream = vi.fn(async () => sse(event(first)))
   vi.stubGlobal('fetch', upstream)
   await expect(generateScheduleExplanation(summary, { ...config, protocol }, vi.fn())).resolves.toMatchObject({
-    text: null, cost: config.reservation, costBasis: 'reserved', usage: null, errorCode: 'incomplete_output',
+    text: null, outputText: '片段', cost: config.reservation, costBasis: 'reserved', usage: null, errorCode: 'incomplete_output',
   })
   expect(upstream).toHaveBeenCalledOnce()
+})
+
+it.each(['openai_chat', 'openai_responses', 'anthropic_messages'] as const)('retains partial %s output after a stream parsing error without retaining the error payload', async (protocol) => {
+  const first = protocol === 'openai_chat' ? { choices: [{ index: 0, delta: { content: '已收到的片段' }, finish_reason: null }] }
+    : protocol === 'openai_responses' ? { type: 'response.output_text.delta', delta: '已收到的片段' }
+      : { type: 'content_block_delta', delta: { type: 'text_delta', text: '已收到的片段' } }
+  vi.stubGlobal('fetch', vi.fn(async () => sse(event(first) + 'data: secret-invalid-json\n\n')))
+  const generated = await generateScheduleExplanation(summary, { ...config, protocol }, vi.fn())
+  expect(generated).toMatchObject({ text: null, outputText: '已收到的片段', cost: config.reservation, errorCode: 'provider_error' })
+  expect(JSON.stringify(generated)).not.toContain('secret')
+})
+
+it.each(['openai_chat', 'openai_responses'] as const)('records streamed %s refusals as failed output', async (protocol) => {
+  const chunks = protocol === 'openai_chat'
+    ? [{ choices: [{ index: 0, delta: { refusal: '无法回答。' }, finish_reason: 'stop' }] }]
+    : [{ type: 'response.refusal.delta', delta: '无法回答。' }, { type: 'response.completed', response: { status: 'completed' } }]
+  vi.stubGlobal('fetch', vi.fn(async () => sse(chunks.map(event).join(''))))
+  expect(await generateScheduleExplanation(summary, { ...config, protocol }, vi.fn())).toMatchObject({ text: null, outputText: '无法回答。', errorCode: 'incomplete_output' })
 })
 
 it('bounds streamed text and never retries provider failures', async () => {
   const upstream = vi.fn(async () => sse(event({ choices: [{ index: 0, delta: { content: 'x'.repeat(4001) }, finish_reason: null }] })))
   vi.stubGlobal('fetch', upstream)
-  await expect(generateScheduleExplanation(summary, config, vi.fn())).rejects.toThrow('explanation_output_too_large')
+  await expect(generateScheduleExplanation(summary, config, vi.fn())).resolves.toMatchObject({ text: null, outputText: 'x'.repeat(4001), cost: config.reservation, errorCode: 'provider_error' })
   expect(upstream).toHaveBeenCalledOnce()
   upstream.mockResolvedValueOnce(new Response('private provider failure', { status: 500 }))
-  await expect(generateScheduleExplanation(summary, config, vi.fn())).rejects.toThrow()
+  await expect(generateScheduleExplanation(summary, config, vi.fn())).resolves.toMatchObject({ text: null, outputText: null, errorCode: 'provider_error' })
   expect(upstream).toHaveBeenCalledTimes(2)
 })

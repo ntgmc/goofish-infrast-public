@@ -1,4 +1,4 @@
-import type { AdminAiUsageDetail, AdminAiUsagePage, AiUsageFilters, AiUsageRecord, AiUsageTotals } from '../../src/lib/ai-usage'
+import type { AdminAiUsageDetail, AdminAiUsagePage, AiCallDiagnostics, AiUsageFilters, AiUsageRecord, AiUsageTotals } from '../../src/lib/ai-usage'
 import { buildAdminPagination } from '../handlers/admin-pagination'
 import { query, withTransaction } from './postgres'
 import { ensureDatabaseSchema } from './schema'
@@ -65,7 +65,9 @@ export async function getAiUsage(id: string): Promise<AdminAiUsageDetail | null>
   const explanation = await query<{ text: string; created_at: Date }>(`select saved.explanation as text, saved.created_at
     from ai_schedule_explanations saved join ai_schedule_usage usage on usage.cache_key = saved.cache_key and usage.user_id = saved.user_id
     where usage.id = $1 and usage.status = 'succeeded'`, [id])
-  return { item: toRecord(record.rows[0]), explanation: explanation.rows[0]
+  const diagnostics = record.rows[0].status === 'failed'
+    ? await query<AiCallDiagnostics>('select system, input, output from ai_call_diagnostics where attempt_id = $1', [id]) : null
+  return { item: toRecord(record.rows[0]), diagnostics: diagnostics?.rows[0] ?? null, explanation: explanation.rows[0]
     ? { text: explanation.rows[0].text, created_at: explanation.rows[0].created_at.toISOString() } : null }
 }
 

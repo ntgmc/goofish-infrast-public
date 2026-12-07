@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import type { AiGenerationAccounting } from '../../src/lib/ai-usage'
+import type { AiGenerationResult } from '../../src/lib/ai-usage'
 import { WORKSPACE_ASSISTANT_FEATURES } from '../../src/lib/site-features'
 import { parseWorkspaceAssistantReply, workspaceAssistantTaskSchema } from '../../src/lib/workspace-assistant'
 import { getValidatedJson, RequestInputError } from '../security/request-validation'
@@ -38,18 +38,19 @@ export default async function userWorkspaceAssistantHandler(req: Request): Promi
       cacheKey: createHash('sha256').update(JSON.stringify(['workspace-assistant', auth.user.id, profile.id, body])).digest('hex'),
       config, service: task.data, acceptedPoints: body?.accepted_points,
       generationContext: aiGenerationContext(task.data, content, prompt, config),
+      diagnostics: { system: prompt, input: content },
     }
     if (!body) return jsonResponse(await readScheduleExplanation(input))
     if (!config.enabled) return jsonResponse({ reply: null, state: await readScheduleExplanation(input) })
     const { attemptId, state } = await reserveScheduleExplanation(input)
     if (!attemptId) return jsonResponse({ reply: null, state })
     const started = Date.now()
-    let generated: AiGenerationAccounting & { text: string | null }
+    let generated: AiGenerationResult
     try {
       generated = await generateAiText(content, config, prompt)
     } catch (error) {
       const local = error instanceof Error && (error.message === 'explanation_disabled' || error.message === 'explanation_input_too_large')
-      generated = { text: null, cost: local ? 0 : config.reservation, costBasis: local ? 'usage' : 'reserved', usage: null, breakdown: null, providerRequestId: null,
+      generated = { text: null, outputText: null, cost: local ? 0 : config.reservation, costBasis: local ? 'usage' : 'reserved', usage: null, breakdown: null, providerRequestId: null,
         errorCode: local ? (error.message === 'explanation_disabled' ? 'disabled' : 'input_too_large') : 'provider_error' }
     }
     const reply = generated.text ? parseWorkspaceAssistantReply(generated.text, body) : null

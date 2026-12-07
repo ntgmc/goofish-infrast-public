@@ -61,6 +61,29 @@ describe('PostgreSQL schema migration', () => {
     }
   })
 
+  it('recovers missing AI usage references from retained explanations and trials without changing expenses', async () => {
+    const profile = await seedProfile()
+    const resultId = randomUUID(), formalId = randomUUID(), trialId = randomUUID()
+    try {
+      await query(`insert into optimization_result_history (profile_id, id, name, created_at, result_json, source)
+        values ($1, $2, '测试', now()::text, '{}'::jsonb, 'generated')`, [profile.profileId, resultId])
+      await query(`insert into ai_schedule_usage (id, user_id, cache_key, status, cost_micro_cny, created_at)
+        values ($1, $3, $1, 'succeeded', 600, now()), ($2, $3, $2, 'failed', 700, now())`, [formalId, trialId, profile.userId])
+      await query(`insert into ai_schedule_explanations (cache_key, user_id, profile_id, result_id, explanation, created_at)
+        values ($1, $2, $3, $4, '已保存的分析', now())`, [formalId, profile.userId, profile.profileId, resultId])
+      await query(`insert into ai_prompt_trials (attempt_id, request_id, user_id, profile_id, result_id, task, request_hash)
+        values ($1, $2::uuid, $3, $4, null, 'cultivation', 'test')`, [trialId, randomUUID(), profile.userId, profile.profileId])
+      await markCurrentMigrationPending()
+      await migrateDatabaseSchema()
+      expect((await query('select id, profile_id, result_id, cost_micro_cny::text from ai_schedule_usage where user_id = $1 order by cost_micro_cny', [profile.userId])).rows)
+        .toEqual([{ id: formalId, profile_id: profile.profileId, result_id: resultId, cost_micro_cny: '600' },
+          { id: trialId, profile_id: profile.profileId, result_id: null, cost_micro_cny: '700' }])
+    } finally {
+      await query('delete from user_accounts where id = $1', [profile.userId])
+      await query('delete from ai_schedule_usage where id = any($1::text[])', [[formalId, trialId]])
+    }
+  })
+
   it('restores a custom session timeout on the same pooled connection after both completed and new migrations', async () => {
     const previousMax = process.env.POSTGRES_POOL_MAX
     await closePool()

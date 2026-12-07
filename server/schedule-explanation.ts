@@ -10,6 +10,7 @@ import type { OptimizeResult } from '../src/lib/types'
 import type { ScheduleExplanationConfig } from './storage/ai-settings-store'
 import { accountAiUsage, normalizeAiUsage } from './ai-usage-accounting'
 import { getAiPrompt } from './ai-prompts'
+import type { AiGenerationResult } from '../src/lib/ai-usage'
 
 export const SCHEDULE_EXPLANATION_VERSION = 'schedule-explanation-v2'
 
@@ -79,20 +80,25 @@ export function generateScheduleExplanation(summary: ReturnType<typeof buildSche
   return generateAiText(JSON.stringify(summary), config, getAiPrompt('schedule_explanation', config), onDelta)
 }
 
-export async function generateAiText(content: string, config: ScheduleExplanationConfig, system: string, onDelta?: (text: string) => void) {
+export async function generateAiText(content: string, config: ScheduleExplanationConfig, system: string, onDelta?: (text: string) => void): Promise<AiGenerationResult> {
   // UTF-8 bytes plus message overhead conservatively bound text tokens for the supported chat models.
   if (!config.enabled) throw new Error('explanation_disabled')
   if (Buffer.byteLength(system + content, 'utf8') + 512 > config.maxInputTokens) throw new Error('explanation_input_too_large')
-  let length = 0
-  const answer = onDelta ? await requestExplanationStream(content, config, (delta) => {
-    length += delta.length
-    if (length > 4000) throw new Error('explanation_output_too_large')
-    onDelta(delta)
-  }, system) : await requestExplanation(content, config, system)
-  const text = answer.text?.trim()
-  const validText = answer.complete && text && text.length <= 4000 ? text : null
-  return { text: validText, ...accountAiUsage(answer.usage, config), providerRequestId: answer.providerRequestId,
-    errorCode: validText ? null : 'incomplete_output' as const }
+  let outputText = ''
+  try {
+    const answer = onDelta ? await requestExplanationStream(content, config, (delta) => {
+      outputText += delta
+      if (outputText.length > 4000) throw new Error('explanation_output_too_large')
+      onDelta(delta)
+    }, system) : await requestExplanation(content, config, system)
+    const text = answer.text?.trim()
+    const validText = answer.complete && text && text.length <= 4000 ? text : null
+    return { text: validText, outputText: answer.text ?? null, ...accountAiUsage(answer.usage, config), providerRequestId: answer.providerRequestId,
+      errorCode: validText ? null : 'incomplete_output' }
+  } catch {
+    // Provider exceptions can contain credentials; retain only text already received from the model.
+    return { text: null, outputText: outputText || null, ...accountAiUsage(null, config), providerRequestId: null, errorCode: 'provider_error' }
+  }
 }
 
 async function requestExplanation(content: string, config: ScheduleExplanationConfig, system: string) {
@@ -115,7 +121,8 @@ async function requestExplanation(content: string, config: ScheduleExplanationCo
   if (config.protocol === 'openai_responses') {
     const response = await client.responses.create({ model: config.model, max_output_tokens: config.maxOutputTokens,
       instructions: system, input: content, store: false })
-    return { text: response.output_text, complete: response.status === 'completed', providerRequestId: response._request_id?.slice(0, 200) ?? null,
+    const refusal = response.output?.flatMap((item) => item.type === 'message' ? item.content.flatMap((part) => part.type === 'refusal' ? [part.refusal] : []) : []).join('\n')
+    return { text: response.output_text || refusal, complete: response.status === 'completed' && !refusal, providerRequestId: response._request_id?.slice(0, 200) ?? null,
       usage: normalizeAiUsage({ input: response.usage?.input_tokens, output: response.usage?.output_tokens,
         cached: response.usage?.input_tokens_details?.cached_tokens }, config.protocol) }
   }
@@ -123,7 +130,8 @@ async function requestExplanation(content: string, config: ScheduleExplanationCo
     model: config.model, max_tokens: config.maxOutputTokens,
     messages: [{ role: 'system', content: system }, { role: 'user', content }],
   })
-  return { text: response.choices[0]?.message.content, complete: response.choices[0]?.finish_reason === 'stop', providerRequestId: response._request_id?.slice(0, 200) ?? null,
+  const choice = response.choices[0]
+  return { text: choice?.message.content ?? choice?.message.refusal, complete: choice?.finish_reason === 'stop' && !choice.message.refusal, providerRequestId: response._request_id?.slice(0, 200) ?? null,
     usage: normalizeAiUsage({ input: response.usage?.prompt_tokens, output: response.usage?.completion_tokens,
       cached: response.usage?.prompt_tokens_details?.cached_tokens }, config.protocol) }
 }
@@ -165,33 +173,35 @@ async function requestExplanationStream(content: string, config: ScheduleExplana
   if (config.protocol === 'openai_responses') {
     const { data: stream, request_id } = await client.responses.create({ model: config.model, max_output_tokens: config.maxOutputTokens,
       instructions: system, input: content, store: false, stream: true }, { signal }).withResponse()
-    let text = '', complete = false
+    let text = '', complete = false, refused = false
     let usage: ResponseUsage | undefined
     for await (const event of stream) {
-      if (event.type === 'response.output_text.delta') { onDelta(event.delta); text += event.delta }
+      if (event.type === 'response.output_text.delta' || event.type === 'response.refusal.delta') { onDelta(event.delta); text += event.delta }
+      if (event.type === 'response.refusal.delta') refused = true
       if (event.type === 'error') throw new Error('ai_provider_failed')
       if (event.type === 'response.completed' || event.type === 'response.incomplete' || event.type === 'response.failed') {
         complete = event.type === 'response.completed' && event.response.status === 'completed'
         usage = event.response.usage
       }
     }
-    return { text, complete, providerRequestId: request_id?.slice(0, 200) ?? null,
+    return { text, complete: complete && !refused, providerRequestId: request_id?.slice(0, 200) ?? null,
       usage: normalizeAiUsage({ input: usage?.input_tokens, output: usage?.output_tokens,
         cached: usage?.input_tokens_details?.cached_tokens }, config.protocol) }
   }
   const { data: stream, request_id } = await client.chat.completions.create({ model: config.model, max_tokens: config.maxOutputTokens,
     messages: [{ role: 'system', content: system }, { role: 'user', content }], stream: true,
     stream_options: { include_usage: true } }, { signal }).withResponse()
-  let text = '', finish: string | null = null
+  let text = '', finish: string | null = null, refused = false
   let usage: CompletionUsage | null | undefined
   for await (const event of stream) {
     const choice = event.choices.find((item) => item.index === 0)
-    const delta = choice?.delta.content
+    const delta = choice?.delta.content ?? choice?.delta.refusal
+    if (choice?.delta.refusal) refused = true
     if (delta) { onDelta(delta); text += delta }
     if (choice?.finish_reason) finish = choice.finish_reason
     if (event.usage) usage = event.usage
   }
-  return { text, complete: finish === 'stop', providerRequestId: request_id?.slice(0, 200) ?? null,
+  return { text, complete: finish === 'stop' && !refused, providerRequestId: request_id?.slice(0, 200) ?? null,
     usage: normalizeAiUsage({ input: usage?.prompt_tokens, output: usage?.completion_tokens,
       cached: usage?.prompt_tokens_details?.cached_tokens }, config.protocol) }
 }

@@ -12,7 +12,7 @@ vi.mock('../schedule-explanation', () => ({ generateAiText: mocks.generate }))
 const state = { explanation: null, pending: false, available: true, reason: null, credits: { service: 'cultivation', price: '3.00', charge: '3.00', available: '5.00' }, provider: '测试供应商' }
 const body = { task: 'cultivation', profile_id: 'private-profile', question: '哪项最容易备齐？', candidates: [{ key: 'candidate-1', title: '练度目标', facts: ['缺两类材料'] }] }
 const call = (value: unknown = body) => handler(new Request('https://site.test/api/user/workspace-assistant', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://site.test' }, body: JSON.stringify(value) }))
-const generate = (text: string) => ({ text, cost: 700, costBasis: 'usage', usage: null, breakdown: null, errorCode: null, providerRequestId: 'req-1' })
+const generate = (text: string) => ({ text, outputText: text, cost: 700, costBasis: 'usage', usage: null, breakdown: null, errorCode: null, providerRequestId: 'req-1' })
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -68,12 +68,14 @@ it('uses the published task prompt and records its actual fingerprint for new ca
 
 it('sends the intended summary without identifiers and only returns candidate keys from that request', async () => {
   const valid = await call({ ...body, accepted_points: '3.00' })
-  expect(mocks.reserve).toHaveBeenCalledWith(expect.objectContaining({ service: 'cultivation', acceptedPoints: '3.00' }))
+  expect(mocks.reserve).toHaveBeenCalledWith(expect.objectContaining({ service: 'cultivation', acceptedPoints: '3.00',
+    diagnostics: { system: expect.any(String), input: JSON.stringify({ question: body.question, candidates: body.candidates }) } }))
   expect(await valid.json()).toMatchObject({ reply: { keys: ['candidate-1'] } })
   expect(mocks.generate).toHaveBeenCalledWith(JSON.stringify({ question: body.question, candidates: body.candidates }), expect.anything(), expect.stringContaining('不代表干员战斗强度'))
   expect(mocks.settle).toHaveBeenCalledWith(expect.objectContaining({ resultId: null }), 'a1', expect.objectContaining({ text: '{"keys":["candidate-1"]}', cost: 700 }))
   mocks.generate.mockResolvedValueOnce(generate('{"keys":["unknown"]}'))
   const unsupported = await call()
   expect(unsupported.status).toBe(502)
-  expect(mocks.settle).toHaveBeenLastCalledWith(expect.anything(), 'a1', expect.objectContaining({ text: null, errorCode: 'incomplete_output', cost: 700 }))
+  expect(await unsupported.text()).not.toContain('unknown')
+  expect(mocks.settle).toHaveBeenLastCalledWith(expect.anything(), 'a1', expect.objectContaining({ text: null, outputText: '{"keys":["unknown"]}', errorCode: 'incomplete_output', cost: 700 }))
 })
