@@ -42,10 +42,9 @@ async function searchUsers(url: URL): Promise<Response> {
   const { page, pageSize, search } = parseAdminPageRequest(url)
   if (!search) return jsonResponse({ error: '请输入邮箱或用户 ID。', code: 'invalid_request' }, 400)
   const pattern = `%${search.replace(/[\\%_]/g, '\\$&')}%`
-  const filter = "email ilike $1 or id ilike $1"
   const [users, count] = await Promise.all([
-    query(`select id, email, status from user_accounts where ${filter} order by email, id limit $2 offset $3`, [pattern, pageSize, (page - 1) * pageSize]),
-    query<{ total: number }>(`select count(*)::integer as total from user_accounts where ${filter}`, [pattern]),
+    query('select id, email, status from user_accounts where email ilike $1 or id ilike $1 order by email, id limit $2 offset $3', [pattern, pageSize, (page - 1) * pageSize]),
+    query<{ total: number }>('select count(*)::integer as total from user_accounts where email ilike $1 or id ilike $1', [pattern]),
   ])
   return jsonResponse({ accounts: users.rows, pagination: buildAdminPagination(page, pageSize, count.rows[0].total) }, 200, { 'Cache-Control': 'no-store' })
 }

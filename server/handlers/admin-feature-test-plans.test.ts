@@ -43,6 +43,20 @@ describe('admin feature test plans', () => {
     }
   })
 
+  it('keeps SQL-like search text in query parameters for both the results and count', async () => {
+    mocks.query.mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({ rows: [{ total: 0 }] })
+    const search = "x' OR 1=1 --\\%_"
+    const response = await handler(new Request(`http://localhost/api/admin/feature-test-plans?view=users&search=${encodeURIComponent(search)}`))
+    const pattern = "%x' OR 1=1 --\\\\\\%\\_%"
+    expect(response.status).toBe(200)
+    expect(mocks.query).toHaveBeenNthCalledWith(1,
+      'select id, email, status from user_accounts where email ilike $1 or id ilike $1 order by email, id limit $2 offset $3',
+      [pattern, 25, 0])
+    expect(mocks.query).toHaveBeenNthCalledWith(2,
+      'select count(*)::integer as total from user_accounts where email ilike $1 or id ilike $1', [pattern])
+    expect(await response.json()).toEqual({ accounts: [], pagination: { page: 1, page_size: 25, total: 0, total_pages: 0 } })
+  })
+
   it('converts legacy audiences without changing access and loads names for selected accounts', async () => {
     mocks.getSiteFeatureSettings.mockResolvedValue({ ...settings, rollouts: { faq: { mode: 'selected', user_ids: ['alpha'] } } })
     const response = await handler(new Request('http://localhost/api/admin/feature-test-plans'))
