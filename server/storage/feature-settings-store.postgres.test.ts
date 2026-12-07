@@ -96,6 +96,29 @@ describe('Drizzle feature settings storage', () => {
     expect(computeFeatureAccess(cleared, 'outsider').faq).toBe(true)
   })
 
+  it('opens selected assistants with their audiences and audit in one revision while preserving other switches', async () => {
+    const original = await saveSiteFeatureSettings({ ...DEFAULT_SITE_FEATURE_SETTINGS.features, ai_cultivation_advisor: false, ai_change_summary: false }, 0,
+      { ai_cultivation_advisor: '等待测试', ai_change_summary: '维护中' })
+    const plans = [{ id: 'assistant', name: '助手内测', status: 'active' as const, features: ['ai_credits' as const, 'ai_cultivation_advisor' as const], user_ids: ['alpha'] }]
+    const audit = { actorUsername: 'plan-admin', reason: '开启助手内测', requestId: 'plans-enable' }
+    const saved = await saveFeatureTestPlans(plans, original.revision, audit, ['ai_credits', 'ai_cultivation_advisor'])
+    expect(saved).toMatchObject({ revision: original.revision + 1, features: { ...original.features, ai_credits: true, ai_cultivation_advisor: true },
+      pause_notices: { ai_change_summary: '维护中' }, test_plans: plans })
+    expect(saved.pause_notices).not.toHaveProperty('ai_cultivation_advisor')
+    expect(await getSiteFeatureSettings()).toEqual(saved)
+    expect(computeEffectiveSiteFeatures(saved, 'alpha')).toMatchObject({ ai_credits: true, ai_cultivation_advisor: true })
+    for (const id of ['outsider', null]) expect(computeEffectiveSiteFeatures(saved, id)).toMatchObject({ ai_credits: false, ai_cultivation_advisor: false })
+    const events = await query("select action, before_json, after_json from admin_operation_audit where request_id='plans-enable'")
+    expect(events.rows).toEqual([expect.objectContaining({ action: 'feature.test_plans.update', before_json: expect.objectContaining({ features: original.features }),
+      after_json: expect.objectContaining({ features: saved.features, rollouts: saved.rollouts }) })])
+    await expect(saveFeatureTestPlans(plans, original.revision, { ...audit, requestId: 'plans-enable-stale' }, ['ai_change_summary'])).rejects.toBeInstanceOf(SettingsConflictError)
+    expect(await getSiteFeatureSettings()).toEqual(saved)
+    expect((await query("select 1 from admin_operation_audit where request_id='plans-enable-stale'")).rows).toHaveLength(0)
+    const paused = await saveSiteFeatureSettings({ ...saved.features, ai_cultivation_advisor: false }, saved.revision, { ai_cultivation_advisor: '维护中' })
+    expect(computeEffectiveSiteFeatures(paused, 'alpha').ai_cultivation_advisor).toBe(false)
+    expect(computeFeatureAccess(paused, 'alpha').ai_cultivation_advisor).toBe(true)
+  })
+
   it('rejects an update to a missing revision without inserting a row', async () => {
     await expect(saveSiteFeatureSettings(DEFAULT_SITE_FEATURE_SETTINGS.features, 1)).rejects.toBeInstanceOf(
       SettingsConflictError,

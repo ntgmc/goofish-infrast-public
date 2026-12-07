@@ -37,7 +37,15 @@ schedules, jobs and cultivation targets are preserved when a switch is closed.
 
 Under 站点管理 → 测试计划 (`/admin/test-plans`), create a named plan, search
 existing accounts by email or user ID, and select one or more features. The
-separate 功能开关 page controls global availability and pause notices. Account
+separate 功能开关 page controls global availability and pause notices. Selecting a
+feature sets its audience; ordinary plan saves preserve global switches. If an
+active plan contains closed features, use 开启所选功能并保存 after entering a
+reason. The confirmation lists the switches being opened; the switches, all plan
+drafts, derived audiences and audit save in one transaction, so opening a feature
+cannot briefly expose it outside its test audience. Only features selected by an
+active plan may be opened this way. Parent switches, parent audiences and service
+requirements still apply; global pause remains available in 功能开关. The editor
+distinguishes a closed feature from a closed parent. Account
 search uses the plan endpoint and returns only IDs, emails and account status,
 with the standard 25/50/100 page sizes. Selected accounts remain identifiable by
 email after reload; frozen accounts cannot be newly added.

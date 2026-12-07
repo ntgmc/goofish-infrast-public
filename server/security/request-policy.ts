@@ -288,7 +288,14 @@ export const requestSchemas = {
   }).refine(({ features, pause_notices }) => !PAUSABLE_SITE_FEATURES.some((feature) => features[feature] && pause_notices?.[feature]), {
     path: ['pause_notices'], message: '暂停说明只能用于已暂停的功能。',
   }),
-  adminFeatureTestPlans: strict({ test_plans: featureTestPlansSchema, reason: adminOperationReasonSchema, expected_revision: expectedRevisionSchema }),
+  adminFeatureTestPlans: strict({
+    test_plans: featureTestPlansSchema,
+    enable_features: z.array(z.enum(SITE_FEATURE_KEYS)).min(1).max(SITE_FEATURE_KEYS.length).optional(),
+    reason: adminOperationReasonSchema,
+    expected_revision: expectedRevisionSchema,
+  }).refine(({ test_plans, enable_features }) => !enable_features || enable_features.every((feature) => test_plans.some((plan) => plan.status === 'active' && plan.features.includes(feature))), {
+    path: ['enable_features'], message: '只能开启测试中计划已选择的功能。',
+  }),
   adminAiSettings: adminAiSettingsUpdateSchema,
   adminAiPrompt: adminAiPromptUpdateSchema,
   aiPromptTrial: aiPromptTrialRequestSchema,
