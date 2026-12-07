@@ -51,7 +51,7 @@ function normalizeModelResult(value) {
   return { summary, publicSections, internalSections }
 }
 
-export function createPrChangelogPayload({ pullRequestNumber, headSha, manualSummary, modelResult, generatedAt, model, assessments = [], reviewNotes = [] }) {
+export function createPrChangelogPayload({ pullRequestNumber, headSha, manualSummary, modelResult, generatedAt, model, assessments = [], reviewNotes = [], publicEdited = false }) {
   const pullRequest = Number(pullRequestNumber)
   if (!Number.isInteger(pullRequest) || pullRequest < 1) throw new Error('PR 编号必须是正整数')
 
@@ -71,6 +71,7 @@ export function createPrChangelogPayload({ pullRequestNumber, headSha, manualSum
     head_sha: normalizedHeadSha,
     manual_summary: normalizeManualSummary(manualSummary),
     deepseek_summary: normalizedResult.summary,
+    ...(publicEdited ? { public_edited: true } : {}),
     public_sections: normalizedResult.publicSections,
     internal_sections: normalizedResult.internalSections,
     ...(assessments.length ? { assessments: normalizeAssessments(assessments) } : {}),
@@ -92,21 +93,18 @@ export function renderPrChangelogBlock(payload) {
   return [
     MARKER_START,
     '',
-    '## Changelog 变更说明',
+    '## 更新说明',
     '',
-    '> 此区域由 `Record PR Changelog` 工作流生成；PR 更新后需重新运行。',
-    '',
-    ...manualSummaryLines,
-    '### AI 分析',
-    '',
-    validated.deepseek_summary,
+    `基于提交 \`${validated.head_sha.slice(0, 7)}\`；PR 更新后请重新生成。${validated.public_edited ? '公开说明已由维护者编辑。' : ''}`,
     '',
     '### 网站公开变更',
     '',
     ...publicSectionLines,
-    '### 仓库内部变更',
-    '',
+    '<details>', '<summary>仓库内部变更</summary>', '',
     ...internalSectionLines,
+    ...manualSummaryLines,
+    '</details>', '',
+    ...renderPublicEditorLines(validated),
     ...renderAssessmentLines(validated),
     `${DATA_MARKER_PREFIX}${encoded} -->`,
     '',
@@ -251,6 +249,7 @@ function validatePayload(value) {
     model: value.model,
     assessments: value.assessments ?? [],
     reviewNotes: value.review_notes ?? [],
+    publicEdited: value.public_edited === true,
   })
 }
 
@@ -263,7 +262,7 @@ function normalizeSections(value, allowedKinds, fieldName) {
       throw new Error('OpenAI 返回了无效的 changelog 分类')
     }
     for (const item of section.items) {
-      const normalized = normalizeChangelogItem(item)
+      const normalized = normalizeChangelogItem(fieldName === 'internal_sections' && isRecord(item) ? item.text : item)
       normalizeChineseText(typeof normalized === 'string' ? normalized : normalized.text, 'OpenAI changelog 条目', 500)
       grouped.get(section.kind).push(normalized)
     }
@@ -296,7 +295,7 @@ function flattenSections(sections, sha) {
 function normalizeAssessments(values) {
   if (!Array.isArray(values)) throw new Error('changelog assessments must be an array')
   const ids = new Set()
-  return values.map((value) => {
+  return values.filter((value) => value?.audience !== 'internal').map((value) => {
     if (!isRecord(value) || typeof value.id !== 'string' || !/^[A-Za-z0-9:-]+$/.test(value.id) || ids.has(value.id)) {
       throw new Error('invalid changelog assessment id')
     }
@@ -327,21 +326,35 @@ function normalizeReviewNotes(values) {
   })
 }
 
+function renderPublicEditorLines(payload) {
+  const draft = payload.public_sections.length ? payload.public_sections.flatMap((section) => [
+    `#### ${PUBLIC_SECTION_LABELS[section.kind]}`,
+    ...section.items.flatMap((value) => {
+      const item = typeof value === 'string' ? { text: value } : value
+      return [`- ${item.text}`,
+        ...(item.tags?.length ? [`  标签：${item.tags.map((tag) => tag === 'optimizer' ? '优化器更新' : '数据更新').join('、')}`] : []),
+        ...(item.actions ?? []).map((action) => `  建议重新生成排班：${action.scope}`)]
+    }), '',
+  ]) : ['无公开变更']
+  return ['<details>', '<summary>修改公开说明</summary>', '',
+    '编辑这条 bot 评论，只修改下面代码块里的内容并保存，再运行 **Record PR Changelog**，勾选 **保存评论中的公开说明**。保留 head_sha；分类支持功能更新、问题修复、性能优化、安全更新，可改字、调整分类或增删条目。此操作直接保存，不再调用模型改写。', '',
+    '标签可填“优化器更新”“数据更新”，多个用“、”分隔；无需标签就删除该行。重新生成建议单独一行写明适用范围，并保留优化器标签；删除建议行即可取消。仅有内部修改时填写“无公开变更”。', '',
+    '```text', `head_sha: ${payload.head_sha}`, ...draft, '```', '', '</details>', '']
+}
+
 function renderAssessmentLines(payload) {
-  if (!payload.assessments?.length && !payload.review_notes?.length) return []
-  const cell = (value) => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
-    .replaceAll('|', '\\|').replaceAll(/\s+/g, ' ')
-  const lines = ['### 标签与操作建议判定（维护者核对）', '',
-    '| 条目 ID / 受众 | 识别结果 | 简短依据 / 影响范围 | 核对状态 |', '| --- | --- | --- | --- |']
-  for (const item of payload.assessments ?? []) {
-    lines.push(`| ${cell(item.id)} / ${item.audience === 'public' ? '公开' : '内部'} | ${cell(renderChangelogItem(item))} | ${cell(item.reason)} / ${cell(item.scope)} | ${item.corrected ? '维护者已纠正' : item.needs_review ? '需要维护者核对' : '自动判定'} |`)
-    for (const evidence of item.evidence) lines.push(`| | | ${cell(evidence.repository)}: ${cell(evidence.path)} — ${cell(evidence.quote.slice(0, 200))} | |`)
+  const assessments = (payload.assessments ?? []).filter((item) => item.tags?.length || item.actions?.length || item.needs_review)
+  if (!assessments.length && !payload.review_notes?.length) return []
+  const text = (value) => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll(/\s+/g, ' ')
+  const lines = ['<details>', '<summary>公开标签与排班建议的判定依据</summary>', '']
+  if (payload.public_edited) lines.push('公开说明已按维护者提交的内容保存；以下保留自动分析依据供追溯。', '')
+  for (const item of assessments) {
+    lines.push(`- ${text(item.text)}（${item.corrected ? '已纠正' : item.needs_review ? '待核对' : '已核验'}）`,
+      `  - 依据：${text(item.reason)}；适用范围：${text(item.scope)}`)
+    for (const evidence of item.evidence) lines.push(`  - ${text(evidence.repository)}/${text(evidence.path)}：<code>${text(evidence.quote.slice(0, 200))}</code>`)
   }
-  for (const note of payload.review_notes ?? []) lines.push(`| 待核对文件 | | ${cell(note.repository)}: ${cell(note.path)} — ${cell(note.reason)} | 需要维护者核对 |`)
-  const first = payload.assessments?.[0]
-  if (first) lines.push('', '纠正方式：重新运行 Record PR Changelog，在“结构化判定纠正”输入中填写以下 JSON。按条目 ID 替换 tags / actions 并填写理由；空数组清除对应判定。head_sha 必须与本次记录一致。网站不展示此核对表及依据。', '', '```json',
-    JSON.stringify({ head_sha: payload.head_sha, items: [{ id: first.id, tags: first.tags ?? [], actions: first.actions ?? [], reason: '填写人工纠正依据' }] }, null, 2), '```', '')
-  return lines
+  for (const note of payload.review_notes ?? []) lines.push(`- 待核对 ${text(note.repository)}/${text(note.path)}：${text(note.reason)}`)
+  return [...lines, '', '</details>', '']
 }
 
 function countSectionItems(sections) {
