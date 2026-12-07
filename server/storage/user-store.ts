@@ -541,12 +541,15 @@ export async function deleteUserAccountInTransaction(client: QueryClient, userId
   )
   await client.query("select pg_advisory_xact_lock(hashtext('ai-settings'))")
   await client.query(`update feature_settings set
-    record_json = record_json || jsonb_build_object('rollouts', (
+    record_json = record_json || jsonb_build_object('rollouts', coalesce((
       select jsonb_object_agg(key, jsonb_set(value, '{user_ids}', (value->'user_ids') - $1::text)) from jsonb_each(record_json->'rollouts')
-    ), 'updated_at', now()), revision = revision + 1, updated_at = now()
-    where key = 'global' and exists (
+    ), '{}'::jsonb), 'updated_at', now()) || case when record_json ? 'test_plans' then jsonb_build_object('test_plans', (
+      select jsonb_agg(jsonb_set(value, '{user_ids}', (value->'user_ids') - $1::text) order by ordinality)
+      from jsonb_array_elements(record_json->'test_plans') with ordinality
+    )) else '{}'::jsonb end, revision = revision + 1, updated_at = now()
+    where key = 'global' and (exists (
       select 1 from jsonb_each(coalesce(record_json->'rollouts', '{}'::jsonb)) where value->'user_ids' ? $1
-    )`, [userId])
+    ) or exists (select 1 from jsonb_array_elements(coalesce(record_json->'test_plans', '[]'::jsonb)) where value->'user_ids' ? $1))`, [userId])
   await client.query('delete from user_game_accounts where user_id = $1', [userId])
   await client.query('delete from user_accounts where id = $1', [userId])
 }

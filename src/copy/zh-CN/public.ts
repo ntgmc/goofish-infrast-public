@@ -88,13 +88,17 @@ export const publicCopy = {
   // src/pages/ChangelogPage.tsx
   pages_ChangelogPage_020: "本次发布暂无面向用户的更新记录。",
   // src/pages/ChangelogPage.tsx
-  pages_ChangelogPage_021: "新功能",
+  pages_ChangelogPage_021: "功能更新",
   // src/pages/ChangelogPage.tsx
   pages_ChangelogPage_022: "问题修复",
   // src/pages/ChangelogPage.tsx
-  pages_ChangelogPage_023: "性能与体验",
+  pages_ChangelogPage_023: "性能优化",
   // src/pages/ChangelogPage.tsx
-  pages_ChangelogPage_024: "安全与账号",
+  pages_ChangelogPage_024: "安全更新",
+  changelogOptimizerTag: "优化器更新",
+  changelogDataTag: "数据更新",
+  changelogRegenerateSchedule: "建议重新生成排班",
+  changelogActionScope: (scope: string) => `适用范围：${scope}`,
   // src/pages/AnnouncementsPage.tsx
   pages_AnnouncementsPage_001: "加载公告失败，请稍后重试",
   // src/pages/AnnouncementsPage.tsx

@@ -2407,7 +2407,7 @@ describe('V2 feature continuity', () => {
     const skland = within(table.getByRole('rowheader', { name: copy.publicContent.pricing_comparison_skland }).closest('tr')!).getAllByRole('cell')
     expect(skland).toHaveLength(1)
     expect(skland[0]).toHaveAttribute('colspan', '5')
-    expect(table.getAllByRole('rowheader').map((header) => header.textContent)).toEqual(rows.map((row) => row.feature))
+    expect(table.getAllByRole('rowheader').map((header) => header.textContent)).toEqual(rows.map((row) => row.availability === 'skland_attendance' ? `${content.pricing.presentation.attendance_gift.label} ${row.feature}` : row.feature))
     const paidPlans = within(table.getByRole('rowheader', { name: 'MAA JSON 一键下载' }).closest('tr')!).getAllByRole('cell')
     expect(paidPlans).toHaveLength(2)
     expect(paidPlans[1]).toHaveAttribute('colspan', '4')

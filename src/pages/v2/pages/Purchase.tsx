@@ -6,6 +6,7 @@ import { ExternalLinkIcon, BackIcon, ExpandIcon } from '../../../components/icon
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../../components/ui/dialog'
 import { copy } from '../../../copy'
 import { PUBLIC_PRICING_PLAN_IDS } from '../../../lib/public-content'
+import { usePricingCopy } from '../../../lib/pricing-copy'
 import { usePublicContent } from '../../../lib/public-content-context'
 import { useSiteFeatures } from '../../../lib/site-feature-context'
 import type { UserGameAccount } from '../../../lib/types'
@@ -13,9 +14,8 @@ import { isFreePreviewProfile } from '../../tool/tool-utils'
 import { Loading, Notice } from '../components/WorkspaceUI'
 import { v2Path } from '../navigation'
 
-const text = copy.public.purchase
-
 export default function Purchase({ profile = null }: { profile?: UserGameAccount | null }) {
+  const text = usePricingCopy().purchase
   const [params] = useSearchParams()
   const profileId = params.get('profile_id')
   return <div className="v2-purchase-page">
@@ -25,8 +25,10 @@ export default function Purchase({ profile = null }: { profile?: UserGameAccount
 }
 
 export function PurchaseDialog({ offer, profileId, profile, onClose }: { offer: string | null; profileId: string | null; profile?: UserGameAccount | null; onClose: () => void }) {
+  const pricing = usePricingCopy()
+  const text = pricing.purchase
   return <Dialog open={offer !== null} onOpenChange={(open) => { if (!open) onClose() }}>
-    <DialogContent className="v2-dialog v2-purchase-dialog" showCloseButton closeLabel={copy.v2.close}>
+    <DialogContent className="v2-dialog v2-purchase-dialog" showCloseButton closeLabel={pricing.account.close}>
       <header className="v2-purchase-dialog-heading"><DialogTitle>{text.title}</DialogTitle><DialogDescription>{offer === 'lifetime_upgrade' ? text.upgrade_description : text.description}</DialogDescription></header>
       {offer !== null && <PurchaseDetails key={offer} offer={offer} profileId={profileId} profile={profile} />}
     </DialogContent>
@@ -35,6 +37,8 @@ export function PurchaseDialog({ offer, profileId, profile, onClose }: { offer: 
 
 function PurchaseDetails({ offer, profileId, profile }: { offer: string | null; profileId: string | null; profile?: UserGameAccount | null }) {
   const { content, status, isFallback, refresh } = usePublicContent()
+  const pricing = usePricingCopy()
+  const text = pricing.purchase
   const { features } = useSiteFeatures()
   const planId = PUBLIC_PRICING_PLAN_IDS.find((id) => id !== 'free_preview' && id === offer)
   const plan = planId ? content.pricing.plans[planId] : null
@@ -53,8 +57,9 @@ function PurchaseDetails({ offer, profileId, profile }: { offer: string | null; 
     </Notice> : available && details ? <div className="v2-purchase-overview">
       <section className="v2-purchase-product" aria-labelledby="purchase-product-title">
         {plan && <span className="v2-label">{plan.badge}</span>}
-        <h2 id="purchase-product-title">{plan?.label.replace(/\s*CDK$/u, '') ?? (upgrade ? copy.public.pricing_upgrade_title : text.general)}</h2>
-        {plan ? <><p className="v2-purchase-price">{plan.display_price}</p><p>{text.account_scope}</p></> : <p>{upgrade ? copy.public.pricing_upgrade_description(content.pricing.lifetime_upgrade.service_fee) : text.description}</p>}
+        <h2 id="purchase-product-title">{plan?.label.replace(/\s*CDK$/u, '') ?? (upgrade ? pricing.pricing_upgrade_title : text.general)}</h2>
+        {plan ? <><p className="v2-purchase-price">{plan.display_price}</p><p>{plan.account_scope}</p></> : <p>{upgrade ? pricing.pricing_upgrade_description(content.pricing.lifetime_upgrade.service_fee) : text.description}</p>}
+        {pricing.attendance_gift.enabled && <p className="v2-pricing-gift-note"><span className="v2-pricing-gift-label">{pricing.attendance_gift.label}</span>{' '}<small>{pricing.attendance_gift.purchase_notice}</small></p>}
         {href && <PurchaseLink key={href} href={href} />}
         {!upgrade && <div className="v2-purchase-delivery"><p>{text.order_help}</p><p><strong>{text.delivery_title}</strong> · {text.delivery_help}</p>
           {features.support && <Link to={v2Path('support', profile?.id ?? profileId)} className="v2-text-button">{text.support_action}</Link>}
@@ -63,19 +68,19 @@ function PurchaseDetails({ offer, profileId, profile }: { offer: string | null; 
       {(href || details.share_image_url) && <PurchaseMedia key={href || details.share_image_url} href={href} src={details.share_image_url} />}
     </div> : <Notice>{text.unavailable}</Notice>}
     <section className="v2-purchase-redeem" aria-label={upgrade ? text.upgrade_result : text.redeem_title}>
-      <div><h2>{upgrade ? text.upgrade_result : text.redeem_title}</h2><p>{upgrade ? copy.public.pricing_upgrade_process : upgradeExisting ? text.upgrade_redeem_description(profile!.display_name || copy.v2.account) : text.redeem_description}</p></div>
+      <div><h2>{upgrade ? text.upgrade_result : text.redeem_title}</h2><p>{upgrade ? pricing.pricing_upgrade_process : upgradeExisting ? text.upgrade_redeem_description(profile!.display_name || pricing.account.fallback_name) : text.redeem_description}</p></div>
       {upgrade ? <div className="v2-actions">
-        {features.support && <Link to="/support" className="v2-button v2-button-secondary">{copy.public.pricing_upgrade_contact}</Link>}
+        {features.support && <Link to="/support" className="v2-button v2-button-secondary">{pricing.pricing_upgrade_contact}</Link>}
         {features.site && features.profiles && <Link to={v2Path('profiles', profileId)} className="v2-text-button">{text.check_profiles}</Link>}
       </div> : redemptionAvailable ? <div className="v2-actions">
         <Link to={redemptionPath} className="v2-button v2-button-secondary">{upgradeExisting ? text.upgrade_redeem : text.redeem_action}</Link>
         {!upgradeExisting && <Link to={v2Path('profiles', profileId)} className="v2-text-button">{text.profiles}</Link>}
-      </div> : <p className="v2-muted">{copy.public.pricing_redemption.unavailable}</p>}
+      </div> : <p className="v2-muted">{pricing.pricing_redemption.unavailable}</p>}
     </section>
     {showPurchase && details && <>
       <details className="v2-purchase-instructions" open={upgrade}>
         <summary>{text.flow_title}<ExpandIcon size={16} aria-hidden="true" /></summary>
-        <ol className="v2-support-steps">{(upgrade ? text.upgrade_steps : text.steps).map((step, index) => <li key={step.title}>
+        <ol className="v2-support-steps">{(upgrade ? text.upgrade_steps : text.steps).map((step, index) => <li key={index}>
           <span className="v2-step-number" aria-hidden="true">{index + 1}</span><div><strong>{step.title}</strong><p>{step.description}</p></div>
         </li>)}</ol>
         {content.cdk_purchase.instructions && <div className="v2-purchase-instructions-note"><h3>{text.instructions}</h3><p>{content.cdk_purchase.instructions}</p></div>}
@@ -89,6 +94,7 @@ function PurchaseDetails({ offer, profileId, profile }: { offer: string | null; 
 }
 
 function PurchaseMedia({ href, src }: { href: string; src: string }) {
+  const text = usePricingCopy().purchase
   const hasLink = Boolean(href)
   const [open, setOpen] = useState(() => !hasLink || !window.matchMedia?.('(max-width: 40rem)').matches)
   useEffect(() => {
@@ -105,6 +111,7 @@ function PurchaseMedia({ href, src }: { href: string; src: string }) {
 }
 
 function PurchaseQrCode({ href }: { href: string }) {
+  const text = usePricingCopy().purchase
   const [src, setSrc] = useState('')
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
@@ -125,6 +132,7 @@ function PurchaseQrCode({ href }: { href: string }) {
 }
 
 function PurchaseLink({ href }: { href: string }) {
+  const text = usePricingCopy().purchase
   const [copied, setCopied] = useState(false)
   const [error, setError] = useState(false)
   async function copyLink() {
@@ -150,6 +158,7 @@ function PurchaseLink({ href }: { href: string }) {
 }
 
 function PurchaseImage({ src, title, help, qr = false }: { src: string; title: string; help: string; qr?: boolean }) {
+  const text = usePricingCopy().purchase
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
   return <figure className={`v2-purchase-image${qr ? ' v2-purchase-qr' : ''}`}>

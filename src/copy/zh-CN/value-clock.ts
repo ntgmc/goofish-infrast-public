@@ -1,7 +1,7 @@
 export const valueClockCopy = {
   title: '基建价值时钟', headlineLead: '博士歇会儿，', headlineEnd: '基建还在打工。', home: '返回 MaaTool 工作台',
   tenThousand: '万', hundredMillion: '亿',
-  total: '全站累计产出价值', unit: '等效理智', rate: '每分钟再攒',
+  total: '全站累计预计产出价值', unit: '等效理智', rate: '每分钟再攒',
   today: '今天又攒了', accounts: '正在打工的账号', accountUnit: '个',
   resources: '累计预计资源产出', lmd: '龙门币净收入', experience: '作战经验', orundum: '合成玉',
   localPreview: '本地预览 · 905 个账号', localLive: '本地开发 · 真实统计', liveData: '查看真实统计', previewData: '使用 905 账号预览',

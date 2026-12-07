@@ -24,7 +24,7 @@ export const aiUsageCopy = {
   details_loading: '正在加载调用详情…', details_failed: '加载调用详情失败。',
   id: '记录 ID', profile: '档案 ID', result: '排班结果 ID', protocol: '调用协议', request_id: '服务商请求 ID',
   duration: '请求耗时', settled: '结算时间', reserved: '调用前预留', error: '未完成原因',
-  errors: { provider_error: '服务商请求未完成，费用暂按预留保留。', incomplete_output: '回答不完整或不可用，未扣除用户次数。',
+  errors: { provider_error: '服务商请求未完成，费用暂按预留保留。', incomplete_output: '回答不完整或不可用，未扣除用户积分。',
     interrupted: '请求中断或超时，费用预留仍保留。', input_too_large: '摘要超过输入限制，未调用模型。', disabled: '生成前服务已关闭，未调用模型。' },
   breakdown: 'token 与费用拆分', category: '项目', count: 'token 数', unit_price: '当次单价（元 / 百万 token）',
   ordinary_input: '普通输入', cache_read: '缓存命中', write_5m: '5 分钟缓存写入', write_1h: '1 小时缓存写入',

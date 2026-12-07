@@ -1,9 +1,13 @@
 import { z } from 'zod'
 import { copy } from '../copy/index'
 import { getSku, productPolicies } from './product-catalog'
+import { pricingPresentationSchema } from './pricing-content'
+import { attendanceCopy } from '../copy/zh-CN/attendance'
+import { legacyAttendancePricingCopy } from '../copy/zh-CN/pricing-content'
 
 export const PUBLIC_CONTENT_VERSION = 1 as const
-export const PUBLIC_CONTENT_DEFAULTS_REVISION = 22 as const
+export const PUBLIC_CONTENT_DEFAULTS_REVISION = 25 as const
+export const ATTENDANCE_COMPARISON_ID = 'skland-attendance' as const
 export const PUBLIC_PRICING_PLAN_IDS = [
   'free_preview',
   'single_account_monthly',
@@ -66,6 +70,7 @@ const pricingPlanSchema = z.strictObject({
   discount_fold: pricingDiscountFold,
   summary: text(1000),
   account_scope: text(500),
+  audience: text(500),
 })
 
 const pricingPlanInputSchema = z.preprocess(discardUploadedQr, z.strictObject({
@@ -78,6 +83,7 @@ const pricingPlanInputSchema = z.preprocess(discardUploadedQr, z.strictObject({
   discount_fold: pricingDiscountFold.optional(),
   summary: text(1000),
   account_scope: text(500),
+  audience: text(500).optional(),
 }))
 
 // Saved content can still contain the retired upload field.
@@ -110,6 +116,7 @@ const defaultPricingPlans = {
     discount_fold: freePreview.default_discount_fold,
     summary: freePreview.summary,
     account_scope: freePreview.account_scope,
+    audience: freePreview.audience,
   },
   single_account_monthly: {
     purchase_url: '',
@@ -121,6 +128,7 @@ const defaultPricingPlans = {
     discount_fold: singleAccountMonthly.default_discount_fold,
     summary: singleAccountMonthly.summary,
     account_scope: singleAccountMonthly.account_scope,
+    audience: singleAccountMonthly.audience,
   },
   single_account_half_year: {
     purchase_url: '',
@@ -132,6 +140,7 @@ const defaultPricingPlans = {
     discount_fold: singleAccountHalfYear.default_discount_fold,
     summary: singleAccountHalfYear.summary,
     account_scope: singleAccountHalfYear.account_scope,
+    audience: singleAccountHalfYear.audience,
   },
   single_account_annual: {
     purchase_url: '',
@@ -143,6 +152,7 @@ const defaultPricingPlans = {
     discount_fold: singleAccountAnnual.default_discount_fold,
     summary: singleAccountAnnual.summary,
     account_scope: singleAccountAnnual.account_scope,
+    audience: singleAccountAnnual.audience,
   },
   single_account_lifetime: {
     purchase_url: '',
@@ -154,6 +164,7 @@ const defaultPricingPlans = {
     discount_fold: singleAccountLifetime.default_discount_fold,
     summary: singleAccountLifetime.summary,
     account_scope: singleAccountLifetime.account_scope,
+    audience: singleAccountLifetime.audience,
   },
 } satisfies Record<PublicPricingPlanId, z.infer<typeof pricingPlanSchema>>
 
@@ -175,6 +186,7 @@ const pricingPlansSchema = z.strictObject({
 
 const comparisonRowSchema = z.strictObject({
   id: identifier,
+  availability: z.literal('skland_attendance').optional(),
   feature: text(120),
   free_preview: text(1000),
   single_account_monthly: text(1000).optional(),
@@ -223,6 +235,7 @@ export const publicContentDraftSchema = z.strictObject({
     title: text(80),
     intro: text(1000),
     plans: pricingPlansSchema,
+    presentation: pricingPresentationSchema,
     lifetime_upgrade: z.preprocess(discardUploadedQr, z.strictObject({
       ...purchaseMediaFields,
       purchase_url: optionalHttpsUrl,
@@ -305,14 +318,27 @@ export const DEFAULT_PUBLIC_CONTENT_DRAFT: PublicContentDraftV1 = {
       single_account_annual: { ...defaultPricingPlans.single_account_annual },
       single_account_lifetime: { ...defaultPricingPlans.single_account_lifetime },
     },
+    presentation: pricingPresentationSchema.parse(undefined),
     lifetime_upgrade: { purchase_url: '', share_image_url: '', service_fee: copy.publicContent.default_lifetime_upgrade_fee },
     policy_heading: copy.public.pages_PricingPage_006,
     disclosures: [...productPolicies.public_disclosures],
     comparison_heading: copy.public.pages_PricingPage_007,
-    comparison_rows: productPolicies.public_feature_comparison.map((row, index) => ({
-      id: `comparison-${index + 1}`,
-      ...row,
-    })).filter((row) => row.feature !== copy.publicContent.retired_commercial_comparison),
+    comparison_rows: [
+      ...productPolicies.public_feature_comparison.map((row, index) => ({
+        id: `comparison-${index + 1}`,
+        ...row,
+      })).filter((row) => row.feature !== copy.publicContent.retired_commercial_comparison),
+      {
+        id: ATTENDANCE_COMPARISON_ID,
+        availability: 'skland_attendance',
+        feature: attendanceCopy.comparisonName,
+        free_preview: attendanceCopy.manualOnly,
+        single_account_monthly: attendanceCopy.included,
+        single_account_half_year: attendanceCopy.included,
+        single_account_annual: attendanceCopy.included,
+        single_account_lifetime: attendanceCopy.included,
+      },
+    ],
     support_heading: copy.public.pages_PricingPage_009,
     support_body: productPolicies.support.sla_statement,
   },
@@ -495,6 +521,33 @@ export function resolvePublicContentSettings(value: unknown): { content: PublicC
     migratedDraft.faq.items = migratedDraft.faq.items.map((item) => item.id === 'profile-expiry'
       && item.answer === copy.publicContent.legacy_profile_expiry_answer
       ? { ...item, answer: DEFAULT_PUBLIC_CONTENT_DRAFT.faq.items.find((entry) => entry.id === item.id)!.answer } : item)
+  }
+  if (storedDefaultsRevision < 23) {
+    for (const planId of PUBLIC_PRICING_PLAN_IDS) {
+      if (planId === 'free_preview') continue
+      const plan = migratedDraft.pricing.plans[planId]
+      if (plan.summary === copy.publicContent.legacy_recompute_summaries[planId]) plan.summary = defaultPricingPlans[planId].summary
+    }
+    for (const row of migratedDraft.pricing.comparison_rows) {
+      if (row.feature === copy.publicContent.legacy_recompute_feature) row.feature = copy.publicContent.pricing_comparison_recompute
+    }
+  }
+  if (storedDefaultsRevision < 24) {
+    const rows = migratedDraft.pricing.comparison_rows
+    const attendance = DEFAULT_PUBLIC_CONTENT_DRAFT.pricing.comparison_rows.find((row) => row.id === ATTENDANCE_COMPARISON_ID)!
+    const existing = rows.find((row) => row.id === attendance.id || row.feature === attendance.feature || row.availability === 'skland_attendance')
+    if (existing) existing.availability = 'skland_attendance'
+    else if (rows.length < PUBLIC_CONTENT_LIMITS.pricingComparisonRows) rows.push({ ...attendance })
+  }
+  if (storedDefaultsRevision < 25) {
+    for (const row of migratedDraft.pricing.comparison_rows) {
+      if (row.availability !== 'skland_attendance' && row.id !== ATTENDANCE_COMPARISON_ID) continue
+      for (const planId of PUBLIC_PRICING_PLAN_IDS) {
+        if (planId !== 'free_preview' && row[planId] === legacyAttendancePricingCopy.comparison) row[planId] = attendanceCopy.included
+      }
+    }
+    const account = migratedDraft.pricing.presentation.account
+    if (account.attendance_entitlement === legacyAttendancePricingCopy.entitlement) account.attendance_entitlement = attendanceCopy.entitlement
   }
   return {
     content: {

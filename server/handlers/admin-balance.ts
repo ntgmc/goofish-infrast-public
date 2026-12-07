@@ -24,7 +24,7 @@ export default async function adminBalanceHandler(req: Request): Promise<Respons
     if (req.method !== 'POST') return jsonResponse({ error: 'Method not allowed' }, 405)
     const body = await getValidatedJson(req, requestSchemas.adminBalanceAdjust)
     const amount = normalizePointsAmount(body.amount)
-    if (!amount) return jsonResponse({ error: '积分金额必须是 0.01 到 1000000.00 之间、最多两位小数的字符串。', code: 'invalid_amount' }, 400)
+    if (!amount) return jsonResponse({ error: '积分金额须在 0.01 到 1000000.00 之间，最多两位小数。', code: 'invalid_amount' }, 400)
     const reason = body.reason.trim()
     if (!reason) return jsonResponse({ error: '积分调整原因不能为空。', code: 'invalid_reason' }, 400)
     const approval = await requireRootAdminPassword(req, body.root_password)

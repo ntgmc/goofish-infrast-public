@@ -35,13 +35,28 @@ schedules, jobs and cultivation targets are preserved when a switch is closed.
 
 ## Account feature rollouts
 
-Under 站点管理 → 功能开关, each account-owned feature can be opened to all
-accounts or restricted to a list of existing accounts. Search by email or user
-ID, add the matching account, and enter a reason before saving. Each feature
-has its own list, with a maximum of 500 accounts. An empty restricted list
-opens the feature to nobody. Membership covers every profile owned by that
-website account; administrator status grants no implicit membership. Global
-registration and public QQ group announcements retain their existing controls.
+Under 站点管理 → 测试计划 (`/admin/test-plans`), create a named plan, search
+existing accounts by email or user ID, and select one or more features. The
+separate 功能开关 page controls global availability and pause notices. Account
+search uses the plan endpoint and returns only IDs, emails and account status,
+with the standard 25/50/100 page sizes. Selected accounts remain identifiable by
+email after reload; frozen accounts cannot be newly added.
+
+A plan can be 测试中, 已暂停 or 已全量开放. Active plans grant their users access;
+paused plans keep their members and features but grant no access. A feature
+remains restricted while any active or paused plan includes it. Its audience is
+the union of users in active plans. Releasing a plan or removing its last feature
+restriction restores all-account access, subject to the global switches and
+existing rights; the editor lists the affected features and requires confirmation
+before saving. Released plans retain their members and can resume testing.
+Existing per-feature audiences become plans without changing their access or
+retained members.
+
+Each plan supports up to 500 accounts, and each feature's combined active
+audience supports up to 500 accounts. An empty restricted audience opens the
+feature to nobody. Membership covers every profile owned by that website
+account; administrator status grants no implicit membership. Global registration
+and public QQ group announcements retain their existing controls.
 
 A selected account must also satisfy parent feature audiences, profile rights,
 and the existing service conditions. Model assistants additionally require AI
@@ -59,9 +74,12 @@ Exports keep the account safety entry and identify omitted sections through
 an account removes its IDs from feature audiences and advances the settings
 revision.
 
-Changing to full access, pausing or closing preserves the selected accounts;
-only explicit removal or account deletion removes a member. Existing historical-read rules still
-apply to members while paused; nonmembers cannot use pause to read history.
+Releasing or pausing a plan, and pausing or closing a global feature, preserves
+the selected accounts. Explicit removal, plan deletion or account deletion removes
+membership; account deletion also cleans paused and released plans. While a
+global feature is paused, its existing historical-read rules still apply to
+audience members; nonmembers cannot use pause to read history. A paused test
+plan grants no membership.
 Selected users see an 内测 badge. Guests can sign in before eligibility is
 checked, including when the site, workspace or login audience is restricted.
 Password recovery, logout, account deletion and the management console retain
@@ -77,11 +95,16 @@ Automatic attendance and personal QQ operations use the owning website account;
 revocation stops new work while retaining settings. Shared site data refreshes
 remain global, with access checked when users read them.
 
-Saving requires `admin_manage`, a reason, and `expected_revision`. The settings,
-audiences and `feature.settings.update` audit are written in one transaction
-using the existing feature-settings JSON record. A stale draft receives a
-conflict without overwriting newer settings. AI configuration changes preserve
-these audiences.
+Plan reads, account search and writes through `/api/admin/feature-test-plans`
+require `admin_manage`. `GET` reads the plans; `PUT` saves all plan drafts with a reason and
+`expected_revision`, shared with feature switches and AI configuration. Plans,
+derived audiences and the `feature.test_plans.update` audit commit together in
+the existing feature-settings JSON record. Switch changes use
+`feature.settings.update` and preserve the plans. AI configuration changes also
+preserve plans and audiences. A stale draft receives a conflict; the editor keeps
+the draft and requires explicit reload before another save. Other failures keep
+all input for retry. Switching admin sections keeps unsaved drafts in memory;
+reloading the browser requires a warning and loses unsaved input.
 
 ## AI prompt publication and trials
 

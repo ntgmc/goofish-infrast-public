@@ -38,6 +38,21 @@ describe('public changelog pagination', () => {
     await expect((await handler(request())).json()).resolves.toEqual({ releases: [], page: 1, pageSize: 10, total: 0 })
   })
 
+  it('preserves structured items and excludes all internal release and assessment fields', async () => {
+    const item = { text: '修正宿舍排班约束。', tags: ['optimizer', 'data'] as const,
+      actions: [{ type: 'regenerate_schedule' as const, scope: '宿舍床位不足的排班', reason: 'PRIVATE_ACTION' }],
+      reason: 'PRIVATE_REASON', evidence: ['PRIVATE_PATH'] }
+    mocks.releases = [{ ...mocks.releases[0], sections: [{ id: 'fix', kind: 'fix', items: [item, '优化器更新：建议重新生成排班。'] }],
+      ...{ repositorySections: [{ kind: 'maintenance', items: ['PRIVATE_INTERNAL'] }], assessments: ['PRIVATE_ASSESSMENT'] } }]
+    const response = await handler(request())
+    const text = await response.text()
+    expect(text).not.toContain('PRIVATE_')
+    expect(JSON.parse(text).releases[0].sections[0].items).toEqual([
+      { text: item.text, tags: item.tags, actions: [{ type: 'regenerate_schedule', scope: item.actions[0].scope }] },
+      '优化器更新：建议重新生成排班。',
+    ])
+  })
+
   it('rejects unsupported methods and oversized release identifiers', async () => {
     expect((await handler(new Request('https://example.test/api/changelog', { method: 'POST' }))).status).toBe(405)
     expect((await handler(request(`?release=${'a'.repeat(161)}`))).status).toBe(400)

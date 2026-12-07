@@ -1,8 +1,9 @@
+import type { ChangelogItem } from '../../src/lib/changelog-contract'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   createWebsiteNotificationEvent: vi.fn(),
-  releaseItems: ['新增批量操作', '修复登录异常'],
+  releaseItems: ['新增批量操作', '修复登录异常'] as ChangelogItem[],
   getValidatedJson: vi.fn(),
 }))
 
@@ -64,6 +65,13 @@ describe('release confirmation handler', () => {
       version: '2.1.0',
     })
     await expect(response.json()).resolves.toEqual({ ok: true, created: true, event_id: 'release:2.1.0' })
+  })
+
+  it('uses structured item text in release events without leaking decision metadata', async () => {
+    mocks.releaseItems.splice(0, mocks.releaseItems.length, { text: '修正宿舍排班约束。', tags: ['optimizer'],
+      actions: [{ type: 'regenerate_schedule', scope: '宿舍床位不足的排班' }] })
+    expect((await handler(request())).status).toBe(201)
+    expect(mocks.createWebsiteNotificationEvent.mock.calls[0][0].summary).toBe('修正宿舍排班约束。')
   })
 
   it('limits Unicode release summaries to the event storage bound', async () => {

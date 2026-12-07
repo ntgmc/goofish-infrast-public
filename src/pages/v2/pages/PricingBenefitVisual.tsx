@@ -3,13 +3,12 @@ import { useInView } from 'motion/react'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../../components/ui/dialog'
 import Link from '../../../components/InternalLink'
 import { ExportMaaIcon, NextIcon, SelectedIcon } from '../../../components/icons'
-import { copy } from '../../../copy'
+import { usePricingCopy } from '../../../lib/pricing-copy'
 import { benchmarkNumber as number, siteBenchmark } from '../../../lib/site-benchmark'
 import { useOptionalTheme } from '../../../lib/theme'
 import { useAppReducedMotion } from '../../../lib/motion-preference'
 import training from './pricing-training-example.json'
 
-const text = copy.public.pricing_story
 const comparison = ['S1', 'S2'].map((layout) => siteBenchmark.cases.find((item) => item.sample === 'A01' && item.layout === layout && item.site === 'maatool')!)
 const chartMaximum = Math.ceil(Math.max(...comparison.map((item) => item.resources.sanity)) / 100) * 100
 
@@ -20,13 +19,14 @@ export default function PricingBenefitVisual({ step }: { step: number }) {
 }
 
 function Screenshot() {
+  const text = usePricingCopy().pricing_story
   const [open, setOpen] = useState(false)
   const theme = useOptionalTheme()?.resolvedTheme ?? 'light'
   const item = text.config
   const image = <img src={`/assets/pricing/config-strategy-${theme}.webp`} alt={item.alt} width={511} height={343} loading="lazy" decoding="async" />
   return <figure className="v2-benefit-scene v2-benefit-screenshot">
     <figcaption className="v2-benefit-caption">{item.source}</figcaption>
-    <ul className="v2-benefit-config-options">{item.options.map((option) => <li key={option}><SelectedIcon size={16} aria-hidden="true" />{option}</li>)}</ul>
+    <ul className="v2-benefit-config-options">{item.options.map((option, index) => <li key={index}><SelectedIcon size={16} aria-hidden="true" />{option}</li>)}</ul>
     <button type="button" className="v2-benefit-image" aria-label={`${text.enlarge} · ${item.source}`} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
       {image}<span>{text.enlarge}<NextIcon size={16} aria-hidden="true" /></span>
     </button>
@@ -42,6 +42,7 @@ function Screenshot() {
 }
 
 function MaaDownload() {
+  const text = usePricingCopy().pricing_story
   const element = useRef<HTMLElement>(null)
   const visible = useInView(element, { amount: 0.3 })
   const reduced = useAppReducedMotion()
@@ -59,6 +60,7 @@ function MaaDownload() {
 }
 
 function TrainingResult() {
+  const text = usePricingCopy().pricing_story
   return <figure className="v2-benefit-scene v2-benefit-training">
     <figcaption className="v2-benefit-caption">{text.training.source}</figcaption>
     <div className="v2-benefit-operator"><img src={`/webp96/${training.id}.webp`} alt="" width={56} height={56} loading="lazy" /><strong>{text.training.upgrade(training.name, training.current, training.target)}</strong></div>
@@ -72,6 +74,7 @@ function TrainingResult() {
 }
 
 function LayoutComparison() {
+  const text = usePricingCopy().pricing_story
   const item = text.comparison
   return <figure className="v2-benefit-scene v2-benefit-comparison">
     <figcaption className="v2-benefit-caption">{item.source(siteBenchmark.date)}</figcaption>

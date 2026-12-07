@@ -8,6 +8,7 @@ import adminInvitationSettingsHandler from './handlers/admin-invitation-settings
 import adminInvitationSettlementsHandler from './handlers/admin-invitation-settlements'
 import adminRegistrationSettingsHandler from './handlers/admin-registration-settings'
 import adminFeatureSettingsHandler from './handlers/admin-feature-settings'
+import adminFeatureTestPlansHandler from './handlers/admin-feature-test-plans'
 import adminPublicContentHandler from './handlers/admin-public-content'
 import adminPublicContentImageHandler from './handlers/admin-public-content-image'
 import sitePublicContentImageHandler from './handlers/site-public-content-image'
@@ -94,6 +95,7 @@ export const API_ROUTES: ReadonlyArray<readonly [path: string, handler: ApiHandl
   ['/api/admin/invitation-settlements', adminInvitationSettlementsHandler],
   ['/api/admin/registration-settings', adminRegistrationSettingsHandler],
   ['/api/admin/feature-settings', adminFeatureSettingsHandler],
+  ['/api/admin/feature-test-plans', adminFeatureTestPlansHandler],
   ['/api/admin/public-content', adminPublicContentHandler],
   ['/api/admin/public-content-image', adminPublicContentImageHandler],
   ['/api/admin/registration-invitations', adminRegistrationInvitationsHandler],

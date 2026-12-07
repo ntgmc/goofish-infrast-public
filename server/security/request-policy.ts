@@ -23,7 +23,8 @@ import {
 } from '../../src/lib/auth-constraints'
 import { publicContentDraftSchema } from '../../src/lib/public-content'
 import { imageUploadSchema } from '../../src/lib/image-upload'
-import { FEATURE_PAUSE_NOTICE_LIMIT, FEATURE_ROLLOUT_ACCOUNT_LIMIT, PAUSABLE_SITE_FEATURES, ROLLOUT_FEATURE_KEYS, SITE_FEATURE_KEYS, type SiteFeatureKey } from '../../src/lib/site-features'
+import { FEATURE_PAUSE_NOTICE_LIMIT, PAUSABLE_SITE_FEATURES, SITE_FEATURE_KEYS, type SiteFeatureKey } from '../../src/lib/site-features'
+import { featureTestPlansSchema } from '../../src/lib/feature-test-plans'
 import { listAdminIssuablePermissions } from '../../src/lib/product-catalog'
 import type { ProductPermissionMode } from '../../src/lib/types'
 import {
@@ -282,12 +283,12 @@ export const requestSchemas = {
   adminFeatureSettings: strict({
     features: siteFeaturesSchema,
     pause_notices: z.partialRecord(z.enum(PAUSABLE_SITE_FEATURES), z.string().trim().min(1).max(FEATURE_PAUSE_NOTICE_LIMIT)).optional(),
-    rollouts: z.partialRecord(z.enum(ROLLOUT_FEATURE_KEYS as [SiteFeatureKey, ...SiteFeatureKey[]]), strict({ mode: z.enum(['all', 'selected']), user_ids: z.array(shortString(128)).max(FEATURE_ROLLOUT_ACCOUNT_LIMIT) })).optional(),
     reason: adminOperationReasonSchema,
     expected_revision: expectedRevisionSchema,
   }).refine(({ features, pause_notices }) => !PAUSABLE_SITE_FEATURES.some((feature) => features[feature] && pause_notices?.[feature]), {
     path: ['pause_notices'], message: '暂停说明只能用于已暂停的功能。',
   }),
+  adminFeatureTestPlans: strict({ test_plans: featureTestPlansSchema, reason: adminOperationReasonSchema, expected_revision: expectedRevisionSchema }),
   adminAiSettings: adminAiSettingsUpdateSchema,
   adminAiPrompt: adminAiPromptUpdateSchema,
   aiPromptTrial: aiPromptTrialRequestSchema,
@@ -785,6 +786,7 @@ const ROUTE_POLICIES = new Map<string, RoutePolicy>([
   ['/api/admin/invitation-settings', route({ GET: none(), PUT: json('admin', requestSchemas.adminInvitationSettings), PATCH: json('admin', requestSchemas.adminInvitationSettings) })],
   ['/api/admin/registration-settings', route({ GET: none(), PUT: json('admin', requestSchemas.adminRegistrationSettings) })],
   ['/api/admin/feature-settings', route({ GET: none(), PUT: json('admin', requestSchemas.adminFeatureSettings) })],
+  ['/api/admin/feature-test-plans', route({ GET: none(), PUT: json('admin', requestSchemas.adminFeatureTestPlans) }, ['view', 'page', 'page_size', 'search'])],
   ['/api/admin/ai-settings', route({ GET: none(), PUT: json('admin', requestSchemas.adminAiSettings) })],
   ['/api/admin/ai-usage', route({ GET: none() }, ['page', 'page_size', 'from', 'to', 'status', 'user_id', 'provider', 'model', 'id'])],
   ['/api/admin/ai-prompts', route({ GET: none(), PUT: json('admin', requestSchemas.adminAiPrompt) })],

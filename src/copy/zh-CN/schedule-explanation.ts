@@ -17,9 +17,9 @@ export const scheduleExplanationCopy = {
   reason: {
     disabled: 'AI 解读暂未开放。',
     unpriced: 'AI 排班解读暂未开放积分消费。',
-    budget: '今日或本月的 AI 解读名额已用完，请稍后再来。',
-    daily_limit: '今天的解读请求较多，请明天再试。',
-    busy: '账号还有一份解读正在生成，请完成后再试。',
+    budget: 'AI 服务额度暂已用完，请稍后再试。',
+    daily_limit: '今天的 AI 请求次数已达上限，请明天再试。',
+    busy: '账号已有 AI 内容正在生成，请稍后再试。',
     balance: '积分不足，请兑换积分后重试。',
     debt: '账号有待补扣积分，请补足积分后重试。',
     pricing_changed: '本次费用已更新，请重新读取后确认。',

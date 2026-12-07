@@ -121,7 +121,7 @@ export async function getCredByHypergryphToken(token: string, region: SklandRegi
     body: JSON.stringify({ appCode: APP_CODE, type: 0, token }),
   }, region)
   if (oauth.msg !== 'OK' || !isRecord(oauth.data) || typeof oauth.data.code !== 'string') {
-    throw new SklandClientError('request_failed', '鹰角授权换取森空岛 code 失败，请重新扫码。')
+    throw new SklandClientError('request_failed', '森空岛授权未完成，请重新扫码。')
   }
 
   const cred = await fetchJson<ApiEnvelope>(`${SKLAND_BASE}/api/v1/user/auth/generate_cred_by_code`, {
@@ -291,12 +291,12 @@ export function decryptSklandCredential(encrypted: string): string {
   const v2 = encrypted.match(/^SKLAND-V2:([A-Za-z0-9_-]{1,64}):(.+)$/)
   if (v2) {
     const keyConfig = keyring.find((candidate) => candidate.id === v2[1])
-    if (!keyConfig) throw new SklandClientError('credential_format_invalid', '森空岛绑定凭据使用的密钥不可用，请重新扫码绑定。')
+    if (!keyConfig) throw new SklandClientError('credential_format_invalid', '森空岛授权信息无法读取，请重新授权。')
     return decryptCredentialPayload(v2[2], keyConfig.secret)
   }
 
   const payload = encrypted.startsWith('SKLAND-V1:') ? encrypted.slice('SKLAND-V1:'.length) : ''
-  if (!payload) throw new SklandClientError('credential_format_invalid', '森空岛绑定凭据格式无效，请重新扫码绑定。')
+  if (!payload) throw new SklandClientError('credential_format_invalid', '森空岛授权信息无效，请重新授权。')
   for (const keyConfig of keyring) {
     try {
       return decryptCredentialPayload(payload, keyConfig.secret)
@@ -304,7 +304,7 @@ export function decryptSklandCredential(encrypted: string): string {
       // Try the previous key while the rotation window is open.
     }
   }
-  throw new SklandClientError('credential_format_invalid', '森空岛绑定凭据格式无效，请重新扫码绑定。')
+  throw new SklandClientError('credential_format_invalid', '森空岛授权信息无效，请重新授权。')
 }
 
 export function isSklandCredentialCurrent(encrypted: string): boolean {
@@ -314,7 +314,7 @@ export function isSklandCredentialCurrent(encrypted: string): boolean {
 
 function decryptCredentialPayload(payload: string, secret: string): string {
   const raw = Buffer.from(payload, 'base64')
-  if (raw.length <= 28) throw new SklandClientError('credential_format_invalid', '森空岛绑定凭据格式无效，请重新扫码绑定。')
+  if (raw.length <= 28) throw new SklandClientError('credential_format_invalid', '森空岛授权信息无效，请重新授权。')
   try {
     const iv = raw.subarray(0, 12)
     const tag = raw.subarray(12, 28)
@@ -324,7 +324,7 @@ function decryptCredentialPayload(payload: string, secret: string): string {
     decipher.setAuthTag(tag)
     return Buffer.concat([decipher.update(encryptedBody), decipher.final()]).toString('utf8')
   } catch {
-    throw new SklandClientError('credential_format_invalid', '森空岛绑定凭据格式无效，请重新扫码绑定。')
+    throw new SklandClientError('credential_format_invalid', '森空岛授权信息无效，请重新授权。')
   }
 }
 
@@ -367,7 +367,7 @@ export class SklandClient {
   async getArknightsBindings(): Promise<SklandAccountOption[]> {
     const data = await this.getSigned<ApiEnvelope>('/api/v1/game/player/binding')
     if (isCredentialInvalidEnvelope(data)) {
-      throw new SklandClientError('credential_invalid', '森空岛凭据已失效，请重新扫码绑定。')
+      throw new SklandClientError('credential_invalid', '森空岛授权已失效，请重新授权。')
     }
     if (data.code !== 0 || data.message !== 'OK' || !isRecord(data.data) || !Array.isArray(data.data.list)) {
       throw new SklandClientError(
@@ -416,7 +416,7 @@ export class SklandClient {
     const query = `uid=${encodeURIComponent(uid)}`
     const data = await this.getSigned<ApiEnvelope>('/api/v1/game/player/info', query)
     if (isCredentialInvalidEnvelope(data)) {
-      throw new SklandClientError('credential_invalid', '森空岛凭据已失效，请重新扫码绑定。')
+      throw new SklandClientError('credential_invalid', '森空岛授权已失效，请重新授权。')
     }
     if (data.code !== 0 || data.message !== 'OK') {
       throw new SklandClientError(
@@ -526,7 +526,7 @@ export class SklandClient {
       }, this.region)
     } catch (error) {
       if (error instanceof SklandClientError && (error.httpStatus === 401 || error.httpStatus === 403)) {
-        throw new SklandClientError('credential_invalid', '森空岛凭据已失效，请重新扫码绑定。', error.httpStatus, error.publicCode, error.retryAfterMs, error.details)
+        throw new SklandClientError('credential_invalid', '森空岛授权已失效，请重新授权。', error.httpStatus, error.publicCode, error.retryAfterMs, error.details)
       }
       throw error
     }
@@ -567,7 +567,7 @@ async function fetchSklandRefreshToken(
     }, region)
   } catch (error) {
     if (error instanceof SklandClientError && (error.httpStatus === 401 || error.httpStatus === 403)) {
-      throw new SklandClientError('credential_invalid', '森空岛凭据已失效，请重新扫码绑定。', error.httpStatus, error.publicCode, error.retryAfterMs, error.details)
+      throw new SklandClientError('credential_invalid', '森空岛授权已失效，请重新授权。', error.httpStatus, error.publicCode, error.retryAfterMs, error.details)
     }
     throw error
   }
@@ -651,7 +651,7 @@ function getEnvelopeData(envelope: ApiEnvelope, message: string): unknown {
       throw new SklandClientError('account_action_required', '森空岛账号需要验证，请前往森空岛处理后重新授权。', undefined, undefined, undefined, { upstreamCode })
     }
     if (isCredentialInvalidEnvelope(envelope)) {
-      throw new SklandClientError('credential_invalid', '森空岛凭据已失效，请重新扫码绑定。', undefined, undefined, undefined, { upstreamCode })
+      throw new SklandClientError('credential_invalid', '森空岛授权已失效，请重新授权。', undefined, undefined, undefined, { upstreamCode })
     }
     throw new SklandClientError('request_failed', message, undefined, undefined, undefined, { kind: upstreamCode !== undefined && upstreamCode !== 0 ? 'upstream' : 'response', upstreamCode })
   }

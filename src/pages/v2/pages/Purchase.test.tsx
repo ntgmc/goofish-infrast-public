@@ -30,7 +30,7 @@ function mount(query = '') {
 
 it('generates a downloadable QR from the selected product link without mixing in the general listing', async () => {
   const generate = vi.spyOn(QRCode, 'toDataURL')
-  mount('&offer=single_account_monthly&profile_id=profile-1')
+  const page = mount('&offer=single_account_monthly&profile_id=profile-1')
   expect(screen.getByRole('link', { name: text.back })).toHaveAttribute('href', '/v2?section=pricing&profile_id=profile-1')
   expect(screen.getByRole('link', { name: text.redeem_action })).toHaveAttribute('href', '/v2?section=add-account&profile_id=profile-1&mode=cdk')
   expect(screen.getByRole('link', { name: text.open })).toHaveAttribute('href', 'https://example.com/monthly')
@@ -40,7 +40,15 @@ it('generates a downloadable QR from the selected product link without mixing in
   expect(screen.getByRole('link', { name: text.qr_download })).toHaveAttribute('href', image.getAttribute('src'))
   expect(screen.getByRole('link', { name: text.qr_download })).toHaveAttribute('download', 'maatool-purchase.png')
   expect(screen.queryByRole('img', { name: text.share_image })).not.toBeInTheDocument()
-  expect(screen.getByText(text.account_scope)).toBeVisible()
+  expect(screen.getByText(content.pricing.plans.single_account_monthly.account_scope)).toBeVisible()
+  const gift = content.pricing.presentation.attendance_gift
+  expect(screen.getByText(gift.label)).toBeVisible()
+  expect(screen.getByText(gift.purchase_notice).tagName).toBe('SMALL')
+  gift.enabled = false
+  page.rerender(<MemoryRouter><Purchase /></MemoryRouter>)
+  expect(screen.queryByText(gift.label)).not.toBeInTheDocument()
+  expect(screen.queryByText(gift.purchase_notice)).not.toBeInTheDocument()
+  expect(screen.getByRole('link', { name: text.open })).toHaveAttribute('href', 'https://example.com/monthly')
 })
 
 it.each(['single_account_annual', 'free_preview', 'https://example.com/injected'])('keeps an unavailable or unknown offer %s closed while leaving redemption accessible', (offer) => {

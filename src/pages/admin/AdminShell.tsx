@@ -11,10 +11,10 @@ const groups: Array<{ label: string; sections: AdminSection[] }> = [
   { label: '运营', sections: ['overview', 'users', 'feedback', 'messages'] },
   { label: '权益与发放', sections: ['cdk', 'items', 'invitation'] },
   { label: '服务与安全', sections: ['queue', 'attendance', 'risk', 'audit'] },
-  { label: '站点管理', sections: ['features', 'ai', 'registration', 'announcement', 'content'] },
+  { label: '站点管理', sections: ['features', 'test-plans', 'ai', 'registration', 'announcement', 'content'] },
 ]
 const icons = { overview: AdminOverviewIcon, users: AdminUsersIcon, cdk: RedemptionIcon, items: ItemManagementIcon, invitation: InvitationIcon, queue: QueueIcon,
-  audit: ResultHistoryIcon, risk: RiskIcon, features: SiteFeaturesIcon, ai: ContentManagementIcon, registration: RegistrationIcon, announcement: AnnouncementIcon, content: ContentManagementIcon, feedback: FeedbackIcon, messages: AnnouncementIcon, attendance: ResultHistoryIcon }
+  audit: ResultHistoryIcon, risk: RiskIcon, features: SiteFeaturesIcon, 'test-plans': SiteFeaturesIcon, ai: ContentManagementIcon, registration: RegistrationIcon, announcement: AnnouncementIcon, content: ContentManagementIcon, feedback: FeedbackIcon, messages: AnnouncementIcon, attendance: ResultHistoryIcon }
 
 const descriptions: Record<AdminSection, string> = {
   messages: '向指定用户发送站内信，管理模板并查看发送结果。',
@@ -22,6 +22,7 @@ const descriptions: Record<AdminSection, string> = {
   overview: '查看使用趋势、待办与服务表现。', users: '查找用户，维护档案与账号权益。', feedback: '认领反馈，回复用户并跟进处理进展。',
   cdk: '检索兑换记录，生成和维护 CDK。', items: '配置道具、礼包与发放活动。', invitation: '配置邀请奖励，查看发放记录。',
   queue: '查看排班任务进度与服务运行情况。', risk: '查看风险记录，核对证据并处理复核。', audit: '检索管理操作，核对变更原因与记录。',
+  'test-plans': '创建内测计划，选择测试用户和功能。',
   features: '管理站点功能的开放与暂停状态。', ai: '查看 AI 调用与费用，配置模型服务。', registration: '管理注册条件与邀请资格。',
   announcement: '编辑和发布公告，查看阅读情况。', content: '维护公开页面、购买信息与展示内容。',
 }

@@ -5,7 +5,7 @@ import { closePool, query } from './postgres'
 import { migrateDatabaseSchema } from './schema'
 import { AiSettingsValidationError, getAdminAiSettings, getScheduleExplanationConfig, saveAdminAiSettings, getAdminAiPrompts, saveAdminAiPrompt } from './ai-settings-store'
 import { DEFAULT_AI_PROMPTS } from '../ai-prompts'
-import { saveSiteFeatureSettings } from './feature-settings-store'
+import { getSiteFeatureSettings, saveFeatureTestPlans, saveSiteFeatureSettings } from './feature-settings-store'
 import { SettingsConflictError } from './settings-conflict'
 let container: StartedPostgreSqlContainer
 beforeAll(async () => {
@@ -68,6 +68,16 @@ it('publishes one prompt atomically while preserving credentials and model setti
   expect(audit.rows[0].after_json).toMatchObject({ prompt: '只选择最合适的一项', revision: previous.revision + 1 })
   await saveAdminAiPrompt({ task: 'cultivation', prompt: DEFAULT_AI_PROMPTS.cultivation, expected_revision: previous.revision + 1, reason: '恢复默认' }, 'test-admin', 'prompt-default')
   expect((await getAdminAiSettings()).settings.prompts.cultivation).toBeNull()
+})
+
+it('preserves test plans and their audiences when updating AI service configuration', async () => {
+  const before = await getSiteFeatureSettings()
+  const plans = [{ id: 'ai-related', name: '联合测试', status: 'paused' as const, features: ['faq' as const], user_ids: ['alpha'] }]
+  const saved = await saveFeatureTestPlans(plans, before.revision, { actorUsername: 'test-admin', reason: '测试计划保留', requestId: 'ai-plans' })
+  await update({ enabled: false })
+  const after = await getSiteFeatureSettings()
+  expect(after.test_plans).toEqual(plans)
+  expect(after.rollouts).toEqual(saved.rollouts)
 })
 
 it('preserves an omitted key, accepts rotation, follows feature switches and clears only explicitly', async () => {

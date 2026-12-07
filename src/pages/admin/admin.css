@@ -88,8 +88,6 @@
 .admin-feature-card[data-mode="paused"] { grid-column: 1 / -1; border-color: var(--color-v2-accent); background: var(--color-v2-accent-soft); }
 .admin-feature-card-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); align-items: center; gap: var(--space-xs) var(--space-sm); }
 .admin-feature-card-row select { min-height: 44px; width: 100%; background-color: var(--color-v2-surface); }
-.admin-feature-rollout { display: grid; gap: var(--space-xs); min-width: 0; padding-top: var(--space-xs); border-top: 1px solid var(--color-v2-line); }
-.admin-feature-rollout .tool-field { min-width: 0; width: 100%; min-height: 44px; }
 .admin-feature-member { display: flex; align-items: center; justify-content: space-between; gap: var(--space-xs); padding-block: var(--space-xs); }
 .admin-feature-member button { flex-shrink: 0; min-height: 44px; }
 .admin-feature-notice { display: grid; gap: var(--space-2xs); padding-top: var(--space-xs); border-top: 1px solid var(--color-v2-line); }
@@ -100,6 +98,41 @@
 .admin-settings label > input[type="checkbox"] { order: 1; flex: none; margin: 0; }
 .admin-settings .admin-danger-actions { display: flex; justify-content: flex-end; margin-top: var(--space-lg); padding-top: var(--space-sm); border-top: 1px solid var(--color-v2-line); }
 @media (max-width: 40rem) { .admin-settings .admin-settings-fields, .admin-registration-switches { grid-template-columns: minmax(0, 1fr); } }
+.public-content-settings { max-width: none; }
+.public-content-workspace { display: grid; grid-template-columns: minmax(10rem, 12rem) minmax(0, 1fr); gap: 24px; align-items: start; }
+.public-content-task-nav { position: sticky; top: 76px; }
+.public-content-task-buttons { display: grid; gap: 4px; }
+.public-content-mobile-task { display: none; }
+.public-content-task-nav button { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 44px; padding: 10px 12px; text-align: left; font-size: 0.875rem; border-radius: var(--radius-v2-control); }
+.public-content-task-nav button:hover { background: var(--color-v2-hover); }
+.public-content-task-nav button[aria-current="page"] { color: var(--color-v2-accent); background: var(--color-v2-accent-soft); }
+.public-content-task-buttons > button:last-child { margin-top: 12px; border-top: 1px solid var(--color-v2-line); }
+.public-content-draft-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--color-v2-accent); }
+.public-content-task-heading { display: flex; align-items: start; justify-content: space-between; gap: 16px; }
+.public-content-task-heading > a { flex-shrink: 0; }
+.public-content-search-results { max-height: 24rem; overflow-y: auto; overscroll-behavior-y: contain; }
+.public-content-result { width: 100%; text-align: left; padding: 12px; border-bottom: 1px solid var(--color-v2-line); overflow-wrap: anywhere; }
+.public-content-result:hover { background: var(--color-v2-hover); }
+.public-content-disclosure { min-height: 44px; align-content: center; cursor: pointer; font-size: 0.875rem; font-weight: 500; }
+.public-content-diff { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.public-content-diff > div { padding: 12px; background: var(--color-v2-hover); border-radius: var(--radius-v2-control); }
+.public-content-publish-summary { flex: 1 1 15rem; min-width: 0; }
+.public-content-settings .admin-savebar { bottom: 40px; }
+@media (max-width: 80rem) {
+  .public-content-workspace { grid-template-columns: minmax(0, 1fr); }
+  .public-content-task-nav { position: static; border-bottom: 1px solid var(--color-v2-line); padding-bottom: 12px; }
+  .public-content-task-buttons { grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); }
+  .public-content-task-buttons > button:last-child { margin-top: 0; border-top: 0; }
+}
+@media (max-width: 40rem) {
+  .public-content-mobile-task { display: block; }
+  .public-content-task-buttons { display: none; }
+  .public-content-task-heading { flex-direction: column; gap: 8px; }
+  .public-content-diff { grid-template-columns: minmax(0, 1fr); }
+  .public-content-settings .tool-field { font-size: 1rem; }
+  .public-content-settings .admin-savebar { position: sticky; bottom: 40px; gap: 8px; padding: 12px; }
+  .public-content-settings .admin-savebar > button { flex: 1 1 auto; }
+}
 .admin-savebar { position: sticky; bottom: 12px; z-index: 10; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 12px 16px; border: 1px solid var(--color-v2-line); border-radius: var(--radius-v2-control); background: var(--color-v2-surface); }
 .admin-settings :is(input, textarea, select, button, a) { scroll-margin-block: 5rem 12rem; }
 .admin-dialog { background: var(--color-v2-surface); border-color: var(--color-v2-line); border-radius: var(--radius-v2-panel); }

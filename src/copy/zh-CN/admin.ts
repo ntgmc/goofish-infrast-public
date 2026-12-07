@@ -1,4 +1,8 @@
 export const adminCopy = {
+  announcement_draft_autosave: '更改会自动保存为当前浏览器中的草稿，发布后生效。',
+  message_button_clicks: '按钮点击人数／点击率',
+  balance_amount_invalid: '积分金额须在 0.01 到 1000000.00 之间，最多两位小数。',
+  commercial_loading: '正在读取商用账户…',
   operations_filter_invalid: '运营名单筛选无效，请从运营看板重新打开。',
   operations_tools: {
     schedule_generate: '排班生成', cultivation: '养成建议', cultivation_projects: '养成规划',

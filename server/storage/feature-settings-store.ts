@@ -1,4 +1,5 @@
-import type { AdminSiteFeatureSettingsV1, FeaturePauseNotices, FeatureRollouts, SiteFeatures } from '../../src/lib/site-features'
+import { buildFeatureRollouts, normalizeAdminSiteFeatureSettings } from '../../src/lib/feature-test-plans'
+import type { AdminSiteFeatureSettingsV1, FeaturePauseNotices, FeatureRollouts, FeatureTestPlan, SiteFeatures } from '../../src/lib/site-features'
 import {
   DEFAULT_SITE_FEATURE_SETTINGS,
   SITE_FEATURE_KEYS,
@@ -39,25 +40,36 @@ export async function getSiteFeatureSettings(): Promise<AdminSiteFeatureSettings
     .from(featureSettings)
     .where(eq(featureSettings.key, FEATURE_SETTINGS_KEY)))
   const row = rows[0]
-  return { ...normalizeSiteFeatureSettings(row?.recordJson), revision: row?.revision ?? 0 }
+  return { ...normalizeAdminSiteFeatureSettings(row?.recordJson), revision: row?.revision ?? 0 }
 }
 
 export async function saveSiteFeatureSettings(features: SiteFeatures, expectedRevision: number, pauseNotices?: FeaturePauseNotices,
   rollouts?: FeatureRollouts, audit?: Pick<AdminOperationAuditInput, 'actorUsername' | 'reason' | 'requestId'>): Promise<AdminSiteFeatureSettingsV1> {
+  return saveSettings({ features, pause_notices: pauseNotices, rollouts }, expectedRevision, audit)
+}
+
+export async function saveFeatureTestPlans(plans: FeatureTestPlan[], expectedRevision: number,
+  audit: Pick<AdminOperationAuditInput, 'actorUsername' | 'reason' | 'requestId'>): Promise<AdminSiteFeatureSettingsV1> {
+  return saveSettings({ test_plans: plans, rollouts: buildFeatureRollouts(plans) }, expectedRevision, audit)
+}
+
+async function saveSettings(patch: Partial<Pick<AdminSiteFeatureSettingsV1, 'features' | 'pause_notices' | 'rollouts' | 'test_plans'>>, expectedRevision: number,
+  audit?: Pick<AdminOperationAuditInput, 'actorUsername' | 'reason' | 'requestId'>): Promise<AdminSiteFeatureSettingsV1> {
   await ensureSchema()
   return withTransaction(async (client) => {
     await client.query("select pg_advisory_xact_lock(hashtext('ai-settings'))")
     const previous = await client.query<{ record_json: unknown; revision: number }>('select record_json, revision from feature_settings where key = $1 for update', [FEATURE_SETTINGS_KEY])
     const row = previous.rows[0]
     if ((row?.revision ?? 0) !== expectedRevision) throw new SettingsConflictError()
-    const before = normalizeSiteFeatureSettings(row?.record_json)
-    const saved = normalizeSiteFeatureSettings({ features, pause_notices: pauseNotices ?? before.pause_notices,
-      rollouts: rollouts ?? before.rollouts, updated_at: new Date().toISOString() })
+    const before = normalizeAdminSiteFeatureSettings(row?.record_json)
+    const saved = { ...normalizeSiteFeatureSettings({ features: patch.features ?? before.features, pause_notices: patch.pause_notices ?? before.pause_notices,
+      rollouts: patch.rollouts ?? before.rollouts, updated_at: new Date().toISOString() }),
+      ...((patch.test_plans ?? before.test_plans) && { test_plans: patch.test_plans ?? before.test_plans }) }
     const revision = expectedRevision + 1
     await client.query(`insert into feature_settings (key, record_json, revision, updated_at) values ($1, $2::jsonb, $3, $4)
       on conflict (key) do update set record_json = excluded.record_json, revision = excluded.revision, updated_at = excluded.updated_at`,
     [FEATURE_SETTINGS_KEY, JSON.stringify(saved), revision, saved.updated_at])
-    if (audit) await recordAdminOperationAuditInTransaction(client, { ...audit, action: 'feature.settings.update',
+    if (audit) await recordAdminOperationAuditInTransaction(client, { ...audit, action: patch.test_plans ? 'feature.test_plans.update' : 'feature.settings.update',
       targetType: 'feature_settings', targetId: FEATURE_SETTINGS_KEY, before, after: saved })
     return { ...saved, revision }
   })

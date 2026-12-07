@@ -188,7 +188,7 @@ async function readBillingState(
   }
   if (operation !== 'main_schedule' && operation !== 'scenario_comparison'
     && row.kind !== 'cdk' && row.kind !== 'metered_personal' && row.kind !== 'metered_commercial') {
-    throw new MeteredBillingQuoteError('operation_not_available', '当前档案不能使用个人增量重算。', 409)
+    throw new MeteredBillingQuoteError('operation_not_available', '当前档案不支持基于已有排班重算，请重新生成完整排班。', 409)
   }
   if (operation !== 'main_schedule' && row.kind === 'depot_value') {
     throw new MeteredBillingQuoteError('operation_not_available', '仓库分析档案不能使用此增值计算。', 409)

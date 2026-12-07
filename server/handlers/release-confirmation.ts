@@ -39,7 +39,7 @@ export default async function releaseConfirmationHandler(req: Request): Promise<
       id: `release:${body.version}`,
       type: 'release.published',
       title: truncatePlainText(release.displayVersion, 120),
-      summary: buildReleaseSummary(release.sections.flatMap((section) => section.items)),
+      summary: buildReleaseSummary(release.sections.flatMap((section) => section.items.map((item) => typeof item === 'string' ? item : item.text))),
       url: resolveWebsitePublicUrl('/v2?section=updates', `release-${release.id}`),
       published_at: new Date(release.releasedAt).toISOString(),
       version: body.version,

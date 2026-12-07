@@ -2,18 +2,19 @@ import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion, useMotionValue, useSpring, type MotionStyle } from 'motion/react'
 import { ConfigIcon, CultivationIcon, ExportMaaIcon, ScheduleComparisonIcon } from '../../../components/icons'
 import { motionTokens } from '../../../components/MotionPrimitives'
-import { copy } from '../../../copy'
+import { usePricingCopy } from '../../../lib/pricing-copy'
 import { useAppReducedMotion } from '../../../lib/motion-preference'
 import { productPolicies } from '../../../lib/product-catalog'
 import { useSiteFeatures } from '../../../lib/site-feature-context'
 import PricingBenefitVisual from './PricingBenefitVisual'
 import './pricing-benefits.css'
 
-const text = copy.public.pricing_story
-const steps = [text.config, text.exports, text.training, text.comparison]
 const icons = [ConfigIcon, ExportMaaIcon, CultivationIcon, ScheduleComparisonIcon]
 
 export default function PricingBenefits() {
+  const pricingCopy = usePricingCopy()
+  const text = pricingCopy.pricing_story
+  const steps = [text.config, text.exports, text.training, text.comparison]
   const reduced = useAppReducedMotion()
   const { features } = useSiteFeatures()
   const section = useRef<HTMLElement>(null)
@@ -48,10 +49,10 @@ export default function PricingBenefits() {
     <div className="v2-benefit-content">
       <div className="v2-benefit-steps">{steps.map((step, index) => {
         const Icon = icons[index]
-        return <section key={step.title} className="v2-benefit-step" data-step={index} data-active={active === index}>
+        return <section key={index} className="v2-benefit-step" data-step={index} data-active={active === index}>
           <Icon size={24} aria-hidden="true" /><h3>{step.title}</h3><p>{step.body}</p>
-          {index === 1 && !features.maa_export && <p className="v2-benefit-note">{copy.public.pricing_choice.export_unavailable}</p>}
-          {index === 3 && <p className="v2-benefit-note">{features.scenario_comparison ? copy.optimize.paid_preview.quotas(quotas.month, quotas.half_year, quotas.year) : copy.optimize.paid_preview.lab_unavailable}</p>}
+          {index === 1 && !features.maa_export && <p className="v2-benefit-note">{pricingCopy.pricing_choice.export_unavailable}</p>}
+          {index === 3 && <p className="v2-benefit-note">{features.scenario_comparison ? text.comparison.quotas(quotas.month, quotas.half_year, quotas.year) : pricingCopy.pricing_cards.comparison_unavailable}</p>}
           <div className="v2-benefit-inline"><PricingBenefitVisual step={index} /></div>
         </section>
       })}</div>

@@ -104,7 +104,7 @@ test('records and parses a Chinese PR changelog block without replacing the rest
 
   assert.match(body, /^原有 PR 描述/)
   assert.match(body, /### 人工说明/)
-  assert.match(body, /### OpenAI 分析/)
+  assert.match(body, /### AI 分析/)
   assert.deepEqual(parsePrChangelogPayload(body), payload)
   assert.deepEqual(collectPrChangelogChanges(payload), {
     publicChanges: [
@@ -421,7 +421,8 @@ test('retries transient GitHub reads without losing release history or overwriti
     manualSummary: null,
     modelResult: {
       summary: '修复用户端更新说明读取。',
-      public_sections: [{ kind: 'fix', items: ['保留审核后的中文更新说明'] }],
+      public_sections: [{ kind: 'fix', items: [{ text: '保留审核后的中文更新说明', tags: ['optimizer', 'data'],
+        actions: [{ type: 'regenerate_schedule', scope: '宿舍床位不足的排班' }] }] }],
       internal_sections: [],
     },
     generatedAt: '2026-07-23T12:00:00.000Z',
@@ -519,7 +520,9 @@ test('retries transient GitHub reads without losing release history or overwriti
       } else {
         const envelope = JSON.parse(await readFile(releaseRecordPath, 'utf8'))
         assert.equal(envelope.release.previousTargetSha, previousReleaseSha)
-        assert.deepEqual(envelope.release.sections, [{ id: 'fix', kind: 'fix', items: ['保留审核后的中文更新说明'] }])
+        assert.deepEqual(envelope.release.sections, [{ id: 'fix', kind: 'fix', items: [{ text: '保留审核后的中文更新说明', tags: ['optimizer', 'data'],
+          actions: [{ type: 'regenerate_schedule', scope: '宿舍床位不足的排班' }] }] }])
+        assert.match(await readFile(generatedModulePath, 'utf8'), /regenerate_schedule/)
         assert.match(await readFile(generatedModulePath, 'utf8'), /v2\.0\.998/)
       }
     }

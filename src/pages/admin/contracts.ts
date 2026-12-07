@@ -447,6 +447,7 @@ export const appUserStatusLabels: Record<AppUserStatus, string> = {
 export const sectionLabels: Record<AdminSection, string> = {
   overview: '总览',
   features: copy.features.admin_nav,
+  'test-plans': '测试计划',
   ai: 'AI 服务',
   content: copy.publicContent.admin_nav,
   queue: '异步队列',

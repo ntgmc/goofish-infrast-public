@@ -76,7 +76,7 @@ type BalanceAccountRow = {
 }
 
 function billingReason(operation: MeteredBillingOperation | null | undefined): string {
-  if (operation === 'incremental_recompute') return '成功个人增量重算'
+  if (operation === 'incremental_recompute') return '成功重新优化排班'
   if (operation === 'scenario_comparison') return '成功场景对比'
   return '成功主排班'
 }

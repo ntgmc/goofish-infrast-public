@@ -86,7 +86,7 @@
       "duration_days": 30,
       "account_scope": "仅限一个游戏 UID，兑换后连续 30 天有效；绑定森空岛 UID 后不支持自行更换",
       "runtime_permission": "advanced",
-      "summary": "30 天内不限次数生成排班和增量重算，任务优先处理。支持 MAA JSON 导出、完整计算数据下载和高级分析。",
+      "summary": "30 天内不限次数生成和重新优化排班，任务优先处理。支持 MAA JSON 导出、完整计算数据下载和高级分析。",
       "audience": "近期会培养干员，或想先试用高级功能的玩家"
     },
     "single_account_half_year": {
@@ -99,7 +99,7 @@
       "duration_days": 90,
       "account_scope": "仅限一个游戏 UID，兑换后连续 90 天有效；绑定森空岛 UID 后不支持自行更换",
       "runtime_permission": "advanced",
-      "summary": "90 天内不限次数生成排班和增量重算，任务优先处理。支持 MAA JSON 导出、完整计算数据下载和高级分析。",
+      "summary": "90 天内不限次数生成和重新优化排班，任务优先处理。支持 MAA JSON 导出、完整计算数据下载和高级分析。",
       "audience": "一个版本周期内会持续培养干员、调整排班的玩家"
     },
     "single_account_annual": {
@@ -112,7 +112,7 @@
       "duration_days": 365,
       "account_scope": "仅限一个游戏 UID，兑换后连续 365 天有效；绑定森空岛 UID 后不支持自行更换",
       "runtime_permission": "advanced",
-      "summary": "365 天内不限次数生成排班和增量重算，任务优先处理。支持 MAA JSON 导出、完整计算数据下载和高级分析。",
+      "summary": "365 天内不限次数生成和重新优化排班，任务优先处理。支持 MAA JSON 导出、完整计算数据下载和高级分析。",
       "audience": "全年持续培养干员，希望降低排班维护成本的玩家"
     },
     "single_account_lifetime": {
@@ -125,7 +125,7 @@
       "duration_days": null,
       "account_scope": "仅限长期维护同一个游戏 UID；绑定森空岛 UID 后不支持自行更换",
       "runtime_permission": "advanced",
-      "summary": "长期不限次数生成排班和增量重算，任务优先处理。支持配置切换、MAA JSON 导出、完整计算数据下载、高级分析、练度建议和自定义配置。",
+      "summary": "长期不限次数生成和重新优化排班，任务优先处理。支持配置切换、MAA JSON 导出、完整计算数据下载、高级分析、练度建议和自定义配置。",
       "audience": "长期维护同一游戏账号、经常调整基建方案的玩家"
     },
     "recommended_internal": { "label": "单次重置卡", "public": false, "price": null, "display_price": null, "account_scope": "内部发放", "runtime_permission": "recommended", "summary": "内部卡种", "audience": "内部使用" },
@@ -202,7 +202,7 @@
       { "feature": "森空岛扫码导入", "free_preview": "✅ 扫码导入并更新干员与练度", "single_account_monthly": "✅ 扫码导入并更新干员与练度", "single_account_half_year": "✅ 扫码导入并更新干员与练度", "single_account_annual": "✅ 扫码导入并更新干员与练度", "single_account_lifetime": "✅ 扫码导入并更新干员与练度" },
       { "feature": "MAA 干员识别文件导入", "free_preview": "❌ 不支持", "single_account_monthly": "✅ 上传识别文件，更新干员练度", "single_account_half_year": "✅ 上传识别文件，更新干员练度", "single_account_annual": "✅ 上传识别文件，更新干员练度", "single_account_lifetime": "✅ 上传识别文件，更新干员练度" },
       { "feature": "自动生成排班", "free_preview": "✅ 游戏内轮换，每 6 小时可提交 2 次", "single_account_monthly": "✅ MAA 排班 / 游戏内轮换，30 天内不限次数", "single_account_half_year": "✅ MAA 排班 / 游戏内轮换，90 天内不限次数", "single_account_annual": "✅ MAA 排班 / 游戏内轮换，365 天内不限次数", "single_account_lifetime": "✅ MAA 排班 / 游戏内轮换，长期不限次数" },
-      { "feature": "个人增量重算", "free_preview": "❌ 不支持，可重新生成完整排班", "single_account_monthly": "✅ 培养后更新数据，重新优化排班", "single_account_half_year": "✅ 培养后更新数据，重新优化排班", "single_account_annual": "✅ 培养后更新数据，重新优化排班", "single_account_lifetime": "✅ 培养后更新数据，重新优化排班" },
+      { "feature": "基于已有排班重算", "free_preview": "❌ 不支持，可重新生成完整排班", "single_account_monthly": "✅ 培养后更新数据，重新优化排班", "single_account_half_year": "✅ 培养后更新数据，重新优化排班", "single_account_annual": "✅ 培养后更新数据，重新优化排班", "single_account_lifetime": "✅ 培养后更新数据，重新优化排班" },
       { "feature": "排班等待", "free_preview": "⏳ 空闲时开始，繁忙时自动排队", "single_account_monthly": "✅ 优先处理，繁忙时仍需等待", "single_account_half_year": "✅ 优先处理，繁忙时仍需等待", "single_account_annual": "✅ 优先处理，繁忙时仍需等待", "single_account_lifetime": "✅ 优先处理，繁忙时仍需等待" },
       { "feature": "MAA JSON 一键下载", "free_preview": "❌ 不支持", "single_account_monthly": "✅ 下载后导入 MAA，自动执行换班", "single_account_half_year": "✅ 下载后导入 MAA，自动执行换班", "single_account_annual": "✅ 下载后导入 MAA，自动执行换班", "single_account_lifetime": "✅ 下载后导入 MAA，自动执行换班" },
       { "feature": "基建预设", "free_preview": "✅ 243、333、右满 / 满血 252", "single_account_monthly": "✅ 243、333、右满 / 满血 252", "single_account_half_year": "✅ 243、333、右满 / 满血 252", "single_account_annual": "✅ 243、333、右满 / 满血 252", "single_account_lifetime": "✅ 243、333、右满 / 满血 252" },

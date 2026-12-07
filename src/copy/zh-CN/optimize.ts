@@ -17,7 +17,7 @@ export const optimizeCopy = {
   },
   paid_preview: {
     title: '自定义排班、分析收益并导出到 MAA',
-    description: '免费版可生成排班并保存图片，不支持 MAA 导出。需要自定义配置、增量重算、收益分析或 MAA 执行文件时，可查看高级版权益。',
+    description: '免费版可生成排班并保存图片，不支持 MAA 导出。需要自定义配置、收益分析或 MAA 执行文件时，可查看高级版权益。',
     advanced: '高级版能力',
     conclusion: '需要自定义配置、重新优化或分析收益时，可以比较高级版方案。',
     recompute_preview: '更新干员或库存后，在「排班总览」重新排班。维护卡有效期内不限次数，优先处理；免费版也可按规则重新生成。',
@@ -35,7 +35,7 @@ export const optimizeCopy = {
     compare: '比较价格与权益',
     config: '自定义基建与班次',
     config_detail: '按实际房间、产物和轮班规则调整排班，适合更换基建布局或自定义轮班时间时使用。',
-    recompute: '增量重算与优先处理',
+    recompute: '更新数据后重新优化排班',
     recompute_detail: '干员或库存变化后，重新优化排班。维护卡有效期内不限次数生成，任务会优先处理，繁忙时仍需等待。',
     exports: 'MAA JSON 与完整计算数据',
     exports_benefit: '导出 MAA 排班文件用于自动换班，或下载完整计算数据用于分析和排查问题。',
@@ -56,9 +56,9 @@ export const optimizeCopy = {
     export_action: '下载完整计算 JSON',
     roi: '培养成本 / 每日产出提升 / 回本周期',
     result_pending: '生成并完成分析后可查看测算数值',
-    recompute_action: '增量重算',
+    recompute_action: '重新优化排班',
     import: 'MAA 干员识别文件导入',
-    import_detail: '直接上传 MAA 干员识别文件，校验后用于排班。免费版通过森空岛导入。',
+    import_detail: '上传 MAA 干员识别文件，用于生成排班。免费版通过森空岛导入。',
   },
   // src/components/UpgradeSuggestions.tsx
   components_UpgradeSuggestions_001: "最快回本",
@@ -504,7 +504,7 @@ export const optimizeCopy = {
   // src/pages/tool/optimize/ScenarioLabSection.tsx
   pages_tool_optimize_ScenarioLabSection_013: "配置组合后运行实验",
   // src/pages/tool/optimize/ScenarioLabSection.tsx
-  pages_tool_optimize_ScenarioLabSection_014: "自动模式先选定换班间隔，再复核相同操作次数下的前三个方案。243/333 使用精确计算，其他布局使用快速计算。",
+  pages_tool_optimize_ScenarioLabSection_014: "按预计收益和每日换班次数比较方案。243/333 使用精确计算，其他布局使用快速计算。",
   // src/pages/tool/optimize/ScenarioLabSection.tsx
   pages_tool_optimize_ScenarioLabSection_015: "有效场景",
   // src/pages/tool/optimize/ScenarioLabSection.tsx
@@ -588,7 +588,7 @@ export const optimizeCopy = {
   // src/pages/tool/optimize/feedback.tsx
   pages_tool_optimize_feedback_002: "正在检查 CDK 状态与权益变化，同步完成后即可生成排班。",
   // src/pages/tool/optimize/feedback.tsx
-  pages_tool_optimize_feedback_003: "通常只需几秒",
+  pages_tool_optimize_feedback_003: "请等待确认完成",
   // src/pages/tool/optimize/feedback.tsx
   pages_tool_optimize_feedback_004: "正在载入...",
   // src/pages/tool/optimize/feedback.tsx
@@ -630,7 +630,7 @@ export const optimizeCopy = {
   // src/pages/tool/optimize/scenario-lab/ScenarioFactors.tsx
   pages_tool_optimize_scenario_lab_ScenarioFactors_010: "源石碎片",
   // src/pages/tool/optimize/scenario-lab/ScenarioFactors.tsx
-  pages_tool_optimize_scenario_lab_ScenarioFactors_011: "场景组合因子",
+  pages_tool_optimize_scenario_lab_ScenarioFactors_011: "选择对比条件",
   // src/pages/tool/optimize/scenario-lab/ScenarioFactors.tsx
   pages_tool_optimize_scenario_lab_ScenarioFactors_012: "布局与精确生产方案",
   // src/pages/tool/optimize/scenario-lab/ScenarioFactors.tsx
@@ -640,7 +640,7 @@ export const optimizeCopy = {
   // src/pages/tool/optimize/scenario-lab/ScenarioFactors.tsx
   pages_tool_optimize_scenario_lab_ScenarioFactors_015: "游戏内轮换 12 小时 × 2",
   // src/pages/tool/optimize/scenario-lab/ScenarioFactors.tsx
-  pages_tool_optimize_scenario_lab_ScenarioFactors_016: "自动模式先快速选定换班间隔，再按布局复核。243/333 使用精确计算，其他布局使用快速计算。游戏内轮换每组只比较一次，无人机策略不增加轮换组合。",
+  pages_tool_optimize_scenario_lab_ScenarioFactors_016: "自动模式会比较不同换班间隔。游戏内轮换不使用无人机，同一生产方案和换班方式只比较一次。",
   // src/pages/tool/optimize/scenario-lab/ScenarioFactors.tsx
   pages_tool_optimize_scenario_lab_ScenarioFactors_017: "MAA 无人机策略",
   // src/pages/tool/optimize/scenario-lab/ScenarioFactors.tsx
@@ -712,7 +712,7 @@ export const optimizeCopy = {
   // src/pages/tool/optimize/scenario-lab/ScenarioParetoChart.tsx
   pages_tool_optimize_scenario_lab_ScenarioParetoChart_019: "自动非固定",
 
-  pages_tool_optimize_scenario_lab_ScenarioParetoChart_020: "已忽略 {count} 个坐标数据异常的情景点。",
+  pages_tool_optimize_scenario_lab_ScenarioParetoChart_020: "有 {count} 个方案的数据异常，未显示在图中。可重新运行对比。",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
   pages_tool_optimize_scenario_lab_ScenarioResultsTable_001: "场景",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
@@ -980,7 +980,7 @@ export const optimizeCopy = {
   // src/pages/tool/optimize/OverviewSection.tsx
   pages_tool_optimize_OverviewSection_071: "数据变化后的快速更新",
   // src/pages/tool/optimize/OverviewSection.tsx
-  pages_tool_optimize_OverviewSection_072: "个人增量重算",
+  pages_tool_optimize_OverviewSection_072: "基于已有排班重算",
   // src/pages/tool/optimize/OverviewSection.tsx
   pages_tool_optimize_OverviewSection_073: "使用最近一次成功结果，在练度提高或新增干员后重新计算排班。",
   // src/pages/tool/optimize/OverviewSection.tsx
@@ -988,9 +988,9 @@ export const optimizeCopy = {
   // src/pages/tool/optimize/OverviewSection.tsx
   pages_tool_optimize_OverviewSection_075: "当前档案已包含此能力，可不限次数使用",
   // src/pages/tool/optimize/OverviewSection.tsx
-  pages_tool_optimize_OverviewSection_076: "正在提交增量重算…",
+  pages_tool_optimize_OverviewSection_076: "正在提交重算…",
   // src/pages/tool/optimize/OverviewSection.tsx
-  pages_tool_optimize_OverviewSection_077: "提交个人增量重算",
+  pages_tool_optimize_OverviewSection_077: "重新优化排班",
   // src/pages/tool/optimize/ScenarioLabSection.tsx
   pages_tool_optimize_ScenarioLabSection_054: "场景对比包：300 积分/次",
   // src/pages/tool/optimize/ScenarioLabSection.tsx
@@ -1002,7 +1002,7 @@ export const optimizeCopy = {
   // src/pages/tool/optimize/ScenarioLabSection.tsx
   pages_tool_optimize_ScenarioLabSection_058: "重新获取报价",
   // src/pages/tool/optimize/useOptimizeWorkflow.tsx
-  pages_tool_optimize_useOptimizeWorkflow_024: "请先生成一份排班结果，再使用增量重算。",
+  pages_tool_optimize_useOptimizeWorkflow_024: "请先生成一份排班，再基于该结果重新优化。",
   // src/pages/tool/optimize/useOptimizeWorkflow.tsx
   pages_tool_optimize_useOptimizeWorkflow_025: "当前干员和配置没有变化，无需重新计算。",
   // src/pages/tool/optimize/scenario-lab/ScenarioFactors.tsx

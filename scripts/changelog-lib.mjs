@@ -1,9 +1,11 @@
+import { mergeChangelogItems, normalizeChangelogItem, renderChangelogItem } from './changelog-item.mjs'
+
 const FIELD_SEPARATOR = '\u001f'
 const RECORD_SEPARATOR = '\u001e'
 const SHA_PATTERN = /^[0-9a-f]{40}$/i
 const VERSION_PATTERN = /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/
 
-const CHANGELOG_RELEASE_SCHEMA_VERSION = 1
+const CHANGELOG_RELEASE_SCHEMA_VERSION = 2
 
 const PUBLIC_SECTION_ORDER = ['feature', 'fix', 'performance', 'security']
 const REPOSITORY_SECTION_ORDER = [...PUBLIC_SECTION_ORDER, 'admin', 'operations', 'maintenance']
@@ -101,7 +103,7 @@ export function createChangelogEnvelope(candidate, release) {
 }
 
 export function validateChangelogEnvelope(value) {
-  if (!isRecord(value) || value.schema_version !== CHANGELOG_RELEASE_SCHEMA_VERSION || typeof value.candidate !== 'boolean') {
+  if (!isRecord(value) || ![1, CHANGELOG_RELEASE_SCHEMA_VERSION].includes(value.schema_version) || typeof value.candidate !== 'boolean') {
     throw new Error('invalid changelog release envelope')
   }
 
@@ -138,7 +140,15 @@ function compareChangelogReleaseOrder(left, right) {
 }
 
 export function renderGeneratedModule(releases) {
-  const publicReleases = releases.map(({ repositorySections: _repositorySections, ...release }) => release)
+  const publicReleases = releases.map((release) => ({
+    id: release.id, version: release.version, displayVersion: release.displayVersion,
+    releasedAt: release.releasedAt, targetSha: release.targetSha,
+    previousTargetSha: release.previousTargetSha, kind: release.kind,
+    sections: release.sections.map((section) => ({
+      id: section.id, kind: section.kind, ...(section.title ? { title: section.title } : {}),
+      items: section.items.map(normalizeChangelogItem),
+    })),
+  }))
   return [
     "import type { ChangelogRelease } from '../changelog-contract'",
     '',
@@ -172,7 +182,7 @@ export function renderReleaseNotes(envelope) {
 
   for (const section of repositorySections) {
     lines.push('', `## ${sectionHeading(section.kind)}`, '')
-    for (const item of section.items) lines.push(`- ${item}`)
+    for (const item of section.items) lines.push(`- ${renderChangelogItem(item)}`)
   }
 
   return `${lines.join('\n')}\n`
@@ -244,12 +254,14 @@ function groupChanges(changes, sectionOrder) {
   const grouped = new Map(sectionOrder.map((kind) => [kind, []]))
   for (const change of changes) {
     const items = grouped.get(change.kind)
-    if (items && !items.includes(change.summary)) items.push(change.summary)
+    if (items) items.push(normalizeChangelogItem(change.tags || change.actions
+      ? { text: change.summary, tags: change.tags, actions: change.actions }
+      : change.summary))
   }
 
   return sectionOrder.flatMap((kind) => {
     const items = grouped.get(kind)
-    return items?.length ? [{ id: kind, kind, items }] : []
+    return items?.length ? [{ id: kind, kind, items: mergeChangelogItems(items) }] : []
   })
 }
 
@@ -259,9 +271,12 @@ function normalizeChanges(changes, allowedKinds) {
     if (!isRecord(change) || !allowedKinds.includes(change.kind)) throw new Error('invalid changelog change kind')
     const summary = String(change.summary ?? '').trim()
     if (!summary) throw new Error('changelog change summary is required')
+    const item = normalizeChangelogItem({ text: summary, tags: change.tags, actions: change.actions })
     return {
       kind: change.kind,
       summary,
+      ...(item.tags ? { tags: item.tags } : {}),
+      ...(item.actions ? { actions: item.actions } : {}),
       sha: change.sha ? normalizeSha(change.sha) : null,
     }
   })
@@ -317,9 +332,7 @@ function validateSections(sections, allowedKinds) {
     if (!isRecord(section) || !allowedKinds.includes(section.kind) || !Array.isArray(section.items)) {
       throw new Error('invalid changelog release section')
     }
-    if (section.items.some((item) => typeof item !== 'string' || !item.trim())) {
-      throw new Error('invalid changelog release section item')
-    }
+    for (const item of section.items) normalizeChangelogItem(item)
   }
 }
 

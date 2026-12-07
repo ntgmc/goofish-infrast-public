@@ -6,6 +6,7 @@ import { ApiError } from '../../../lib/api-client'
 import { adminApiJson } from '../../../lib/admin-api-client'
 import {
   PUBLIC_CONTENT_LIMITS,
+  ATTENDANCE_COMPARISON_ID,
   PUBLIC_PRICING_PLAN_IDS,
   formatPricingDiscountedPrice,
   publicContentDraftSchema,
@@ -15,35 +16,33 @@ import {
 } from '../../../lib/public-content'
 import { SortableMasterDetailList } from '../shared/SortableMasterDetailList'
 import { AdminToast } from '../shared/AdminToast'
-import { AdminTabs } from '../shared/AdminTabs'
+import { contentEditorCopy as editorText } from '../../../copy/zh-CN/public-content-editor'
+import { pricingEditorCopy } from '../../../copy/zh-CN/pricing-content'
+import { contentChanges, contentField, contentFieldHelp, masterSelectionIds, selectionAfterDelete, publishedContentUrl, taskForPath, type ContentTask } from './public-content-editor'
+import PublicContentWorkspace from './PublicContentWorkspace'
 import PurchaseImageField from './PurchaseImageField'
+import PricingPresentationEditor from './PricingPresentationEditor'
 
-type TabId = 'qq' | 'purchase' | 'faq' | 'pricing' | 'thanks'
 type EditSettings = (updater: (draft: AdminPublicContentSettingsV1) => void) => void
 type FieldErrors = Record<string, string>
 
 const ValidationContext = createContext<{
   fieldErrors: FieldErrors
   focusPath: string | null
+  uploading: boolean
   clearFieldError: (path: string) => void
   onUploadingChange: (uploading: boolean) => void
-}>({ fieldErrors: {}, focusPath: null, clearFieldError: () => undefined, onUploadingChange: () => undefined })
-
-const TABS: Array<{ id: TabId; label: string }> = [
-  { id: 'qq', label: copy.publicContent.admin_tab_qq },
-  { id: 'purchase', label: copy.publicContent.admin_tab_purchase },
-  { id: 'faq', label: copy.publicContent.admin_tab_faq },
-  { id: 'pricing', label: copy.publicContent.admin_tab_pricing },
-  { id: 'thanks', label: copy.publicContent.admin_tab_thanks },
-]
+}>({ fieldErrors: {}, focusPath: null, uploading: false, clearFieldError: () => undefined, onUploadingChange: () => undefined })
 
 export default function PublicContentSettingsSection() {
   const [settings, setSettings] = useState<AdminPublicContentSettingsV1 | null>(null)
-  const [activeTab, setActiveTab] = useState<TabId>('qq')
+  const [published, setPublished] = useState<AdminPublicContentSettingsV1 | null>(null)
+  const [activeTask, setActiveTask] = useState<ContentTask>('plans')
+  const [visited, setVisited] = useState<ContentTask[]>(['plans'])
+  const [review, setReview] = useState(false)
   const [saving, setSaving] = useState(false)
   const [uploads, setUploads] = useState(0)
   const onUploadingChange = (uploading: boolean) => setUploads((count) => count + (uploading ? 1 : -1))
-  const [dirty, setDirty] = useState(false)
   const [conflict, setConflict] = useState(false)
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
   const [focusPath, setFocusPath] = useState<string | null>(null)
@@ -52,7 +51,7 @@ export default function PublicContentSettingsSection() {
 
   const apply = useCallback((data: { settings?: AdminPublicContentSettingsV1 }) => {
     if (!data.settings) throw new Error(copy.publicContent.admin_load_failed)
-    setSettings(data.settings); setDirty(false); setConflict(false); setFieldErrors({}); setFocusPath(null)
+    setSettings(data.settings); setPublished(data.settings); setConflict(false); setFieldErrors({}); setFocusPath(null)
   }, [])
   const query = useAdminDraftQuery('public-content', '/api/admin/public-content', apply)
   const loading = query.isFetching
@@ -66,14 +65,34 @@ export default function PublicContentSettingsSection() {
       updater(next)
       return next
     })
-    setDirty(true)
-    setConflict(false)
     setNotice(null)
   }
 
+  const changes = settings && published ? contentChanges(published, settings) : []
+  const dirty = changes.length > 0
+  const changedTasks = [...new Set(changes.map((change) => editorText.tasks[change.task]))].join('、')
+  const openTask = (task: ContentTask) => {
+    setActiveTask(task)
+    setVisited((current) => current.includes(task) ? current : [...current, task])
+    setReview(false)
+    setFocusPath(null)
+  }
+  const locate = (path: string) => {
+    openTask(taskForPath(path))
+    window.setTimeout(() => setFocusPath(path), 0)
+    focusValidationTarget(path.replace(/\.display_price$/, '.original_price'))
+  }
+
+  useEffect(() => {
+    if (!dirty) return
+    const protectDraft = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = '' }
+    window.addEventListener('beforeunload', protectDraft)
+    return () => window.removeEventListener('beforeunload', protectDraft)
+  }, [dirty])
+
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (!settings || uploads > 0) return
+    if (!settings || uploads > 0 || saving || conflict) return
     setError(null)
     setNotice(null)
     const parsed = publicContentDraftSchema.safeParse(toDraft(settings))
@@ -83,8 +102,7 @@ export default function PublicContentSettingsSection() {
       const firstPath = firstIssuePath.join('.')
       const firstTarget = issueTargetPath(firstIssuePath)
       setFieldErrors(nextErrors)
-      setFocusPath(firstPath)
-      setActiveTab(tabForValidationPath(firstPath))
+      locate(firstPath)
       focusValidationTarget(firstTarget)
       return
     }
@@ -100,9 +118,9 @@ export default function PublicContentSettingsSection() {
       if (!data.settings) throw new Error(copy.publicContent.admin_save_failed)
       await query.write(data)
       setSettings(data.settings)
-      setDirty(false)
+      setPublished(data.settings)
       setConflict(false)
-      setNotice(copy.publicContent.admin_saved)
+      setNotice(editorText.published(data.settings.revision, changedTasks || copy.publicContent.admin_nav))
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 409) {
         setConflict(true)
@@ -141,43 +159,42 @@ export default function PublicContentSettingsSection() {
   }
 
   return (
-    <ValidationContext.Provider value={{ fieldErrors, focusPath, clearFieldError, onUploadingChange }}>
-    <form noValidate onSubmit={save} className="admin-settings space-y-5">
-      <section className="admin-settings-heading">
-        <p className="tool-eyebrow">{copy.publicContent.admin_nav}</p>
-        <h2 className="mt-2 text-lg font-semibold text-ink-primary">{copy.publicContent.admin_title}</h2>
-        <p className="mt-2 max-w-3xl text-sm leading-6 text-ink-secondary">{copy.publicContent.admin_description}</p>
-        <div className="tool-alert mt-4" role="note">{copy.publicContent.admin_display_only_warning}</div>
+    <ValidationContext.Provider value={{ fieldErrors, focusPath, uploading: uploads > 0, clearFieldError, onUploadingChange }}>
+    <form noValidate onSubmit={save} className="admin-settings public-content-settings space-y-5">
+      <section className={error || notice ? 'admin-settings-heading' : 'sr-only'}>
+        <h2 className="sr-only">{copy.publicContent.admin_title}</h2>
+        <p className="sr-only">{copy.publicContent.admin_description}</p>
         {error && <div className="tool-alert tool-alert--error mt-4" role="alert">{error}</div>}
         {notice && <AdminToast message={notice} onDismiss={() => setNotice(null)} />}
       </section>
 
-      <AdminTabs label={copy.publicContent.admin_tabs_label} items={TABS} value={activeTab} onChange={setActiveTab} />
+      {Object.keys(fieldErrors).length > 0 && <div className="tool-alert tool-alert--error"><p>{editorText.validation_summary}</p><ul>{Object.entries(fieldErrors).map(([path, message]) => <li key={path}><button type="button" className="min-h-11 text-left underline" onClick={() => locate(path)}>{contentField(path, settings).label}：{message}</button></li>)}</ul></div>}
+      <PublicContentWorkspace settings={settings} activeTask={activeTask} onTask={openTask} onLocate={locate} changes={changes} review={review} onReview={setReview} disabled={saving}>
+        <fieldset disabled={saving} className="min-w-0">
+          <legend className="sr-only">{copy.publicContent.admin_title}</legend>
+          {visited.map((task) => <div key={task} hidden={activeTask !== task} className="space-y-5" role="region" aria-label={editorText.tasks[task]}>
+            {task === 'qq' && <QqEditor settings={settings} edit={edit} />}
+            {task === 'purchase' && <><PurchaseEditor settings={settings} edit={edit} /><PricingEditor settings={settings} edit={edit} mode="purchase" /></>}
+            {task === 'faq' && <FaqEditor settings={settings} edit={edit} />}
+            {(task === 'plans' || task === 'comparison') && <PricingEditor settings={settings} edit={edit} mode={task} />}
+            {task === 'gift' && <GiftEditor settings={settings} edit={edit} />}
+            {task === 'presentation' && <PricingPageEditor settings={settings} edit={edit} />}
+            {task === 'thanks' && <ThanksEditor settings={settings} edit={edit} />}
+          </div>)}
+        </fieldset>
+      </PublicContentWorkspace>
 
-      <fieldset disabled={saving} className="min-w-0 space-y-5">
-      <section
-        id={`public-content-panel-${activeTab}`}
-        role="tabpanel"
-        aria-label={TABS.find((tab) => tab.id === activeTab)?.label}
-        tabIndex={0}
-        className="space-y-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/60"
-      >
-        {activeTab === 'qq' && <QqEditor settings={settings} edit={edit} />}
-        {activeTab === 'purchase' && <PurchaseEditor settings={settings} edit={edit} />}
-        {activeTab === 'faq' && <FaqEditor settings={settings} edit={edit} />}
-        {activeTab === 'pricing' && <PricingEditor settings={settings} edit={edit} />}
-        {activeTab === 'thanks' && <ThanksEditor settings={settings} edit={edit} />}
-      </section>
-      </fieldset>
-
-      <div className="admin-savebar"><span className="text-sm text-ink-muted">{dirty ? '有待发布的修改' : '已与线上内容同步'}</span>
-        <button type="submit" disabled={saving || uploads > 0} className="tool-primary-action">
+      <div className="admin-savebar"><div className="public-content-publish-summary"><p className="text-sm font-medium">{dirty ? editorText.change_count(changes.length) : editorText.synced}</p><p className="mt-1 text-xs leading-5 text-ink-muted">{dirty ? editorText.publish_scope(changedTasks) : editorText.all_drafts}</p></div>
+        <button type="button" onClick={() => setReview(true)} className="tool-secondary-action">{editorText.review}</button>
+        <button type="submit" disabled={saving || uploads > 0 || conflict} className="tool-primary-action">
           {uploads > 0 ? copy.publicContent.admin_image_uploading : saving ? copy.publicContent.admin_saving : copy.publicContent.admin_save}
         </button>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-ink-muted">
+        {settings.updated_at && <span>{copy.publicContent.admin_updated_at}{new Date(settings.updated_at).toLocaleString('zh-CN')}</span>}
         <button type="button" onClick={reload} disabled={saving || uploads > 0} className="tool-secondary-action">
           {conflict ? copy.publicContent.admin_reload_online : copy.publicContent.admin_reload}
         </button>
-        {settings.updated_at && <span className="text-xs text-ink-muted">{copy.publicContent.admin_updated_at}{new Date(settings.updated_at).toLocaleString('zh-CN')}</span>}
       </div>
     </form>
     </ValidationContext.Provider>
@@ -199,8 +216,11 @@ function QqEditor({ settings, edit }: { settings: PublicContentSettingsV1; edit:
 
 function PurchaseEditor({ settings, edit }: { settings: PublicContentSettingsV1; edit: EditSettings }) {
   return (
-    <EditorPanel title={copy.publicContent.admin_tab_purchase} description={copy.publicContent.admin_purchase_description}>
+    <EditorPanel title={editorText.purchase_primary} description={copy.publicContent.admin_purchase_instructions_help}>
       <div className="space-y-5">
+        <TextareaField path="cdk_purchase.instructions" id="purchase-instructions" label={copy.publicContent.admin_purchase_instructions} value={settings.cdk_purchase.instructions} maxLength={2000} required={false} onChange={(value) => edit((next) => { next.cdk_purchase.instructions = value })} />
+        <details><summary className="public-content-disclosure">{editorText.purchase_flow_copy}</summary><div className="mt-4 space-y-4">{(['purchase_flow', 'purchase_terms', 'purchase_unavailable'] as const).map((key) => <TextareaField key={key} path={`pricing.presentation.cards.${key}`} id={`pricing-purchase-${key}`} label={pricingEditorCopy.fields[key]} value={settings.pricing.presentation.cards[key]} maxLength={4000} onChange={(value) => edit((next) => { next.pricing.presentation.cards[key] = value })} />)}</div></details>
+        <details><summary className="public-content-disclosure">{editorText.general_product}</summary><div className="mt-4">
         <TextField
           path="cdk_purchase.xianyu_url"
           id="public-content-xianyu-url"
@@ -212,9 +232,7 @@ function PurchaseEditor({ settings, edit }: { settings: PublicContentSettingsV1;
           onChange={(value) => edit((next) => { next.cdk_purchase.xianyu_url = value })}
         />
         <PurchaseMediaFields prefix="cdk_purchase" media={settings.cdk_purchase} onChange={(field, value) => edit((next) => { next.cdk_purchase[field] = value })} />
-        <TextareaField path="cdk_purchase.instructions" id="purchase-instructions" label={copy.publicContent.admin_purchase_instructions} value={settings.cdk_purchase.instructions} maxLength={2000} required={false} onChange={(value) => edit((next) => { next.cdk_purchase.instructions = value })} />
-        <p className="text-sm leading-6 text-ink-secondary">{copy.publicContent.admin_purchase_instructions_help}</p>
-        <a href="/v2?section=purchase" target="_blank" rel="noopener noreferrer" className="tool-secondary-action">{copy.publicContent.admin_purchase_preview}</a>
+        </div></details>
       </div>
     </EditorPanel>
   )
@@ -245,7 +263,7 @@ function FaqEditor({ settings, edit }: { settings: PublicContentSettingsV1; edit
   useEffect(() => {
     const index = validationArrayIndex(focusPath, 'faq.items')
     if (index !== null && itemSelectionIds[index]) setSelectedId(itemSelectionIds[index])
-  }, [focusPath, itemSelectionIds, setSelectedId])
+  }, [focusPath])
 
   const addItem = () => {
     const id = newId('faq')
@@ -262,13 +280,13 @@ function FaqEditor({ settings, edit }: { settings: PublicContentSettingsV1; edit
 
   return (
     <>
-      <EditorPanel title={copy.publicContent.admin_tab_faq}>
+      <details className="tool-panel p-4"><summary className="public-content-disclosure">{editorText.page_details}</summary><div className="mt-4">
         <PageFields prefix="faq" page={settings.faq} edit={(field, value) => edit((next) => { next.faq[field] = value })} />
         <div className="mt-4 grid gap-4 md:grid-cols-2">
           <TextField path="faq.cta_heading" id="faq-cta-heading" label={copy.publicContent.admin_faq_cta_heading} value={settings.faq.cta_heading} maxLength={120} onChange={(value) => edit((next) => { next.faq.cta_heading = value })} />
           <TextareaField path="faq.cta_body" id="faq-cta-body" label={copy.publicContent.admin_faq_cta_body} value={settings.faq.cta_body} maxLength={1000} onChange={(value) => edit((next) => { next.faq.cta_body = value })} />
         </div>
-      </EditorPanel>
+      </div></details>
       <EditorPanel title={copy.publicContent.admin_faq_items} description={copy.publicContent.admin_list_order_help} action={<CollectionAddAction path="faq.items" count={settings.faq.items.length} limit={PUBLIC_CONTENT_LIMITS.faqItems} label={copy.publicContent.admin_add_faq} onAdd={addItem} />}>
         <SortableMasterDetailList
           items={settings.faq.items.map((item, index) => ({ id: itemSelectionIds[index], title: item.question, description: item.answer }))}
@@ -295,8 +313,14 @@ function FaqEditor({ settings, edit }: { settings: PublicContentSettingsV1; edit
   )
 }
 
-function PricingEditor({ settings, edit }: { settings: PublicContentSettingsV1; edit: EditSettings }) {
-  const { focusPath } = useContext(ValidationContext)
+function PricingEditor({ settings, edit, mode }: { settings: PublicContentSettingsV1; edit: EditSettings; mode: 'plans' | 'comparison' | 'purchase' }) {
+  const { focusPath, uploading } = useContext(ValidationContext)
+  const [selectedPlan, setSelectedPlan] = useState<string>('single_account_monthly')
+  useEffect(() => {
+    if (focusPath?.startsWith('pricing.plans.')) setSelectedPlan(focusPath.split('.')[2])
+    if (focusPath?.startsWith('pricing.presentation.purchase_labels.')) setSelectedPlan(focusPath.split('.')[3])
+    if (focusPath?.startsWith('pricing.lifetime_upgrade') || focusPath?.startsWith('pricing.presentation.upgrade')) setSelectedPlan('lifetime_upgrade')
+  }, [focusPath])
   const disclosureIds = settings.pricing.disclosures.map((_item, index) => `disclosure-${index}`)
   const [selectedDisclosureId, setSelectedDisclosureId] = useSelectedId(disclosureIds)
   const selectedDisclosureIndex = disclosureIds.indexOf(selectedDisclosureId ?? '')
@@ -315,7 +339,7 @@ function PricingEditor({ settings, edit }: { settings: PublicContentSettingsV1; 
     if (comparisonIndex !== null && comparisonSelectionIds[comparisonIndex]) {
       setSelectedComparisonId(comparisonSelectionIds[comparisonIndex])
     }
-  }, [comparisonSelectionIds, focusPath, setSelectedComparisonId, setSelectedDisclosureId, settings.pricing.disclosures])
+  }, [focusPath])
 
   const addDisclosure = () => {
     const index = settings.pricing.disclosures.length
@@ -352,20 +376,16 @@ function PricingEditor({ settings, edit }: { settings: PublicContentSettingsV1; 
 
   return (
     <>
-      <EditorPanel title={copy.publicContent.admin_tab_pricing} description={copy.publicContent.admin_display_only_warning}>
-        <PageFields prefix="pricing" page={settings.pricing} edit={(field, value) => edit((next) => { next.pricing[field] = value })} />
-      </EditorPanel>
-      <EditorPanel title={copy.publicContent.admin_pricing_plans} description={copy.publicContent.admin_pricing_plans_description}>
-        <div className="grid gap-4 xl:grid-cols-2">
-          {PUBLIC_PRICING_PLAN_IDS.map((planId) => {
+      {mode === 'plans' && <>
+      <div className="tool-panel p-4"><label htmlFor="public-content-plan" className="mb-2 block text-sm font-medium">{editorText.plan_select}</label><select id="public-content-plan" className="tool-field" disabled={uploading} value={selectedPlan} onChange={(event) => setSelectedPlan(event.currentTarget.value)}>{PUBLIC_PRICING_PLAN_IDS.map((id) => <option key={id} value={id}>{settings.pricing.plans[id].label}</option>)}<option value="lifetime_upgrade">{editorText.upgrade_option}</option></select><p className="mt-3 text-sm leading-6 text-ink-secondary">{editorText.price_help}</p>{selectedPlan !== 'free_preview' && <a href={publishedContentUrl('plans', selectedPlan === 'lifetime_upgrade' ? 'pricing.lifetime_upgrade' : `pricing.plans.${selectedPlan}`)} target="_blank" rel="noopener noreferrer" className="tool-secondary-action mt-3">{editorText.online_purchase}</a>}</div>
+      {selectedPlan !== 'lifetime_upgrade' && <EditorPanel title={copy.publicContent.admin_pricing_plans}>
+        <div>
+          {PUBLIC_PRICING_PLAN_IDS.filter((id) => id === selectedPlan).map((planId) => {
             const plan = settings.pricing.plans[planId]
             return (
               <fieldset key={planId} className="tool-inset p-4">
                 <legend className="px-2 text-base font-semibold text-ink-primary">{plan.label}</legend>
                 <div className="grid gap-4">
-                  <TextField path={`pricing.plans.${planId}.label`} id={`${planId}-label`} label={copy.publicContent.admin_plan_label} value={plan.label} maxLength={80} onChange={(value) => edit((next) => { next.pricing.plans[planId].label = value })} />
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <TextField path={`pricing.plans.${planId}.badge`} id={`${planId}-badge`} label={copy.publicContent.admin_plan_badge} value={plan.badge} maxLength={40} onChange={(value) => edit((next) => { next.pricing.plans[planId].badge = value })} />
                     <TextField
                       path={`pricing.plans.${planId}.original_price`}
                       id={`${planId}-original-price`}
@@ -378,7 +398,6 @@ function PricingEditor({ settings, edit }: { settings: PublicContentSettingsV1; 
                         target.display_price = formatPricingDiscountedPrice(value, target.discount_fold)
                       })}
                     />
-                  </div>
                   <div className="grid gap-4 sm:grid-cols-2">
                     <TextField
                       path={`pricing.plans.${planId}.discount_fold`}
@@ -406,21 +425,30 @@ function PricingEditor({ settings, edit }: { settings: PublicContentSettingsV1; 
                     <TextField path={`pricing.plans.${planId}.purchase_url`} id={`${planId}-purchase-url`} label={copy.publicContent.admin_plan_purchase_url} value={plan.purchase_url} maxLength={2048} type="url" required={false} onChange={(value) => edit((next) => { next.pricing.plans[planId].purchase_url = value })} />
                     <PurchaseMediaFields prefix={`pricing.plans.${planId}`} media={plan} onChange={(field, value) => edit((next) => { next.pricing.plans[planId][field] = value })} />
                   </>}
+                  <details><summary className="public-content-disclosure">{editorText.plan_details}</summary><div className="mt-4 space-y-4">
+                  <TextField path={`pricing.plans.${planId}.label`} id={`${planId}-label`} label={copy.publicContent.admin_plan_label} value={plan.label} maxLength={80} onChange={(value) => edit((next) => { next.pricing.plans[planId].label = value })} />
+                  <TextField path={`pricing.plans.${planId}.badge`} id={`${planId}-badge`} label={copy.publicContent.admin_plan_badge} value={plan.badge} maxLength={40} onChange={(value) => edit((next) => { next.pricing.plans[planId].badge = value })} />
+                  <TextareaField path={`pricing.plans.${planId}.audience`} id={`${planId}-audience`} label={copy.publicContent.admin_plan_audience} value={plan.audience} maxLength={500} onChange={(value) => edit((next) => { next.pricing.plans[planId].audience = value })} />
                   <TextareaField path={`pricing.plans.${planId}.summary`} id={`${planId}-summary`} label={copy.publicContent.admin_plan_summary} value={plan.summary} maxLength={1000} onChange={(value) => edit((next) => { next.pricing.plans[planId].summary = value })} />
                   <TextareaField path={`pricing.plans.${planId}.account_scope`} id={`${planId}-scope`} label={copy.publicContent.admin_plan_scope} value={plan.account_scope} maxLength={500} onChange={(value) => edit((next) => { next.pricing.plans[planId].account_scope = value })} />
+                  {planId !== 'free_preview' && <TextField path={`pricing.presentation.purchase_labels.${planId}`} id={`${planId}-purchase-label`} label={editorText.plan_button} value={settings.pricing.presentation.purchase_labels[planId]} maxLength={4000} onChange={(value) => edit((next) => { next.pricing.presentation.purchase_labels[planId] = value })} />}
+                  </div></details>
                 </div>
               </fieldset>
             )
           })}
         </div>
-      </EditorPanel>
-      <EditorPanel title={copy.publicContent.admin_lifetime_upgrade} description={copy.publicContent.admin_lifetime_upgrade_description}>
+      </EditorPanel>}
+      {selectedPlan === 'lifetime_upgrade' && <><EditorPanel title={copy.publicContent.admin_lifetime_upgrade} description={copy.publicContent.admin_lifetime_upgrade_description}>
         <div className="grid gap-4 sm:grid-cols-2">
           <TextField path="pricing.lifetime_upgrade.service_fee" id="lifetime-upgrade-service-fee" label={copy.publicContent.admin_lifetime_upgrade_service_fee} value={settings.pricing.lifetime_upgrade.service_fee} maxLength={40} onChange={(value) => edit((next) => { next.pricing.lifetime_upgrade.service_fee = value })} />
           <TextField path="pricing.lifetime_upgrade.purchase_url" id="lifetime-upgrade-purchase-url" label={copy.publicContent.admin_lifetime_upgrade_purchase_url} value={settings.pricing.lifetime_upgrade.purchase_url} maxLength={2048} type="url" required={false} onChange={(value) => edit((next) => { next.pricing.lifetime_upgrade.purchase_url = value })} />
         </div>
         <PurchaseMediaFields prefix="pricing.lifetime_upgrade" media={settings.pricing.lifetime_upgrade} onChange={(field, value) => edit((next) => { next.pricing.lifetime_upgrade[field] = value })} />
-      </EditorPanel>
+      </EditorPanel><PricingCopyEditor settings={settings} edit={edit} groups={['upgrade']} /></>}
+      </>}
+      {mode === 'purchase' && <>
+      <PricingCopyEditor settings={settings} edit={edit} groups={['purchase', 'redemption']} />
       <EditorPanel title={copy.publicContent.admin_disclosures} description={copy.publicContent.admin_list_order_help} action={<CollectionAddAction path="pricing.disclosures" count={settings.pricing.disclosures.length} limit={PUBLIC_CONTENT_LIMITS.pricingDisclosures} label={copy.publicContent.admin_add_disclosure} onAdd={addDisclosure} />}>
         <TextField path="pricing.policy_heading" id="pricing-policy-heading" label={copy.publicContent.admin_policy_heading} value={settings.pricing.policy_heading} maxLength={120} onChange={(value) => edit((next) => { next.pricing.policy_heading = value })} />
         <div className="mt-4">
@@ -452,7 +480,8 @@ function PricingEditor({ settings, edit }: { settings: PublicContentSettingsV1; 
           />
         </div>
       </EditorPanel>
-      <EditorPanel title={copy.publicContent.admin_comparison_rows} description={copy.publicContent.admin_list_order_help} action={<CollectionAddAction path="pricing.comparison_rows" count={settings.pricing.comparison_rows.length} limit={PUBLIC_CONTENT_LIMITS.pricingComparisonRows} label={copy.publicContent.admin_add_comparison} onAdd={addComparison} />}>
+      </>}
+      {mode === 'comparison' && <EditorPanel title={copy.publicContent.admin_comparison_rows} description={copy.publicContent.admin_list_order_help} action={<CollectionAddAction path="pricing.comparison_rows" count={settings.pricing.comparison_rows.length} limit={PUBLIC_CONTENT_LIMITS.pricingComparisonRows} label={copy.publicContent.admin_add_comparison} onAdd={addComparison} />}>
         <TextField path="pricing.comparison_heading" id="pricing-comparison-heading" label={copy.publicContent.admin_comparison_heading} value={settings.pricing.comparison_heading} maxLength={120} onChange={(value) => edit((next) => { next.pricing.comparison_heading = value })} />
         <div className="mt-4">
           <SortableMasterDetailList
@@ -464,6 +493,7 @@ function PricingEditor({ settings, edit }: { settings: PublicContentSettingsV1; 
             detail={selectedComparison ? (
               <div className="tool-inset p-5">
                 <ListActions index={selectedComparisonIndex} length={settings.pricing.comparison_rows.length} onMove={(target) => edit((next) => { next.pricing.comparison_rows = moveItem(next.pricing.comparison_rows, selectedComparisonIndex, target) })} onDelete={deleteComparison} />
+                {(selectedComparison.availability === 'skland_attendance' || selectedComparison.id === ATTENDANCE_COMPARISON_ID) && <p className="mt-4 text-sm leading-6 text-ink-secondary">{editorText.comparison_gift_help}</p>}
                 <div className="mt-4 grid gap-4">
                   <TextField path={`pricing.comparison_rows.${selectedComparisonIndex}.feature`} id={`comparison-feature-${selectedComparison.id}`} label={copy.publicContent.admin_feature_name} value={selectedComparison.feature} maxLength={120} onChange={(value) => edit((next) => { next.pricing.comparison_rows[selectedComparisonIndex].feature = value })} />
                   <div className="grid gap-4 lg:grid-cols-2">
@@ -485,15 +515,47 @@ function PricingEditor({ settings, edit }: { settings: PublicContentSettingsV1; 
             ) : <EmptyDetail />}
           />
         </div>
-      </EditorPanel>
-      <EditorPanel title={copy.publicContent.admin_support_heading}>
-        <div className="grid gap-4 md:grid-cols-2">
-          <TextField path="pricing.support_heading" id="pricing-support-heading" label={copy.publicContent.admin_support_heading} value={settings.pricing.support_heading} maxLength={120} onChange={(value) => edit((next) => { next.pricing.support_heading = value })} />
-          <TextareaField path="pricing.support_body" id="pricing-support-body" label={copy.publicContent.admin_support_body} value={settings.pricing.support_body} maxLength={1000} onChange={(value) => edit((next) => { next.pricing.support_body = value })} />
-        </div>
-      </EditorPanel>
+      </EditorPanel>}
     </>
   )
+}
+
+function GiftEditor({ settings, edit }: { settings: PublicContentSettingsV1; edit: EditSettings }) {
+  return <>
+    <PricingCopyEditor settings={settings} edit={edit} groups={['attendance_gift']} />
+    <details className="tool-panel p-4">
+      <summary className="public-content-disclosure">{editorText.gift_profile_copy}</summary>
+      <div className="mt-4 space-y-4">
+        {Object.entries(settings.pricing.presentation.account).filter(([key]) => key.startsWith('attendance_')).map(([key, value]) => <TextareaField
+          key={key} path={`pricing.presentation.account.${key}`} id={`pricing-attendance-${key}`}
+          label={pricingEditorCopy.fields[key as keyof typeof pricingEditorCopy.fields]} value={value} maxLength={4000}
+          onChange={(value) => edit((next) => { next.pricing.presentation.account[key as keyof typeof next.pricing.presentation.account] = value })}
+        />)}
+      </div>
+    </details>
+  </>
+}
+
+function PricingPageEditor({ settings, edit }: { settings: PublicContentSettingsV1; edit: EditSettings }) {
+  return <>
+    <details className="tool-panel p-4">
+      <summary className="public-content-disclosure">{editorText.page_details}</summary>
+      <div className="mt-4"><PageFields prefix="pricing" page={settings.pricing} edit={(field, value) => edit((next) => { next.pricing[field] = value })} /></div>
+    </details>
+    <PricingCopyEditor settings={settings} edit={edit} groups={['choice', 'cards', 'evidence', 'story', 'account']} />
+    <details className="tool-panel p-4">
+      <summary className="public-content-disclosure">{copy.publicContent.admin_support_heading}</summary>
+      <div className="mt-4 space-y-4">
+        <TextField path="pricing.support_heading" id="pricing-support-heading" label={copy.publicContent.admin_support_heading} value={settings.pricing.support_heading} maxLength={120} onChange={(value) => edit((next) => { next.pricing.support_heading = value })} />
+        <TextareaField path="pricing.support_body" id="pricing-support-body" label={copy.publicContent.admin_support_body} value={settings.pricing.support_body} maxLength={1000} onChange={(value) => edit((next) => { next.pricing.support_body = value })} />
+      </div>
+    </details>
+  </>
+}
+
+function PricingCopyEditor({ settings, edit, groups }: { settings: PublicContentSettingsV1; edit: EditSettings; groups: Array<keyof PublicContentSettingsV1['pricing']['presentation']> }) {
+  const { focusPath } = useContext(ValidationContext)
+  return <PricingPresentationEditor value={settings.pricing.presentation} groups={groups} focusPath={focusPath} onChange={(update) => edit((next) => update(next.pricing.presentation))} renderField={(field) => <TextareaField {...field} id={field.path.replace(/\./g, '-')} maxLength={4000} />} />
 }
 
 function ThanksEditor({ settings, edit }: { settings: PublicContentSettingsV1; edit: EditSettings }) {
@@ -506,7 +568,7 @@ function ThanksEditor({ settings, edit }: { settings: PublicContentSettingsV1; e
   useEffect(() => {
     const index = validationArrayIndex(focusPath, 'thanks.sections')
     if (index !== null && sectionSelectionIds[index]) setSelectedSectionId(sectionSelectionIds[index])
-  }, [focusPath, sectionSelectionIds, setSelectedSectionId])
+  }, [focusPath])
 
   const addSection = () => {
     const id = newId('section')
@@ -567,7 +629,7 @@ function ThanksSectionDetail({ section, sectionIndex, sectionCount, edit, onMove
   useEffect(() => {
     const index = validationArrayIndex(focusPath, `thanks.sections.${sectionIndex}.entries`)
     if (index !== null && entrySelectionIds[index]) setSelectedEntryId(entrySelectionIds[index])
-  }, [entrySelectionIds, focusPath, sectionIndex, setSelectedEntryId])
+  }, [focusPath, sectionIndex])
 
   const addEntry = () => {
     const id = newId('entry')
@@ -656,25 +718,29 @@ function TextField({ path, id, label, value, maxLength, onChange, type = 'text',
   const { fieldErrors, clearFieldError } = useContext(ValidationContext)
   const error = fieldErrors[path]
   const errorId = `${id}-error`
+  const help = contentFieldHelp(path)
   return (
-    <label htmlFor={id} className="block">
-      <span className="mb-2 block text-sm font-medium text-ink-secondary">{label}{required && <RequiredMark />}</span>
-      <input id={id} data-validation-path={path} value={value} type={type} inputMode={inputMode} maxLength={maxLength} required={required} aria-invalid={Boolean(error)} aria-describedby={error ? errorId : undefined} onChange={(event) => { clearFieldError(path); onChange(event.currentTarget.value) }} className="tool-field" />
+    <div>
+      <label htmlFor={id} className="mb-2 block text-sm font-medium text-ink-secondary">{label}{required && <RequiredMark />}</label>
+      <input id={id} data-validation-path={path} value={value} type={type} inputMode={inputMode} maxLength={maxLength} required={required} aria-invalid={Boolean(error)} aria-describedby={[help && `${id}-help`, error && errorId].filter(Boolean).join(' ') || undefined} onChange={(event) => { clearFieldError(path); onChange(event.currentTarget.value) }} className="tool-field" />
+      {help && <p id={`${id}-help`} className="mt-1 text-sm text-ink-muted">{help}</p>}
       {error && <p id={errorId} className="mt-1.5 text-sm text-error" role="alert">{error}</p>}
-    </label>
+    </div>
   )
 }
 
-function TextareaField({ path, id, label, value, maxLength, required = true, onChange }: { path: string; id: string; label: string; value: string; maxLength: number; required?: boolean; onChange: (value: string) => void }) {
+function TextareaField({ path, id, label, value, maxLength, required = true, help, onChange }: { path: string; id: string; label: string; value: string; maxLength: number; required?: boolean; help?: string; onChange: (value: string) => void }) {
   const { fieldErrors, clearFieldError } = useContext(ValidationContext)
   const error = fieldErrors[path]
   const errorId = `${id}-error`
+  const description = [contentFieldHelp(path), help].filter(Boolean).join(' ')
   return (
-    <label htmlFor={id} className="block">
-      <span className="mb-2 block text-sm font-medium text-ink-secondary">{label}{required && <RequiredMark />}</span>
-      <textarea id={id} data-validation-path={path} value={value} maxLength={maxLength} required={required} rows={4} aria-invalid={Boolean(error)} aria-describedby={error ? errorId : undefined} onChange={(event) => { clearFieldError(path); onChange(event.currentTarget.value) }} className="tool-field min-h-28 resize-y" />
+    <div>
+      <label htmlFor={id} className="mb-2 block text-sm font-medium text-ink-secondary">{label}{required && <RequiredMark />}</label>
+      <textarea id={id} data-validation-path={path} value={value} maxLength={maxLength} required={required} rows={4} aria-invalid={Boolean(error)} aria-describedby={[description && `${id}-help`, error && errorId].filter(Boolean).join(' ') || undefined} onChange={(event) => { clearFieldError(path); onChange(event.currentTarget.value) }} className="tool-field min-h-28 resize-y" />
+      {description && <p id={`${id}-help`} className="mt-1 text-sm text-ink-muted">{description}</p>}
       {error && <p id={errorId} className="mt-1.5 text-sm text-error" role="alert">{error}</p>}
-    </label>
+    </div>
   )
 }
 
@@ -760,14 +826,6 @@ function issueTargetPath(path: string[]): string {
   return itemIndex >= 0 ? path.slice(0, itemIndex).join('.') : path.join('.')
 }
 
-function tabForValidationPath(path: string): TabId {
-  if (path.startsWith('cdk_purchase.')) return 'purchase'
-  if (path.startsWith('faq.')) return 'faq'
-  if (path.startsWith('pricing.')) return 'pricing'
-  if (path.startsWith('thanks.')) return 'thanks'
-  return 'qq'
-}
-
 function validationArrayIndex(path: string | null, prefix: string): number | null {
   if (!path?.startsWith(`${prefix}.`)) return null
   const value = path.slice(prefix.length + 1).split('.')[0]
@@ -780,7 +838,16 @@ function focusValidationTarget(path: string): void {
     const target = Array.from(document.querySelectorAll<HTMLElement>('[data-validation-path]'))
       .find((element) => element.dataset.validationPath === path)
     if (target) {
+      for (let parent = target.parentElement; parent; parent = parent.parentElement) {
+        if (parent instanceof HTMLDetailsElement) parent.open = true
+      }
+      if (target.closest('[hidden]')) {
+        attempts += 1
+        if (attempts < 8) window.setTimeout(focus, 16)
+        return
+      }
       target.focus()
+      target.scrollIntoView?.({ block: 'center', behavior: 'instant' })
       return
     }
     attempts += 1
@@ -796,25 +863,6 @@ function useSelectedId(ids: string[]): [string | null, (id: string | null) => vo
     setSelectedId(ids[0] ?? null)
   }, [ids, selectedId])
   return [selectedId, setSelectedId]
-}
-
-function selectionAfterDelete(ids: string[], deletedIndex: number): string | null {
-  if (ids.length <= 1) return null
-  return ids[Math.min(deletedIndex + 1, ids.length - 1)]
-    ?? ids[Math.max(0, deletedIndex - 1)]
-    ?? null
-}
-
-function masterSelectionIds(items: Array<{ id: string }>): string[] {
-  const totals = new Map<string, number>()
-  const occurrences = new Map<string, number>()
-  for (const item of items) totals.set(item.id, (totals.get(item.id) ?? 0) + 1)
-  return items.map((item) => {
-    if (totals.get(item.id) === 1) return item.id
-    const occurrence = occurrences.get(item.id) ?? 0
-    occurrences.set(item.id, occurrence + 1)
-    return `${item.id}::duplicate-${occurrence}`
-  })
 }
 
 function moveItem<T>(items: T[], from: number, to: number): T[] {

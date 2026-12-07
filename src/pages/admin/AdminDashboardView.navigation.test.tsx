@@ -30,6 +30,7 @@ beforeEach(() => {
   api.json.mockReset().mockImplementation(async (url: string) => {
     if (url === '/api/admin/session') return { user: { username: 'admin', capabilities: ['admin_manage', 'usage_view', 'user_view'] } }
     if (url === '/api/admin/feature-settings') return { settings: { ...DEFAULT_SITE_FEATURE_SETTINGS, revision: 3 } }
+    if (url === '/api/admin/feature-test-plans') return { settings: { ...DEFAULT_SITE_FEATURE_SETTINGS, revision: 3, test_plans: [] }, accounts: [] }
     if (url === '/api/admin/invitation-settings') return { catalog: [], stats: null }
     if (url === '/api/admin/announcement') return { banner: null, announcements: [], revision: 1, stats: {} }
     if (url === '/api/admin/usage-stats?view=todos') return { generated_at: new Date().toISOString(), feedback_unassigned: 2, feedback_reply: 3, risk_pending: null, abnormal_jobs: null }
@@ -128,6 +129,31 @@ describe('admin page loading and navigation', () => {
     expect(document.querySelector('.tool-header')).toBe(header)
     expect(screen.getByRole('navigation')).toBe(navigation)
     expect(api.json.mock.calls.filter(([url]) => url === '/api/admin/feature-settings')).toHaveLength(1)
+  })
+
+  it('opens test plans separately and preserves drafts across sections', async () => {
+    const router = mount('/admin/test-plans')
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: '创建测试计划' }))
+    await user.type(screen.getByLabelText('计划名称（必填）'), '保留计划草稿')
+    await user.type(screen.getByLabelText('修改原因（必填）'), '待测试')
+    await user.click(screen.getByRole('link', { name: '前往功能开关' }))
+    await screen.findByRole('heading', { name: '全站功能开关' })
+    expect(screen.getByLabelText('计划名称（必填）')).not.toBeVisible()
+    await act(async () => { await router.navigate(-1) })
+    expect(await screen.findByLabelText('计划名称（必填）')).toHaveValue('保留计划草稿')
+    expect(screen.getByLabelText('修改原因（必填）')).toHaveValue('待测试')
+    expect(api.json.mock.calls.filter(([url]) => url === '/api/admin/feature-test-plans')).toHaveLength(1)
+  })
+
+  it('redirects a reviewer away from test plans without requesting plans or accounts', async () => {
+    const implementation = api.json.getMockImplementation()!
+    api.json.mockImplementation(async (url: string) => url === '/api/admin/session'
+      ? { user: { username: 'reviewer', capabilities: ['usage_view', 'user_view'] } } : implementation(url))
+    mount('/admin/test-plans')
+    await screen.findByRole('heading', { name: '有多少人真正用起来了？', level: 2 })
+    expect(screen.queryByRole('link', { name: '测试计划' })).not.toBeInTheDocument()
+    expect(api.json.mock.calls.some(([url]) => url.startsWith('/api/admin/feature-test-plans'))).toBe(false)
   })
 
   it('loads only the user domain and hides management operations for a reviewer', async () => {

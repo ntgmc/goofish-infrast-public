@@ -492,7 +492,7 @@ export default async (req: Request): Promise<Response> => {
           await recordSklandImport('failure', 'skland_credential_invalid', startedAt, profile.id, 'refresh')
           return jsonResponse({
             ...(await buildAuthPayload(auth.user, nextProfile.id)),
-            error: (caught as Error).message || '森空岛凭据已失效，请重新绑定。',
+            error: (caught as Error).message || '森空岛授权已失效，请重新授权。',
             code: 'skland_credential_invalid',
             recovery_action: 'rebind',
           }, 400)
@@ -554,7 +554,7 @@ export default async (req: Request): Promise<Response> => {
       }, 504)
     }
     return jsonResponse({
-      error: '森空岛服务处理请求时发生内部错误。',
+      error: '森空岛操作未完成，请稍后重试。',
       code: 'skland_internal_error',
       recovery_action: 'retry',
     }, 500)
@@ -698,7 +698,7 @@ async function prepareSklandImport(
     throw new SklandHttpError('skland_operator_data_invalid', operatorsCheck.message, 400)
   }
   if (profile.skland_binding?.uid && profile.skland_binding.uid !== imported.binding.uid) {
-    throw new SklandHttpError('skland_account_mismatch', '森空岛账号与当前档案绑定的 UID 不一致。', 409, 'rebind')
+    throw new SklandHttpError('skland_account_mismatch', '森空岛账号与当前档案绑定的 UID 不一致。请使用原绑定账号重新授权。', 409, 'rebind')
   }
 
   await validateSklandOperatorRisk(profile, operatorsCheck.operators)
@@ -738,7 +738,7 @@ async function persistPreparedSklandImportInTransaction(
   if (profile.archived_at) throw new SklandProfileError('profile_archived', '归档档案不能更新森空岛绑定或工作区。', 409)
   if (profile.status !== 'active') throw new SklandHttpError('profile_unavailable', '账号档案状态不可用。', 409)
   if (profile.skland_binding?.uid && profile.skland_binding.uid !== prepared.binding.uid) {
-    throw new SklandHttpError('skland_account_mismatch', '森空岛账号与当前档案绑定的 UID 不一致。', 409, 'rebind')
+    throw new SklandHttpError('skland_account_mismatch', '森空岛账号与当前档案绑定的 UID 不一致。请使用原绑定账号重新授权。', 409, 'rebind')
   }
 
   if (isFreePreviewProfile(profile)) {

@@ -21,7 +21,7 @@ export async function requireSklandProfile(userId: string, profileId: string): P
   if (!profile) throw new SklandSnapshotError('账号档案不存在。', 404, 'profile_not_found')
   if (profile.status !== 'active' || profile.archived_at) throw new SklandSnapshotError('当前档案不可用。', 403, 'profile_unavailable')
   if (!profile.skland_binding?.encrypted_cred || profile.skland_binding.credential_status === 'invalid') {
-    throw new SklandSnapshotError('请重新绑定森空岛，再更新游戏数据。', 400, 'skland_credential_invalid')
+    throw new SklandSnapshotError('请重新授权森空岛，再更新游戏数据。', 400, 'skland_credential_invalid')
   }
   return profile
 }
@@ -69,7 +69,7 @@ async function fetchSnapshot(profile: UserGameAccountRecord, previous: StoredSkl
   try {
     const client = new SklandClient(decryptSklandCredential(binding.encrypted_cred), binding.region)
     const accounts = await client.getArknightsBindings()
-    if (!accounts.some((account) => account.uid === binding.uid)) throw new SklandClientError('credential_invalid', '绑定账号已不在森空岛授权列表中，请重新绑定。')
+    if (!accounts.some((account) => account.uid === binding.uid)) throw new SklandClientError('credential_invalid', '绑定账号已不在森空岛授权列表中，请重新授权。')
     results = await Promise.allSettled([client.getGamePlayerInfo(binding.uid).then((data) => {
       convertSklandCharactersToOperators(data)
       return data
