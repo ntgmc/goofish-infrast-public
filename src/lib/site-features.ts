@@ -55,6 +55,7 @@ export type SiteFeatures = Record<SiteFeatureKey, boolean>
 export const ROLLOUT_FEATURE_KEYS = SITE_FEATURE_KEYS.filter((key) => key !== 'registration' && key !== 'website_events')
 export type FeatureRollout = { mode: 'all' | 'selected'; user_ids: string[] }
 export type FeatureRollouts = Partial<Record<SiteFeatureKey, FeatureRollout>>
+export type FeatureTestPlan = { id: string; name: string; status: 'active' | 'paused' | 'released'; user_ids: string[]; features: SiteFeatureKey[] }
 export const FEATURE_ROLLOUT_ACCOUNT_LIMIT = 500
 
 export const WORKSPACE_ASSISTANT_FEATURES = {
@@ -90,6 +91,7 @@ export interface SiteFeatureSettingsV1 {
 }
 
 export type AdminSiteFeatureSettingsV1 = SiteFeatureSettingsV1 & {
+  test_plans?: FeatureTestPlan[]
   revision: number
 }
 

@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen, waitFor, within } from '../../../test/private-query-render'
+import { MemoryRouter } from 'react-router'
+import type { ReactElement } from 'react'
+import { cleanup, render as renderScoped, screen, waitFor } from '../../../test/private-query-render'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../../lib/api-client'
@@ -10,6 +12,8 @@ const { adminApiJson } = vi.hoisted(() => ({ adminApiJson: vi.fn() }))
 vi.mock('../../../lib/admin-api-client', () => ({ adminApiJson }))
 
 import FeatureSettingsSection from './FeatureSettingsSection'
+
+const render = (ui: ReactElement) => renderScoped(<MemoryRouter>{ui}</MemoryRouter>)
 
 async function saveSettings(user: ReturnType<typeof userEvent.setup>) {
   const reason = screen.getByLabelText('修改原因')
@@ -229,31 +233,23 @@ describe('FeatureSettingsSection', () => {
     expect(screen.getByRole('button', { name: '保存功能开关' })).toBeInTheDocument()
   })
 
-  it('requires a change reason and saves independently selected audiences with paused features', async () => {
+  it('keeps audience editing in test plans and saves switches without overwriting their lists', async () => {
     const user = userEvent.setup()
-    const settings = { ...DEFAULT_SITE_FEATURE_SETTINGS, revision: 2 }
-    adminApiJson.mockImplementation(async (path) => path.startsWith('/api/admin/users')
-      ? { app_users: [{ id: 'alpha', email: 'alpha@example.test', status: 'active' }] } : { settings })
+    const settings = { ...DEFAULT_SITE_FEATURE_SETTINGS, revision: 2, rollouts: { ai_schedule_explanation: { mode: 'selected', user_ids: ['alpha'] } } }
+    adminApiJson.mockResolvedValue({ settings })
     render(<FeatureSettingsSection />)
     await user.click(await screen.findByRole('tab', { name: '工作台助手' }))
+    expect(screen.getByRole('link', { name: /前往测试计划/ })).toHaveAttribute('href', '/admin/test-plans')
+    expect(screen.queryByRole('combobox', { name: /开放范围/ })).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: '保存功能开关' }))
     expect(screen.getByRole('alert')).toHaveTextContent('请填写至少两个字')
-    const audience = screen.getByRole('combobox', { name: 'AI 排班解读的开放范围' })
-    await user.selectOptions(audience, 'selected')
-    const card = within(audience.closest('.admin-feature-card') as HTMLElement)
-    await user.type(card.getByRole('searchbox'), 'alpha@example.test')
-    await user.click(card.getByRole('button', { name: '查找账号' }))
-    await user.click(await card.findByRole('button', { name: '加入名单' }))
-    expect(card.getByText('已选 1 个账号')).toBeInTheDocument()
-    await user.selectOptions(audience, 'all')
-    await user.selectOptions(audience, 'selected')
-    expect(card.getByText('已选 1 个账号')).toBeInTheDocument()
     await user.selectOptions(screen.getByRole('combobox', { name: 'AI 排班解读' }), 'paused')
     await user.type(screen.getByRole('textbox', { name: 'AI 排班解读的暂停说明' }), '暂停测试')
     await saveSettings(user)
-    expect(adminApiJson).toHaveBeenLastCalledWith('/api/admin/feature-settings', expect.objectContaining({ json: expect.objectContaining({
-      rollouts: { ai_schedule_explanation: { mode: 'selected', user_ids: ['alpha'] } }, reason: '灰度测试', pause_notices: { ai_schedule_explanation: '暂停测试' },
-    }) }))
+    const payload = adminApiJson.mock.calls.find(([, options]) => options?.method === 'PUT')?.[1].json
+    expect(payload).toMatchObject({ reason: '灰度测试', pause_notices: { ai_schedule_explanation: '暂停测试' } })
+    expect(payload).not.toHaveProperty('rollouts')
+    expect(payload).not.toHaveProperty('test_plans')
   })
 
   it('keeps the local draft when a stale revision conflicts', async () => {
@@ -263,7 +259,7 @@ describe('FeatureSettingsSection', () => {
     await user.click(registration)
     adminApiJson.mockRejectedValueOnce(new ApiError('conflict', 409, { code: 'settings_conflict' }, '/api/admin/feature-settings'))
     await saveSettings(user)
-    expect(await screen.findByRole('alert')).toHaveTextContent('线上功能开关已被其他管理员更新')
+    expect(await screen.findByRole('alert')).toHaveTextContent('功能配置或测试计划已更新')
     expect(registration).not.toBeChecked()
     const reload = screen.getByRole('button', { name: '重新加载线上配置' })
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)

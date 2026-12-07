@@ -17,7 +17,7 @@ import { ensureDatabaseSchema } from './storage/schema'
 import { insertUserAccountForRegistration, RegistrationEmailConflictError, RegistrationEmailDeletedError, type UserAccountRecord, type UserGameAccountRecord } from './storage/user-store'
 import { createPasswordHash } from './security/password'
 import { loginUser } from './handlers/user-auth'
-import { getSiteFeatureSettings, saveSiteFeatureSettings } from './storage/feature-settings-store'
+import { getSiteFeatureSettings, saveFeatureTestPlans, saveSiteFeatureSettings } from './storage/feature-settings-store'
 
 const mocks = vi.hoisted(() => ({
   recordAccountDeletedBehaviorEvent: vi.fn(),
@@ -271,6 +271,20 @@ describe('account deletion PostgreSQL lifecycle', () => {
     expect(await countOwnerRows('optimization_dead_letters', profile.id)).toBe(0)
     expect(await countRows('account_deletion_email_outbox', 'kind', 'receipt')).toBe(1)
     expect(mocks.recordAccountDeletedBehaviorEvent).toHaveBeenCalledOnce()
+  })
+
+  it('removes deleted accounts from active, paused and released test plans', async () => {
+    const now = new Date('2026-07-31T03:15:00.000Z')
+    const user = await seedUser('test-plan-deletion@example.test', now)
+    const settings = await getSiteFeatureSettings()
+    const plans = (['active', 'paused', 'released'] as const).map((status) => ({ id: status, name: `${status}计划`, status, features: ['faq' as const], user_ids: [user.id, 'retained-account'] }))
+    const saved = await saveFeatureTestPlans(plans, settings.revision, { actorUsername: 'test-admin', reason: '删除账号测试', requestId: 'plans-deletion' })
+    const accepted = await requestAccountDeletion(user, now)
+    expect(await processDueAccountDeletions(new Date(accepted.scheduledFor))).toBe(1)
+    const after = await getSiteFeatureSettings()
+    expect(after.revision).toBe(saved.revision + 1)
+    expect(after.test_plans).toEqual(plans.map((plan) => ({ ...plan, user_ids: ['retained-account'] })))
+    expect(after.rollouts?.faq).toEqual({ mode: 'selected', user_ids: ['retained-account'] })
   })
 
   it('deletes profile-linked depot samples when hash secrets are unavailable', async () => {

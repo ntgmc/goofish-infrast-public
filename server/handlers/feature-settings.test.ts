@@ -73,7 +73,8 @@ describe('admin feature settings handler', () => {
     expect(await (await siteHandler(req)).json()).not.toHaveProperty('pause_notices')
   })
 
-  it('does not expose the management revision through the public endpoint', async () => {
+  it('does not expose the management revision or test-plan records through the public endpoint', async () => {
+    store.getSiteFeatureSettings.mockResolvedValueOnce({ ...settings, test_plans: [{ id: 'private-plan', name: '内部测试', user_ids: ['alpha'], status: 'released', features: ['faq'] }] })
     const response = await siteHandler(new Request('http://localhost/api/site/features'))
     const body = await response.json()
     expect(body).toMatchObject({
@@ -82,6 +83,8 @@ describe('admin feature settings handler', () => {
       updated_at: settings.updated_at,
     })
     expect(body).not.toHaveProperty('revision')
+    expect(body).not.toHaveProperty('test_plans')
+    expect(JSON.stringify(body)).not.toContain('private-plan')
   })
 
   it('rejects invalid input with stable issues', async () => {
@@ -90,15 +93,11 @@ describe('admin feature settings handler', () => {
     await expect(response.json()).resolves.toMatchObject({ code: 'invalid_request', issues: expect.any(Array) })
   })
 
-  it('validates account audiences and requires an audited reason', async () => {
+  it('requires an audited reason and leaves account audiences to the test-plan endpoint', async () => {
     expect((await handler(jsonRequest({ features: settings.features, expected_revision: 2, reason: '' }))).status).toBe(400)
-    expect((await handler(jsonRequest({ features: settings.features, expected_revision: 2, rollouts: { registration: { mode: 'selected', user_ids: ['alpha'] } } }))).status).toBe(400)
-    expect((await handler(jsonRequest({ features: settings.features, expected_revision: 2, rollouts: { faq: { mode: 'selected', user_ids: ['deleted-account'] } } }))).status).toBe(400)
+    expect((await handler(jsonRequest({ features: settings.features, expected_revision: 2, rollouts: { faq: { mode: 'selected', user_ids: ['alpha'] } } }))).status).toBe(400)
+    expect((await handler(jsonRequest({ features: settings.features, expected_revision: 2, test_plans: [] }))).status).toBe(400)
     expect(store.saveSiteFeatureSettings).not.toHaveBeenCalled()
-    query.mockResolvedValueOnce({ rows: [{ id: 'alpha' }] })
-    expect((await handler(jsonRequest({ features: settings.features, expected_revision: 2, rollouts: { faq: { mode: 'selected', user_ids: ['alpha'] }, ai_credits: { mode: 'selected', user_ids: [] } } }))).status).toBe(200)
-    expect(store.saveSiteFeatureSettings).toHaveBeenLastCalledWith(settings.features, 2, undefined, { faq: { mode: 'selected', user_ids: ['alpha'] }, ai_credits: { mode: 'selected', user_ids: [] } },
-      expect.objectContaining({ actorUsername: 'tester', reason: '灰度测试' }))
   })
 
   it('maps conflicts but propagates unexpected store failures', async () => {

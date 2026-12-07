@@ -1,8 +1,9 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto'
 import { aiConfigurationIssues, aiSettingsSchema, DEFAULT_AI_SETTINGS, getAiRequestReservation, type AdminAiSettings, type AiSettings, type AiSettingsUpdate } from '../../src/lib/ai-settings'
-import { computeEffectiveSiteFeatures, MODEL_FEATURES, normalizeSiteFeatureSettings, type ModelFeature } from '../../src/lib/site-features'
+import { computeEffectiveSiteFeatures, MODEL_FEATURES, type ModelFeature } from '../../src/lib/site-features'
 import { getSecretKeyring } from '../handlers/license-utils'
 import { recordAdminOperationAuditInTransaction } from './admin-operation-audit-store'
+import { normalizeAdminSiteFeatureSettings } from '../../src/lib/feature-test-plans'
 import { getSiteFeatureSettings } from './feature-settings-store'
 import { query, withTransaction } from './postgres'
 import { ensureDatabaseSchema } from './schema'
@@ -49,7 +50,7 @@ export async function saveAdminAiSettings(update: AiSettingsUpdate, actorUsernam
     const featureRows = await client.query<{ record_json: unknown; revision: number }>('select record_json, revision from feature_settings where key = $1 for update', ['global'])
     const featureRow = featureRows.rows[0]
     if ((featureRow?.revision ?? 0) !== update.expected_feature_revision) throw new SettingsConflictError()
-    const features = normalizeSiteFeatureSettings(featureRow?.record_json)
+    const features = normalizeAdminSiteFeatureSettings(featureRow?.record_json)
     const encryptedKey = update.clear_api_key ? null : update.api_key ? encryptKey(update.api_key) : previous?.encrypted_api_key ?? null
     const before = { settings: previous?.settings ?? DEFAULT_AI_SETTINGS, enabled: features.features.ai_schedule_explanation, has_api_key: Boolean(previous?.encrypted_api_key) }
     features.features.ai_schedule_explanation = update.enabled

@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { DEFAULT_SITE_FEATURE_SETTINGS, computeEffectiveSiteFeatures, computeFeatureAccess, type FeatureRollouts } from '../../src/lib/site-features'
 import { createApiServer } from '../http-server'
 import { flushPerformanceDurations } from '../performance-observation'
-import { getSiteFeatureSettings, saveSiteFeatureSettings } from './feature-settings-store'
+import { getSiteFeatureSettings, saveFeatureTestPlans, saveSiteFeatureSettings } from './feature-settings-store'
 import { closePool, query } from './postgres'
 import { ensureDatabaseSchema } from './schema'
 import { SettingsConflictError } from './settings-conflict'
@@ -74,6 +74,26 @@ describe('Drizzle feature settings storage', () => {
       { actorUsername: 'rollout-admin', reason: '不应写入', requestId: 'rollout-conflict' })).rejects.toBeInstanceOf(SettingsConflictError)
     expect((await query("select 1 from admin_operation_audit where request_id='rollout-conflict'")).rows).toHaveLength(0)
     expect((await getSiteFeatureSettings()).rollouts).toEqual(rollouts)
+  })
+
+  it('saves test plans atomically while preserving switches and detects cross-editor conflicts', async () => {
+    const original = await saveSiteFeatureSettings({ ...DEFAULT_SITE_FEATURE_SETTINGS.features, schedule_comparison: false }, 0, { schedule_comparison: '维护中' })
+    const plans = [{ id: 'first', name: '常见问题内测', status: 'active' as const, features: ['faq' as const], user_ids: ['alpha'] },
+      { id: 'paused', name: '暂停计划', status: 'paused' as const, features: ['faq' as const, 'pricing' as const], user_ids: ['beta'] }]
+    const audit = { actorUsername: 'plan-admin', reason: '新增测试计划', requestId: 'plans-first' }
+    const saved = await saveFeatureTestPlans(plans, original.revision, audit)
+    expect(await getSiteFeatureSettings()).toEqual(saved)
+    expect(saved).toMatchObject({ features: original.features, pause_notices: original.pause_notices, test_plans: plans,
+      rollouts: { faq: { mode: 'selected', user_ids: ['alpha'] }, pricing: { mode: 'selected', user_ids: [] } } })
+    expect((await query("select action,after_json from admin_operation_audit where request_id='plans-first'")).rows[0]).toMatchObject({ action: 'feature.test_plans.update', after_json: { test_plans: plans } })
+    await expect(saveSiteFeatureSettings(original.features, original.revision)).rejects.toBeInstanceOf(SettingsConflictError)
+    const switches = await saveSiteFeatureSettings({ ...saved.features, support: false }, saved.revision)
+    expect(switches.test_plans).toEqual(plans)
+    expect(switches.rollouts).toEqual(saved.rollouts)
+    await expect(saveFeatureTestPlans([], saved.revision, audit)).rejects.toBeInstanceOf(SettingsConflictError)
+    const cleared = await saveFeatureTestPlans([], switches.revision, { ...audit, requestId: 'plans-clear' })
+    expect(cleared).toMatchObject({ test_plans: [], features: switches.features })
+    expect(computeFeatureAccess(cleared, 'outsider').faq).toBe(true)
   })
 
   it('rejects an update to a missing revision without inserting a row', async () => {

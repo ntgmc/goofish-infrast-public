@@ -88,8 +88,6 @@
 .admin-feature-card[data-mode="paused"] { grid-column: 1 / -1; border-color: var(--color-v2-accent); background: var(--color-v2-accent-soft); }
 .admin-feature-card-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); align-items: center; gap: var(--space-xs) var(--space-sm); }
 .admin-feature-card-row select { min-height: 44px; width: 100%; background-color: var(--color-v2-surface); }
-.admin-feature-rollout { display: grid; gap: var(--space-xs); min-width: 0; padding-top: var(--space-xs); border-top: 1px solid var(--color-v2-line); }
-.admin-feature-rollout .tool-field { min-width: 0; width: 100%; min-height: 44px; }
 .admin-feature-member { display: flex; align-items: center; justify-content: space-between; gap: var(--space-xs); padding-block: var(--space-xs); }
 .admin-feature-member button { flex-shrink: 0; min-height: 44px; }
 .admin-feature-notice { display: grid; gap: var(--space-2xs); padding-top: var(--space-xs); border-top: 1px solid var(--color-v2-line); }

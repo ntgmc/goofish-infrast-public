@@ -5,8 +5,8 @@ import { useAdminDraftQuery } from '../../../lib/admin-draft-query'
 import { ApiError } from '../../../lib/api-client'
 import { adminApiJson } from '../../../lib/admin-api-client'
 import type { AdminSiteFeatureSettingsV1, PausableSiteFeature, SiteFeatureKey } from '../../../lib/site-features'
-import FeatureRolloutField from './FeatureRolloutField'
-import { computeEffectiveSiteFeatures, MODEL_FEATURES, ROLLOUT_FEATURE_KEYS, FEATURE_PAUSE_NOTICE_LIMIT, isPausableSiteFeature, METERED_BILLING_AVAILABLE, normalizeSiteFeatureSettings, PAUSABLE_SITE_FEATURES } from '../../../lib/site-features'
+import { Link } from 'react-router'
+import { computeEffectiveSiteFeatures, FEATURE_PAUSE_NOTICE_LIMIT, isPausableSiteFeature, METERED_BILLING_AVAILABLE, normalizeSiteFeatureSettings, PAUSABLE_SITE_FEATURES } from '../../../lib/site-features'
 import { copy } from '../../../copy/index'
 import { SectionLoader } from '../../../components/SessionLoader'
 import { AdminToast } from '../shared/AdminToast'
@@ -17,16 +17,7 @@ type FeatureSettingsResponse = {
   settings?: AdminSiteFeatureSettingsV1
 }
 
-const GROUPS: Array<{ label: string; features: SiteFeatureKey[] }> = [
-  { label: copy.features.admin_groups.site, features: ['site'] },
-  { label: copy.features.admin_groups.account, features: ['registration', 'login', 'profiles', 'cdk_redemption', 'free_preview', 'skland', 'skland_attendance', 'skland_attendance_official', 'skland_attendance_bilibili'] },
-  { label: copy.features.admin_groups.pages, features: ['v2', 'faq', 'support', 'pricing', 'changelog', 'thanks', 'service_status'] },
-  { label: copy.features.admin_groups.scheduling, features: ['schedule_generation', 'one_shift_per_day', 'scenario_comparison', 'metered_billing'] },
-  { label: copy.features.admin_groups.assistants, features: ['ai_credits', 'ai_schedule_explanation', 'schedule_explanation_avatar', 'ai_goal_comparison', 'ai_cultivation_advisor', 'workspace_page_help', 'ai_change_summary'] },
-  { label: copy.features.admin_groups.tools, features: ['tools', 'manual_schedule', 'schedule_comparison', 'cultivation_plan', 'cultivation_projects', 'training_ratio', 'thanks_recruitment', 'material_demand', 'depot_value', 'building_rating_radar', 'base_value_dashboard'] },
-  { label: copy.features.admin_groups.exports, features: ['maa_export', 'full_result_export'] },
-  { label: copy.features.admin_groups.community, features: ['invitations', 'inventory', 'onboarding_tasks', 'announcements', 'notifications', 'website_events', 'qqbot'] },
-]
+import { FEATURE_GROUPS as GROUPS } from './feature-groups'
 
 export default function FeatureSettingsSection() {
   const [groupId, setGroupId] = useState('registration')
@@ -74,21 +65,6 @@ export default function FeatureSettingsSection() {
     setNotice(null)
   }
 
-  const rolloutField = (feature: SiteFeatureKey) => {
-    if (!settings || !ROLLOUT_FEATURE_KEYS.includes(feature as never)) return null
-    const blocked = (settings.rollouts?.[feature]?.mode === 'selected' ? settings.rollouts[feature].user_ids : []).filter((userId) => {
-      const available = computeEffectiveSiteFeatures({ ...settings, features: { ...settings.features, [feature]: true } }, userId)
-      return !available[feature] || MODEL_FEATURES.includes(feature as typeof MODEL_FEATURES[number]) && !available.ai_credits
-    })
-    return <><FeatureRolloutField feature={feature} rollout={settings.rollouts?.[feature]} disabled={saving} onChange={(rollout) => {
-      setSettings((current) => {
-        if (!current) return current
-        return { ...current, rollouts: { ...current.rollouts, [feature]: rollout } }
-      })
-      setDirty(true); setConflict(false); setNotice(null)
-    }} />{blocked.length > 0 && <p className="tool-notice" role="status">{copy.features.rollout.blocked_accounts(blocked.length)}</p>}</>
-  }
-
   const save = async () => {
     if (!settings) return
     if (reason.trim().length < 2) {
@@ -109,7 +85,7 @@ export default function FeatureSettingsSection() {
     try {
       const data = await adminApiJson<FeatureSettingsResponse>('/api/admin/feature-settings', {
         method: 'PUT',
-        json: { features: settings.features, expected_revision: settings.revision, rollouts: settings.rollouts ?? {}, reason: reason.trim(), ...(settings.pause_notices && { pause_notices: settings.pause_notices }) },
+        json: { features: settings.features, expected_revision: settings.revision, reason: reason.trim(), ...(settings.pause_notices && { pause_notices: settings.pause_notices }) },
         fallbackMessage: copy.features.admin_save_failed,
       })
       await query.write(data)
@@ -150,6 +126,7 @@ export default function FeatureSettingsSection() {
         <p className="tool-eyebrow">{copy.features.admin_nav}</p>
         <h2 className="mt-2 text-lg font-semibold text-ink-primary">{copy.features.admin_title}</h2>
         <p className="mt-2 max-w-3xl text-sm leading-6 text-ink-secondary">{copy.features.admin_description}</p>
+        <Link className="mt-3 inline-block text-sm underline" to="/admin/test-plans">前往测试计划，选择内测用户和功能</Link>
         {error && <div className="tool-alert tool-alert--error mt-5" role="alert">{error}</div>}
         {notice && <AdminToast message={notice} onDismiss={() => setNotice(null)} />}
       </section>
@@ -191,7 +168,6 @@ export default function FeatureSettingsSection() {
                   </div>
                   {!availableIfOpen && mode !== 'hidden' && <p className="text-xs leading-5 text-ink-secondary">{mode === 'paused' ? text.inherited : copy.features.admin_raw_on_effective_off}</p>}
                   {feature === 'ai_schedule_explanation' && mode === 'paused' && !settings.features.schedule_explanation_avatar && <p className="text-xs leading-5 text-ink-secondary">{text.avatar_hidden}</p>}
-                  {rolloutField(feature)}
                   {mode === 'paused' && <div className="admin-feature-notice">
                     <label htmlFor={fieldId} className="text-xs font-semibold text-ink-primary">{text.notice_label(label)}</label>
                     <textarea id={fieldId} className="tool-field" rows={3} maxLength={FEATURE_PAUSE_NOTICE_LIMIT} required disabled={saving}
@@ -219,7 +195,7 @@ export default function FeatureSettingsSection() {
                       {effectiveEnabled ? copy.features.admin_effective_on : rawEnabled ? copy.features.admin_raw_on_effective_off : copy.features.admin_effective_off}
                     </span>
                   </span>
-                </label>{rolloutField(feature)}</div>
+                </label>{settings.rollouts?.[feature]?.mode === 'selected' && <span className="text-xs text-ink-secondary">内测范围由测试计划管理</span>}</div>
               )
             })}
           </div>
