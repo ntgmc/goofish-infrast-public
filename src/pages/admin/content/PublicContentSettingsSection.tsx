@@ -17,6 +17,7 @@ import { SortableMasterDetailList } from '../shared/SortableMasterDetailList'
 import { AdminToast } from '../shared/AdminToast'
 import { AdminTabs } from '../shared/AdminTabs'
 import PurchaseImageField from './PurchaseImageField'
+import PricingPresentationEditor from './PricingPresentationEditor'
 
 type TabId = 'qq' | 'purchase' | 'faq' | 'pricing' | 'thanks'
 type EditSettings = (updater: (draft: AdminPublicContentSettingsV1) => void) => void
@@ -355,6 +356,7 @@ function PricingEditor({ settings, edit }: { settings: PublicContentSettingsV1; 
       <EditorPanel title={copy.publicContent.admin_tab_pricing} description={copy.publicContent.admin_display_only_warning}>
         <PageFields prefix="pricing" page={settings.pricing} edit={(field, value) => edit((next) => { next.pricing[field] = value })} />
       </EditorPanel>
+      <PricingPresentationEditor value={settings.pricing.presentation} onChange={(update) => edit((next) => update(next.pricing.presentation))} renderField={(field) => <TextareaField {...field} id={field.path.replace(/\./g, '-')} maxLength={4000} />} />
       <EditorPanel title={copy.publicContent.admin_pricing_plans} description={copy.publicContent.admin_pricing_plans_description}>
         <div className="grid gap-4 xl:grid-cols-2">
           {PUBLIC_PRICING_PLAN_IDS.map((planId) => {
@@ -406,6 +408,7 @@ function PricingEditor({ settings, edit }: { settings: PublicContentSettingsV1; 
                     <TextField path={`pricing.plans.${planId}.purchase_url`} id={`${planId}-purchase-url`} label={copy.publicContent.admin_plan_purchase_url} value={plan.purchase_url} maxLength={2048} type="url" required={false} onChange={(value) => edit((next) => { next.pricing.plans[planId].purchase_url = value })} />
                     <PurchaseMediaFields prefix={`pricing.plans.${planId}`} media={plan} onChange={(field, value) => edit((next) => { next.pricing.plans[planId][field] = value })} />
                   </>}
+                  <TextareaField path={`pricing.plans.${planId}.audience`} id={`${planId}-audience`} label={copy.publicContent.admin_plan_audience} value={plan.audience} maxLength={500} onChange={(value) => edit((next) => { next.pricing.plans[planId].audience = value })} />
                   <TextareaField path={`pricing.plans.${planId}.summary`} id={`${planId}-summary`} label={copy.publicContent.admin_plan_summary} value={plan.summary} maxLength={1000} onChange={(value) => edit((next) => { next.pricing.plans[planId].summary = value })} />
                   <TextareaField path={`pricing.plans.${planId}.account_scope`} id={`${planId}-scope`} label={copy.publicContent.admin_plan_scope} value={plan.account_scope} maxLength={500} onChange={(value) => edit((next) => { next.pricing.plans[planId].account_scope = value })} />
                 </div>
@@ -665,14 +668,15 @@ function TextField({ path, id, label, value, maxLength, onChange, type = 'text',
   )
 }
 
-function TextareaField({ path, id, label, value, maxLength, required = true, onChange }: { path: string; id: string; label: string; value: string; maxLength: number; required?: boolean; onChange: (value: string) => void }) {
+function TextareaField({ path, id, label, value, maxLength, required = true, help, onChange }: { path: string; id: string; label: string; value: string; maxLength: number; required?: boolean; help?: string; onChange: (value: string) => void }) {
   const { fieldErrors, clearFieldError } = useContext(ValidationContext)
   const error = fieldErrors[path]
   const errorId = `${id}-error`
   return (
     <label htmlFor={id} className="block">
       <span className="mb-2 block text-sm font-medium text-ink-secondary">{label}{required && <RequiredMark />}</span>
-      <textarea id={id} data-validation-path={path} value={value} maxLength={maxLength} required={required} rows={4} aria-invalid={Boolean(error)} aria-describedby={error ? errorId : undefined} onChange={(event) => { clearFieldError(path); onChange(event.currentTarget.value) }} className="tool-field min-h-28 resize-y" />
+      <textarea id={id} data-validation-path={path} value={value} maxLength={maxLength} required={required} rows={4} aria-invalid={Boolean(error)} aria-describedby={[help && `${id}-help`, error && errorId].filter(Boolean).join(' ') || undefined} onChange={(event) => { clearFieldError(path); onChange(event.currentTarget.value) }} className="tool-field min-h-28 resize-y" />
+      {help && <p id={`${id}-help`} className="mt-1 text-sm text-ink-muted">{help}</p>}
       {error && <p id={errorId} className="mt-1.5 text-sm text-error" role="alert">{error}</p>}
     </label>
   )
@@ -780,6 +784,9 @@ function focusValidationTarget(path: string): void {
     const target = Array.from(document.querySelectorAll<HTMLElement>('[data-validation-path]'))
       .find((element) => element.dataset.validationPath === path)
     if (target) {
+      for (let parent = target.parentElement; parent; parent = parent.parentElement) {
+        if (parent instanceof HTMLDetailsElement) parent.open = true
+      }
       target.focus()
       return
     }

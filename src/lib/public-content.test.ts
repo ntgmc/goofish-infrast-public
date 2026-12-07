@@ -8,9 +8,82 @@ import {
   resolvePublicContentSettings,
   PUBLIC_CONTENT_DEFAULTS_REVISION,
   PUBLIC_PRICING_PLAN_IDS,
+  ATTENDANCE_COMPARISON_ID,
 } from './public-content'
 
 describe('public content settings', () => {
+  it('upgrades old pricing content without losing edits and adds attendance only once', () => {
+    const legacy = JSON.parse(JSON.stringify(cloneDefaultPublicContentSettings()))
+    legacy.defaults_revision = 23
+    delete legacy.pricing.presentation
+    for (const plan of Object.values(legacy.pricing.plans) as Record<string, unknown>[]) delete plan.audience
+    legacy.pricing.comparison_rows = legacy.pricing.comparison_rows.filter((row: { id: string }) => row.id !== ATTENDANCE_COMPARISON_ID).reverse()
+    legacy.pricing.plans.single_account_monthly.summary = '自定义卡片说明'
+    legacy.pricing.plans.single_account_monthly.purchase_url = 'https://example.com/buy'
+    const original = structuredClone(legacy)
+    const resolved = resolvePublicContentSettings(legacy)
+    expect(resolved.isFallback).toBe(false)
+    expect(resolved.content.pricing.plans.single_account_monthly.summary).toBe('自定义卡片说明')
+    expect(resolved.content.pricing.plans.single_account_monthly.purchase_url).toBe('https://example.com/buy')
+    expect(resolved.content.pricing.presentation.attendance_gift.enabled).toBe(true)
+    expect(resolved.content.pricing.comparison_rows.slice(0, -1)).toEqual(original.pricing.comparison_rows)
+    expect(resolved.content.pricing.comparison_rows[resolved.content.pricing.comparison_rows.length - 1]?.id).toBe(ATTENDANCE_COMPARISON_ID)
+    expect(normalizePublicContentSettings(resolved.content)).toEqual(resolved.content)
+    expect(legacy).toEqual(original)
+    resolved.content.pricing.comparison_rows = resolved.content.pricing.comparison_rows.filter((row) => row.id !== ATTENDANCE_COMPARISON_ID)
+    expect(normalizePublicContentSettings(resolved.content).pricing.comparison_rows).toEqual(original.pricing.comparison_rows)
+  })
+
+  it('preserves an existing attendance row and its position, custom values and identity', () => {
+    const stored = { ...cloneDefaultPublicContentSettings(), defaults_revision: 23 }
+    const attendance = stored.pricing.comparison_rows.find((row) => row.id === ATTENDANCE_COMPARISON_ID)!
+    delete attendance.availability
+    attendance.id = 'custom-attendance'
+    attendance.single_account_monthly = '自定义签到说明'
+    stored.pricing.comparison_rows = [attendance, ...stored.pricing.comparison_rows.filter((row) => row !== attendance)]
+    const migrated = normalizePublicContentSettings(stored)
+    expect(migrated.pricing.comparison_rows).toEqual([{ ...attendance, availability: 'skland_attendance' }, ...stored.pricing.comparison_rows.slice(1)])
+    migrated.pricing.comparison_rows[0].feature = '我的签到权益'
+    expect(normalizePublicContentSettings(migrated).pricing.comparison_rows).toEqual(migrated.pricing.comparison_rows)
+  })
+
+  it('migrates gift defaults without overwriting custom copy, hidden state or row order', () => {
+    const stored = JSON.parse(JSON.stringify(cloneDefaultPublicContentSettings()))
+    stored.defaults_revision = 24
+    delete stored.pricing.presentation.attendance_gift
+    stored.pricing.presentation.cards.attendance = '自定义卡片签到名称'
+    stored.pricing.presentation.account.attendance_entitlement = '有效维护卡包含每日自动签到，开启后为绑定 UID 执行。'
+    const row = stored.pricing.comparison_rows.find((item: { id: string }) => item.id === ATTENDANCE_COMPARISON_ID)!
+    row.feature = '自定义赠送项目'
+    row.single_account_monthly = '授权后每日自动签到'
+    row.single_account_annual = '自定义年度签到'
+    const original = structuredClone(stored)
+    const resolved = resolvePublicContentSettings(stored)
+    expect(resolved.isFallback).toBe(false)
+    const migrated = resolved.content
+    expect(migrated.pricing.presentation.attendance_gift).toMatchObject({ enabled: true, label: '赠送权益', name: '自定义卡片签到名称' })
+    expect(migrated.pricing.presentation.cards).not.toHaveProperty('attendance')
+    expect(migrated.pricing.comparison_rows.map((item) => item.id)).toEqual(stored.pricing.comparison_rows.map((item: { id: string }) => item.id))
+    expect(migrated.pricing.comparison_rows.find((item) => item.id === row.id)).toMatchObject({ feature: '自定义赠送项目', single_account_monthly: '赠送 · 授权后可使用自动签到', single_account_annual: '自定义年度签到' })
+    expect(migrated.pricing.presentation.account.attendance_entitlement).toContain('附赠')
+    expect(stored).toEqual(original)
+    migrated.pricing.presentation.attendance_gift.enabled = false
+    migrated.pricing.presentation.attendance_gift.rules = '管理员的赠送规则'
+    migrated.pricing.presentation.account.attendance_entitlement = '自定义状态说明'
+    expect(normalizePublicContentSettings(migrated)).toEqual(migrated)
+    stored.pricing.presentation.cards.attendance = '每日自动签到'
+    expect(normalizePublicContentSettings(stored).pricing.presentation.attendance_gift.name).toBe('森空岛自动签到')
+  })
+
+  it('validates editable presentation and rejects unknown template variables', () => {
+    const draft = structuredClone(DEFAULT_PUBLIC_CONTENT_DRAFT)
+    draft.pricing.presentation.cards.archive_gift = '保留 {count} 份结果'
+    draft.pricing.presentation.story.config.options = ['自定义配置']
+    expect(parsePublicContentDraft(draft)).toEqual(draft)
+    draft.pricing.presentation.cards.archive_gift = '保留 {unknown} 份结果'
+    expect(() => parsePublicContentDraft(draft)).toThrow()
+  })
+
   it('updates saved recompute wording without changing custom fields or the input', () => {
     const stored = { ...cloneDefaultPublicContentSettings(), defaults_revision: 22 }
     for (const planId of PUBLIC_PRICING_PLAN_IDS) {
@@ -183,7 +256,8 @@ describe('public content settings', () => {
     const migrated = normalizePublicContentSettings(stored)
     const defaults = DEFAULT_PUBLIC_CONTENT_DRAFT.pricing.comparison_rows
     const archive = defaults.find((row) => row.feature === copy.public.pricing_cards.archive_comparison)!
-    expect(migrated.pricing.comparison_rows).toEqual([...defaults.filter((row) => row !== archive).reverse(), archive])
+    const attendance = defaults.find((row) => row.id === ATTENDANCE_COMPARISON_ID)!
+    expect(migrated.pricing.comparison_rows).toEqual([...defaults.filter((row) => row !== archive && row !== attendance).reverse(), archive, attendance])
     expect(migrated.pricing.plans).toEqual(original.pricing.plans)
     expect(migrated.updated_at).toBe(original.updated_at)
     expect(normalizePublicContentSettings(migrated)).toEqual(migrated)

@@ -11,6 +11,57 @@ vi.mock('../../../lib/admin-api-client', () => ({ adminApiJson }))
 import PublicContentSettingsSection from './PublicContentSettingsSection'
 
 describe('PublicContentSettingsSection', () => {
+  it('publishes editable card copy and the attendance comparison through the existing draft', async () => {
+    const user = userEvent.setup()
+    render(<PublicContentSettingsSection />)
+    await screen.findByRole('heading', { name: '公开内容管理' })
+    await user.click(screen.getByRole('tab', { name: '价格与权益' }))
+    await user.click(screen.getByText('森空岛自动签到赠送权益', { selector: 'summary' }))
+    const gift = within(screen.getByRole('group', { name: '森空岛自动签到赠送权益' }))
+    const card = gift.getByLabelText(/卡片短说明/)
+    await user.click(gift.getByRole('checkbox', { name: '显示森空岛自动签到赠送权益' }))
+    await user.clear(gift.getByLabelText(/赠送标签/))
+    await user.type(gift.getByLabelText(/赠送标签/), '附赠服务')
+    await user.clear(card)
+    await user.type(card, '授权后每天代签到')
+    const plan = within(screen.getByRole('group', { name: cloneDefaultPublicContentSettings().pricing.plans.single_account_monthly.label }))
+    await user.clear(plan.getByLabelText(/适用人群/))
+    await user.type(plan.getByLabelText(/适用人群/), '想先试用一个月的玩家')
+    await user.click(screen.getByRole('button', { name: /^森空岛自动签到/, pressed: false }))
+    const comparison = screen.getByLabelText(/权益名称/, { selector: 'input' })
+    await user.clear(comparison)
+    await user.type(comparison, '每日签到权益')
+    adminApiJson.mockImplementation(async (_url: string, init: { json: Record<string, unknown> }) => ({ settings: { ...cloneDefaultPublicContentSettings(), ...init.json, revision: 4 } }))
+    await user.click(screen.getByRole('button', { name: '保存并发布' }))
+    await waitFor(() => expect(adminApiJson).toHaveBeenLastCalledWith('/api/admin/public-content', expect.objectContaining({
+      method: 'PUT', json: expect.objectContaining({ expected_revision: 3, pricing: expect.objectContaining({
+        presentation: expect.objectContaining({ attendance_gift: expect.objectContaining({ enabled: false, label: '附赠服务', card_description: '授权后每天代签到' }) }),
+        plans: expect.objectContaining({ single_account_monthly: expect.objectContaining({ audience: '想先试用一个月的玩家' }) }),
+        comparison_rows: expect.arrayContaining([expect.objectContaining({ feature: '每日签到权益', availability: 'skland_attendance' })]),
+      }) }),
+    })))
+    expect(card).toHaveValue('授权后每天代签到')
+  })
+
+  it('opens a collapsed copy section and focuses its invalid template when saving', async () => {
+    const user = userEvent.setup()
+    render(<PublicContentSettingsSection />)
+    await screen.findByRole('heading', { name: '公开内容管理' })
+    await user.click(screen.getByRole('tab', { name: '价格与权益' }))
+    const summary = screen.getByText('方案卡片与权益说明', { selector: 'summary' })
+    await user.click(summary)
+    const field = screen.getByLabelText(/封存数量/)
+    await user.clear(field)
+    await user.click(field)
+    await user.paste('保留 {unknown} 份结果')
+    await user.click(summary)
+    await user.click(screen.getByRole('button', { name: '保存并发布' }))
+    await waitFor(() => expect(field).toHaveFocus())
+    expect(field.closest('details')).toHaveAttribute('open')
+    expect(field).toHaveAttribute('aria-invalid', 'true')
+    expect(adminApiJson).toHaveBeenCalledTimes(1)
+  })
+
   it('disables all content editors until publication settles', async () => {
     const user = userEvent.setup()
     render(<PublicContentSettingsSection />)

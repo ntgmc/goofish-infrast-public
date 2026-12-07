@@ -1,8 +1,8 @@
 export const attendanceCopy = {
   title: '森空岛签到', automatic: '每日自动签到',
   comparisonName: '森空岛自动签到', benefit: '每日自动签到',
-  manualOnly: '免费手动签到', included: '授权后每日自动签到',
-  entitlement: '有效维护卡包含每日自动签到，开启后为绑定 UID 执行。',
+  manualOnly: '免费手动签到', included: '赠送 · 授权后可使用自动签到',
+  entitlement: '有效维护卡附赠森空岛自动签到，主动开启后可在服务开放时为绑定 UID 签到。',
   open: '查看签到状态与设置', today: '今日签到', sign: '立即签到', signing: '正在确认签到结果…',
   enable: '开启自动签到并签到今日', restore: '确认恢复自动签到', transfer: '改由当前档案执行并签到今日', cancel: '取消',
   consent: '我同意网站在我离线时，使用此档案保存的森空岛授权，每天为当前 UID 签到。',

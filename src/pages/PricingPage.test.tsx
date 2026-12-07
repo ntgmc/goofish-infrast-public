@@ -5,23 +5,95 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_SITE_FEATURES } from '../lib/site-features'
 import { copy } from '../copy'
 import PricingPage from './PricingPage'
-import { cloneDefaultPublicContentSettings, PUBLIC_PRICING_PLAN_IDS } from '../lib/public-content'
+import { cloneDefaultPublicContentSettings, PUBLIC_PRICING_PLAN_IDS, ATTENDANCE_COMPARISON_ID } from '../lib/public-content'
 import * as publicContentContext from '../lib/public-content-context'
 
-const featureState = vi.hoisted(() => ({ status: 'ready', meteredBilling: true }))
+const featureState = vi.hoisted(() => ({ status: 'ready', meteredBilling: true, attendance: true, official: true, bilibili: false }))
 vi.mock('../lib/site-feature-context', () => ({
-  useSiteFeatures: () => ({ status: featureState.status, features: { ...DEFAULT_SITE_FEATURES, metered_billing: featureState.meteredBilling }, updatedAt: null, retry: vi.fn() }),
+  useSiteFeatures: () => ({ status: featureState.status, features: { ...DEFAULT_SITE_FEATURES, metered_billing: featureState.meteredBilling, skland_attendance: featureState.attendance, skland_attendance_official: featureState.official, skland_attendance_bilibili: featureState.bilibili }, updatedAt: null, retry: vi.fn() }),
 }))
 let content = cloneDefaultPublicContentSettings()
 beforeEach(() => {
   content = cloneDefaultPublicContentSettings()
   vi.spyOn(publicContentContext, 'usePublicContent').mockImplementation(() => ({ content, status: 'ready', isFallback: false, refresh: async () => undefined }))
 })
-afterEach(() => { cleanup(); vi.restoreAllMocks(); featureState.status = 'ready'; featureState.meteredBilling = true })
+afterEach(() => { cleanup(); vi.restoreAllMocks(); featureState.status = 'ready'; featureState.meteredBilling = true; featureState.attendance = true; featureState.official = true; featureState.bilibili = false })
 
 const text = copy.public
 
 describe('public V2 pricing', () => {
+  it('renders configured card descriptions, story and purchase copy and respects renamed attendance visibility', () => {
+    const p = content.pricing.presentation
+    p.choice.intro = '自定义引导'
+    p.cards.features = ['自定义共同权益']
+    p.attendance_gift.name = '自定义每日签到'
+    p.attendance_gift.label = '限时赠送'
+    p.attendance_gift.rules = '自定义赠送规则'
+    p.cards.archive_gift = '保留 {count} 份结果'
+    p.story.config.body = '自定义配置介绍'
+    p.purchase.description = '自定义购买说明'
+    p.purchase_labels.single_account_monthly = '购买月度方案'
+    const plan = content.pricing.plans.single_account_monthly
+    plan.audience = '自定义适用人群'
+    plan.summary = '自定义方案说明'
+    plan.purchase_url = 'https://example.com/buy'
+    const attendance = content.pricing.comparison_rows.find((row) => row.id === ATTENDANCE_COMPARISON_ID)!
+    attendance.feature = '自定义签到名称'
+    attendance.single_account_monthly = '自定义月度签到说明'
+    const page = render(<MemoryRouter><PricingPage /></MemoryRouter>)
+    expect(screen.getByRole('heading', { name: '自定义引导' })).toBeInTheDocument()
+    expect(screen.getAllByText('自定义共同权益')).toHaveLength(4)
+    expect(screen.getByText('自定义适用人群')).toBeInTheDocument()
+    expect(screen.getByText('自定义方案说明')).toBeInTheDocument()
+    expect(screen.getAllByText('保留 1 份结果')).toHaveLength(3)
+    expect(screen.getByText('自定义配置介绍')).toBeInTheDocument()
+    expect(screen.getByRole('rowheader', { name: '限时赠送 自定义签到名称' })).toBeInTheDocument()
+    expect(screen.getByText('自定义月度签到说明')).toBeInTheDocument()
+    expect(screen.queryByRole('rowheader', { name: '森空岛自动签到' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '购买月度方案' }))
+    expect(within(screen.getByRole('dialog')).getByText('自定义购买说明')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: p.account.close }))
+    featureState.attendance = false
+    page.rerender(<MemoryRouter><PricingPage /></MemoryRouter>)
+    expect(screen.getByRole('rowheader', { name: '限时赠送 自定义签到名称' })).toBeInTheDocument()
+    expect(screen.queryByText('自定义月度签到说明')).not.toBeInTheDocument()
+    expect(screen.getAllByText(p.attendance_gift.unavailable_notice).length).toBeGreaterThan(0)
+    p.attendance_gift.enabled = false
+    page.rerender(<MemoryRouter><PricingPage /></MemoryRouter>)
+    expect(screen.queryByRole('rowheader', { name: '限时赠送 自定义签到名称' })).not.toBeInTheDocument()
+    expect(screen.queryByText('自定义每日签到')).not.toBeInTheDocument()
+    expect(screen.queryByText('自定义赠送规则')).not.toBeInTheDocument()
+    expect(screen.queryByText('限时赠送')).not.toBeInTheDocument()
+    expect(content.pricing.comparison_rows).toContain(attendance)
+    p.attendance_gift.enabled = true
+    featureState.attendance = true
+    content.pricing.comparison_rows = content.pricing.comparison_rows.filter((row) => row !== attendance)
+    page.rerender(<MemoryRouter><PricingPage /></MemoryRouter>)
+    expect(screen.queryByRole('rowheader', { name: '限时赠送 自定义签到名称' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('rowheader', { name: '森空岛自动签到' })).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['ready', true, true, false, false],
+    ['ready', true, false, true, false],
+    ['ready', true, false, false, true],
+    ['ready', false, true, true, true],
+    ['loading', false, false, false, false],
+    ['error', false, false, false, false],
+  ] as const)('keeps gift visible with accurate availability: %s, service %s, official %s, bilibili %s', (status, attendance, official, bilibili, closed) => {
+    Object.assign(featureState, { status, attendance, official, bilibili })
+    render(<MemoryRouter><PricingPage /></MemoryRouter>)
+    const gift = content.pricing.presentation.attendance_gift
+    expect(screen.getByRole('rowheader', { name: `${gift.label} ${gift.name}` })).toBeInTheDocument()
+    expect(screen.getAllByText(gift.label)).toHaveLength(5)
+    const note = screen.getAllByText(closed ? gift.unavailable_notice : gift.notice)
+    expect(note).toHaveLength(closed ? 3 : 2)
+    expect(note.every((element) => element.tagName === 'SMALL' || element.tagName === 'TD')).toBe(true)
+    expect(screen.getByText(gift.rules).tagName).toBe('SMALL')
+    expect(screen.getByText('免费手动签到')).toBeInTheDocument()
+    expect(screen.queryByText(closed ? gift.notice : gift.unavailable_notice)).not.toBeInTheDocument()
+  })
+
   it('opens the configured upgrade listing and disables purchases when cleared', () => {
     content.pricing.lifetime_upgrade = { ...content.pricing.lifetime_upgrade, purchase_url: 'https://example.com/lifetime-upgrade', service_fee: '5 元' }
     const page = render(<MemoryRouter><PricingPage /></MemoryRouter>)
