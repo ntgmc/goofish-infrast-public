@@ -104,7 +104,7 @@ test('records and parses a Chinese PR changelog block without replacing the rest
 
   assert.match(body, /^原有 PR 描述/)
   assert.match(body, /### 人工说明/)
-  assert.match(body, /### AI 分析/)
+  assert.match(body, /<summary>修改公开说明<\/summary>/)
   assert.deepEqual(parsePrChangelogPayload(body), payload)
   assert.deepEqual(collectPrChangelogChanges(payload), {
     publicChanges: [
@@ -116,14 +116,14 @@ test('records and parses a Chinese PR changelog block without replacing the rest
     ],
   })
   assert.match(body, /### 网站公开变更/)
-  assert.match(body, /### 仓库内部变更/)
+  assert.match(body, /<summary>仓库内部变更<\/summary>/)
 
   const updated = upsertPrChangelogBlock(body, renderPrChangelogBlock({
     ...payload,
     deepseek_summary: '更新后的中文总结。',
   }))
   assert.equal(updated.match(/<!-- pr-changelog:start -->/g)?.length, 1)
-  assert.match(updated, /更新后的中文总结/)
+  assert.equal(parsePrChangelogPayload(updated).deepseek_summary, '更新后的中文总结。')
 
   const maliciousPayload = createPrChangelogPayload({
     pullRequestNumber: 42,
