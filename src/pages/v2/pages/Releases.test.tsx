@@ -99,6 +99,30 @@ it('shows an unknown anchored version explicitly', async () => {
   expect(screen.queryByRole('heading', { name: 'v2.0.1028' })).not.toBeInTheDocument()
 })
 
+it('summarizes tags and associates advice only with its structured entry, including keyboard selection', async () => {
+  const user = userEvent.setup()
+  const structured: ChangelogRelease = { ...releases[0], sections: [{ id: 'fix', kind: 'fix', items: [
+    { text: '修正宿舍排班约束。', tags: ['optimizer', 'data'], actions: [{ type: 'regenerate_schedule', scope: '宿舍床位不足的排班' }] },
+    { text: '缩短计算等待时间。', tags: ['optimizer'] },
+    '旧记录：优化器更新，建议重新生成排班。',
+  ] }] }
+  mocks.api.mockResolvedValueOnce({ releases: [structured, releases[1]], page: 1, pageSize: 10, total: 2 })
+  mount()
+  await screen.findByRole('heading', { name: structured.displayVersion })
+  const index = screen.getByRole('navigation', { name: copy.public.pages_ChangelogPage_002 })
+  const button = within(index).getByRole('button', { name: /v2.0.1028.*优化器更新.*数据更新/ })
+  expect(button).toHaveAttribute('aria-pressed', 'true')
+  const article = screen.getByRole('article')
+  expect(within(article).getByText('适用范围：宿舍床位不足的排班')).toBeInTheDocument()
+  expect(article.querySelectorAll('[data-action]')).toHaveLength(1)
+  expect(within(article).getByText('旧记录：优化器更新，建议重新生成排班。')).toBeInTheDocument()
+  const older = within(index).getByRole('button', { name: /v2.0.1027/ })
+  older.focus()
+  await user.keyboard('{Enter}')
+  expect(older).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.queryByText('适用范围：宿舍床位不足的排班')).not.toBeInTheDocument()
+})
+
 it('handles an empty history without offering more pages', async () => {
   mocks.api.mockResolvedValueOnce({ releases: [], page: 1, pageSize: 10, total: 0 })
   mount()

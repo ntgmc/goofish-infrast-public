@@ -111,9 +111,26 @@ describe('DeploymentUpdatePrompt', () => {
     expect(await screen.findByText('模组预算')).toHaveProperty('tagName', 'STRONG')
     expect(screen.getByText('总费用')).toHaveProperty('tagName', 'CODE')
     expect(screen.getByRole('link', { name: '使用说明' })).toHaveAttribute('href', 'https://example.com/guide')
-    expect(screen.getByRole('heading', { name: '新功能' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '功能更新' })).toBeInTheDocument()
     expect(screen.queryByText('其他版本内容')).not.toBeInTheDocument()
     expect(apiJson).toHaveBeenCalledExactlyOnceWith('/api/changelog?page=1&release=v2.1.0', { signal: expect.any(AbortSignal) })
+  })
+
+  it('renders only structured advice with its scope while preserving legacy Markdown', async () => {
+    vi.mocked(apiJson).mockResolvedValue({ ...emptyPage, releases: [{ ...latestRelease, sections: [{ id: 'fix', kind: 'fix', items: [
+      { text: '修正 **宿舍容量**。', tags: ['optimizer', 'data'], actions: [{ type: 'regenerate_schedule', scope: '宿舍床位不足的排班' }] },
+      '历史记录提到建议重新生成排班。',
+      { text: '缩短计算等待时间。', tags: ['optimizer'] },
+    ] }] }], total: 1 })
+    const reloadPage = vi.fn()
+    const { container } = render(<DeploymentUpdatePrompt meta={currentMeta} fetchHealth={vi.fn().mockResolvedValue(latestMeta)} reloadPage={reloadPage} />)
+    expect(await screen.findByText('宿舍容量')).toHaveProperty('tagName', 'STRONG')
+    expect(screen.getByText('适用范围：宿舍床位不足的排班')).toBeInTheDocument()
+    expect(container.querySelectorAll('[data-action="regenerate_schedule"]')).toHaveLength(1)
+    expect(container.querySelectorAll('.changelog-action')).toHaveLength(1)
+    expect(screen.getByText('历史记录提到建议重新生成排班。')).toBeInTheDocument()
+    expect(reloadPage).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: '立即刷新' })).toHaveFocus()
   })
 
   it('keeps refresh available while notes load and cancels the read on unmount', async () => {

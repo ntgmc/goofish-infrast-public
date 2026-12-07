@@ -28,6 +28,7 @@ export const BUILD_RELEVANT_SCRIPTS = Object.freeze([
   'scripts/backup-manifest.mjs',
   'scripts/backup-postgres.sh',
   'scripts/build-server.mjs',
+  'scripts/changelog-item.mjs',
   'scripts/changelog-lib.mjs',
   'scripts/changelog-git.mjs',
   'scripts/ci-validation-reuse.mjs',

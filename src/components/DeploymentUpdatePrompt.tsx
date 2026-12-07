@@ -10,18 +10,12 @@ import { reloadDeployment } from '../lib/deployment-refresh'
 import type { AppBuildMeta } from '../lib/types'
 import { copy } from '../copy/index'
 import { AnimatedPresenceRegion } from './MotionPrimitives'
-import AnnouncementMarkdown from './AnnouncementMarkdown'
+import { ChangelogCategory, ChangelogItemContent } from './ChangelogContent'
 import './DeploymentUpdatePrompt.css'
 
 const DEFAULT_POLL_INTERVAL_MS = 60_000
 const LAST_VISIT_KEY = 'maatool:last-visited-build'
 const RECENT_RELEASE_LIMIT = 3
-const SECTION_TITLES = {
-  feature: copy.public.pages_ChangelogPage_021,
-  fix: copy.public.pages_ChangelogPage_022,
-  performance: copy.public.pages_ChangelogPage_023,
-  security: copy.public.pages_ChangelogPage_024,
-}
 
 interface Props {
   meta?: AppBuildMeta
@@ -178,9 +172,9 @@ export function DeploymentUpdateDialog({ isWelcome, previousVersion, promptVersi
                 {isWelcome && <h4>{release.displayVersion} <time dateTime={release.releasedAt}>{release.releasedAt.slice(0, 10)}</time></h4>}
                 {release.sections.map((section) => (
                   <section key={section.id} className="deployment-update-section">
-                    <SectionHeading>{section.title || (section.kind === 'custom' ? section.id : SECTION_TITLES[section.kind])}</SectionHeading>
+                    <SectionHeading><ChangelogCategory section={section} /></SectionHeading>
                     <ul>
-                      {section.items.map((item, index) => <li key={index}><AnnouncementMarkdown>{item}</AnnouncementMarkdown></li>)}
+                      {section.items.map((item, index) => <li key={index}><ChangelogItemContent item={item} markdown /></li>)}
                     </ul>
                   </section>
                 ))}

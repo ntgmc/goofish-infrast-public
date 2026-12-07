@@ -26,6 +26,7 @@
 | --- | --- |
 | 页面、导航、主题与交互 | [V2 工作台](v2-workspace.md)、[设计规范](../design.md) |
 | 文案、免费／付费能力与预览 | [文案目录](../src/copy/README.md)、[产品文案](product-copy.md)；商品源为 [catalog.json](../product/catalog.json) |
+| 更新日志协议、发布记录与版本提示 | [更新日志](changelog.md) |
 | 前端请求、缓存和列表性能 | [查询缓存](frontend-queries.md)、[列表交互性能](frontend-performance.md) |
 | 技能数据与图标 | [基建技能资源](building-skill-assets.md)、[评级维护](building-skill-ratings.md#数据与维护) |
 | 档案名称和旧默认值修正 | [档案信息](profile-metadata.md) |

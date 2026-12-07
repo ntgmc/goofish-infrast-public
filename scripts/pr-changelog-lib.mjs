@@ -1,9 +1,12 @@
+import { mergeChangelogItems, normalizeChangelogItem, renderChangelogItem } from './changelog-item.mjs'
+
 const MARKER_START = '<!-- pr-changelog:start -->'
 const MARKER_END = '<!-- pr-changelog:end -->'
 const DATA_MARKER_PREFIX = '<!-- pr-changelog:data:'
 const DATA_MARKER_PATTERN = /<!-- pr-changelog:data:([A-Za-z0-9_-]+) -->/
 const SHA_PATTERN = /^[0-9a-f]{40}$/i
 const CHINESE_PATTERN = /[\u3400-\u9fff]/
+const UNICODE_REPLACEMENT_CHARACTER = '\uFFFD'
 
 const PUBLIC_SECTION_LABELS = {
   feature: '功能更新',
@@ -38,17 +41,17 @@ export function normalizeManualSummary(value) {
 }
 
 function normalizeModelResult(value) {
-  if (!isRecord(value)) throw new Error('OpenAI 未返回 JSON 对象')
+  if (!isRecord(value)) throw new Error('模型未返回 JSON 对象')
 
-  const summary = normalizeChineseText(value.summary, 'OpenAI 总结', 2000)
+  const summary = normalizeChineseText(value.summary, '模型总结', 2000)
   const publicSections = normalizeSections(value.public_sections, PUBLIC_SECTION_KINDS, 'public_sections')
   const internalSections = normalizeSections(value.internal_sections, INTERNAL_SECTION_KINDS, 'internal_sections')
   const itemCount = countSectionItems(publicSections) + countSectionItems(internalSections)
-  if (itemCount === 0) throw new Error('OpenAI 必须返回至少一个 changelog 分类条目')
+  if (itemCount === 0) throw new Error('模型必须返回至少一个 changelog 分类条目')
   return { summary, publicSections, internalSections }
 }
 
-export function createPrChangelogPayload({ pullRequestNumber, headSha, manualSummary, modelResult, generatedAt, model }) {
+export function createPrChangelogPayload({ pullRequestNumber, headSha, manualSummary, modelResult, generatedAt, model, assessments = [], reviewNotes = [] }) {
   const pullRequest = Number(pullRequestNumber)
   if (!Number.isInteger(pullRequest) || pullRequest < 1) throw new Error('PR 编号必须是正整数')
 
@@ -60,16 +63,18 @@ export function createPrChangelogPayload({ pullRequestNumber, headSha, manualSum
   if (Number.isNaN(timestamp.getTime())) throw new Error('changelog 生成时间无效')
 
   const normalizedModel = String(model ?? '').trim()
-  if (!normalizedModel) throw new Error('OpenAI 模型名称不能为空')
+  if (!normalizedModel) throw new Error('模型名称不能为空')
 
   return {
-    schema_version: 2,
+    schema_version: 3,
     pull_request: pullRequest,
     head_sha: normalizedHeadSha,
     manual_summary: normalizeManualSummary(manualSummary),
     deepseek_summary: normalizedResult.summary,
     public_sections: normalizedResult.publicSections,
     internal_sections: normalizedResult.internalSections,
+    ...(assessments.length ? { assessments: normalizeAssessments(assessments) } : {}),
+    ...(reviewNotes.length ? { review_notes: normalizeReviewNotes(reviewNotes) } : {}),
     generated_at: timestamp.toISOString(),
     model: normalizedModel,
   }
@@ -92,7 +97,7 @@ export function renderPrChangelogBlock(payload) {
     '> 此区域由 `Record PR Changelog` 工作流生成；PR 更新后需重新运行。',
     '',
     ...manualSummaryLines,
-    '### OpenAI 分析',
+    '### AI 分析',
     '',
     validated.deepseek_summary,
     '',
@@ -102,6 +107,7 @@ export function renderPrChangelogBlock(payload) {
     '### 仓库内部变更',
     '',
     ...internalSectionLines,
+    ...renderAssessmentLines(validated),
     `${DATA_MARKER_PREFIX}${encoded} -->`,
     '',
     MARKER_END,
@@ -205,6 +211,9 @@ export function buildOpenAIMessages({ title, body, manualSummary, diffContext })
         '硬性示例：管理后台支持公告草稿自动保存，以及自动保存频率、防抖或性能优化，只能放入 internal_sections 的 admin；不得归入 public_sections 的 feature、fix 或 performance。无法确认普通用户是否能直接感知时，默认归入 internal_sections，不要猜测为公开变更。',
         'public_sections 可以为空；public_sections 与 internal_sections 合计至少包含一个条目。',
         '不得虚构 diff 中不存在的行为。人工说明如有提供，用于表达维护者意图，diff 用于核验和补充。条目应简洁、明确、使用中文。',
+        'public_sections 措辞以用户视角优先，说明现在能做什么或修好了什么；每条不超过一行，优先使用短句，直白表达用户可感知的结果。只保留本次实际变化，不补充未变化的商品名、旧名称或实现细节，不解释用户无需关心的背景。修复类需说清原来会怎样、现在怎样，避免只写“修复了 XX 问题”；前后行为必须有事实依据，不得猜测。',
+        'internal_sections 面向开发者，使用专业、准确、简洁的技术措辞，说明变更对象、关键调整及影响范围，保留必要的实现细节；修复类说明有依据的故障原因与修正结果，避免空泛描述。',
+        '不得输出 Unicode 替换字符 U+FFFD；若输入包含无法辨认的编码乱码，应根据可确认的上下文重述，不得照抄乱码。',
       ].join('\n'),
     },
     {
@@ -224,7 +233,7 @@ export function buildOpenAIMessages({ title, body, manualSummary, diffContext })
 }
 
 function validatePayload(value) {
-  if (!isRecord(value) || (value.schema_version !== 1 && value.schema_version !== 2)) {
+  if (!isRecord(value) || ![1, 2, 3].includes(value.schema_version)) {
     throw new Error('PR changelog 数据版本无效')
   }
   const publicSections = value.schema_version === 1 ? value.sections : value.public_sections
@@ -240,6 +249,8 @@ function validatePayload(value) {
     },
     generatedAt: value.generated_at,
     model: value.model,
+    assessments: value.assessments ?? [],
+    reviewNotes: value.review_notes ?? [],
   })
 }
 
@@ -252,15 +263,15 @@ function normalizeSections(value, allowedKinds, fieldName) {
       throw new Error('OpenAI 返回了无效的 changelog 分类')
     }
     for (const item of section.items) {
-      const normalized = normalizeChineseText(item, 'OpenAI changelog 条目', 500)
-      const items = grouped.get(section.kind)
-      if (!items.includes(normalized)) items.push(normalized)
+      const normalized = normalizeChangelogItem(item)
+      normalizeChineseText(typeof normalized === 'string' ? normalized : normalized.text, 'OpenAI changelog 条目', 500)
+      grouped.get(section.kind).push(normalized)
     }
   }
 
   return allowedKinds.flatMap((kind) => {
     const items = grouped.get(kind)
-    return items.length ? [{ kind, items }] : []
+    return items.length ? [{ kind, items: mergeChangelogItems(items) }] : []
   })
 }
 
@@ -269,17 +280,68 @@ function renderSectionLines(sections, emptyMessage) {
   return sections.flatMap((section) => [
     `#### ${SECTION_LABELS[section.kind]}`,
     '',
-    ...section.items.map((item) => `- ${item}`),
+    ...section.items.map((item) => `- ${renderChangelogItem(item)}`),
     '',
   ])
 }
 
 function flattenSections(sections, sha) {
-  return sections.flatMap((section) => section.items.map((summary) => ({
-    kind: section.kind,
-    summary,
-    sha,
-  })))
+  return sections.flatMap((section) => section.items.map((value) => {
+    const item = normalizeChangelogItem(value)
+    return { kind: section.kind, sha, ...(typeof item === 'string' ? { summary: item }
+      : { summary: item.text, ...(item.tags ? { tags: item.tags } : {}), ...(item.actions ? { actions: item.actions } : {}) }) }
+  }))
+}
+
+function normalizeAssessments(values) {
+  if (!Array.isArray(values)) throw new Error('changelog assessments must be an array')
+  const ids = new Set()
+  return values.map((value) => {
+    if (!isRecord(value) || typeof value.id !== 'string' || !/^[A-Za-z0-9:-]+$/.test(value.id) || ids.has(value.id)) {
+      throw new Error('invalid changelog assessment id')
+    }
+    ids.add(value.id)
+    if (!['public', 'internal'].includes(value.audience) || !['changed', 'unchanged', 'uncertain'].includes(value.schedule_impact)
+      || typeof value.needs_review !== 'boolean') throw new Error('invalid changelog assessment')
+    const item = normalizeChangelogItem(value)
+    const reason = normalizeChineseText(value.reason, '判定依据', 500)
+    const scope = normalizeChineseText(value.scope, '影响范围', 300)
+    if (!Array.isArray(value.evidence) || value.evidence.some((entry) => !isRecord(entry)
+      || ['repository', 'path', 'quote'].some((field) => typeof entry[field] !== 'string' || !entry[field].trim()))) {
+      throw new Error('invalid changelog assessment evidence')
+    }
+    return { id: value.id, audience: value.audience, ...item, schedule_impact: value.schedule_impact,
+      reason, scope, needs_review: value.needs_review,
+      evidence: value.evidence.map(({ repository, path, quote }) => ({ repository, path, quote })),
+      ...(value.corrected === true ? { corrected: true } : {}) }
+  })
+}
+
+function normalizeReviewNotes(values) {
+  if (!Array.isArray(values)) throw new Error('invalid changelog review notes')
+  return values.map((value) => {
+    if (!isRecord(value) || ['repository', 'path'].some((field) => typeof value[field] !== 'string' || !value[field].trim())) {
+      throw new Error('invalid changelog review note')
+    }
+    return { repository: value.repository, path: value.path, reason: normalizeChineseText(value.reason, '文件核对说明', 500) }
+  })
+}
+
+function renderAssessmentLines(payload) {
+  if (!payload.assessments?.length && !payload.review_notes?.length) return []
+  const cell = (value) => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+    .replaceAll('|', '\\|').replaceAll(/\s+/g, ' ')
+  const lines = ['### 标签与操作建议判定（维护者核对）', '',
+    '| 条目 ID / 受众 | 识别结果 | 简短依据 / 影响范围 | 核对状态 |', '| --- | --- | --- | --- |']
+  for (const item of payload.assessments ?? []) {
+    lines.push(`| ${cell(item.id)} / ${item.audience === 'public' ? '公开' : '内部'} | ${cell(renderChangelogItem(item))} | ${cell(item.reason)} / ${cell(item.scope)} | ${item.corrected ? '维护者已纠正' : item.needs_review ? '需要维护者核对' : '自动判定'} |`)
+    for (const evidence of item.evidence) lines.push(`| | | ${cell(evidence.repository)}: ${cell(evidence.path)} — ${cell(evidence.quote.slice(0, 200))} | |`)
+  }
+  for (const note of payload.review_notes ?? []) lines.push(`| 待核对文件 | | ${cell(note.repository)}: ${cell(note.path)} — ${cell(note.reason)} | 需要维护者核对 |`)
+  const first = payload.assessments?.[0]
+  if (first) lines.push('', '纠正方式：重新运行 Record PR Changelog，在“结构化判定纠正”输入中填写以下 JSON。按条目 ID 替换 tags / actions 并填写理由；空数组清除对应判定。head_sha 必须与本次记录一致。网站不展示此核对表及依据。', '', '```json',
+    JSON.stringify({ head_sha: payload.head_sha, items: [{ id: first.id, tags: first.tags ?? [], actions: first.actions ?? [], reason: '填写人工纠正依据' }] }, null, 2), '```', '')
+  return lines
 }
 
 function countSectionItems(sections) {
@@ -290,6 +352,7 @@ function normalizeChineseText(value, label, maxLength) {
   const text = String(value ?? '').replace(/\s+/g, ' ').trim()
   if (!text || text.length > maxLength) throw new Error(`${label}为空或过长`)
   if (!CHINESE_PATTERN.test(text)) throw new Error(`${label}必须包含中文内容`)
+  if (text.includes(UNICODE_REPLACEMENT_CHARACTER)) throw new Error(`${label}包含 Unicode 替换字符 U+FFFD，可能存在编码乱码`)
   if (text.includes('<!--') || text.includes('-->')) throw new Error(`${label}不能包含 HTML 注释标记`)
   return text
 }

@@ -1,8 +1,21 @@
+export type ChangelogTag = 'optimizer' | 'data'
+
+export interface ChangelogAction {
+  type: 'regenerate_schedule'
+  scope: string
+}
+
+export type ChangelogItem = string | {
+  text: string
+  tags?: readonly ChangelogTag[]
+  actions?: readonly ChangelogAction[]
+}
+
 export interface ChangelogSection {
   id: string
   kind: 'custom' | 'feature' | 'fix' | 'performance' | 'security'
   title?: string
-  items: readonly string[]
+  items: readonly ChangelogItem[]
 }
 
 export interface ChangelogRelease {
