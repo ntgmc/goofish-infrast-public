@@ -50,7 +50,7 @@ A row lock checks `expected_revision` and rejects stale writes with `409`. Each 
 
 Updating the feedback, appending the entry, recording the administrator audit and notifying the user use one transaction. Invalid results or failed audit/notification writes roll everything back. Notification timestamps use millisecond precision to match the existing read-version contract. A public administrator update refreshes one notification per report and resets it to unread; internal follow-up leaves it alone.
 
-Failed saves preserve the reply, private note, status and reason. Refresh replaces the record version explicitly, and a retry uses that version. Aborted or delayed responses cannot overwrite another selected report. The user dialog cannot close while a supplement is being saved. Timeline reads return 25 entries with a `before_revision` cursor for older records; no records are silently dropped.
+Administrator drafts are kept separately by report in this tab's memory, including the reply, private note, status, assignment, reason and linked operation. Switching reports or administration sections preserves them; a successful save clears that report's draft. Reloading the browser or changing administrator discards the drafts, and they are never sent automatically. Failed saves preserve the reply, private note, status and reason. Refresh replaces the record version explicitly, and a retry uses that version. Aborted or delayed responses cannot overwrite another selected report. The user dialog cannot close while a supplement is being saved. Timeline reads return 25 entries with a `before_revision` cursor for older records; no records are silently dropped.
 
 ## API
 
