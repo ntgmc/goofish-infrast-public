@@ -59,7 +59,11 @@ export const pricingContentCopy = {
       quotas: '30 天含 {month} 次；90 天含 {half_year} 次；365 天含 {year} 次；终身卡不限次数。',
     },
   },
-  purchase: { ...purchase, upgrade_redeem_description: '为「{name}」兑换维护权益，保留原档案的数据与配置。' },
+  purchase: {
+    ...purchase,
+    upgrade_redeem_description: '为「{name}」兑换维护权益，保留原档案的数据与配置。',
+    renew_redeem_description: '为「{name}」续期，继续使用原档案的数据与配置。',
+  },
   account: {
     fallback_name: '账号与档案',
     renewal: '续期后可继续查看培养建议和使用付费导出功能。',
@@ -124,7 +128,7 @@ export const pricingEditorCopy = {
     copy: '复制按钮', copied: '复制成功提示', copy_failed: '复制失败提示', load_failed: '加载失败提示', retry: '重试按钮',
     flow_title: '购买步骤标题', steps: '购买步骤', upgrade_steps: '升级购买步骤', upgrade_description: '升级购买说明',
     upgrade_result: '升级结果标题', check_profiles: '查看档案按钮', redeem_title: '兑换区域标题',
-    redeem_description: '兑换区域说明', upgrade_redeem_description: '当前档案兑换说明', profiles: '已有档案升级入口',
+    redeem_description: '兑换区域说明', upgrade_redeem_description: '当前档案兑换说明', renew_redeem_description: '当前档案续期说明', profiles: '已有档案升级入口',
     share_image: '商品分享图标题', share_preview: '完整商品图入口', qr_code: '二维码标题', share_help: '分享图说明',
     qr_help: '扫码说明', qr_download: '保存二维码按钮', qr_loading: '二维码加载状态', qr_failed: '二维码失败提示',
     qr_retry: '二维码重试按钮', image_failed: '图片失败提示', image_retry: '图片重试按钮', original: '打开原图按钮',

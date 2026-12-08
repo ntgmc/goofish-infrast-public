@@ -49,7 +49,8 @@ function PurchaseDetails({ offer, profileId, profile }: { offer: string | null; 
   const redemptionAvailable = features.site && features.profiles && features.cdk_redemption
   const showPurchase = status === 'ready' && !isFallback && available
   const upgradeExisting = Boolean(profile && isFreePreviewProfile(profile) && profile.status === 'active' && !profile.archived_at)
-  const redemptionPath = `${v2Path('add-account', profile?.id ?? profileId)}&mode=${upgradeExisting ? 'upgrade' : 'cdk'}`
+  const renewExisting = Boolean(profile?.kind === 'cdk' && profile.expires_at && profile.status === 'active' && !profile.archived_at)
+  const redemptionPath = `${v2Path('add-account', profile?.id ?? profileId)}&mode=${upgradeExisting ? 'upgrade' : renewExisting ? 'renew' : 'cdk'}`
 
   return <div className="v2-purchase-workspace">
     {status === 'loading' ? <Loading label={copy.features.loading} skeleton="cards" /> : status === 'error' || isFallback ? <Notice error>
@@ -68,13 +69,14 @@ function PurchaseDetails({ offer, profileId, profile }: { offer: string | null; 
       {(href || details.share_image_url) && <PurchaseMedia key={href || details.share_image_url} href={href} src={details.share_image_url} />}
     </div> : <Notice>{text.unavailable}</Notice>}
     <section className="v2-purchase-redeem" aria-label={upgrade ? text.upgrade_result : text.redeem_title}>
-      <div><h2>{upgrade ? text.upgrade_result : text.redeem_title}</h2><p>{upgrade ? pricing.pricing_upgrade_process : upgradeExisting ? text.upgrade_redeem_description(profile!.display_name || pricing.account.fallback_name) : text.redeem_description}</p></div>
+      <div><h2>{upgrade ? text.upgrade_result : text.redeem_title}</h2><p>{upgrade ? pricing.pricing_upgrade_process : renewExisting ? text.renew_redeem_description(profile!.display_name || pricing.account.fallback_name) : upgradeExisting ? text.upgrade_redeem_description(profile!.display_name || pricing.account.fallback_name) : text.redeem_description}</p></div>
       {upgrade ? <div className="v2-actions">
         {features.support && <Link to="/support" className="v2-button v2-button-secondary">{pricing.pricing_upgrade_contact}</Link>}
         {features.site && features.profiles && <Link to={v2Path('profiles', profileId)} className="v2-text-button">{text.check_profiles}</Link>}
       </div> : redemptionAvailable ? <div className="v2-actions">
-        <Link to={redemptionPath} className="v2-button v2-button-secondary">{upgradeExisting ? text.upgrade_redeem : text.redeem_action}</Link>
-        {!upgradeExisting && <Link to={v2Path('profiles', profileId)} className="v2-text-button">{text.profiles}</Link>}
+        <Link to={redemptionPath} className="v2-button v2-button-secondary">{renewExisting ? pricing.pricing_choice.renew_action : upgradeExisting ? text.upgrade_redeem : text.redeem_action}</Link>
+        {renewExisting ? <Link to={`${v2Path('add-account', profile!.id)}&mode=cdk`} className="v2-text-button">{copy.v2.profileUpgrade.newProfile}</Link>
+          : !upgradeExisting && <Link to={v2Path('profiles', profileId)} className="v2-text-button">{text.profiles}</Link>}
       </div> : <p className="v2-muted">{pricing.pricing_redemption.unavailable}</p>}
     </section>
     {showPurchase && details && <>

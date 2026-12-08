@@ -523,6 +523,7 @@ export const publicCopy = {
     redeem_title: '已经拿到兑换码？',
     redeem_description: '登录后兑换权益；限时方案从兑换成功时开始连续计时。',
     upgrade_redeem_description: (name: string) => `为「${name}」兑换维护权益，保留原档案的数据与配置。`,
+    renew_redeem_description: (name: string) => `为「${name}」续期，继续使用原档案的数据与配置。`,
     profiles: '升级已有免费档案',
     share_image: '闲鱼商品分享图',
     share_preview: '查看完整商品图',
