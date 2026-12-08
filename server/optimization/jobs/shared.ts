@@ -2,6 +2,7 @@ import type { FreeScheduleEntitlement, LicenseOperator, LicenseConfig, OptimizeE
 import type { CdkRecord } from "../../handlers/license-utils"
 import type { UsageReasonCode } from "../../storage/usage-store";
 import type { OptimizeJobPriority } from "../../storage/optimize-job-store"
+import type { ComparisonGoal } from '../../../src/lib/workspace-assistant'
 import type { ScenarioComparisonFactors } from '../../../src/lib/scenario-comparison'
 import type { MeteredBillingKind, MeteredBillingOperation, MeteredQuoteConfirmation } from '../../../src/lib/metered-billing'
 import { optimizationJobPayloadSchema } from './runtime-contracts'
@@ -100,6 +101,7 @@ export type ScenarioComparisonJobPayload = {
   activeProfileId: string;
   cdkUsageRef?: Pick<CdkRecord, 'code_hash'> | null;
   factors: ScenarioComparisonFactors;
+  goal?: ComparisonGoal;
   estimate: OptimizeDurationEstimate;
 };
 

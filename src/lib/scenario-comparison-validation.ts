@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { comparisonGoalSchema } from './workspace-assistant'
 import { copy } from '../copy/index'
 import { appBuildMetaSchema } from './app-build-meta-validation'
 import type {
@@ -128,6 +129,7 @@ const scenarioSkipSchema = z.strictObject({
 })
 
 export const scenarioComparisonResultSchema: z.ZodType<ScenarioComparisonResult> = z.object({
+  goal: comparisonGoalSchema.optional(),
   kind: z.literal('scenario_comparison'),
   scenarioCount: z.number().int().min(0).max(24),
   screeningCount: z.number().int().min(0).max(24),
@@ -154,7 +156,7 @@ export const scenarioComparisonResultSchema: z.ZodType<ScenarioComparisonResult>
     error: z.string().max(4_000).optional(),
   }).passthrough()).max(24),
   frontierScenarioIds: z.array(z.string().max(256)).max(24),
-  frontierBasis: z.literal('fast_top_3_per_actual_operation_cost_then_layout_aware_verification'),
+  frontierBasis: z.enum(['fast_top_3_per_actual_operation_cost_then_layout_aware_verification', 'all_goal_candidates_then_layout_aware_verification']),
   warnings: z.array(z.string().max(4_000)).max(100),
   buildMeta: appBuildMetaSchema,
 }).passthrough().superRefine((result, context) => {

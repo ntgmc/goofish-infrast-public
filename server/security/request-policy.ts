@@ -34,7 +34,7 @@ import {
   workspaceSavedConfigActionSchema,
 } from '../../src/lib/workspace-validation'
 import { scenarioComparisonFactorsSchema } from '../optimization/jobs/runtime-contracts'
-import { workspaceAssistantRequestSchema } from '../../src/lib/workspace-assistant'
+import { comparisonGoalSchema, workspaceAssistantRequestSchema } from '../../src/lib/workspace-assistant'
 import { manualPlansSchema } from '../../src/lib/manual-schedule'
 import { manualScheduleSourceSchema } from '../../src/lib/manual-schedule-tool'
 import { valueClockComparisonRequestSchema } from '../../src/lib/value-clock-comparison'
@@ -595,6 +595,7 @@ export const requestSchemas = {
       operators: licenseOperatorsSchema,
       config: licenseConfigSchema,
       factors: scenarioComparisonFactorsSchema,
+      goal: comparisonGoalSchema.optional(),
       billing_quote_id: optionalString(128),
       pricing_version: optionalString(64),
       accepted_max_points: optionalString(32),

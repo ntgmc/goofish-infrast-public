@@ -1,3 +1,4 @@
+import type { ComparisonGoal } from './workspace-assistant'
 import type { AppBuildMeta, LicenseConfig, OrundumEconomy } from './types'
 import { copy } from '../copy/index'
 import { CONFIG_PRESETS, cloneConfig, isVariableShiftScheduleEnabled, normalizeConfig, normalizeScheduleMode, parseShiftHours } from './config'
@@ -123,6 +124,7 @@ export interface ScenarioComparisonPoint extends ScenarioDefinition {
 }
 
 export interface ScenarioComparisonResult {
+  goal?: ComparisonGoal;
   kind: 'scenario_comparison';
   scenarioCount: number;
   screeningCount: number;
@@ -132,7 +134,7 @@ export interface ScenarioComparisonResult {
   skipped: ScenarioSkipSummary[];
   points: ScenarioComparisonPoint[];
   frontierScenarioIds: string[];
-  frontierBasis: 'fast_top_3_per_actual_operation_cost_then_layout_aware_verification';
+  frontierBasis: 'fast_top_3_per_actual_operation_cost_then_layout_aware_verification' | 'all_goal_candidates_then_layout_aware_verification';
   warnings: string[];
   buildMeta: AppBuildMeta;
 }
@@ -259,7 +261,8 @@ export function expandScenarioComparison(
   return { rawCombinationCount, variableScenarioCount, scenarios, skipped }
 }
 
-export function selectVerificationScenarioIds(points: ScenarioComparisonPoint[]): string[] {
+export function selectVerificationScenarioIds(points: ScenarioComparisonPoint[], goal?: ComparisonGoal): string[] {
+  if (goal && points.length <= 3) return points.filter((point) => point.status === 'succeeded' && point.screening).map((point) => point.id)
   const groups = new Map<number, ScenarioComparisonPoint[]>()
   for (const point of points) {
     if (point.status !== 'succeeded' || !point.screening || point.operationsPerDay <= 0) continue

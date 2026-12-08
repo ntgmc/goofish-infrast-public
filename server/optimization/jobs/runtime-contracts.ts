@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { comparisonGoalSchema } from '../../../src/lib/workspace-assistant'
 import { facilityLayoutSchema } from '../../../src/lib/facility-layout'
 import { appBuildMetaSchema } from '../../../src/lib/app-build-meta-validation'
 import type { ScenarioComparisonResult } from '../../../src/lib/scenario-comparison'
@@ -174,6 +175,7 @@ const scenarioPayloadSchema: z.ZodType<ScenarioComparisonJobPayload> = z.strictO
   activeProfileId: boundedString(128),
   cdkUsageRef: z.strictObject({ code_hash: boundedString(256) }).nullable().optional(),
   factors: scenarioComparisonFactorsSchema,
+  goal: comparisonGoalSchema.optional(),
   estimate: optimizeDurationEstimateSchema,
 })
 

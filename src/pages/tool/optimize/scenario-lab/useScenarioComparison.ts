@@ -125,9 +125,10 @@ export function useScenarioComparison({
           setJob(snapshot)
           publishOptimizationJobUpdate(profileId, snapshot)
           if (snapshot.status === 'succeeded') {
-            setResultGoal(goal)
+            const savedGoal = snapshot.result.goal ?? goal
+            setResultGoal(savedGoal)
             setResult(snapshot.result)
-            writeSession(profileId, { factors: sessionFactors, result: snapshot.result, goal })
+            writeSession(profileId, { factors: sessionFactors, result: snapshot.result, goal: savedGoal })
             await settleInventory(onSettled, setError)
             if (pollRunRef.current === runId) setLoading(false)
             return
@@ -190,6 +191,7 @@ export function useScenarioComparison({
       operators,
       config,
       factors,
+      ...(goal && { goal }),
       ...(useCoupon && { use_items: ['scenario_simulation_coupon'] }),
       ...(billingQuote && {
         billing_quote_id: billingQuote.quote_id,

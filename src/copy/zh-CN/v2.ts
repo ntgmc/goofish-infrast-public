@@ -24,6 +24,8 @@ export const v2Copy = {
     },
     builderTitle: '设置对比方案',
     builderDescription: '使用当前账号的干员、库存和搓玉预算，比较不同布局、产物与换班方式。',
+    verifiedBasis: '所有方案均按复核结果比较',
+    screeningBasis: '本表统一比较初步结果，部分方案尚未完成复核',
     currentBaseline: '当前配置（保持原设置）',
     currentSchedule: (hours: string) => `当前 MAA 换班（${hours} 小时）`,
     currentAutoSchedule: '当前自动换班设置',

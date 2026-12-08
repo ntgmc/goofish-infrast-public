@@ -1,0 +1,51 @@
+// @vitest-environment jsdom
+import { afterEach, expect, it, vi } from 'vitest'
+import { cleanup, render, screen, within } from '@testing-library/react'
+import { copy } from '../../../copy'
+import { CONFIG_PRESETS } from '../../../lib/config'
+import { expandScenarioComparison, type ScenarioComparisonResult, type ScenarioMetrics } from '../../../lib/scenario-comparison'
+import ComparisonResults from './ComparisonResults'
+
+afterEach(cleanup)
+const text = copy.v2.comparison
+function metrics(value: number): ScenarioMetrics {
+  return { productionSanityPerDay: value, totalEfficiency: 1, lmdPerDay: value, orundumPerDay: 0, battleRecordPerDay: value,
+    pureGoldProducedPerDay: 0, pureGoldConsumedPerDay: 0, pureGoldNetPerDay: 0,
+    originiumShardProducedPerDay: 0, originiumShardConsumedPerDay: 0, originiumShardNetPerDay: 0,
+    dronesGeneratedPerDay: 0, dronesUsedPerDay: 0, dronesDiscardedPerDay: 0, orundumEconomy: null }
+}
+function result(complete: boolean): ScenarioComparisonResult {
+  const scenarios = expandScenarioComparison(CONFIG_PRESETS['243']!, { variants: ['current', { layout: 'current', plan: null, schedule: 'current', drone: 'off' }] }).scenarios
+  return { kind: 'scenario_comparison', scenarioCount: 2, screeningCount: 2, verifiedCount: complete ? 2 : 1, failedCount: 0,
+    rawCombinationCount: 2, skipped: [], warnings: [], frontierScenarioIds: [scenarios[0].id],
+    frontierBasis: 'fast_top_3_per_actual_operation_cost_then_layout_aware_verification',
+    buildMeta: { frontend_version: 'test', backend_version: 'test', data_version: 'test', generated_at: '2026-12-08T00:00:00Z', source_summary: '' },
+    points: scenarios.map((scenario, i) => ({ ...scenario, label: `方案${i + 1}`, status: 'succeeded', isFrontier: i === 0,
+      screening: metrics((i + 1) * 100), ...(i === 0 || complete ? { verified: metrics(i === 0 ? 900 : 300) } : {}) })),
+  }
+}
+
+it('uses screening for every row and delta while any successful candidate lacks verification', () => {
+  render(<ComparisonResults result={result(false)} disabled={false} onApply={vi.fn()} />)
+  expect(screen.getByText(new RegExp(text.screeningBasis))).toBeInTheDocument()
+  const table = within(screen.getByRole('region', { name: text.results })).getByRole('table')
+  const rows = within(table).getAllByRole('row')
+  expect(rows[1]).toHaveTextContent('方案2')
+  expect(rows[1]).toHaveTextContent('200')
+  expect(rows[1]).toHaveTextContent('+100')
+  expect(rows[2]).toHaveTextContent('100')
+  expect(table).not.toHaveTextContent('900')
+  expect(table).not.toHaveTextContent(text.recommended)
+})
+
+it('uses verified results consistently once all candidates are verified and restores the saved goal', () => {
+  const data = { ...result(true), goal: { metrics: ['experience'] as const, priority: 'experience' as const } }
+  render(<ComparisonResults result={{ ...data, goal: { ...data.goal, metrics: [...data.goal.metrics] } }} disabled={false} onApply={vi.fn()} />)
+  expect(screen.getByText(new RegExp(text.verifiedBasis))).toBeInTheDocument()
+  const table = within(screen.getByRole('region', { name: text.results })).getByRole('table')
+  const rows = within(table).getAllByRole('row')
+  expect(rows[1]).toHaveTextContent('方案1')
+  expect(rows[1]).toHaveTextContent('900,000')
+  expect(rows[2]).toHaveTextContent('300,000')
+  expect(rows[2]).toHaveTextContent('-600,000')
+})

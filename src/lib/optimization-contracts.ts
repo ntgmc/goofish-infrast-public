@@ -7,6 +7,7 @@ import type {
   OptimizeJobPriority,
   OptimizeResult,
 } from './types'
+import type { ComparisonGoal } from './workspace-assistant'
 import type { ScenarioComparisonFactors, ScenarioComparisonResult } from './scenario-comparison'
 import type { SystemItemCode } from './inventory-contracts'
 import type { CommercialTierLevel, MeteredBillingKind, MeteredBillingOperation } from './metered-billing'
@@ -38,6 +39,7 @@ export type CreateOptimizationJobRequest =
       kind: 'scenario_comparison';
       identity: OptimizationIdentity;
       factors: ScenarioComparisonFactors;
+      goal?: ComparisonGoal;
       use_items?: SystemItemCode[];
       billing_quote_id?: string;
       pricing_version?: string;
