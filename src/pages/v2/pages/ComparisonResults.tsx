@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { copy, CURRENT_LOCALE } from '../../../copy'
-import { normalizeConfig, parseShiftHours } from '../../../lib/config'
+import { isVariableShiftScheduleEnabled, normalizeConfig, parseShiftHours } from '../../../lib/config'
 import { canonicalJson } from '../../../lib/crypto'
 import { describeConfigDiff } from '../../../lib/workspace-history'
 import type { LicenseConfig } from '../../../lib/types'
@@ -145,6 +145,7 @@ function Selected({ point, currentConfig, production, disabled, onApply }: { poi
   const target = normalizeConfig(point.config)
   const changes = current ? describeConfigDiff(target, current) : []
   if (current) {
+    if (isVariableShiftScheduleEnabled(current) !== isVariableShiftScheduleEnabled(target)) changes.push({ label: text.automaticShifts, before: isVariableShiftScheduleEnabled(current) ? text.enabledSetting : text.disabledSetting, after: isVariableShiftScheduleEnabled(target) ? text.enabledSetting : text.disabledSetting })
     for (const [key, label] of [['shift_hours', text.shifts], ['trading_station_levels', text.tradingLevels], ['manufacturing_station_levels', text.manufacturingLevels]] as const) {
       const before = key === 'shift_hours' ? parseShiftHours(current[key]) : current[key]
       const after = key === 'shift_hours' ? parseShiftHours(target[key]) : target[key]

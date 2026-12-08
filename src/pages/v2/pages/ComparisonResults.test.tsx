@@ -41,9 +41,10 @@ it('uses screening for every row and delta while any successful candidate lacks 
 it('shows website configuration changes and only applies the selected saved configuration', () => {
   const onApply = vi.fn()
   const data = result(true)
-  const current = { ...CONFIG_PRESETS['243']!, shift_hours: [12, 6, 6], trading_station_levels: [2, 2] }
+  const current = { ...CONFIG_PRESETS['243']!, shift_hours: [12, 6, 6], trading_station_levels: [2, 2], variable_shift_schedule: { enable: true } }
   render(<ComparisonResults result={data} currentConfig={current} disabled={false} onApply={onApply} />)
   expect(screen.getByText(text.applyChanges)).toBeVisible()
+  expect(screen.getByText(/开启 → 关闭/)).toBeVisible()
   expect(screen.getByText(/12 \/ 6 \/ 6 → 8 \/ 8 \/ 8/)).toBeVisible()
   expect(onApply).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('button', { name: text.apply }))

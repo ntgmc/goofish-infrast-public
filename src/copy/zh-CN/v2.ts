@@ -115,6 +115,7 @@ export const v2Copy = {
     previousInput: '上方设置与以下结果的计算依据不同，请重新比较以查看修改后的结果。',
     resultBasis: (version: string) => `以下为已计算方案的结果，使用数据版本 ${version}。`,
     applyChanges: '应用后的网站配置变化',
+    automaticShifts: '自动换班', enabledSetting: '开启', disabledSetting: '关闭',
     sameConfig: '与当前网站配置一致。',
     tradingLevels: '贸易站等级', manufacturingLevels: '制造站等级', defaultLevels: '按布局设置',
     facilityPositions: '设施位置', currentPositions: '当前网站配置', selectedPositions: '所选方案的位置安排',
