@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { z } from 'zod'
 import { NextIcon as ArrowRight, RevenueIcon as ChartNoAxesCombined, OperationTimeIcon as Clock3, RestrictedIcon as LockKeyhole, AddIcon as Plus, RemoveIcon as X, TradeoffIcon } from '../../../components/icons'
 import { copy } from '../../../copy'
 import { expandScenarioComparison, getCurrentScenarioProductionPlan, getFixedScenarioProductionPlan, SCENARIO_COMPARISON_MAX_ADDITIONAL_CONFIGS, SCENARIO_DRONE_LABELS, SCENARIO_LAYOUT_LABELS, type ScenarioComparisonFactors, type ScenarioCombinationFactors, type ScenarioLayout, type ScenarioProductionPlan } from '../../../lib/scenario-comparison'
@@ -16,12 +17,13 @@ import Link from '../../../components/InternalLink'
 import { useSiteFeatures } from '../../../lib/site-feature-context'
 import { productPolicies } from '../../../lib/product-catalog'
 import WorkspaceAssistant from '../WorkspaceAssistant'
-import { comparisonAssistantContext, comparisonAssistantFactors, type ComparisonGoal } from '../../../lib/workspace-assistant'
+import { comparisonAssistantContext, comparisonAssistantFactors, comparisonGoalSchema } from '../../../lib/workspace-assistant'
 import type { LicenseConfig } from '../../../lib/types'
 import { comparisonMetricLabels } from './ComparisonResults'
 
 const text = copy.optimize
 const ui = copy.v2.comparison
+const adoptedDraftSchema = z.object({ requestId: z.uuid(), goal: comparisonGoalSchema.nullable(), configIdentity: z.string() })
 
 export default function Comparison({ workflow: w, onConfig }: { workflow: V2Workflow; onConfig: () => void }) {
   return w.userCanUseScenarioLab ? <ComparisonWorkspace key={w.profile.id} workflow={w} onConfig={onConfig} /> : <ComparisonPreview baseline={w.configPresetLabel} />
@@ -31,8 +33,17 @@ function ComparisonWorkspace({ workflow: w, onConfig }: { workflow: V2Workflow; 
   const model = useScenarioComparison({ profileId: w.profile.id, operators: w.mergedOperators, config: w.activeConfig, onSettled: w.refreshInventory, allowDisabledDrones: true })
   const expansion = useMemo(() => { try { return { value: expandScenarioComparison(w.activeConfig, model.factors), error: null } } catch (caught) { return { value: null, error: caught instanceof Error ? caught.message : String(caught) } } }, [w.activeConfig, model.factors])
   const [useCoupon, setUseCoupon] = useState(false)
-  const [draftGoal, setDraftGoal] = useState<ComparisonGoal | null>(null)
-  const confirmation = useRef<HTMLDivElement>(null)
+  const adoptedKey = `comparison-assistant-draft:${w.profile.user_id}:${w.profile.id}`
+  const [adopted, setAdopted] = useState<z.infer<typeof adoptedDraftSchema> | null>(() => {
+    try { return adoptedDraftSchema.parse(JSON.parse(sessionStorage.getItem(adoptedKey) ?? 'null')) } catch { return null }
+  })
+  const draftContextChanged = Boolean(adopted?.goal && adopted.configIdentity !== JSON.stringify(w.activeConfig))
+  const draftGoal = draftContextChanged ? null : adopted?.goal
+  function rememberDraft(requestId: string, goal: z.infer<typeof comparisonGoalSchema> | null) {
+    const value = { requestId, goal, configIdentity: JSON.stringify(w.activeConfig) }
+    setAdopted(value)
+    try { sessionStorage.setItem(adoptedKey, JSON.stringify(value)) } catch { /* The current draft remains available on this page. */ }
+  }
   const assistant = copy.v2.workspaceAssistant
   const couponBalance = w.itemBalances.scenario_simulation_coupon ?? 0
   const remaining = w.scenarioCouponRequired ? couponBalance : w.profile.kind === 'cdk' ? w.profileCapacity?.scenario_comparison_remaining : null
@@ -47,6 +58,12 @@ function ComparisonWorkspace({ workflow: w, onConfig }: { workflow: V2Workflow; 
   return <div className="v2-comparison-workspace space-y-5">
   <WorkspaceAssistant key={JSON.stringify(w.activeConfig)} task="comparison" title={assistant.comparison} userId={w.profile.user_id} profileId={w.profile.id} description={assistant.comparisonHelp} example={assistant.comparisonExample} disabled={model.loading}
     buildRequest={(question) => ({ task: 'comparison', profile_id: w.profile.id, question, config: w.activeConfig, context: comparisonAssistantContext(w.activeConfig) })}
+    onReply={(reply, requestId) => {
+      if (!('plans' in reply) || adopted?.requestId === requestId) return
+      const factors = comparisonAssistantFactors(reply, w.activeConfig)
+      model.setFactors(factors)
+      rememberDraft(requestId, reply.goal)
+    }}
     renderReply={(reply) => {
       if ('reason' in reply) return <p>{reply.reason}</p>
       if (!('plans' in reply)) return null
@@ -61,25 +78,25 @@ function ComparisonWorkspace({ workflow: w, onConfig }: { workflow: V2Workflow; 
           <ol>{scenarios.map((scenario) => <li key={scenario.id}>{scenario.label}</li>)}</ol>
           {skipped.length > 0 && <ul>{skipped.map((item) => <li key={`${item.code}:${item.droneStrategy}`}>{ui.skippedItem(item.message, item.count)}</li>)}</ul>}
           </div>
-          <button type="button" className="v2-button v2-button-primary" disabled={model.loading} onClick={() => { model.setFactors(factors); setDraftGoal(reply.goal); confirmation.current?.focus() }}>{assistant.applyComparison}<ArrowRight size={16} aria-hidden="true" /></button>
         </>
       } catch (error) { return <Notice error>{error instanceof Error ? error.message : assistant.failed}</Notice> }
     }} />
-  <section className="v2-experiment-builder"><SectionTitle title={'variants' in model.factors ? ui.boundPlans : ui.builderTitle} description={'variants' in model.factors ? ui.boundPlansHelp : ui.builderDescription} /><Factors factors={model.factors} config={w.activeConfig} disabled={model.loading} onChange={model.setFactors} />
+  <section className="v2-experiment-builder"><SectionTitle title={'variants' in model.factors ? ui.boundPlans : ui.builderTitle} description={'variants' in model.factors ? ui.boundPlansHelp : ui.builderDescription} /><Factors factors={model.factors} config={w.activeConfig} disabled={model.loading} onChange={(factors) => { model.setFactors(factors); if (adopted) rememberDraft(adopted.requestId, null) }} />
     {expansion.value && <ScenarioPreview labels={expansion.value.scenarios.map((scenario) => scenario.label)} />}
     {w.scenarioCouponRequired && <label className="v2-factor-choice">
       <input type="checkbox" checked={useCoupon} disabled={model.loading || couponBalance < 1} onChange={(event) => setUseCoupon(event.currentTarget.checked)} />
       <span><strong>{copy.inventory.scenario_coupon}</strong><small>{copy.inventory.scenario_coupon_help} {copy.inventory.coupon_available}{couponBalance}</small></span>
     </label>}
     {w.scenarioCouponRequired && !useCoupon && <Notice>{copy.inventory.scenario_coupon_required}</Notice>}
-    <div ref={confirmation} tabIndex={-1} className="v2-experiment-run" aria-label={assistant.confirmComparison}>
+    <div className="v2-experiment-run" aria-label={assistant.confirmComparison}>
       <div aria-live="polite" aria-atomic="true">{expansion.value ? <strong>{ui.scenarioCount(expansion.value.scenarios.length)}</strong> : <Notice error>{expansion.error}</Notice>}
         {!w.scenarioQuoteRequired && <p className="v2-muted">{ui.remainingRuns}：{allowanceUnknown ? '—' : remaining === null ? <span aria-label={ui.unlimitedRuns}>∞</span> : remaining}</p>}
         {w.scenarioBillingQuote ? <p>{copy.metered.quote.summary(w.scenarioBillingQuote.charge, w.scenarioBillingQuote.available, w.scenarioBillingQuote.tier, w.scenarioBillingQuote.sufficient)}</p>
           : !w.scenarioQuoteRequired && <p>{assistant.usage} · {w.scenarioCouponRequired ? assistant.usageCoupon : allowanceUnknown ? assistant.usageUnknown : remaining === null ? assistant.usageNoLimit : assistant.usageQuota}</p>}
-        {draftGoal && allowanceUnknown && !w.inventoryLoading && <button type="button" className="v2-text-button" onClick={() => void w.refreshInventory()}>{copy.v2.retry}</button>}
+        {allowanceUnknown && !w.inventoryLoading && <button type="button" className="v2-text-button" onClick={() => void w.refreshInventory()}>{copy.v2.retry}</button>}
       </div>
-      <button type="button" className="v2-button v2-button-primary" aria-busy={model.loading} disabled={model.loading || !expansion.value || (w.scenarioCouponRequired && (!useCoupon || couponBalance < 1)) || remaining === 0 || quoteUnavailable || Boolean(draftGoal && allowanceUnknown)} onClick={() => void model.run(w.scenarioCouponRequired && useCoupon, w.scenarioBillingQuote, draftGoal ?? undefined)}>{model.loading ? ui.running : ui.run}</button>
+      {draftContextChanged && <Notice>{assistant.contextChanged}</Notice>}
+      <button type="button" className="v2-button v2-button-primary" aria-busy={model.loading} disabled={model.loading || draftContextChanged || !expansion.value || (w.scenarioCouponRequired && (!useCoupon || couponBalance < 1)) || remaining === 0 || quoteUnavailable || allowanceUnknown} onClick={() => void model.run(w.scenarioCouponRequired && useCoupon, w.scenarioBillingQuote, draftGoal ?? undefined)}>{model.loading ? ui.running : ui.run}</button>
     </div>
     {skippedCount > 0 && <details className="v2-comparison-skips"><summary>{ui.skippedCount(skippedCount)}</summary><ul>{expansion.value?.skipped.map((item) => <li key={`${item.code}:${item.droneStrategy}`}>{ui.skippedItem(item.message, item.count)}</li>)}</ul></details>}
     {w.scenarioQuoteRequired && <Notice>{w.scenarioBillingQuoteLoading ? text.pages_tool_optimize_ScenarioLabSection_055 : w.scenarioBillingQuoteError ?? (w.scenarioBillingQuote?.sufficient === false ? text.pages_tool_optimize_ScenarioLabSection_056 : text.pages_tool_optimize_ScenarioLabSection_057)}{w.scenarioBillingQuoteError && <button className="v2-text-button" onClick={() => void w.refreshScenarioBillingQuote()}>{text.pages_tool_optimize_ScenarioLabSection_058}</button>}</Notice>}
@@ -94,7 +111,7 @@ function ComparisonWorkspace({ workflow: w, onConfig }: { workflow: V2Workflow; 
     {history.loading ? <Loading label={text.pages_tool_optimize_OptimizationTaskCenter_004} skeleton="list" /> : <>
       {historyResults.map((job) => <article key={job.id} className="v2-record" aria-current={model.job?.id === job.id ? 'true' : undefined}>
         <div className="v2-record-select"><time dateTime={job.timestamps.finishedAt ?? job.timestamps.submittedAt}>{formatWorkspaceDate(job.timestamps.finishedAt ?? job.timestamps.submittedAt)}</time><strong>{ui.historyResult(formatWorkspaceDate(job.timestamps.submittedAt))}</strong>{!job.resultAvailable && <span>{text.pages_tool_optimize_OptimizationTaskCenter_041}</span>}</div>
-        <button type="button" className="v2-text-button" disabled={model.loading || !job.resultAvailable} onClick={() => { setDraftGoal(null); restoreScenarioComparisonJob(w.profile.id, job.id, true) }}>{text.pages_tool_optimize_OptimizationTaskCenter_037}</button>
+        <button type="button" className="v2-text-button" disabled={model.loading || !job.resultAvailable} onClick={() => { if (adopted) rememberDraft(adopted.requestId, null); restoreScenarioComparisonJob(w.profile.id, job.id, true) }}>{text.pages_tool_optimize_OptimizationTaskCenter_037}</button>
       </article>)}
       {historyResults.length === 0 && !history.error && <EmptyState title={ui.historyEmpty} />}
       {history.hasMore && <button type="button" className="v2-button v2-button-secondary" disabled={history.loadingMore || history.refreshing} onClick={() => void history.loadMore()}>{history.loadingMore ? text.pages_tool_optimize_result_history_loading : text.pages_tool_optimize_result_history_load_more}</button>}

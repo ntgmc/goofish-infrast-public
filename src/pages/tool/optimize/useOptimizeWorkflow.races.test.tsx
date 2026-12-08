@@ -107,6 +107,15 @@ it('compares changes with the displayed result and keeps missing configuration s
   expect(hook.result.current.resultConfigChanged).toBe(false)
 })
 
+it('waits for comparison allowance before allowing an included calculation', async () => {
+  const fetch = vi.fn(async () => json({ stacks: [], capacities: [], jobs: [] }))
+  vi.stubGlobal('fetch', fetch)
+  const hook = renderHook(() => useOptimizeWorkflow({ ...propsFor({ ...profile, permission: 'advanced' }), section: 'lab' as const }))
+  await waitFor(() => expect(hook.result.current.inventoryLoaded).toBe(true))
+  render(<MemoryRouter><Comparison workflow={hook.result.current as V2Workflow} onConfig={() => {}} /></MemoryRouter>)
+  expect(await screen.findByRole('button', { name: copy.v2.comparison.run })).toBeDisabled()
+})
+
 it('requires explicit coupon selection and preserves included entitlements', async () => {
   for (const permission of ['recommended', 'advanced'] as const) {
     const requests: Array<{ use_items?: string[] }> = []
@@ -115,7 +124,7 @@ it('requires explicit coupon selection and preserves included entitlements', asy
         requests.push(JSON.parse(String(init.body)))
         return json({ error: { message: 'fixture submission failed', code: 'fixture' } }, 503)
       }
-      return json({ stacks: [{ item: { code: 'scenario_simulation_coupon' }, quantity: 1 }], capacities: [], balances: [], jobs: [] })
+      return json({ stacks: [{ item: { code: 'scenario_simulation_coupon' }, quantity: 1 }], capacities: [{ profile_id: profile.id, scenario_comparison_remaining: null }], balances: [], jobs: [] })
     }))
     const props = { ...propsFor({ ...profile, permission }), section: 'lab' as const }
     const hook = renderHook(() => useOptimizeWorkflow(props))

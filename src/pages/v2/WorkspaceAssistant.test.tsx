@@ -51,6 +51,17 @@ it('restores the paid request and answer after remounting without another provid
   expect(mocks.ask).toHaveBeenCalledTimes(1)
 })
 
+it('prepares a delivered answer once without asking the user to copy it into another form', async () => {
+  const prepared = vi.fn()
+  const view = render(<WorkspaceAssistant {...props} onReply={prepared} />)
+  await ask()
+  await waitFor(() => expect(prepared).toHaveBeenCalledTimes(1))
+  expect(prepared).toHaveBeenCalledWith(saved?.reply, saved?.request_id)
+  view.rerender(<WorkspaceAssistant {...props} onReply={prepared} />)
+  expect(prepared).toHaveBeenCalledTimes(1)
+  expect(mocks.ask).toHaveBeenCalledTimes(1)
+})
+
 it('recovers a completed request after losing its response without automatically resubmitting', async () => {
   const complete = mocks.ask.getMockImplementation()!
   mocks.ask.mockImplementationOnce(async (request) => { await complete(request); throw new Error('连接断开') })

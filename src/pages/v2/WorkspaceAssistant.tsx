@@ -26,6 +26,7 @@ type Props = {
   renderControls?: (busy: boolean) => ReactNode
   buildRequest: (question: string) => WorkspaceAssistantRequest
   renderReply: (reply: WorkspaceAssistantReply) => ReactNode
+  onReply?: (reply: WorkspaceAssistantReply, requestId: string) => void
 }
 
 export default function WorkspaceAssistant(props: Props) {
@@ -44,7 +45,7 @@ function AssistantTitle({ title, description }: { title: string; description?: s
   return <><span className="v2-assistant-icon"><GenerateIcon size={18} aria-hidden="true" /></span><span className="v2-assistant-title"><strong>{title}</strong>{description && <small>{description}</small>}</span></>
 }
 
-function AssistantPanel({ task, title, userId, profileId, description, example, fixedQuestion, visible, disabled, renderControls, buildRequest, renderReply }: Props) {
+function AssistantPanel({ task, title, userId, profileId, description, example, fixedQuestion, visible, disabled, renderControls, buildRequest, renderReply, onReply }: Props) {
   const id = useId()
   const resolveHref = useInternalHref()
   const client = useQueryClient()
@@ -67,6 +68,9 @@ function AssistantPanel({ task, title, userId, profileId, description, example, 
   const matches = saved && workspaceAssistantRequestIdentity(buildRequest(input)) === workspaceAssistantRequestIdentity(saved.request)
   const reply = matches ? saved?.reply : null
   const busy = posting || saved?.status === 'pending'
+  const delivered = useRef(onReply)
+  delivered.current = onReply
+  useEffect(() => { if (reply && saved && !disabled) delivered.current?.(reply, saved.request_id) }, [reply, saved?.request_id, disabled])
   useEffect(() => () => request.current?.abort(), [])
 
   async function submit(event: FormEvent<HTMLFormElement>) {

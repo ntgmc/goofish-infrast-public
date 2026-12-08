@@ -122,7 +122,7 @@ export const v2Copy = {
     summaryDisclosure: (provider: string) => `变化摘要将发送给 ${provider}。`,
     unavailable: { disabled: 'AI 助手暂未开放。', unpriced: '这项 AI 服务暂未开放积分消费。', budget: 'AI 服务额度暂已用完，请稍后再试。', daily_limit: '今天的 AI 请求次数已达上限，请明天再试。', busy: '账号已有 AI 内容正在生成，请稍后再试。', balance: '积分不足，请兑换积分后重试。', debt: '账号有待补扣积分，请补足积分后重试。', pricing_changed: '本次费用已更新，请重新读取后确认。' },
     comparison: '按目标比较方案', comparisonHelp: '描述你想比较的布局、产物、换班或无人机用途。',
-    comparisonExample: '保持现在的布局，我最近缺龙门币，比较不同无人机策略。', applyComparison: '使用这些方案', confirmComparison: '核对方案与本次消耗',
+    comparisonExample: '保持现在的布局，我最近缺龙门币，比较不同无人机策略。', confirmComparison: '核对方案与本次消耗',
     comparisonFocus: '关注指标', comparisonFirst: '首要指标', comparisonTooFew: '至少需要两个方案。请再指定一种布局、换班方式或无人机用途。',
     preview: (count: number) => `核对待计算的 ${count} 个方案`, usage: '本次消耗', usageQuota: '1 次方案对比额度', usageCoupon: '1 张情景推演券', usageNoLimit: '当前档案不限对比次数', usageUnknown: '读取档案额度后即可确认本次消耗。',
     comparisonAdvice: '按目标选择', comparisonNoResult: '至少需要两份可用结果，计算完成后可查看建议。',
