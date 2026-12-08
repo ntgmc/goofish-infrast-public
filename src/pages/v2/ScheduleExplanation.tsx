@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
+import { z } from 'zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { animate } from 'motion/react'
 import { CloseIcon, GenerateIcon } from '../../components/icons'
@@ -78,7 +79,7 @@ function PersonalExplanation({ userId, profileId, resultId, generationEnabled, p
     {pause && <p role="status" className="v2-explanation-status">{pause}</p>}
     {state?.explanation ? <>
       <ExplanationMarkdown>{state.explanation.text}</ExplanationMarkdown>
-      <div className="v2-explanation-notes"><p>{text.saved}</p><p>{text.estimate}</p></div>
+      <div className="v2-explanation-notes"><p>{text.saved} <time dateTime={state.explanation.created_at}>{new Date(state.explanation.created_at).toLocaleString('zh-CN')}</time></p><p>{text.savedBasis}</p><p>{text.estimate}</p></div>
     </> : <>
       {(query.isPending || pending || (reason && !pause)) && <p role="status" className="v2-explanation-status" data-writing={Boolean(pending) || undefined}>
         {pending && <span className="v2-explanation-ink-dots" aria-hidden="true"><i /><i /><i /></span>}
@@ -114,7 +115,13 @@ function ExplanationWindow({ children, sample = false, busy = false }: { childre
     media.addEventListener('change', update)
     return () => media.removeEventListener('change', update)
   }, [])
-  const [position, setPosition] = useState<{ right: number; bottom: number } | null>(null)
+  const [position, setPosition] = useState(() => {
+    let preference = { side: 'right' as 'left' | 'right', bottom: 20 }
+    try { preference = z.object({ side: z.enum(['left', 'right']), bottom: z.number().finite() }).parse(JSON.parse(sessionStorage.getItem('schedule-explanation-dock') ?? 'null')) } catch { /* Use the initial position when no preference was saved. */ }
+    return dockPosition(preference.side === 'left' ? window.innerWidth : 8, preference.bottom, true)
+  })
+  const latestPosition = useRef(position)
+  latestPosition.current = position
   const [container, setContainer] = useState<HTMLDivElement | null>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const toolbarTrigger = useRef<HTMLButtonElement>(null)
@@ -125,21 +132,16 @@ function ExplanationWindow({ children, sample = false, busy = false }: { childre
   const pointer = useRef<{ x: number; y: number; right: number; bottom: number } | null>(null)
   const dragged = useRef(false)
   const id = useId()
-  const moveTo = useCallback((right: number, bottom: number) => {
-    const rect = container?.getBoundingClientRect()
-    if (!rect) return
-    const left = Math.max(0, document.querySelector('.v2-main')?.getBoundingClientRect().left ?? 0)
-    const next = {
-      right: Math.max(8, Math.min(right, document.documentElement.getBoundingClientRect().width - left - rect.width - 8)),
-      bottom: Math.max(8, Math.min(bottom, window.innerHeight - rect.height - 8)),
-    }
-    setPosition((current) => current?.right === next.right && current?.bottom === next.bottom ? current : next)
-  }, [container])
+  const moveTo = useCallback((right: number, bottom: number, snap = false) => {
+    const next = dockPosition(right, bottom, snap)
+    setPosition((current) => current.right === next.right && current.bottom === next.bottom && current.panelHeight === next.panelHeight && current.panelWidth === next.panelWidth ? current : next)
+    if (snap) try { sessionStorage.setItem('schedule-explanation-dock', JSON.stringify({ side: next.side, bottom: next.bottom })) } catch { /* Dragging still works when preferences cannot be saved. */ }
+  }, [])
   useEffect(() => {
     if (!container) return
     const keepVisible = () => {
-      const rect = container.getBoundingClientRect()
-      moveTo(document.documentElement.getBoundingClientRect().width - rect.right, window.innerHeight - rect.bottom)
+      const current = latestPosition.current
+      moveTo(current.side === 'left' ? window.innerWidth : 8, current.bottom, true)
     }
     const observer = new ResizeObserver(keepVisible)
     observer.observe(container)
@@ -174,6 +176,7 @@ function ExplanationWindow({ children, sample = false, busy = false }: { childre
     if (!pointer.current) return
     pointer.current = null
     setDragging(false)
+    if (dragged.current) moveTo(latestPosition.current.right, latestPosition.current.bottom, true)
     if (dragged.current && container && !reducedMotion) {
       // Keep text at its native scale; only the portrait responds to release.
       feedback.current = animate(container.querySelectorAll('.v2-explanation-avatar > img'), { scale: [.997, 1] },
@@ -188,24 +191,25 @@ function ExplanationWindow({ children, sample = false, busy = false }: { childre
       const step = steps[event.key], rect = container?.getBoundingClientRect()
       if (step && rect) {
         event.preventDefault()
-        moveTo(document.documentElement.getBoundingClientRect().width - rect.right + step[0], window.innerHeight - rect.bottom + step[1])
+        const right = event.key === 'ArrowLeft' ? window.innerWidth : event.key === 'ArrowRight' ? 8 : latestPosition.current.right
+        moveTo(right, latestPosition.current.bottom + step[1], true)
       }
     },
   }
+  const identity = <><img src="/webp96/char_002_amiya.webp" alt="" width={36} height={36} draggable={false} /><span className="v2-explanation-identity"><span>{text.title}</span><small>{sample ? text.sampleTitle : text.context}</small></span></>
   return <Dialog modal={false} open={open} onOpenChange={setOpen}>
     {toolbar && <button ref={toolbarTrigger} type="button" className="v2-button v2-button-secondary v2-explanation-toolbar" aria-label={text.title}
       aria-haspopup="dialog" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
       <img src="/webp96/char_002_amiya.webp" alt="" width={20} height={20} />{text.launcher}
     </button>}
-    {createPortal(<div ref={setContainer} className="v2-dialog v2-explanation-float" style={position ?? undefined} data-dragging={dragging || undefined}>
+    {createPortal(<div ref={setContainer} className="v2-dialog v2-explanation-float" style={{ right: position.right, bottom: position.bottom, '--explanation-panel-height': `${position.panelHeight}px`, '--explanation-panel-width': `${position.panelWidth}px` } as CSSProperties} data-side={position.side} data-direction={position.direction} data-dragging={dragging || undefined}>
       <DialogContent unstyled ref={panel} portalContainer={container} id={id} className="v2-dialog v2-explanation-window" aria-describedby={undefined}
         onOpenAutoFocus={(event) => { event.preventDefault(); panel.current?.focus({ preventScroll: true }) }}
         onInteractOutside={(event) => event.preventDefault()}
         onCloseAutoFocus={(event) => { event.preventDefault(); (toolbarTrigger.current ?? trigger.current)?.focus({ preventScroll: true }) }}>
         <header className="v2-explanation-titlebar">
           <DialogTitle className="sr-only">{text.title}</DialogTitle>
-          <button type="button" className="v2-explanation-drag" aria-label={text.moveHint} {...dragHandlers}>
-            <img src="/webp96/char_002_amiya.webp" alt="" width={36} height={36} draggable={false} /><span className="v2-explanation-identity"><span>{text.title}</span><small>{sample ? text.sampleTitle : text.context}</small></span></button>
+          {toolbar ? <div className="v2-explanation-drag">{identity}</div> : <button type="button" className="v2-explanation-drag" aria-label={text.moveHint} {...dragHandlers}>{identity}</button>}
           <DialogClose className="v2-icon-button" aria-label={text.close}><CloseIcon size={20} aria-hidden="true" /></DialogClose>
         </header>
         <div className="v2-explanation-content" aria-busy={busy}>{children}</div>
@@ -218,6 +222,30 @@ function ExplanationWindow({ children, sample = false, busy = false }: { childre
       </button>}
     </div>, document.body)}
   </Dialog>
+}
+
+export function ScheduleResultBrief({ result, onSchedule, onTraining }: { result: OptimizeResult; onSchedule: () => void; onTraining?: () => void }) {
+  const mood = result.mood_simulation
+  const verified = mood?.valid && mood.daily_loop_stable
+  const count = result.upgrade_suggestions?.length ?? 0
+  return <section className="v2-result-brief" aria-label={text.briefTitle}>
+    <div><h2>{text.briefTitle}</h2><p>{verified ? text.moodReady : mood ? text.moodWarning : text.moodUnknown}</p>
+      {count > 0 && <p>{text.trainingChoices(count)}</p>}</div>
+    <div className="v2-actions"><button type="button" className="v2-text-button" onClick={onSchedule}>{text.inspectSchedule}</button>
+      {count > 0 && onTraining && <button type="button" className="v2-text-button" onClick={onTraining}>{text.inspectTraining}</button>}</div>
+  </section>
+}
+
+function dockPosition(right: number, bottom: number, snap: boolean) {
+  const width = document.documentElement.getBoundingClientRect().width || window.innerWidth
+  const left = Math.max(0, document.querySelector('.v2-main')?.getBoundingClientRect().left ?? 0)
+  const maxRight = Math.max(8, width - left - 54 - 8)
+  const side = right > (maxRight + 8) / 2 ? 'left' : 'right'
+  const nextBottom = Math.max(8, Math.min(bottom, window.innerHeight - 54 - 8))
+  const above = window.innerHeight - nextBottom - 54 - 22
+  const below = nextBottom - 22
+  return { right: snap ? side === 'left' ? maxRight : 8 : Math.max(8, Math.min(right, maxRight)), bottom: nextBottom, side,
+    direction: above >= below ? 'above' : 'below', panelHeight: Math.max(0, Math.min(608, Math.max(above, below))), panelWidth: Math.max(0, width - left - 16) }
 }
 
 function parseState(value: unknown) {

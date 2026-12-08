@@ -7,7 +7,7 @@ import { copy } from '../../copy'
 import type { ScheduleExplanationState } from '../../lib/schedule-explanation'
 import { DEFAULT_SITE_FEATURES } from '../../lib/site-features'
 import type { OptimizeResult } from '../../lib/types'
-import ScheduleExplanation from './ScheduleExplanation'
+import ScheduleExplanation, { ScheduleResultBrief } from './ScheduleExplanation'
 
 const mocks = vi.hoisted(() => ({ api: vi.fn(), features: vi.fn() }))
 vi.mock('../../lib/site-feature-context', () => ({ useSiteFeatures: () => ({ features: mocks.features() }) }))
@@ -37,6 +37,7 @@ beforeEach(() => {
   })
 })
 afterEach(() => {
+  sessionStorage.removeItem('schedule-explanation-dock')
   cleanup(); for (const client of clients.splice(0)) client.clear(); vi.restoreAllMocks(); vi.unstubAllGlobals()
   Reflect.deleteProperty(HTMLElement.prototype, 'setPointerCapture'); Reflect.deleteProperty(HTMLElement.prototype, 'hasPointerCapture')
 })
@@ -205,7 +206,7 @@ it('renders saved Markdown and safe links without executing HTML or loading imag
   expect(body.querySelector('script, img')).toBeNull()
 })
 
-it('moves the launcher and dialog together, clamps to the viewport, and keeps position after reopening', async () => {
+it('docks the fixed launcher at either edge and keeps its position across reopening', async () => {
   const user = userEvent.setup()
   vi.spyOn(document.documentElement, 'getBoundingClientRect').mockReturnValue({ width: 1024 } as DOMRect)
   const workspace = document.createElement('main')
@@ -217,20 +218,21 @@ it('moves the launcher and dialog together, clamps to the viewport, and keeps po
   const group = launcher.parentElement!
   vi.spyOn(group, 'getBoundingClientRect').mockImplementation(() => ({
     right: 1024 - (Number.parseFloat(group.style.right) || 24), bottom: 768 - (Number.parseFloat(group.style.bottom) || 24),
-    width: 400, height: 300,
+    width: 54, height: 54,
   }) as DOMRect)
   launcher.focus()
   await user.keyboard('{ArrowLeft}')
-  expect(group.style.right).toBe('48px')
+  expect(group.style.right).toBe('746px')
+  expect(group).toHaveAttribute('data-side', 'left')
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   await user.click(launcher)
   expect(group).toContainElement(screen.getByRole('dialog'))
   screen.getByRole('button', { name: text.moveHint }).focus()
   await user.keyboard('{ArrowLeft}{ArrowUp}')
-  expect(group.style.right).toBe('72px')
-  expect(group.style.bottom).toBe('48px')
+  expect(group.style.right).toBe('746px')
+  expect(group.style.bottom).toBe('44px')
   for (let index = 0; index < 30; index++) fireEvent.keyDown(screen.getByRole('button', { name: text.moveHint }), { key: 'ArrowLeft' })
-  expect(group.style.right).toBe('400px')
+  expect(group.style.right).toBe('746px')
   for (let index = 0; index < 30; index++) fireEvent.keyDown(screen.getByRole('button', { name: text.moveHint }), { key: 'ArrowRight' })
   expect(group.style.right).toBe('8px')
   await user.click(screen.getByRole('button', { name: text.close }))
@@ -238,6 +240,17 @@ it('moves the launcher and dialog together, clamps to the viewport, and keeps po
   expect(group.style.right).toBe('8px')
   expect(screen.queryByRole('group')).not.toBeInTheDocument()
   workspace.remove()
+})
+
+it('shows the actionable mood check before requesting any AI content', () => {
+  const inspect = vi.fn()
+  const view = render(<ScheduleResultBrief result={report} onSchedule={inspect} />)
+  expect(screen.getByText(text.moodUnknown)).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: text.inspectSchedule }))
+  expect(inspect).toHaveBeenCalledOnce()
+  view.rerender(<ScheduleResultBrief result={{ ...report, mood_simulation: { valid: true, daily_loop_stable: true, iterations: 1, degrading_operators: [] } }} onSchedule={inspect} />)
+  expect(screen.getByText(text.moodReady)).toBeVisible()
+  expect(mocks.api).not.toHaveBeenCalled()
 })
 
 it('opens the public sample in the same window without requesting an AI explanation', async () => {
