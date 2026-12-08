@@ -58,12 +58,39 @@ it('retains drafts across tasks and publication conflicts, requires a reason, an
   expect(screen.getByLabelText(`${text.tasks.cultivation} · ${text.prompt}`)).toHaveValue('新培养提示词')
 })
 
-it('fixes the sample once, uses a fresh request ID on an explicit rerun, keeps the successful answer after a failed round and removes revoked content', async () => {
+it('updates prepared reports and request JSON automatically without starting paid runs', async () => {
+  const user = userEvent.setup()
+  const original = mocks.api.getMockImplementation()!
+  mocks.api.mockImplementation(async (url, init) => {
+    const value = await original(url, init)
+    if (value?.results) return { ...value, results: [...value.results, { id: 'r2', name: '另一份报告', source: 'generated' }] }
+    return value
+  })
+  render(<AiPromptsSection />)
+  await user.selectOptions(await screen.findByLabelText(text.profile), 'p1')
+  await user.selectOptions(await screen.findByLabelText(text.result), 'r1')
+  await screen.findByText(text.prepared)
+  await user.selectOptions(screen.getByLabelText(text.result), 'r2')
+  expect(screen.queryByRole('button', { name: text.paid_run(text.run, '1') })).not.toBeInTheDocument()
+  await screen.findByText(text.prepared)
+  const preparations = () => mocks.api.mock.calls.filter(([, init]) => init?.json?.action === 'prepare')
+  expect(preparations()[preparations().length - 1][1].json.sample).toMatchObject({ result_id: 'r2' })
+  expect(mocks.api.mock.calls.some(([, init]) => init?.json?.action === 'run')).toBe(false)
+  await user.click(screen.getByLabelText(text.tasks.comparison))
+  await user.selectOptions(await screen.findByLabelText(text.profile), 'p1')
+  await screen.findByText(text.prepared)
+  fireEvent.change(screen.getByLabelText(text.request), { target: { value: JSON.stringify({ question: '使用新的比较问题', context: { layout: '2-5-2', schedule: 'maa' } }) } })
+  expect(screen.queryByRole('button', { name: text.paid_run(text.run, '1') })).not.toBeInTheDocument()
+  await screen.findByText(text.prepared)
+  expect(preparations()[preparations().length - 1][1].json.sample).toMatchObject({ question: '使用新的比较问题' })
+  expect(mocks.api.mock.calls.some(([, init]) => init?.json?.action === 'run')).toBe(false)
+})
+
+it('prepares the selected sample automatically, uses a fresh request ID on an explicit rerun, keeps the successful answer after a failed round and removes revoked content', async () => {
   const user = userEvent.setup()
   const view = render(<AiPromptsSection />)
   await user.selectOptions(await screen.findByLabelText(text.profile), 'p1')
   await user.selectOptions(await screen.findByLabelText(text.result), 'r1')
-  await user.click(screen.getByRole('button', { name: text.prepare }))
   expect(await screen.findByText(text.prepared)).toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: text.paid_run(text.run, '1') }))
   await waitFor(() => expect(screen.getByRole('region', { name: text.current })).toHaveTextContent('第一轮回答'))
