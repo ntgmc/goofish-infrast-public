@@ -72,6 +72,7 @@ describe('InventoryAdminSection', () => {
     expect(await screen.findByRole('tab', { name: /发放中心/ })).toHaveAttribute('aria-selected', 'true')
     if (recipients.length === 1) expect(await screen.findByLabelText('用户 ID')).toHaveValue('user-a')
     else expect(await screen.findByLabelText('用户 ID（逗号、空格或换行分隔）')).toHaveValue('user-a\nuser-b')
+    await waitFor(() => expect(screen.getByLabelText(recipients.length === 1 ? '用户 ID' : '用户 ID（逗号、空格或换行分隔）')).toHaveFocus())
     expect(adminApiJson.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false)
   })
   it('creates a group campaign with a retry-safe key and updates status with its revision', async () => {

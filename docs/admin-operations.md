@@ -116,7 +116,7 @@ reloading the browser requires a warning and loses unsaved input.
 
 ## Item distribution from selected users
 
-Administrators with `admin_manage` can select users on the current users page and open 向所选用户发道具. The distribution center carries one recipient into the single-user form or multiple recipients into the specified-users campaign form. The temporary list is scoped to the current administrator, consumed on arrival and kept out of the URL. Selecting recipients performs no grant; item, quantity, validity, reason and final recipient confirmation remain required.
+Administrators with `admin_manage` can select users on the current users page and open 向所选用户发道具. The distribution center carries one recipient into the single-user form or multiple recipients into the specified-users campaign form and focuses the corresponding recipient field. The temporary list is scoped to the current administrator, consumed on arrival and kept out of the URL. Selecting recipients performs no grant; item, quantity, validity, reason and final recipient confirmation remain required.
 
 ## AI prompt publication and trials
 

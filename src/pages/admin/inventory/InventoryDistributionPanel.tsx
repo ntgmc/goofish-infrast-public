@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { AdminInventoryCampaign as Campaign, AdminInventoryGiftVersion } from '../../../lib/admin-inventory-contracts'
 import type { ItemDefinition } from '../../../lib/inventory-contracts'
 import { canIssueItem, Field, type InventoryPanelProps } from './InventoryEditors'
@@ -27,11 +27,15 @@ export function InventoryDistributionPanel({ data, busy, run, recipients }: Inve
   const [targetUsers, setTargetUsers] = useState('')
   const [campaignReason, setCampaignReason] = useState('')
   const [rootPassword, setRootPassword] = useState('')
+  const grantUserInput = useRef<HTMLInputElement>(null)
+  const campaignUsersInput = useRef<HTMLTextAreaElement>(null)
   useEffect(() => {
     if (!recipients?.length) return
     setTargetMode('user_ids')
-    if (recipients.length === 1) setUserId(recipients[0])
-    else setTargetUsers(recipients.join('\n'))
+    setUserId(recipients.length === 1 ? recipients[0] : '')
+    setTargetUsers(recipients.length > 1 ? recipients.join('\n') : '')
+    const frame = window.requestAnimationFrame(() => (recipients.length === 1 ? grantUserInput.current : campaignUsersInput.current)?.focus())
+    return () => window.cancelAnimationFrame(frame)
   }, [recipients])
   const userIds = [...new Set(targetUsers.split(/[\s,，]+/).filter(Boolean))]
   const recipientCount = targetMode === 'all_users' ? data.user_count : userIds.length
@@ -71,7 +75,7 @@ export function InventoryDistributionPanel({ data, busy, run, recipients }: Inve
       }}>
         <h3 className="text-base font-semibold text-ink-primary">单用户发放</h3>
         <Field label="用户 ID">
-          <input className="tool-field mt-2 min-w-0" required maxLength={128} value={userId} onChange={(event) => setUserId(event.currentTarget.value)} />
+          <input ref={grantUserInput} className="tool-field mt-2 min-w-0" required maxLength={128} value={userId} onChange={(event) => setUserId(event.currentTarget.value)} />
         </Field>
         <ItemFields definitions={data.definitions} versions={data.gift_pack_versions} value={grant} onChange={setGrant} />
         <Field label="发放原因">
@@ -124,7 +128,7 @@ export function InventoryDistributionPanel({ data, busy, run, recipients }: Inve
             </select>
           </Field>
           {targetMode === 'user_ids' ? <Field label="用户 ID（逗号、空格或换行分隔）">
-            <textarea className="tool-field mt-2 min-h-28 min-w-0" required value={targetUsers} onChange={(event) => setTargetUsers(event.currentTarget.value)} />
+            <textarea ref={campaignUsersInput} className="tool-field mt-2 min-h-28 min-w-0" required value={targetUsers} onChange={(event) => setTargetUsers(event.currentTarget.value)} />
           </Field> : <Field label="Root 口令">
             <input type="password" className="tool-field mt-2 min-w-0" required autoComplete="off" value={rootPassword} onChange={(event) => setRootPassword(event.currentTarget.value)} />
           </Field>}
