@@ -899,7 +899,7 @@ const ROUTE_POLICIES = new Map<string, RoutePolicy>([
   ['/api/user/results', route({ GET: none() }, ['profile_id', 'scope', 'cursor', 'limit'])],
   ['/api/user/schedule-explanation', route({ GET: none(), POST: json('standard', requestSchemas.scheduleExplanation) }, ['profile_id', 'result_id'])],
   ['/api/user/value-clock/comparisons', route({ GET: none(), POST: json('standard', requestSchemas.valueClockComparison) }, ['profile_id'])],
-  ['/api/user/workspace-assistant', route({ GET: none(), POST: json('standard', requestSchemas.workspaceAssistant) }, ['profile_id', 'task'])],
+  ['/api/user/workspace-assistant', route({ GET: none(), POST: json('standard', requestSchemas.workspaceAssistant) }, ['profile_id', 'task', 'request_id'])],
   ['/api/user/maa-export', route({ POST: json('standard', requestSchemas.maaExport) })],
   ['/api/user/full-result-export', route({ POST: json('standard', requestSchemas.fullResultExport) })],
   ['/api/user/result-archive', route({ POST: json('standard', requestSchemas.resultArchive) })],

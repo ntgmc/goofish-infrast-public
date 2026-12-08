@@ -76,6 +76,12 @@ describe('HTTP security boundary', () => {
     )).allowed).toBe(false)
   })
 
+  it('allows a saved workspace request identifier through the actual HTTP query boundary', () => {
+    const url = '/api/user/workspace-assistant?profile_id=p1&task=comparison&request_id=11111111-1111-4111-8111-111111111111'
+    expect(inspectIncomingRequest(incomingGet(url, 'localhost:3001', '127.0.0.1')).allowed).toBe(true)
+    expect(inspectIncomingRequest(incomingGet(`${url}&request_id=duplicate`, 'localhost:3001', '127.0.0.1')).allowed).toBe(false)
+  })
+
   it('allows admin user profile pagination query parameters and rejects unknown keys', async () => {
     const allowed = inspectIncomingRequest(incomingGet(
       '/api/admin/users?user_id=user-1&profile_page=2&profile_page_size=100',
