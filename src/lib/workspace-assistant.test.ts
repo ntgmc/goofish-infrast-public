@@ -1,34 +1,80 @@
 import { expect, it } from 'vitest'
 import { CONFIG_PRESETS } from './config'
-import { parseWorkspaceAssistantReply, workspaceAssistantContent, workspaceAssistantRequestIdentity, workspaceAssistantRequestSchema, type WorkspaceAssistantRequest } from './workspace-assistant'
+import { expandScenarioComparison } from './scenario-comparison'
+import { comparisonAssistantFactors, parseWorkspaceAssistantReply, workspaceAssistantContent, workspaceAssistantReplySchema, workspaceAssistantRequestIdentity, workspaceAssistantRequestSchema, type WorkspaceAssistantRequest } from './workspace-assistant'
 
 const request: Extract<WorkspaceAssistantRequest, { task: 'comparison' }> = {
-  task: 'comparison', profile_id: 'profile', question: '比较无人机方案', config: CONFIG_PRESETS['243']!,
-  context: { layout: '2-4-3', schedule: 'maa' },
+  task: 'comparison', profile_id: 'p1', question: '比较方案', config: CONFIG_PRESETS['243']!, context: { layout: '2-4-3', schedule: 'maa' },
 }
-const draft = { status: 'ready', answer: '比较两个无人机策略', plans: ['current'], schedules: ['8x3'], drones: ['off', 'lmd'], goal: { metrics: ['lmd'], priority: 'lmd' } }
+const lmd = { layout: 'current', allocation: null, schedule: '8x3', drone: 'lmd' }
+const draft = { status: 'ready', answer: '比较两个策略', plans: ['current', lmd], goal: { metrics: ['lmd'], priority: 'lmd' } }
 
-it('matches a saved request after boundary normalization without depending on its confirmed price or request number', () => {
-  const draft = { ...request, question: ' 比较方案 ', config: { ...request.config, drones: { enable: false } } }
-  const normalized = workspaceAssistantRequestSchema.parse({ ...draft, accepted_points: '2.00', request_id: '11111111-1111-4111-8111-111111111111' })
-  expect(workspaceAssistantRequestIdentity(draft)).toBe(workspaceAssistantRequestIdentity(normalized))
-  expect(() => workspaceAssistantRequestIdentity({ ...draft, question: '' })).not.toThrow()
+it('matches a saved request after normalization without depending on its confirmed price or request number', () => {
+  const input = { ...request, question: ' 比较方案 ', config: { ...request.config, drones: { enable: false } } }
+  const normalized = workspaceAssistantRequestSchema.parse({ ...input, accepted_points: '2.00', request_id: '11111111-1111-4111-8111-111111111111' })
+  expect(workspaceAssistantRequestIdentity(input)).toBe(workspaceAssistantRequestIdentity(normalized))
+  expect(() => workspaceAssistantRequestIdentity({ ...input, question: '' })).not.toThrow()
 })
 
-it('accepts a computable draft and refuses a missing product even when other combinations could run', () => {
-  expect(parseWorkspaceAssistantReply(JSON.stringify(draft), request)).toEqual(draft)
-  expect(parseWorkspaceAssistantReply(JSON.stringify({ ...draft, drones: ['off', 'lmd', 'orundum'] }), request)).toBeNull()
+it('binds each layout to its own shift and drone strategy without generating cross combinations', () => {
+  const reply = parseWorkspaceAssistantReply(JSON.stringify({ ...draft, plans: [
+    { layout: '243', allocation: null, schedule: '8x3', drone: 'lmd' },
+    { layout: '333', allocation: null, schedule: 'rotation', drone: 'off' },
+  ] }), request)
+  expect(reply && 'plans' in reply).toBe(true)
+  if (!reply || !('plans' in reply)) throw new Error('missing draft')
+  const { scenarios } = expandScenarioComparison(request.config, comparisonAssistantFactors(reply, request.config))
+  expect(scenarios.map(({ layout, scheduleStrategy, droneStrategy }) => [layout, scheduleStrategy, droneStrategy]))
+    .toEqual([['243', '8x3', 'lmd'], ['333', 'rotation', 'off']])
 })
 
-it('checks the actual number of unique scenarios instead of the number of proposed labels', () => {
-  expect(parseWorkspaceAssistantReply(JSON.stringify({ ...draft, drones: ['off', 'off'] }), request)).toBeNull()
-  expect(parseWorkspaceAssistantReply(JSON.stringify({ ...draft, plans: [{ layout: '153', allocation: null }, { layout: '243', allocation: null }, { layout: '333', allocation: null }],
-    schedules: ['variable', '8x3'], drones: ['off', 'auto', 'lmd', 'pure_gold', 'battle_record'] }), request)).toBeNull()
+it('keeps the baseline configuration, room levels, custom hours and drone order unchanged', () => {
+  const config = { ...CONFIG_PRESETS['252']!, shift_hours: [12, 6, 6], drones: { enable: true, auto: false, order: 'post', targets: ['LMD', 'Pure Gold'] } }
+  const reply = parseWorkspaceAssistantReply(JSON.stringify(draft), { ...request, config })
+  if (!reply || !('plans' in reply)) throw new Error('missing draft')
+  const { scenarios } = expandScenarioComparison(config, comparisonAssistantFactors(reply, config))
+  expect(scenarios).toHaveLength(2)
+  expect(scenarios[0].config).toEqual(config)
+  expect(scenarios[0].config).not.toBe(config)
+  expect(scenarios[0].shiftHours).toEqual([12, 6, 6])
+  expect(scenarios[0].scheduleStrategy).toBe('current')
+  expect(scenarios[1].config.shift_hours).toEqual([8, 8, 8])
+  expect(scenarios[1].config.drones?.targets).toEqual(['LMD'])
 })
 
-it('uses authoritative current configuration for model context without exposing raw inventory or search controls', () => {
-  const content = workspaceAssistantContent({ ...request, context: { layout: '3-3-3', schedule: 'rotation' },
-    config: { ...request.config, shift_hours: [12, 6, 6], intermediate_inventory: { 'Pure Gold': 987654 }, optimizer_search: { candidate_limit: 12345 } } })
-  expect(JSON.parse(content)).toMatchObject({ context: { layout: '2-4-3', schedule: 'maa', shiftHours: [12, 6, 6] } })
-  expect(content).not.toMatch(/987654|12345|profile/)
+it('changes only the requested drone policy while inheriting custom hours and production rules', () => {
+  const config = { ...request.config, shift_hours: [12, 6, 6], allow_product_rebalance: true, auto_balance_source: 'intermediate_inventory', drones: { enable: false, auto: false, order: 'post', targets: [] } }
+  const reply = parseWorkspaceAssistantReply(JSON.stringify({ ...draft, plans: ['current', { ...lmd, schedule: 'current' }] }), { ...request, config })
+  if (!reply || !('plans' in reply)) throw new Error('missing draft')
+  const expansion = expandScenarioComparison(config, comparisonAssistantFactors(reply, config))
+  const alternative = expansion.scenarios[1].config
+  expect(alternative.shift_hours).toEqual([12, 6, 6])
+  const { desc: _baseDescription, drones: _baseDrones, ...baseSettings } = config
+  const { desc: _description, drones: _drones, ...settings } = alternative
+  expect(settings).toEqual(baseSettings)
+  expect(alternative.drones?.targets).toEqual(['LMD'])
+})
+
+it.each([
+  ['one plan', ['current']],
+  ['duplicates', ['current', 'current']],
+  ['missing target', ['current', { ...lmd, drone: 'orundum' }]],
+  ['invalid production total', ['current', { ...lmd, layout: '243', allocation: { lmd: 0, orundum: 0, pureGold: 0, battleRecord: 0, originiumShard: 0 } }]],
+  ['rotation with drones', ['current', { ...lmd, schedule: 'rotation' }]],
+])('rejects an unusable comparison before charging: %s', (_name, plans) => {
+  expect(parseWorkspaceAssistantReply(JSON.stringify({ ...draft, plans }), request)).toBeNull()
+})
+
+it('can read old saved drafts while rejecting newly generated drafts with global combinations', () => {
+  const old = { ...draft, plans: ['current'], schedules: ['8x3'], drones: ['off', 'lmd'] }
+  expect(workspaceAssistantReplySchema.safeParse(old).success).toBe(true)
+  expect(parseWorkspaceAssistantReply(JSON.stringify(old), request)).toBeNull()
+})
+
+it('sends the model production and shift summaries without inventory or search parameters', () => {
+  const content = JSON.parse(workspaceAssistantContent({ ...request, config: { ...request.config, shift_hours: [12, 6, 6], optimizer_search: { beam: true } } }))
+  expect(content.context.production.trading.lmd).toBe(2)
+  expect(content.context.shiftHours).toEqual([12, 6, 6])
+  expect(content.config).toBeUndefined()
+  expect(JSON.stringify(content)).not.toMatch(/intermediate_inventory|optimizer_search/)
 })

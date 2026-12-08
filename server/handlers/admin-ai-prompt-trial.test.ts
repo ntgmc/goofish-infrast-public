@@ -92,7 +92,7 @@ it('uses the draft with normal reservation and accounting, validates candidate k
 
 it('rejects an uncomputable comparison in prompt trials with the same validation as normal requests', async () => {
   const comparison = { task: 'comparison' as const, profile_id: 'p1', question: '比较两个无人机策略', config: CONFIG_PRESETS['243']!, context: { layout: '2-4-3', schedule: 'maa' as const } }
-  const output = JSON.stringify({ status: 'ready', answer: '比较条件', plans: [{ layout: '243', allocation: { lmd: 0, orundum: 0, pureGold: 0, battleRecord: 0, originiumShard: 0 } }], schedules: ['8x3'], drones: ['auto', 'off'], goal: { metrics: ['lmd'], priority: null } })
+  const output = JSON.stringify({ status: 'ready', answer: '比较条件', plans: ['current', { layout: '243', allocation: { lmd: 0, orundum: 0, pureGold: 0, battleRecord: 0, originiumShard: 0 }, schedule: '8x3', drone: 'off' }], goal: { metrics: ['lmd'], priority: null } })
   mocks.generate.mockResolvedValueOnce({ text: output, outputText: output, cost: 600, costBasis: 'usage', errorCode: null })
   await call({ ...run, sample: comparison, input_hash: hashAiInput(workspaceAssistantContent(comparison)) })
   expect(mocks.settle).toHaveBeenCalledWith(expect.anything(), 'a1', expect.objectContaining({ text: null, cost: 600, errorCode: 'incomplete_output' }))

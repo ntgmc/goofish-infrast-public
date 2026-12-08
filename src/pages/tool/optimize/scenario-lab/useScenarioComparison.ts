@@ -7,7 +7,7 @@ import type {
   CreateScenarioComparisonJobResponse,
   ScenarioComparisonJobSnapshot,
 } from '../../../../lib/optimization-contracts'
-import type { ScenarioComparisonFactors, ScenarioComparisonResult } from '../../../../lib/scenario-comparison'
+import type { ScenarioComparisonFactors, ScenarioCombinationFactors, ScenarioComparisonResult } from '../../../../lib/scenario-comparison'
 import type { IssuedMeteredScheduleQuote } from '../../../../lib/metered-billing'
 import {
   scenarioComparisonFactorsSchema,
@@ -24,7 +24,7 @@ import { comparisonGoalSchema, type ComparisonGoal } from '../../../../lib/works
 
 const RESTORE_SCENARIO_EVENT = 'maa:scenario-lab:restore'
 
-const DEFAULT_FACTORS: ScenarioComparisonFactors = {
+export const DEFAULT_FACTORS: ScenarioCombinationFactors = {
   layouts: [{
     layout: '243',
     plans: [{
@@ -328,6 +328,11 @@ function readSession(profileId: string, allowDisabledDrones: boolean): StoredSce
 function normalizeStoredFactors(value: unknown, allowDisabledDrones: boolean): ScenarioComparisonFactors | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
   const factors = value as Record<string, unknown>
+  if ('variants' in factors) {
+    const parsed = scenarioComparisonFactorsSchema.safeParse(factors)
+    if (!parsed.success || !('variants' in parsed.data)) return null
+    return allowDisabledDrones || parsed.data.variants.every((variant) => variant === 'current' || variant.drone !== 'off') ? parsed.data : null
+  }
   const maaSchedules = Array.isArray(factors.maaSchedules)
     ? factors.maaSchedules.filter((entry) => entry === 'variable' || entry === '8x3')
     : [...DEFAULT_FACTORS.maaSchedules]
@@ -337,7 +342,7 @@ function normalizeStoredFactors(value: unknown, allowDisabledDrones: boolean): S
       ? maaSchedules
       : [...DEFAULT_FACTORS.maaSchedules],
   })
-  if (!parsed.success) return null
+  if (!parsed.success || 'variants' in parsed.data) return null
   if (allowDisabledDrones) return parsed.data
   const droneStrategies = parsed.data.droneStrategies.filter((strategy) => strategy !== 'off')
   return {

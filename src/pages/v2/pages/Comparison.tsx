@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { NextIcon as ArrowRight, RevenueIcon as ChartNoAxesCombined, OperationTimeIcon as Clock3, RestrictedIcon as LockKeyhole, AddIcon as Plus, RemoveIcon as X, TradeoffIcon } from '../../../components/icons'
 import { copy } from '../../../copy'
-import { expandScenarioComparison, getCurrentScenarioProductionPlan, getFixedScenarioProductionPlan, SCENARIO_COMPARISON_MAX_ADDITIONAL_CONFIGS, SCENARIO_DRONE_LABELS, SCENARIO_LAYOUT_LABELS, type ScenarioComparisonFactors, type ScenarioLayout, type ScenarioProductionPlan } from '../../../lib/scenario-comparison'
-import { restoreScenarioComparisonJob, useScenarioComparison } from '../../tool/optimize/scenario-lab/useScenarioComparison'
+import { expandScenarioComparison, getCurrentScenarioProductionPlan, getFixedScenarioProductionPlan, SCENARIO_COMPARISON_MAX_ADDITIONAL_CONFIGS, SCENARIO_DRONE_LABELS, SCENARIO_LAYOUT_LABELS, type ScenarioComparisonFactors, type ScenarioCombinationFactors, type ScenarioLayout, type ScenarioProductionPlan } from '../../../lib/scenario-comparison'
+import { DEFAULT_FACTORS, restoreScenarioComparisonJob, useScenarioComparison } from '../../tool/optimize/scenario-lab/useScenarioComparison'
 import { formatWorkspaceDate } from '../../../lib/workspace-history'
 import { LAYOUTS, SCHEDULES, DRONES, buildPlan, planLabel, planKey } from '../../tool/optimize/scenario-lab/ScenarioFactors'
 import ComparisonResults from './ComparisonResults'
@@ -65,7 +65,7 @@ function ComparisonWorkspace({ workflow: w, onConfig }: { workflow: V2Workflow; 
         </>
       } catch (error) { return <Notice error>{error instanceof Error ? error.message : assistant.failed}</Notice> }
     }} />
-  <section className="v2-experiment-builder"><SectionTitle title={copy.v2.comparison.builderTitle} description={copy.v2.comparison.builderDescription} /><Factors factors={model.factors} config={w.activeConfig} disabled={model.loading} onChange={model.setFactors} />
+  <section className="v2-experiment-builder"><SectionTitle title={'variants' in model.factors ? ui.boundPlans : ui.builderTitle} description={'variants' in model.factors ? ui.boundPlansHelp : ui.builderDescription} /><Factors factors={model.factors} config={w.activeConfig} disabled={model.loading} onChange={model.setFactors} />
     {expansion.value && <ScenarioPreview labels={expansion.value.scenarios.map((scenario) => scenario.label)} />}
     {w.scenarioCouponRequired && <label className="v2-factor-choice">
       <input type="checkbox" checked={useCoupon} disabled={model.loading || couponBalance < 1} onChange={(event) => setUseCoupon(event.currentTarget.checked)} />
@@ -107,7 +107,13 @@ function ScenarioPreview({ labels }: { labels: string[] }) {
   return <details className="v2-goal-preview"><summary>{copy.v2.workspaceAssistant.preview(labels.length)}</summary><ol>{labels.map((label, index) => <li key={index}>{label}</li>)}</ol></details>
 }
 
-function Factors({ factors, config, disabled, onChange }: { factors: ScenarioComparisonFactors; config: LicenseConfig; disabled: boolean; onChange: (next: ScenarioComparisonFactors) => void }) {
+function Factors(props: { factors: ScenarioComparisonFactors; config: LicenseConfig; disabled: boolean; onChange: (next: ScenarioComparisonFactors) => void }) {
+  return 'variants' in props.factors
+    ? <button type="button" className="v2-text-button" disabled={props.disabled} onClick={() => props.onChange(DEFAULT_FACTORS)}>{ui.manualPlans}</button>
+    : <CombinationFactors {...props} factors={props.factors} />
+}
+
+function CombinationFactors({ factors, config, disabled, onChange }: { factors: ScenarioCombinationFactors; config: LicenseConfig; disabled: boolean; onChange: (next: ScenarioComparisonFactors) => void }) {
   const [layoutId, setLayoutId] = useState<ScenarioLayout | 'current'>('243')
   const [orundum, setOrundum] = useState(0)
   const [shard, setShard] = useState(0)

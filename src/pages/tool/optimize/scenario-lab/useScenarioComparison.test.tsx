@@ -135,7 +135,7 @@ describe('useScenarioComparison', () => {
       operators: [],
       config: {} as LicenseConfig,
     }))
-    expect(result.current.factors.maaSchedules).toEqual(['variable', '8x3'])
+    expect(result.current.factors).toMatchObject({ maaSchedules: ['variable', '8x3'] })
   })
 
   it('filters the retired two-shift MAA option from stored sessions', () => {
@@ -149,7 +149,7 @@ describe('useScenarioComparison', () => {
       config: {} as LicenseConfig,
     }))
 
-    expect(result.current.factors.maaSchedules).toEqual(['variable', '8x3'])
+    expect(result.current.factors).toMatchObject({ maaSchedules: ['variable', '8x3'] })
   })
 
   it('clears a corrupted deep session shape and restores safe defaults', () => {

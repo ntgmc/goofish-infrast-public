@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { aiAcceptedPointsSchema } from './ai-credits'
 import { CONFIG_PRESETS, normalizeScheduleMode } from './config'
-import { expandScenarioComparison, getCurrentScenarioProductionPlan, SCENARIO_LAYOUT_COUNTS, type ScenarioComparisonFactors } from './scenario-comparison'
+import { expandScenarioComparison, getCurrentScenarioProductionPlan, SCENARIO_LAYOUT_COUNTS, type ScenarioComparisonFactors, type ScenarioCombinationFactors, type ScenarioVariant } from './scenario-comparison'
 import { licenseConfigSchema } from './workspace-validation'
 import { canonicalJson } from './crypto'
 import type { LicenseConfig } from './types'
@@ -29,13 +29,15 @@ export const comparisonGoalSchema = z.strictObject({
 export type ComparisonGoal = z.infer<typeof comparisonGoalSchema>
 const count = z.number().int().min(0).max(5)
 const comparisonPlan = z.strictObject({
-  layout: z.enum(['153', '243', '252', '252-1', '252-full', '333']),
+  layout: z.enum(['current', '153', '243', '252', '252-1', '252-full', '333']),
   allocation: z.strictObject({ lmd: count, orundum: count, pureGold: count, battleRecord: count, originiumShard: count }).nullable(),
+  schedule: z.enum(['current', 'variable', '8x3', 'rotation']).optional(),
+  drone: z.enum(['current', 'off', 'auto', 'inventory_balance', 'lmd', 'orundum', 'pure_gold', 'battle_record', 'originium_shard']).optional(),
 })
 const comparisonReply = z.discriminatedUnion('status', [
   z.strictObject({ status: z.literal('ready'), answer: z.string().trim().min(1).max(1200), plans: z.array(z.union([z.literal('current'), comparisonPlan])).min(1).max(3),
-    schedules: z.array(z.enum(['variable', '8x3', 'rotation'])).max(3),
-    drones: z.array(z.enum(['off', 'auto', 'inventory_balance', 'lmd', 'orundum', 'pure_gold', 'battle_record', 'originium_shard'])).max(8), goal: comparisonGoalSchema }),
+    schedules: z.array(z.enum(['variable', '8x3', 'rotation'])).max(3).optional(),
+    drones: z.array(z.enum(['off', 'auto', 'inventory_balance', 'lmd', 'orundum', 'pure_gold', 'battle_record', 'originium_shard'])).max(8).optional(), goal: comparisonGoalSchema }),
   z.strictObject({ status: z.enum(['unsupported', 'clarify']), reason: z.string().trim().min(1).max(120) }),
 ])
 
@@ -65,7 +67,9 @@ export function parseWorkspaceAssistantReply(text: string, request: WorkspaceAss
     if (!result.success) return null
     if (result.data.status === 'ready') {
       try {
-        const expansion = expandScenarioComparison(request.config, comparisonAssistantFactors(result.data, request.config))
+        const factors = comparisonAssistantFactors(result.data, request.config)
+        if (!('variants' in factors)) return null
+        const expansion = expandScenarioComparison(request.config, factors)
         if (expansion.scenarios.length < 2 || expansion.skipped.some((item) => item.code === 'missing_product')) return null
       } catch { return null }
     }
@@ -96,9 +100,11 @@ export function workspaceAssistantContent(request: WorkspaceAssistantRequest): s
 }
 
 export function comparisonAssistantFactors(draft: ComparisonDraft, config: LicenseConfig): ScenarioComparisonFactors {
-  const layouts: ScenarioComparisonFactors['layouts'] = []
+  const layouts: ScenarioCombinationFactors['layouts'] = []
+  const variants: ScenarioVariant[] = []
   for (const entry of draft.plans) {
     if (entry === 'current') {
+      variants.push('current')
       if (!layouts.some((row) => row.layout === 'current')) layouts.push({ layout: 'current', plans: [] })
       continue
     }
@@ -107,20 +113,22 @@ export function comparisonAssistantFactors(draft: ComparisonDraft, config: Licen
     const plan = allocation ? {
       trading: { lmd: allocation.lmd, orundum: allocation.orundum },
       manufacturing: { pureGold: allocation.pureGold, battleRecord: allocation.battleRecord, originiumShard: allocation.originiumShard },
-    } : preset ? getCurrentScenarioProductionPlan(preset) : {
+    } : layout === 'current' ? getCurrentScenarioProductionPlan(config) : preset ? getCurrentScenarioProductionPlan(preset) : {
       trading: { lmd: SCENARIO_LAYOUT_COUNTS[layout].trading, orundum: 0 },
       manufacturing: { pureGold: 1, battleRecord: SCENARIO_LAYOUT_COUNTS[layout].manufacturing - 1, originiumShard: 0 },
     }
+    if (entry.schedule && entry.drone) variants.push({ layout, plan: layout === 'current' && allocation === null ? null : plan, schedule: entry.schedule, drone: entry.drone })
     const existing = layouts.find((row) => row.layout === layout)
     if (!existing) layouts.push({ layout, plans: [plan] })
     else if (!existing.plans.some((row) => JSON.stringify(row) === JSON.stringify(plan))) existing.plans.push(plan)
   }
+  if (!draft.schedules && !draft.drones && variants.length === draft.plans.length) return { variants }
   const currentSchedule = normalizeScheduleMode(config.schedule_mode)
-  const schedules = draft.schedules.length ? draft.schedules : [currentSchedule === 'maa' || (draft.drones.length > 0 && currentSchedule === 'rotation') ? '8x3' : currentSchedule] as const
+  const schedules = draft.schedules?.length ? draft.schedules : [currentSchedule === 'maa' || (draft.drones?.length && currentSchedule === 'rotation') ? '8x3' : currentSchedule] as const
   return {
     layouts,
     maaSchedules: [...new Set(schedules)].filter((schedule) => schedule !== 'rotation'),
     includeRotation: schedules.includes('rotation'),
-    droneStrategies: draft.drones.length ? [...new Set(draft.drones)] : ['auto'],
+    droneStrategies: draft.drones?.length ? [...new Set(draft.drones)] : ['auto'],
   }
 }

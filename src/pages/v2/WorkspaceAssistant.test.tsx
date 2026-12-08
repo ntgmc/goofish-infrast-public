@@ -24,7 +24,7 @@ beforeEach(() => {
   mocks.read.mockImplementation(async () => ({ ...state, request: saved }))
   mocks.ask.mockImplementation(async (request: WorkspaceAssistantRequest) => {
     saved = { request_id: request.request_id!, request, status: 'succeeded', error_code: null, created_at: new Date().toISOString(),
-      reply: { status: 'ready', answer: '两个策略', plans: ['current'], schedules: ['8x3'], drones: ['off', 'lmd'], goal: { metrics: ['lmd'], priority: 'lmd' } } }
+      reply: { status: 'ready', answer: '两个策略', plans: ['current', { layout: 'current', allocation: null, schedule: '8x3', drone: 'lmd' }], goal: { metrics: ['lmd'], priority: 'lmd' } } }
     return { state, reply: saved.reply, request: saved }
   })
 })
