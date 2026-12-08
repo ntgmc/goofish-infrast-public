@@ -129,6 +129,7 @@ const scenarioSkipSchema = z.strictObject({
 })
 
 export const scenarioComparisonResultSchema: z.ZodType<ScenarioComparisonResult> = z.object({
+  input: z.object({ config: extensibleLicenseConfigSchema, factors: scenarioComparisonFactorsSchema }).optional(),
   goal: comparisonGoalSchema.optional(),
   kind: z.literal('scenario_comparison'),
   scenarioCount: z.number().int().min(0).max(24),

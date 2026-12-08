@@ -124,6 +124,7 @@ export interface ScenarioComparisonPoint extends ScenarioDefinition {
 }
 
 export interface ScenarioComparisonResult {
+  input?: { config: LicenseConfig; factors: ScenarioComparisonFactors };
   goal?: ComparisonGoal;
   kind: 'scenario_comparison';
   scenarioCount: number;

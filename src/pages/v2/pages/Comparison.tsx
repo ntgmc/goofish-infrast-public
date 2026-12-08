@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { z } from 'zod'
+import { canonicalJson } from '../../../lib/crypto'
+import { normalizeConfig } from '../../../lib/config'
 import { NextIcon as ArrowRight, RevenueIcon as ChartNoAxesCombined, OperationTimeIcon as Clock3, RestrictedIcon as LockKeyhole, AddIcon as Plus, RemoveIcon as X, TradeoffIcon } from '../../../components/icons'
 import { copy } from '../../../copy'
 import { expandScenarioComparison, getCurrentScenarioProductionPlan, getFixedScenarioProductionPlan, SCENARIO_COMPARISON_MAX_ADDITIONAL_CONFIGS, SCENARIO_DRONE_LABELS, SCENARIO_LAYOUT_LABELS, type ScenarioComparisonFactors, type ScenarioCombinationFactors, type ScenarioLayout, type ScenarioProductionPlan } from '../../../lib/scenario-comparison'
@@ -54,6 +56,8 @@ function ComparisonWorkspace({ workflow: w, onConfig }: { workflow: V2Workflow; 
   const historyResults = history?.jobs.filter((job) => job.kind === 'scenario_comparison' && job.status === 'succeeded') ?? []
   const skippedCount = expansion.value?.skipped.reduce((sum, item) => sum + item.count, 0) ?? 0
   const quoteUnavailable = w.scenarioQuoteRequired && (!w.scenarioBillingQuote || w.scenarioBillingQuoteLoading || !w.scenarioBillingQuote.sufficient)
+  const resultInputChanged = model.result?.input && (canonicalJson(model.result.input.factors) !== canonicalJson(model.factors)
+    || canonicalJson(normalizeConfig(model.result.input.config)) !== canonicalJson(normalizeConfig(w.activeConfig)))
   const allowanceUnknown = !w.scenarioQuoteRequired && (!w.inventoryLoaded || Boolean(w.inventoryError) || remaining === undefined)
   return <div className="v2-comparison-workspace space-y-5">
   <WorkspaceAssistant key={JSON.stringify(w.activeConfig)} task="comparison" title={assistant.comparison} userId={w.profile.user_id} profileId={w.profile.id} description={assistant.comparisonHelp} example={assistant.comparisonExample} disabled={model.loading}
@@ -105,7 +109,8 @@ function ComparisonWorkspace({ workflow: w, onConfig }: { workflow: V2Workflow; 
   </section>
   {model.progress && <div className="v2-experiment-progress"><ScheduleProgress progress={model.progress} variant="focus" />{model.canCancel && <button className="v2-button v2-button-secondary" disabled={model.cancelling} onClick={() => { if (window.confirm(text.pages_tool_optimize_ScenarioLabSection_052)) void model.cancel() }}>{model.cancelling ? text.pages_tool_optimize_ScenarioLabSection_053 : text.pages_tool_optimize_ScenarioLabSection_051}</button>}</div>}
   {!model.result && !model.progress && <EmptyState title={copy.v2.comparison.emptyTitle}>{copy.v2.comparison.emptyDescription}</EmptyState>}
-  {model.result && <ComparisonResults key={model.job?.id} result={model.result} goal={model.resultGoal} disabled={w.loading || model.loading || !w.userCanEditConfig} onApply={(config) => { w.handleApplyScenarioConfig(config); onConfig() }} />}
+  {resultInputChanged && <Notice>{ui.previousInput}</Notice>}
+  {model.result && <ComparisonResults key={model.job?.id} currentConfig={w.activeConfig} result={model.result} goal={model.resultGoal} disabled={w.loading || model.loading || !w.userCanEditConfig} onApply={(config) => { w.handleApplyScenarioConfig(config); onConfig() }} />}
   {history && <section className="v2-generation-history" aria-label={ui.historyTitle}>
     <SectionTitle title={ui.historyTitle} description={ui.historyDescription} action={<button type="button" className="v2-button v2-button-secondary" disabled={history.loading || history.refreshing || history.loadingMore} onClick={() => void history.refresh()}>{text.pages_tool_optimize_OptimizationTaskCenter_003}</button>} />
     <Notice error>{history.error}</Notice>

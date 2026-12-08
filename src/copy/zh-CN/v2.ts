@@ -112,6 +112,12 @@ export const v2Copy = {
     chart: '查看等效理智与换班次数图',
     apply: '应用此方案配置',
     applyHelp: '应用后可继续调整配置，点击“重新排班”生成排班。',
+    previousInput: '上方设置与以下结果的计算依据不同，请重新比较以查看修改后的结果。',
+    resultBasis: (version: string) => `以下为已计算方案的结果，使用数据版本 ${version}。`,
+    applyChanges: '应用后的网站配置变化',
+    sameConfig: '与当前网站配置一致。',
+    tradingLevels: '贸易站等级', manufacturingLevels: '制造站等级', defaultLevels: '按布局设置',
+    facilityPositions: '设施位置', currentPositions: '当前网站配置', selectedPositions: '所选方案的位置安排',
   },
   workspaceAssistant: {
     question: '你想完成什么？', asking: '正在整理…', ask: '获取建议', summarize: '提炼重点', loading: '正在读取积分价格与余额…', failed: '助手暂时不可用，请稍后重试。',

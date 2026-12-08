@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { copy } from '../../../copy'
 import { CONFIG_PRESETS } from '../../../lib/config'
 import { expandScenarioComparison, type ScenarioComparisonResult, type ScenarioMetrics } from '../../../lib/scenario-comparison'
@@ -36,6 +36,19 @@ it('uses screening for every row and delta while any successful candidate lacks 
   expect(rows[2]).toHaveTextContent('100')
   expect(table).not.toHaveTextContent('900')
   expect(table).not.toHaveTextContent(text.recommended)
+})
+
+it('shows website configuration changes and only applies the selected saved configuration', () => {
+  const onApply = vi.fn()
+  const data = result(true)
+  const current = { ...CONFIG_PRESETS['243']!, shift_hours: [12, 6, 6], trading_station_levels: [2, 2] }
+  render(<ComparisonResults result={data} currentConfig={current} disabled={false} onApply={onApply} />)
+  expect(screen.getByText(text.applyChanges)).toBeVisible()
+  expect(screen.getByText(/12 \/ 6 \/ 6 → 8 \/ 8 \/ 8/)).toBeVisible()
+  expect(onApply).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: text.apply }))
+  expect(onApply).toHaveBeenCalledOnce()
+  expect(onApply).toHaveBeenCalledWith(data.points[0].config)
 })
 
 it('uses verified results consistently once all candidates are verified and restores the saved goal', () => {
