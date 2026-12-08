@@ -35,7 +35,7 @@ describe('expandScenarioComparison', () => {
     const config = { ...CONFIG_PRESETS['252-1'], facility_layout: ['trading_2', 'manufacture_3', 'power_1'], intermediate_inventory: { 'Pure Gold': 30 } }
     const reply = parseWorkspaceAssistantReply(JSON.stringify({ status: 'ready', answer: '保留当前布局', plans: ['current'],
       schedules: ['8x3'], drones: ['off', 'lmd'], goal: { metrics: ['lmd'], priority: 'lmd' } }),
-    { task: 'comparison', profile_id: 'test', question: '保持布局，比较无人机。', context: { layout: '2-5-2', schedule: 'maa' } })
+    { task: 'comparison', profile_id: 'test', question: '保持布局，比较无人机。', config, context: { layout: '2-5-2', schedule: 'maa' } })
     if (!reply || !('plans' in reply)) throw new Error('Expected a structured comparison')
     const factors = scenarioComparisonFactorsSchema.parse(comparisonAssistantFactors(reply, config))
     const expansion = expandScenarioComparison(config, factors)

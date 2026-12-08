@@ -1,7 +1,8 @@
 import { z } from 'zod'
 import { aiAcceptedPointsSchema } from './ai-credits'
 import { CONFIG_PRESETS, normalizeScheduleMode } from './config'
-import { getCurrentScenarioProductionPlan, SCENARIO_LAYOUT_COUNTS, type ScenarioComparisonFactors } from './scenario-comparison'
+import { expandScenarioComparison, getCurrentScenarioProductionPlan, SCENARIO_LAYOUT_COUNTS, type ScenarioComparisonFactors } from './scenario-comparison'
+import { licenseConfigSchema } from './workspace-validation'
 import type { LicenseConfig } from './types'
 
 const question = z.string().trim().min(1).max(300)
@@ -11,7 +12,7 @@ const profileId = z.string().trim().min(1).max(128)
 export const workspaceAssistantTaskSchema = z.enum(['comparison', 'cultivation', 'changes'])
 
 export const workspaceAssistantRequestSchema = z.discriminatedUnion('task', [
-  z.strictObject({ task: z.literal('comparison'), profile_id: profileId, accepted_points: aiAcceptedPointsSchema, question, context: z.strictObject({
+  z.strictObject({ task: z.literal('comparison'), profile_id: profileId, accepted_points: aiAcceptedPointsSchema, question, config: licenseConfigSchema, context: z.strictObject({
     layout: z.string().regex(/^\d{1,2}-\d{1,2}-\d{1,2}$/).nullable(), schedule: z.enum(['maa', 'variable', 'rotation']),
   }) }),
   z.strictObject({ task: z.enum(['cultivation', 'changes']), profile_id: profileId, accepted_points: aiAcceptedPointsSchema, question, candidates: z.array(candidate).min(1).max(12) })
@@ -54,7 +55,14 @@ export function parseWorkspaceAssistantReply(text: string, request: WorkspaceAss
   try { raw = JSON.parse(json) } catch { return null }
   if (request.task === 'comparison') {
     const result = comparisonReply.safeParse(raw)
-    return result.success ? result.data : null
+    if (!result.success) return null
+    if (result.data.status === 'ready') {
+      try {
+        const expansion = expandScenarioComparison(request.config, comparisonAssistantFactors(result.data, request.config))
+        if (expansion.scenarios.length < 2 || expansion.skipped.some((item) => item.code === 'missing_product')) return null
+      } catch { return null }
+    }
+    return result.data
   }
   const result = selectionReply.safeParse(raw)
   if (!result.success) return null
@@ -64,6 +72,14 @@ export function parseWorkspaceAssistantReply(text: string, request: WorkspaceAss
 
 export function comparisonAssistantContext(config: LicenseConfig) {
   return { layout: /^\d{1,2}-\d{1,2}-\d{1,2}$/.test(config.layout) ? config.layout : null, schedule: normalizeScheduleMode(config.schedule_mode) }
+}
+
+export function workspaceAssistantContent(request: WorkspaceAssistantRequest): string {
+  return JSON.stringify(request.task === 'comparison' ? {
+    question: request.question,
+    context: { ...comparisonAssistantContext(request.config), shiftHours: request.config.shift_hours ?? null,
+      production: getCurrentScenarioProductionPlan(request.config), drones: request.config.drones ?? null },
+  } : { question: request.question, candidates: request.candidates })
 }
 
 export function comparisonAssistantFactors(draft: ComparisonDraft, config: LicenseConfig): ScenarioComparisonFactors {

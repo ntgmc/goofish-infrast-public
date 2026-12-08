@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { AiGenerationResult } from '../../src/lib/ai-usage'
 import { WORKSPACE_ASSISTANT_FEATURES } from '../../src/lib/site-features'
-import { hasWorkspaceAssistantDelivery, parseWorkspaceAssistantReply, workspaceAssistantTaskSchema } from '../../src/lib/workspace-assistant'
+import { hasWorkspaceAssistantDelivery, parseWorkspaceAssistantReply, workspaceAssistantContent, workspaceAssistantTaskSchema } from '../../src/lib/workspace-assistant'
 import { getValidatedJson, RequestInputError } from '../security/request-validation'
 import { requestSchemas } from '../security/request-policy'
 import { generateAiText } from '../schedule-explanation'
@@ -31,7 +31,7 @@ export default async function userWorkspaceAssistantHandler(req: Request): Promi
     if (!authorization.ok) return jsonResponse({ error: authorization.message, code: authorization.code }, authorization.status)
     const config = await getScheduleExplanationConfig(WORKSPACE_ASSISTANT_FEATURES[task.data])
     if (config.accessAllowed === false) return featureAccessDeniedResponse(WORKSPACE_ASSISTANT_FEATURES[task.data])
-    const content = body ? JSON.stringify(body.task === 'comparison' ? { question: body.question, context: body.context } : { question: body.question, candidates: body.candidates }) : ''
+    const content = body ? workspaceAssistantContent(body) : ''
     const prompt = getAiPrompt(task.data, config)
     const input = {
       userId: auth.user.id, profileId: profile.id, resultId: null,

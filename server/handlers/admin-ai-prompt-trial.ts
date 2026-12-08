@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { AiGenerationResult } from '../../src/lib/ai-usage'
 import { aiPromptTrialRequestSchema, type AiPromptSample } from '../../src/lib/ai-prompts'
-import { hasWorkspaceAssistantDelivery, parseWorkspaceAssistantReply } from '../../src/lib/workspace-assistant'
+import { hasWorkspaceAssistantDelivery, parseWorkspaceAssistantReply, workspaceAssistantContent } from '../../src/lib/workspace-assistant'
 import { projectOptimizeResultForCapabilities } from '../../src/lib/optimize-result-projection'
 import { WORKSPACE_ASSISTANT_FEATURES, type ModelFeature } from '../../src/lib/site-features'
 import { aiGenerationContext, hashAiInput } from '../ai-prompts'
@@ -104,7 +104,7 @@ async function prepareSample(userId: string, sample: AiPromptSample) {
   if (!authorization.ok) return jsonResponse({ error: authorization.message, code: authorization.code }, authorization.status)
   const config = await getScheduleExplanationConfig(taskFeature(sample.task))
   if (sample.task !== 'schedule_explanation') return { config, resultId: null,
-    content: JSON.stringify(sample.task === 'comparison' ? { question: sample.question, context: sample.context } : { question: sample.question, candidates: sample.candidates }) }
+    content: workspaceAssistantContent(sample) }
   if (profile.kind === 'depot_value') return jsonResponse({ error: '仓库分析档案没有排班结果。' }, 403)
   const stored = await getProfileOptimizationResult(profile.id, sample.result_id)
   if (!stored) return jsonResponse({ error: '排班结果不存在。' }, 404)

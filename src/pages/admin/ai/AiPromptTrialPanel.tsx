@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { canonicalJson } from '../../../lib/crypto'
+import { CONFIG_PRESETS } from '../../../lib/config'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { copy } from '../../../copy'
 import { aiPromptSampleSchema, type AiPromptPreparedSample, type AiPromptSample, type AiPromptTask, type AiPromptTrial, type AiPromptTrialAccount } from '../../../lib/ai-prompts'
@@ -15,7 +16,7 @@ import AiPromptTrialResult from './AiPromptTrialResult'
 
 const text = copy.aiPrompts
 const requestExamples = {
-  comparison: { question: '比较当前布局下优先龙门币和库存平衡两种方案', context: { layout: '2-4-3', schedule: 'maa' } },
+  comparison: { question: '比较当前布局下优先龙门币和库存平衡两种方案', config: CONFIG_PRESETS['243'], context: { layout: '2-4-3', schedule: 'maa' } },
   cultivation: { question: '优先考虑材料缺口少的候选', candidates: [{ key: 'candidate-1', title: '测试候选一', facts: ['材料尚有缺口，请核对后培养'] }] },
   changes: { question: '提炼需要处理的变化', candidates: [{ key: 'change-1', title: '测试变化一', facts: ['本次刷新后一个培养目标已满足'] }] },
 }

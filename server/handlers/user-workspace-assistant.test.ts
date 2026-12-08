@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import handler from './user-workspace-assistant'
+import { CONFIG_PRESETS } from '../../src/lib/config'
 
 const mocks = vi.hoisted(() => ({ auth: vi.fn(), profile: vi.fn(), authorization: vi.fn(), config: vi.fn(), read: vi.fn(), reserve: vi.fn(), settle: vi.fn(), generate: vi.fn() }))
 vi.mock('./user-auth', () => ({ requireUserSession: mocks.auth, jsonResponse: (value: unknown, status = 200) => Response.json(value, { status }) }))
@@ -69,12 +70,35 @@ it('uses the published task prompt and records its actual fingerprint for new ca
 it.each(['clarify', 'unsupported'])('returns %s without charging points while retaining supplier cost', async (status) => {
   const reply = { status, reason: '请补充需要比较的条件。' }
   mocks.generate.mockResolvedValueOnce(generate(JSON.stringify(reply)))
-  const response = await call({ task: 'comparison', profile_id: 'private-profile', question: '帮我比较', context: { layout: '2-4-3', schedule: 'maa' } })
+  const response = await call({ task: 'comparison', profile_id: 'private-profile', question: '帮我比较', config: CONFIG_PRESETS['243'], context: { layout: '2-4-3', schedule: 'maa' } })
   expect(response.status).toBe(200)
   expect(await response.json()).toMatchObject({ reply })
   expect(mocks.settle).toHaveBeenCalledWith(expect.anything(), 'a1', expect.objectContaining({
     text: null, outputText: JSON.stringify(reply), errorCode: 'no_actionable_result', cost: 700,
   }))
+})
+
+it.each([
+  { plans: [{ layout: '243', allocation: null }], drones: ['auto'] },
+  { plans: [{ layout: '243', allocation: { lmd: 0, orundum: 0, pureGold: 0, battleRecord: 0, originiumShard: 0 } }], drones: ['auto', 'off'] },
+])('rejects an unusable comparison before charging even when the JSON shape is valid: %j', async ({ plans, drones }) => {
+  const reply = { status: 'ready', answer: '比较方案', plans, schedules: ['8x3'], drones, goal: { metrics: ['lmd'], priority: 'lmd' } }
+  mocks.generate.mockResolvedValueOnce(generate(JSON.stringify(reply)))
+  const response = await call({ task: 'comparison', profile_id: 'private-profile', question: '比较方案', config: CONFIG_PRESETS['243'], context: { layout: '2-4-3', schedule: 'maa' } })
+  expect(response.status).toBe(502)
+  expect(mocks.settle).toHaveBeenCalledWith(expect.anything(), 'a1', expect.objectContaining({ text: null, cost: 700, errorCode: 'incomplete_output' }))
+})
+
+it('sends only the comparison context summary and settles a valid expanded draft', async () => {
+  const config = { ...CONFIG_PRESETS['243'], intermediate_inventory: { 'Pure Gold': 12345 }, shift_hours: [12, 6, 6] }
+  mocks.generate.mockResolvedValueOnce(generate(JSON.stringify({ status: 'ready', answer: '比较策略', plans: ['current'], schedules: ['8x3'], drones: ['auto', 'off'], goal: { metrics: ['lmd'], priority: 'lmd' } })))
+  const response = await call({ task: 'comparison', profile_id: 'private-profile', question: '比较策略', config, context: { layout: '2-4-3', schedule: 'maa' } })
+  expect(response.status).toBe(200)
+  const content = mocks.generate.mock.calls[0][0]
+  expect(JSON.parse(content)).toMatchObject({ context: { layout: '2-4-3', shiftHours: [12, 6, 6], production: { trading: { lmd: 2 } } } })
+  expect(content).not.toContain('12345')
+  expect(content).not.toContain('private-profile')
+  expect(mocks.settle).toHaveBeenCalledWith(expect.anything(), 'a1', expect.objectContaining({ text: expect.any(String), errorCode: null }))
 })
 
 it('refunds a valid but empty selection without turning it into a provider failure', async () => {

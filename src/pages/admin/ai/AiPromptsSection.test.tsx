@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { copy } from '../../../copy'
 import type { AdminAiPrompts, AiPromptTrial } from '../../../lib/ai-prompts'
 import { ApiError } from '../../../lib/api-client'
+import { CONFIG_PRESETS } from '../../../lib/config'
 import AiPromptsSection from './AiPromptsSection'
 
 const mocks = vi.hoisted(() => ({ api: vi.fn(), features: vi.fn() }))
@@ -79,7 +80,7 @@ it('updates prepared reports and request JSON automatically without starting pai
   await user.click(screen.getByLabelText(text.tasks.comparison))
   await user.selectOptions(await screen.findByLabelText(text.profile), 'p1')
   await screen.findByText(text.prepared)
-  fireEvent.change(screen.getByLabelText(text.request), { target: { value: JSON.stringify({ question: '使用新的比较问题', context: { layout: '2-5-2', schedule: 'maa' } }) } })
+  fireEvent.change(screen.getByLabelText(text.request), { target: { value: JSON.stringify({ question: '使用新的比较问题', config: CONFIG_PRESETS['252-1'], context: { layout: '2-5-2', schedule: 'maa' } }) } })
   expect(screen.queryByRole('button', { name: text.paid_run(text.run, '1') })).not.toBeInTheDocument()
   await screen.findByText(text.prepared)
   expect(preparations()[preparations().length - 1][1].json.sample).toMatchObject({ question: '使用新的比较问题' })
