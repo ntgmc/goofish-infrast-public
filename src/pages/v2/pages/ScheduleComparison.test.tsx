@@ -116,6 +116,8 @@ it('shows the reported simulation stage and advances from A to B only after A su
   await upload(user, 'after', 'B')
   await user.click(screen.getByRole('button', { name: text.start }))
   expect(await screen.findByText(progress.queued)).toBeVisible()
+  await user.click(screen.getByText(text.importSettings, { selector: 'summary' }))
+  expect(screen.getByRole('button', { name: copy.common.facilityLayoutEdit })).toBeDisabled()
   expect(screen.getByText(text.before, { selector: '[aria-current="step"] > span' })).toBeVisible()
   expect(mocks.submit).toHaveBeenCalledTimes(1)
   await act(async () => { resume() })
@@ -130,6 +132,7 @@ it('shows the reported simulation stage and advances from A to B only after A su
   await act(async () => { finishB({ status: 'succeeded', result: record('B').result }) })
   expect(screen.getByText(text.simulated)).toBeInTheDocument()
   expect(screen.getByRole('region', { name: text.production })).toBeVisible()
+  expect(screen.getByRole('button', { name: copy.common.facilityLayoutEdit })).toBeEnabled()
 })
 
 it('keeps per-file errors local and clears prior results after replacing an input', async () => {

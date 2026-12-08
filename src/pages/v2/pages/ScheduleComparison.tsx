@@ -241,7 +241,7 @@ function ComparisonWorkspace({ userId, profileId, operators, config, workspace }
         <option value="">{manual.currentLayout}</option>{Object.entries(CONFIG_PRESETS).map(([key, value]) => <option key={key} value={key}>{value.desc}</option>)}
       </select></label><Field label={manual.shiftHours} help={manual.shiftHint} value={configuredHours} disabled={busy} onChange={(event) => setShiftHours(event.target.value)} /></div>
       <FacilityLayoutEditor key={JSON.stringify([baseConfig.trading_stations_count, baseConfig.manufacturing_stations_count, baseConfig.trading_station_levels, baseConfig.manufacturing_station_levels])}
-        config={baseConfig} onUpdate={(mutate) => { const next = structuredClone(baseConfig); mutate(next); setConfigDraft(next) }} />
+        config={baseConfig} readOnly={busy} onUpdate={(mutate) => { const next = structuredClone(baseConfig); mutate(next); setConfigDraft(next) }} />
     </details>
     <div className="v2-schedule-comparison-run">
       <button className="v2-button v2-button-primary" disabled={busy || !left || !right || outputs.every(Boolean)} onClick={() => void simulate()}><ScheduleComparisonIcon size={18} aria-hidden="true" />{text.start}</button>
