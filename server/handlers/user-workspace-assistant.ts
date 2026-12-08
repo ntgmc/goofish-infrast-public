@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { AiGenerationResult } from '../../src/lib/ai-usage'
 import { WORKSPACE_ASSISTANT_FEATURES } from '../../src/lib/site-features'
-import { parseWorkspaceAssistantReply, workspaceAssistantTaskSchema } from '../../src/lib/workspace-assistant'
+import { hasWorkspaceAssistantDelivery, parseWorkspaceAssistantReply, workspaceAssistantTaskSchema } from '../../src/lib/workspace-assistant'
 import { getValidatedJson, RequestInputError } from '../security/request-validation'
 import { requestSchemas } from '../security/request-policy'
 import { generateAiText } from '../schedule-explanation'
@@ -54,8 +54,9 @@ export default async function userWorkspaceAssistantHandler(req: Request): Promi
         errorCode: local ? (error.message === 'explanation_disabled' ? 'disabled' : 'input_too_large') : 'provider_error' }
     }
     const reply = generated.text ? parseWorkspaceAssistantReply(generated.text, body) : null
-    await settleScheduleExplanation(input, attemptId, { ...generated, text: reply ? generated.text : null,
-      errorCode: generated.errorCode ?? (reply ? null : 'incomplete_output'), durationMs: Date.now() - started })
+    const delivered = reply && hasWorkspaceAssistantDelivery(reply)
+    await settleScheduleExplanation(input, attemptId, { ...generated, text: delivered ? generated.text : null,
+      errorCode: generated.errorCode ?? (!reply ? 'incomplete_output' : delivered ? null : 'no_actionable_result'), durationMs: Date.now() - started })
     if (!reply) return jsonResponse({ error: '助手未能完成整理，未扣除积分。请缩短描述或稍后重试。', code: 'assistant_invalid_output' }, 502)
     const current = await getScheduleExplanationConfig(WORKSPACE_ASSISTANT_FEATURES[task.data])
     if (current.accessAllowed === false) return featureAccessDeniedResponse(WORKSPACE_ASSISTANT_FEATURES[task.data])

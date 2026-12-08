@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { AiGenerationResult } from '../../src/lib/ai-usage'
 import { aiPromptTrialRequestSchema, type AiPromptSample } from '../../src/lib/ai-prompts'
-import { parseWorkspaceAssistantReply } from '../../src/lib/workspace-assistant'
+import { hasWorkspaceAssistantDelivery, parseWorkspaceAssistantReply } from '../../src/lib/workspace-assistant'
 import { projectOptimizeResultForCapabilities } from '../../src/lib/optimize-result-projection'
 import { WORKSPACE_ASSISTANT_FEATURES, type ModelFeature } from '../../src/lib/site-features'
 import { aiGenerationContext, hashAiInput } from '../ai-prompts'
@@ -78,9 +78,9 @@ export default async function adminAiPromptTrialHandler(req: Request): Promise<R
         providerRequestId: null, errorCode: local ? error.message === 'explanation_disabled' ? 'disabled' : 'input_too_large' : 'provider_error' }
     }
     const reply = body.sample.task !== 'schedule_explanation' && generated.text ? parseWorkspaceAssistantReply(generated.text, body.sample) : null
-    const valid = Boolean(generated.text && (body.sample.task === 'schedule_explanation' || reply))
+    const valid = Boolean(generated.text && (body.sample.task === 'schedule_explanation' || reply && hasWorkspaceAssistantDelivery(reply)))
     await settleScheduleExplanation(input, attemptId, { ...generated, text: valid ? generated.text : null, trialReply: reply,
-      errorCode: generated.errorCode ?? (valid ? null : 'incomplete_output'), durationMs: Date.now() - started })
+      errorCode: generated.errorCode ?? (valid ? null : reply ? 'no_actionable_result' : 'incomplete_output'), durationMs: Date.now() - started })
     return readTrial(auth.user.id, body.request_id)
   } catch (error) {
     if (error instanceof BalanceError) return jsonResponse({ error: error.message, code: error.code }, error.status)

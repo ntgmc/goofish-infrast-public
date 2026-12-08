@@ -24,7 +24,7 @@ export interface AiGenerationAccounting {
   usage: AiTokenUsage | null
   breakdown: AiCostBreakdown | null
   providerRequestId: string | null
-  errorCode: 'provider_error' | 'input_too_large' | 'disabled' | 'incomplete_output' | null
+  errorCode: 'provider_error' | 'input_too_large' | 'disabled' | 'incomplete_output' | 'no_actionable_result' | null
 }
 export interface AiGenerationResult extends AiGenerationAccounting {
   text: string | null

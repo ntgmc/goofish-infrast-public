@@ -66,6 +66,23 @@ it('uses the published task prompt and records its actual fingerprint for new ca
   }) }))
 })
 
+it.each(['clarify', 'unsupported'])('returns %s without charging points while retaining supplier cost', async (status) => {
+  const reply = { status, reason: '请补充需要比较的条件。' }
+  mocks.generate.mockResolvedValueOnce(generate(JSON.stringify(reply)))
+  const response = await call({ task: 'comparison', profile_id: 'private-profile', question: '帮我比较', context: { layout: '2-4-3', schedule: 'maa' } })
+  expect(response.status).toBe(200)
+  expect(await response.json()).toMatchObject({ reply })
+  expect(mocks.settle).toHaveBeenCalledWith(expect.anything(), 'a1', expect.objectContaining({
+    text: null, outputText: JSON.stringify(reply), errorCode: 'no_actionable_result', cost: 700,
+  }))
+})
+
+it('refunds a valid but empty selection without turning it into a provider failure', async () => {
+  mocks.generate.mockResolvedValueOnce(generate('{"keys":[]}'))
+  expect(await (await call()).json()).toMatchObject({ reply: { keys: [] } })
+  expect(mocks.settle).toHaveBeenCalledWith(expect.anything(), 'a1', expect.objectContaining({ text: null, cost: 700, errorCode: 'no_actionable_result' }))
+})
+
 it('sends the intended summary without identifiers and only returns candidate keys from that request', async () => {
   const valid = await call({ ...body, accepted_points: '3.00' })
   expect(mocks.reserve).toHaveBeenCalledWith(expect.objectContaining({ service: 'cultivation', acceptedPoints: '3.00',

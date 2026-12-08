@@ -88,6 +88,14 @@ it('uses the draft with normal reservation and accounting, validates candidate k
   expect(mocks.settle).toHaveBeenLastCalledWith(expect.anything(), 'a1', expect.objectContaining({ text: null, outputText: '{"keys":["unknown"]}', errorCode: 'incomplete_output', cost: 600 }))
 })
 
+it('uses the same delivery rule for an empty trial selection and retains provider expense', async () => {
+  mocks.generate.mockResolvedValueOnce({ text: '{"keys":[]}', outputText: '{"keys":[]}', cost: 600, costBasis: 'usage', errorCode: null })
+  await call(run)
+  expect(mocks.settle).toHaveBeenCalledWith(expect.anything(), 'a1', expect.objectContaining({
+    text: null, outputText: '{"keys":[]}', trialReply: { keys: [] }, cost: 600, errorCode: 'no_actionable_result',
+  }))
+})
+
 it('does not call the provider on replays, unavailable balances, changed input, foreign profiles or revoked feature access', async () => {
   mocks.reserve.mockResolvedValueOnce({ attemptId: null, state })
   expect((await call(run)).status).toBe(200)

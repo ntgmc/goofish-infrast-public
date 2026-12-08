@@ -44,6 +44,10 @@ export type AssistantCandidate = z.infer<typeof candidate>
 
 type ComparisonDraft = Extract<z.infer<typeof comparisonReply>, { status: 'ready' }>
 
+export function hasWorkspaceAssistantDelivery(reply: WorkspaceAssistantReply): boolean {
+  return 'status' in reply ? reply.status === 'ready' : reply.keys.length > 0
+}
+
 export function parseWorkspaceAssistantReply(text: string, request: WorkspaceAssistantRequest): WorkspaceAssistantReply | null {
   const json = text.trim().replace(/^```(?:json)?\s*\n([\s\S]*?)\n```$/i, '$1')
   let raw: unknown
