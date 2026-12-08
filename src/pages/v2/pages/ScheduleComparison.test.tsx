@@ -7,6 +7,7 @@ import { copy } from '../../../copy'
 import { CONFIG_PRESETS, normalizeConfig } from '../../../lib/config'
 import { FACILITY_IDS, getFacilityIds } from '../../../lib/facility-layout'
 import { createBlankManualSchedule } from '../../../lib/manual-schedule-tool'
+import { TaskDraftProvider } from '../../../lib/task-drafts'
 import type { LicenseOperator, UserGameAccount, UserWorkspace, WorkspaceResultHistoryItem } from '../../../lib/types'
 import type { V2Session } from '../OptionsDrawer'
 import ScheduleComparison from './ScheduleComparison'
@@ -51,7 +52,7 @@ function session(overrides: Partial<V2Session> = {}): V2Session {
     ...overrides,
   } as V2Session
 }
-const view = (value = session()) => <MemoryRouter><ScheduleComparison session={value} onOpenProfile={vi.fn()} /></MemoryRouter>
+const view = (value = session()) => <TaskDraftProvider><MemoryRouter><ScheduleComparison session={value} onOpenProfile={vi.fn()} /></MemoryRouter></TaskDraftProvider>
 const selector = (side: 'before' | 'after') => screen.getByLabelText(`${text[side]} · ${text.select}`)
 async function upload(user: ReturnType<typeof userEvent.setup>, side: 'before' | 'after', id: string, content = JSON.stringify(record(id).result)) {
   const file = new File([content], `${id}.json`, { type: 'application/json' })
@@ -60,6 +61,7 @@ async function upload(user: ReturnType<typeof userEvent.setup>, side: 'before' |
 }
 
 beforeEach(() => {
+  sessionStorage.clear()
   vi.resetAllMocks()
   mocks.detail.mockImplementation(async (_profile: string, id: string) => record(id))
   mocks.submit.mockImplementation(async () => ({ job_id: `job-${mocks.submit.mock.calls.length}`, poll_token: 'poll-token' }))
@@ -137,7 +139,7 @@ it('keeps per-file errors local and clears prior results after replacing an inpu
   await upload(user, 'after', 'B')
   await user.click(screen.getByRole('button', { name: text.start }))
   await screen.findByRole('region', { name: text.production })
-  await waitFor(() => expect(screen.getByRole('button', { name: text.start })).toBeEnabled())
+  await waitFor(() => expect(screen.getByRole('button', { name: text.start })).toBeDisabled())
   await upload(user, 'after', 'invalid', '{}')
   expect(await screen.findByText(copy.tools.manualSchedule.importFailed)).toBeVisible()
   expect(screen.getByText('A.json', { selector: 'strong' })).toBeVisible()
@@ -255,7 +257,7 @@ it('discards pending simulation when training changes and does not submit the se
   expect(screen.getByRole('button', { name: text.start })).toBeDisabled()
 })
 
-it('keeps completed A output when B fails and allows retry', async () => {
+it('keeps completed A output and only submits B again after a terminal failure', async () => {
   mocks.snapshot.mockResolvedValueOnce({ status: 'succeeded', result: { ...record('A').result, daily_production: { trading: { LMD: 30_000 } } } })
     .mockResolvedValueOnce({ status: 'failed', error: { message: 'Simulation unavailable' } })
   const user = userEvent.setup()
@@ -267,6 +269,61 @@ it('keeps completed A output when B fails and allows retry', async () => {
   const production = screen.getByRole('region', { name: text.production })
   expect(within(within(production).getByRole('row', { name: /龙门币/ })).getAllByRole('cell').map((cell) => cell.textContent)).toEqual(['30,000', '—', '—', '—'])
   expect(screen.getByRole('button', { name: text.start })).toBeEnabled()
+  const failedKey = mocks.submit.mock.calls[1][2]
+  await user.click(screen.getByRole('button', { name: text.start }))
+  await waitFor(() => expect(screen.getByText(text.simulated)).toBeInTheDocument())
+  expect(mocks.submit).toHaveBeenCalledTimes(3)
+  expect(mocks.submit.mock.calls[2][0].manualSchedule.source.title).toBe('B')
+  expect(mocks.submit.mock.calls[2][2]).not.toBe(failedKey)
+})
+
+it('queries the existing B task after a polling error instead of submitting it again', async () => {
+  mocks.snapshot.mockResolvedValueOnce({ status: 'succeeded', result: record('A').result })
+    .mockRejectedValueOnce(new Error('Status unavailable'))
+  const user = userEvent.setup()
+  render(view())
+  await upload(user, 'before', 'A')
+  await upload(user, 'after', 'B')
+  await user.click(screen.getByRole('button', { name: text.start }))
+  await screen.findByText(`${text.after} · Status unavailable`)
+  await user.click(screen.getByRole('button', { name: text.start }))
+  await screen.findByText(text.simulated)
+  expect(mocks.submit).toHaveBeenCalledTimes(2)
+  expect(mocks.snapshot.mock.calls.map(([id]) => id)).toEqual(['job-1', 'job-2', 'job-2'])
+})
+
+it('keeps the submission identity when an acceptance response is lost', async () => {
+  mocks.submit.mockRejectedValueOnce(new Error('Acceptance lost'))
+  const user = userEvent.setup()
+  render(view())
+  await upload(user, 'before', 'A')
+  await upload(user, 'after', 'B')
+  await user.click(screen.getByRole('button', { name: text.start }))
+  await screen.findByText(`${text.before} · Acceptance lost`)
+  const submissionKey = mocks.submit.mock.calls[0][2]
+  await user.click(screen.getByRole('button', { name: text.start }))
+  await screen.findByText(text.simulated)
+  expect(mocks.submit.mock.calls[1][2]).toBe(submissionKey)
+})
+
+it('retains successful output and an accepted task when switching away from the profile', async () => {
+  let finish!: (value: unknown) => void
+  mocks.snapshot.mockResolvedValueOnce({ status: 'succeeded', result: record('A').result })
+    .mockImplementationOnce(() => new Promise((resolve) => { finish = resolve }))
+  const value = session()
+  const user = userEvent.setup()
+  const { rerender } = render(view(value))
+  await upload(user, 'before', 'A')
+  await upload(user, 'after', 'B')
+  await user.click(screen.getByRole('button', { name: text.start }))
+  await waitFor(() => expect(mocks.snapshot).toHaveBeenCalledTimes(2))
+  rerender(view({ ...value, openingProfileId: 'other' }))
+  await act(async () => { finish({ status: 'succeeded', result: record('B').result }) })
+  rerender(view(value))
+  await user.click(screen.getByRole('button', { name: text.start }))
+  await screen.findByText(text.simulated)
+  expect(mocks.submit).toHaveBeenCalledTimes(2)
+  expect(mocks.snapshot.mock.calls.map(([id]) => id)).toEqual(['job-1', 'job-2', 'job-2'])
 })
 
 it('requires an available advanced profile and owned operators', () => {

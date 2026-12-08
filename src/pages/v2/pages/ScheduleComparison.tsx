@@ -15,11 +15,12 @@ import { compareScheduleOperators, scheduleProductionMetrics, type ScheduleAssig
 import { getOptimizePollRetryDelayMs } from '../../../lib/optimize-poll'
 import { useSiteFeatures } from '../../../lib/site-feature-context'
 import { useTaskDraft } from '../../../lib/task-drafts'
-import type { LicenseConfig, LicenseOperator, OptimizeResult, UserWorkspace } from '../../../lib/types'
+import type { LicenseConfig, LicenseOperator, OptimizeJobAccepted, OptimizeResult, UserWorkspace } from '../../../lib/types'
+import type { CreateOptimizationJobRequest } from '../../../lib/optimization-contracts'
 import { useQueryClient } from '@tanstack/react-query'
 import { fetchCachedResultHistoryDetail } from '../../tool/optimize/result-history-query'
 import { submitOptimizationJob } from '../../tool/optimize/optimization-api'
-import { fetchOptimizeJobSnapshotStatus, isOptimizeJobPollCancelled, isRetryableOptimizePollError, waitForOptimizePoll } from '../../tool/optimize/job-progress'
+import { clearOptimizeSubmissionKey, fetchOptimizeJobSnapshotStatus, getOrCreateOptimizeSubmissionKey, isOptimizeJobPollCancelled, isRetryableOptimizePollError, waitForOptimizePoll } from '../../tool/optimize/job-progress'
 import { useResultHistoryPagination } from '../../tool/optimize/useResultHistoryPagination'
 import type { V2Session } from '../OptionsDrawer'
 import { v2Path } from '../navigation'
@@ -70,7 +71,8 @@ function ComparisonWorkspace({ userId, profileId, operators, config, workspace }
   const inputsKey = canonicalJson({ config, operators })
   const draftKey = `schedule-comparison:${userId}:${profileId}:${inputsKey}`
   const [slots, setSlots] = useTaskDraft<Slot[]>(`${draftKey}:slots`, [{ selection: '' }, { selection: '' }])
-  const [outputs, setOutputs] = useState<(OptimizeResult | null)[]>([null, null])
+  const [outputs, setOutputs] = useTaskDraft<(OptimizeResult | null)[]>(`${draftKey}:outputs`, [null, null])
+  const [jobs, setJobs] = useTaskDraft<(OptimizeJobAccepted | null)[]>(`${draftKey}:jobs`, [null, null])
   const [progress, setProgress] = useState<{ side: number; stage: ScheduleSimulationStage } | null>(null)
   const busy = progress !== null
   const [error, setError] = useState<string | null>(null)
@@ -91,7 +93,6 @@ function ComparisonWorkspace({ userId, profileId, operators, config, workspace }
 
   useEffect(() => {
     setSlots((current) => current.map((slot) => ({ ...slot, loading: false })))
-    setOutputs([null, null])
     setProgress(null)
     setError(null)
     simulationLock.current = false
@@ -107,7 +108,8 @@ function ComparisonWorkspace({ userId, profileId, operators, config, workspace }
     requests.current[index] = controller
     const current = () => !controller.signal.aborted && currentInputs.current === inputsKey
     setSlots((current) => current.map((slot, side) => side === index ? { selection, loading: true } : slot))
-    setOutputs([null, null])
+    setOutputs((current) => current.map((output, side) => side === index ? null : output))
+    setJobs((current) => current.map((job, side) => side === index ? null : job))
     setError(null)
     try {
       let source: OptimizeResult
@@ -141,18 +143,22 @@ function ComparisonWorkspace({ userId, profileId, operators, config, workspace }
     const run = ++simulationRun.current
     const isCancelled = () => simulationRun.current !== run || currentInputs.current !== inputsKey
     setError(null)
-    setOutputs([null, null])
     let index = 0
     try {
-      for (const choice of [left, right]) {
+      for (; index < 2; index += 1) {
         const side = index
+        if (outputs[side]) continue
+        const choice = [left, right][side]
+        const storageKey = `${draftKey}:side:${side}`
         const report = (stage: ScheduleSimulationStage) => setProgress((current) => current?.side === side && current.stage === stage ? current : { side, stage })
         report('submitting')
-        const accepted = await submitOptimizationJob({
+        const payload: CreateOptimizationJobRequest = {
           kind: 'schedule', identity: { type: 'profile', profileId }, operators, config: choice.config,
           includeUpgradeSuggestions: false, manualSchedule: { source: choice.source, plans: createManualPlans(choice.source), purpose: 'comparison' },
-        }, text.failed)
+        }
+        const accepted = jobs[side] ?? await submitOptimizationJob(payload, text.failed, getOrCreateOptimizeSubmissionKey(storageKey, payload))
         if (isCancelled()) return
+        setJobs((current) => current.map((job, i) => i === side ? accepted : job))
         report(scheduleSimulationStage(accepted))
         let failures = 0
         while (!isCancelled()) {
@@ -164,7 +170,11 @@ function ComparisonWorkspace({ userId, profileId, operators, config, workspace }
               setOutputs((current) => current.map((output, i) => i === side ? job.result : output))
               break
             }
-            if (job.status !== 'queued' && job.status !== 'running') throw new Error(job.error.message)
+            if (job.status !== 'queued' && job.status !== 'running') {
+              clearOptimizeSubmissionKey(storageKey)
+              setJobs((current) => current.map((entry, i) => i === side ? null : entry))
+              throw new Error(job.error.message)
+            }
             report(scheduleSimulationStage(job))
             await waitForOptimizePoll(job.pollAfterMs ?? 1000, isCancelled)
           } catch (cause) {
@@ -175,7 +185,6 @@ function ComparisonWorkspace({ userId, profileId, operators, config, workspace }
           }
         }
         if (isCancelled()) return
-        index += 1
       }
     } catch (cause) {
       if (!isCancelled() && !isOptimizeJobPollCancelled(cause)) setError(text.progress(sides[index], cause instanceof Error ? cause.message : text.failed))
@@ -221,12 +230,12 @@ function ComparisonWorkspace({ userId, profileId, operators, config, workspace }
         config={baseConfig} onUpdate={(mutate) => { const next = structuredClone(baseConfig); mutate(next); setConfigDraft(next) }} />
     </details>
     <div className="v2-schedule-comparison-run">
-      <button className="v2-button v2-button-primary" disabled={busy || !left || !right} onClick={() => void simulate()}><ScheduleComparisonIcon size={18} aria-hidden="true" />{text.start}</button>
+      <button className="v2-button v2-button-primary" disabled={busy || !left || !right || outputs.every(Boolean)} onClick={() => void simulate()}><ScheduleComparisonIcon size={18} aria-hidden="true" />{text.start}</button>
       {progress && <ScheduleSimulationProgress stage={progress.stage} side={progress.side} steps={sides.map((label, index) => ({ label, complete: Boolean(outputs[index]) }))} />}
       <p className="sr-only" role="status">{!busy && outputs.every(Boolean) ? text.simulated : ''}</p>
     </div>
     <Notice error>{error}</Notice>
-    {!busy && outputs.some(Boolean) && <ProductionComparison outputs={outputs} names={[left?.name ?? '', right?.name ?? '']} />}
+    {!busy && left && right && outputs.some(Boolean) && <ProductionComparison outputs={outputs} names={[left?.name ?? '', right?.name ?? '']} />}
     {differences && <OperatorComparison differences={differences} operators={operators} />}
   </>
 }
