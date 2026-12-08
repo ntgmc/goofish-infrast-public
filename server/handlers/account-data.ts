@@ -107,6 +107,7 @@ async function exportData(userId: string): Promise<Response> {
     aiExplanations,
     aiUsage,
     aiPromptTrials,
+    aiWorkspaceRequests,
   ] = await Promise.all([
     getUserById(userId),
     listProfileWorkspaces(profileIds),
@@ -272,6 +273,8 @@ async function exportData(userId: string): Promise<Response> {
     query('select id, status, credit_service, points_amount::text, created_at from ai_schedule_usage where user_id = $1 order by created_at', [userId]),
     query(`select trial.profile_id, trial.result_id, trial.task, trial.response_json, usage.status, usage.created_at
       from ai_prompt_trials trial join ai_schedule_usage usage on usage.id = trial.attempt_id where trial.user_id = $1 order by usage.created_at`, [userId]),
+    query(`select request.profile_id, request.task, request.request_json, request.reply_json, usage.status, usage.created_at
+      from ai_workspace_requests request join ai_schedule_usage usage on usage.id = request.attempt_id where request.user_id = $1 order by usage.created_at`, [userId]),
   ])
 
   const safeProfiles = profiles.map((profile) => {
@@ -314,6 +317,7 @@ async function exportData(userId: string): Promise<Response> {
     ai_schedule_explanations: aiExplanations.rows,
     ai_schedule_usage: aiUsage.rows,
     ai_prompt_trials: aiPromptTrials.rows,
+    ai_workspace_requests: aiWorkspaceRequests.rows,
     legacy_workspace: legacyWorkspace.rows[0]?.record_json ?? null,
     usage_events: usage.rows.map((row) => row.record_json),
     optimize_jobs: jobs.rows,

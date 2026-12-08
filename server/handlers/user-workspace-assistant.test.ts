@@ -2,17 +2,18 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import handler from './user-workspace-assistant'
 import { CONFIG_PRESETS } from '../../src/lib/config'
 
-const mocks = vi.hoisted(() => ({ auth: vi.fn(), profile: vi.fn(), authorization: vi.fn(), config: vi.fn(), read: vi.fn(), reserve: vi.fn(), settle: vi.fn(), generate: vi.fn() }))
+const mocks = vi.hoisted(() => ({ auth: vi.fn(), profile: vi.fn(), authorization: vi.fn(), config: vi.fn(), read: vi.fn(), reserve: vi.fn(), settle: vi.fn(), generate: vi.fn(), saved: vi.fn() }))
 vi.mock('./user-auth', () => ({ requireUserSession: mocks.auth, jsonResponse: (value: unknown, status = 200) => Response.json(value, { status }) }))
 vi.mock('./profile-authorization', () => ({ resolveProfileAuthorization: mocks.authorization }))
 vi.mock('../storage/user-store', () => ({ getProfileForUser: mocks.profile }))
 vi.mock('../storage/ai-settings-store', () => ({ getScheduleExplanationConfig: mocks.config }))
-vi.mock('../storage/schedule-explanation-store', () => ({ readScheduleExplanation: mocks.read, reserveScheduleExplanation: mocks.reserve, settleScheduleExplanation: mocks.settle }))
+vi.mock('../storage/schedule-explanation-store', async (original) => ({ ...await original<object>(), readScheduleExplanation: mocks.read, reserveScheduleExplanation: mocks.reserve, settleScheduleExplanation: mocks.settle }))
+vi.mock('../storage/workspace-assistant-store', () => ({ readWorkspaceAssistantRequest: mocks.saved }))
 vi.mock('../schedule-explanation', () => ({ generateAiText: mocks.generate }))
 
 const state = { explanation: null, pending: false, available: true, reason: null, credits: { service: 'cultivation', price: '3.00', charge: '3.00', available: '5.00' }, provider: '测试供应商' }
 const body = { task: 'cultivation', profile_id: 'private-profile', question: '哪项最容易备齐？', candidates: [{ key: 'candidate-1', title: '练度目标', facts: ['缺两类材料'] }] }
-const call = (value: unknown = body) => handler(new Request('https://site.test/api/user/workspace-assistant', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://site.test' }, body: JSON.stringify(value) }))
+const call = (value: unknown = body) => handler(new Request('https://site.test/api/user/workspace-assistant', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://site.test' }, body: JSON.stringify({ request_id: '11111111-1111-4111-8111-111111111111', ...value as object }) }))
 const generate = (text: string) => ({ text, outputText: text, cost: 700, costBasis: 'usage', usage: null, breakdown: null, errorCode: null, providerRequestId: 'req-1' })
 
 beforeEach(() => {
@@ -22,6 +23,7 @@ beforeEach(() => {
   mocks.authorization.mockResolvedValue({ ok: true })
   mocks.config.mockResolvedValue({ enabled: true, reservation: 900, provider: '测试供应商' })
   mocks.read.mockResolvedValue(state)
+  mocks.saved.mockResolvedValue(null)
   mocks.reserve.mockResolvedValue({ state, attemptId: 'a1' })
   mocks.generate.mockResolvedValue(generate('{"keys":["candidate-1"]}'))
 })
@@ -37,7 +39,7 @@ it('checks ownership, request shape and points availability before sending anyth
   expect((await call({ ...body, candidates: [...body.candidates, ...body.candidates] })).status).toBe(400)
   expect(mocks.reserve).not.toHaveBeenCalled()
   const availability = await handler(new Request('https://site.test/api/user/workspace-assistant?profile_id=private-profile&task=cultivation'))
-  expect(await availability.json()).toEqual(state)
+  expect(await availability.json()).toEqual({ ...state, request: null })
   expect(mocks.reserve).not.toHaveBeenCalled()
   mocks.reserve.mockResolvedValueOnce({ state: { ...state, available: false, reason: 'balance' }, attemptId: null })
   expect(await (await call()).json()).toMatchObject({ reply: null, state: { reason: 'balance' } })
@@ -50,12 +52,27 @@ it('checks the requested task on reads and blocks disabled tasks before reservin
   mocks.read.mockImplementation(async ({ config }) => config.enabled ? state : disabled)
   const read = (task: string) => handler(new Request(`https://site.test/api/user/workspace-assistant?profile_id=private-profile&task=${task}`))
   expect((await read('unknown')).status).toBe(400)
-  expect(await (await read('comparison')).json()).toEqual(disabled)
-  expect(await (await read('changes')).json()).toEqual(state)
+  expect(await (await read('comparison')).json()).toEqual({ ...disabled, request: null })
+  expect(await (await read('changes')).json()).toEqual({ ...state, request: null })
   expect(await (await call()).json()).toEqual({ reply: null, state: disabled })
   expect(mocks.config.mock.calls.map(([feature]) => feature)).toEqual(['ai_goal_comparison', 'ai_change_summary', 'ai_cultivation_advisor'])
   expect(mocks.reserve).not.toHaveBeenCalled()
   expect(mocks.generate).not.toHaveBeenCalled()
+})
+
+it('restores and replays the stored response without another model call and checks access before returning it', async () => {
+  const saved = { request_id: '11111111-1111-4111-8111-111111111111', request: body, reply: { keys: ['candidate-1'] }, status: 'succeeded' }
+  mocks.saved.mockResolvedValue(saved)
+  mocks.reserve.mockResolvedValue({ state, attemptId: null })
+  expect(await (await call()).json()).toMatchObject({ reply: saved.reply, request: saved })
+  expect(mocks.generate).not.toHaveBeenCalled()
+  const read = () => handler(new Request(`https://site.test/api/user/workspace-assistant?profile_id=private-profile&task=cultivation&request_id=${saved.request_id}`))
+  expect(await (await read()).json()).toMatchObject({ request: saved })
+  expect(mocks.saved).toHaveBeenCalledWith('private-user', 'private-profile', 'cultivation', saved.request_id)
+  mocks.saved.mockClear()
+  mocks.config.mockResolvedValueOnce({ enabled: true, accessAllowed: false })
+  expect((await read()).status).toBe(403)
+  expect(mocks.saved).not.toHaveBeenCalled()
 })
 
 it('uses the published task prompt and records its actual fingerprint for new calls', async () => {

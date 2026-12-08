@@ -13,6 +13,7 @@ export const PERSONAL_DATA_EXPORT_COVERAGE = {
   ai_schedule_explanations: { disposition: 'export', field: 'ai_schedule_explanations' },
   ai_schedule_usage: { disposition: 'export', field: 'ai_schedule_usage' },
   ai_prompt_trials: { disposition: 'export', field: 'ai_prompt_trials' },
+  ai_workspace_requests: { disposition: 'export', field: 'ai_workspace_requests' },
   ai_call_diagnostics: { disposition: 'exclude', reason: '失败模型调用的提示词和原始输入输出用于后台排障，随账号、档案或关联报告删除而清理。' },
   user_workspaces: { disposition: 'export', field: 'legacy_workspace' },
   usage_events: { disposition: 'export', field: 'usage_events' },

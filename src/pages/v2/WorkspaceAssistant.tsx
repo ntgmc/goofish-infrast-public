@@ -7,7 +7,7 @@ import { formatPoints } from '../../lib/balance-contracts'
 import { askWorkspaceAssistant, readWorkspaceAssistant } from '../../lib/workspace-assistant-client'
 import { useSiteFeatures } from '../../lib/site-feature-context'
 import { WORKSPACE_ASSISTANT_FEATURES } from '../../lib/site-features'
-import type { WorkspaceAssistantReply, WorkspaceAssistantRequest } from '../../lib/workspace-assistant'
+import { hasWorkspaceAssistantDelivery, workspaceAssistantRequestIdentity, workspaceAssistantRequestSchema, type WorkspaceAssistantReply, type WorkspaceAssistantRequest } from '../../lib/workspace-assistant'
 import { Notice } from './components/WorkspaceUI'
 import './workspace-assistant.css'
 
@@ -23,7 +23,6 @@ type Props = {
   fixedQuestion?: string
   visible?: boolean
   disabled?: boolean
-  revision?: string
   renderControls?: (busy: boolean) => ReactNode
   buildRequest: (question: string) => WorkspaceAssistantRequest
   renderReply: (reply: WorkspaceAssistantReply) => ReactNode
@@ -45,21 +44,29 @@ function AssistantTitle({ title, description }: { title: string; description?: s
   return <><span className="v2-assistant-icon"><GenerateIcon size={18} aria-hidden="true" /></span><span className="v2-assistant-title"><strong>{title}</strong>{description && <small>{description}</small>}</span></>
 }
 
-function AssistantPanel({ task, title, userId, profileId, description, example, fixedQuestion, visible, disabled, revision, renderControls, buildRequest, renderReply }: Props) {
+function AssistantPanel({ task, title, userId, profileId, description, example, fixedQuestion, visible, disabled, renderControls, buildRequest, renderReply }: Props) {
   const id = useId()
   const resolveHref = useInternalHref()
   const client = useQueryClient()
-  const [open, setOpen] = useState(false)
-  const [question, setQuestion] = useState('')
-  const [response, setResponse] = useState<{ reply: WorkspaceAssistantReply; revision?: string } | null>(null)
-  const reply = response?.revision === revision ? response?.reply : null
+  const storageKey = `workspace-assistant-request:${userId}:${profileId}:${task}`
+  const [submission, setSubmission] = useState<WorkspaceAssistantRequest | null>(() => {
+    try { return workspaceAssistantRequestSchema.parse(JSON.parse(sessionStorage.getItem(storageKey) ?? 'null')) } catch { return null }
+  })
+  const [open, setOpen] = useState(Boolean(submission))
+  const [question, setQuestion] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
+  const [posting, setPosting] = useState(false)
   const request = useRef<AbortController | null>(null)
-  const queryKey = ['user', userId, profileId, 'workspace-assistant', task] as const
-  const availability = useQuery({ queryKey, enabled: fixedQuestion ? visible !== false : open, queryFn: ({ signal }) => readWorkspaceAssistant(profileId, task, signal) })
+  const queryKey = ['user', userId, profileId, 'workspace-assistant', task, submission?.request_id ?? null] as const
+  const availability = useQuery({ queryKey, enabled: fixedQuestion ? visible !== false : open,
+    queryFn: ({ signal }) => readWorkspaceAssistant(profileId, task, signal, submission?.request_id), staleTime: 0, refetchOnWindowFocus: 'always',
+    refetchInterval: (query) => query.state.data?.request?.status === 'pending' ? 1500 : false })
   const state = availability.data
-  const input = fixedQuestion ?? question.trim()
+  const saved = state?.request
+  const input = fixedQuestion ?? (question ?? saved?.request.question ?? submission?.question ?? '').trim()
+  const matches = saved && workspaceAssistantRequestIdentity(buildRequest(input)) === workspaceAssistantRequestIdentity(saved.request)
+  const reply = matches ? saved?.reply : null
+  const busy = posting || saved?.status === 'pending'
   useEffect(() => () => request.current?.abort(), [])
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -67,21 +74,26 @@ function AssistantPanel({ task, title, userId, profileId, description, example, 
     if (!state?.available || !input || disabled || request.current) return
     const controller = new AbortController()
     request.current = controller
-    setBusy(true)
+    setPosting(true)
     setError(null)
-    setResponse(null)
+    const draft = buildRequest(input)
+    const body = { ...draft, request_id: !saved && submission && workspaceAssistantRequestIdentity(submission) === workspaceAssistantRequestIdentity(draft)
+      ? submission.request_id ?? crypto.randomUUID() : crypto.randomUUID(), accepted_points: state.credits.charge ?? '0.00' }
+    setSubmission(body)
+    try { sessionStorage.setItem(storageKey, JSON.stringify(body)) } catch { /* The server still saves the request. */ }
     try {
-      const result = await askWorkspaceAssistant({ ...buildRequest(input), accepted_points: state.credits.charge ?? '0.00' }, controller.signal)
+      const result = await askWorkspaceAssistant(body, controller.signal)
       if (!controller.signal.aborted) {
-        if (result.reply) setResponse({ reply: result.reply, revision })
-        client.setQueryData(queryKey, result.state)
+        const key = ['user', userId, profileId, 'workspace-assistant', task, body.request_id]
+        await client.cancelQueries({ queryKey: key, exact: true })
+        if (!controller.signal.aborted) client.setQueryData(key, { ...result.state, request: result.request })
       }
     } catch (caught) {
-      if (!controller.signal.aborted) setError(caught instanceof Error ? caught.message : text.failed)
+      if (!controller.signal.aborted) setError(`${caught instanceof Error ? caught.message : text.failed} ${text.recovering}`)
     } finally {
       if (!controller.signal.aborted) {
         request.current = null
-        setBusy(false)
+        setPosting(false)
         void client.invalidateQueries({ predicate: ({ queryKey: key }) => key[0] === 'user' && key[1] === userId && ['workspace-assistant', 'schedule-explanation', 'balance'].includes(String(key[3])) })
       }
     }
@@ -94,15 +106,15 @@ function AssistantPanel({ task, title, userId, profileId, description, example, 
   const content = <div className="v2-workspace-assistant-body">
     {renderControls?.(busy)}
     <form className="v2-workspace-assistant-form" onSubmit={submit} aria-describedby={id}>
-      {!fixedQuestion && <label className="v2-field"><span>{text.question}</span><textarea className="v2-input" rows={2} maxLength={300} required value={question} placeholder={example} disabled={busy} onChange={(event) => { setQuestion(event.currentTarget.value); setResponse(null); setError(null) }} /></label>}
+      {!fixedQuestion && <div className="v2-field"><span><label htmlFor={`${id}-question`}>{text.question}</label></span><textarea id={`${id}-question`} className="v2-input" rows={2} maxLength={300} required value={question ?? saved?.request.question ?? submission?.question ?? ''} placeholder={example} disabled={busy} onChange={(event) => { setQuestion(event.currentTarget.value); setError(null) }} /></div>}
       <div className="v2-assistant-footer">
         <div id={id} className="v2-workspace-assistant-status" aria-live="polite">
           {availability.isLoading ? <p>{text.loading}</p> : availability.isError ? <p>{text.failed}</p> : <>
-            {reason && <p>{text.unavailable[reason]}</p>}
+            {reason && !(reason === 'busy' && saved?.status === 'pending') && <p>{text.unavailable[reason]}</p>}
             {state?.credits.price && <p>{text.pointsAvailable(formatPoints(state.credits.available))}</p>}
             {state?.available && state.provider && <p className="v2-assistant-disclosure">{fixedQuestion ? text.summaryDisclosure(state.provider) : text.disclosure(state.provider)}</p>}
           </>}
-          {(availability.isError || reason === 'busy' || reason === 'pricing_changed' || showBalance) && <div className="v2-assistant-recovery">
+          {(availability.isError || (reason === 'busy' && saved?.status !== 'pending') || reason === 'pricing_changed' || showBalance) && <div className="v2-assistant-recovery">
             <button type="button" className="v2-text-button" onClick={() => void availability.refetch()}>{copy.v2.retry}</button>
             {showBalance && <a className="v2-text-button" href={resolveHref('/tool/balance')}>{copy.balance.go_to_points}</a>}
           </div>}
@@ -112,13 +124,16 @@ function AssistantPanel({ task, title, userId, profileId, description, example, 
         </button>
       </div>
     </form>
-    <Notice error>{error}</Notice>
-    {reply && <div className="v2-workspace-assistant-result" aria-live="polite">{renderReply(reply)}</div>}
+    {(!saved || saved.status === 'pending') && <Notice error>{error}</Notice>}
+    {saved?.status === 'pending' && <p role="status">{text.asking}</p>}
+    {saved?.status === 'failed' && !saved.reply && <Notice error>{text.failedNoCharge}</Notice>}
+    {saved?.reply && !matches && question === null && <Notice>{text.contextChanged}</Notice>}
+    {reply && <div className="v2-workspace-assistant-result" aria-live="polite">{renderReply(reply)}{!hasWorkspaceAssistantDelivery(reply) && <p>{text.noCharge}</p>}</div>}
   </div>
   const heading = <AssistantTitle title={title} description={description} />
   return fixedQuestion ? <section className="v2-workspace-assistant v2-assistant-inline" aria-label={title}>
     <header className="v2-assistant-heading">{heading}</header>{content}
-  </section> : <details className="v2-workspace-assistant" onToggle={(event) => setOpen(event.currentTarget.open)}>
+  </section> : <details className="v2-workspace-assistant" open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
     <summary className="v2-assistant-heading">{heading}<ExpandIcon className="v2-assistant-chevron" size={16} aria-hidden="true" /></summary>{content}
   </details>
 }

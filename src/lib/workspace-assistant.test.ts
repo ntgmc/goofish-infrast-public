@@ -1,12 +1,19 @@
 import { expect, it } from 'vitest'
 import { CONFIG_PRESETS } from './config'
-import { parseWorkspaceAssistantReply, workspaceAssistantContent, type WorkspaceAssistantRequest } from './workspace-assistant'
+import { parseWorkspaceAssistantReply, workspaceAssistantContent, workspaceAssistantRequestIdentity, workspaceAssistantRequestSchema, type WorkspaceAssistantRequest } from './workspace-assistant'
 
 const request: Extract<WorkspaceAssistantRequest, { task: 'comparison' }> = {
   task: 'comparison', profile_id: 'profile', question: '比较无人机方案', config: CONFIG_PRESETS['243']!,
   context: { layout: '2-4-3', schedule: 'maa' },
 }
 const draft = { status: 'ready', answer: '比较两个无人机策略', plans: ['current'], schedules: ['8x3'], drones: ['off', 'lmd'], goal: { metrics: ['lmd'], priority: 'lmd' } }
+
+it('matches a saved request after boundary normalization without depending on its confirmed price or request number', () => {
+  const draft = { ...request, question: ' 比较方案 ', config: { ...request.config, drones: { enable: false } } }
+  const normalized = workspaceAssistantRequestSchema.parse({ ...draft, accepted_points: '2.00', request_id: '11111111-1111-4111-8111-111111111111' })
+  expect(workspaceAssistantRequestIdentity(draft)).toBe(workspaceAssistantRequestIdentity(normalized))
+  expect(() => workspaceAssistantRequestIdentity({ ...draft, question: '' })).not.toThrow()
+})
 
 it('accepts a computable draft and refuses a missing product even when other combinations could run', () => {
   expect(parseWorkspaceAssistantReply(JSON.stringify(draft), request)).toEqual(draft)

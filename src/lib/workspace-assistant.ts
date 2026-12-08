@@ -3,6 +3,7 @@ import { aiAcceptedPointsSchema } from './ai-credits'
 import { CONFIG_PRESETS, normalizeScheduleMode } from './config'
 import { expandScenarioComparison, getCurrentScenarioProductionPlan, SCENARIO_LAYOUT_COUNTS, type ScenarioComparisonFactors } from './scenario-comparison'
 import { licenseConfigSchema } from './workspace-validation'
+import { canonicalJson } from './crypto'
 import type { LicenseConfig } from './types'
 
 const question = z.string().trim().min(1).max(300)
@@ -12,10 +13,10 @@ const profileId = z.string().trim().min(1).max(128)
 export const workspaceAssistantTaskSchema = z.enum(['comparison', 'cultivation', 'changes'])
 
 export const workspaceAssistantRequestSchema = z.discriminatedUnion('task', [
-  z.strictObject({ task: z.literal('comparison'), profile_id: profileId, accepted_points: aiAcceptedPointsSchema, question, config: licenseConfigSchema, context: z.strictObject({
+  z.strictObject({ task: z.literal('comparison'), profile_id: profileId, accepted_points: aiAcceptedPointsSchema, request_id: z.uuid().optional(), question, config: licenseConfigSchema, context: z.strictObject({
     layout: z.string().regex(/^\d{1,2}-\d{1,2}-\d{1,2}$/).nullable(), schedule: z.enum(['maa', 'variable', 'rotation']),
   }) }),
-  z.strictObject({ task: z.enum(['cultivation', 'changes']), profile_id: profileId, accepted_points: aiAcceptedPointsSchema, question, candidates: z.array(candidate).min(1).max(12) })
+  z.strictObject({ task: z.enum(['cultivation', 'changes']), profile_id: profileId, accepted_points: aiAcceptedPointsSchema, request_id: z.uuid().optional(), question, candidates: z.array(candidate).min(1).max(12) })
     .refine(({ candidates }) => new Set(candidates.map(({ key }) => key)).size === candidates.length),
 ])
 
@@ -42,6 +43,12 @@ const selectionReply = z.strictObject({ keys: z.array(candidateKey).max(3) })
 export const workspaceAssistantReplySchema = z.union([comparisonReply, selectionReply])
 export type WorkspaceAssistantReply = z.infer<typeof workspaceAssistantReplySchema>
 export type AssistantCandidate = z.infer<typeof candidate>
+
+export const savedWorkspaceAssistantRequestSchema = z.object({
+  request_id: z.uuid(), request: workspaceAssistantRequestSchema, reply: workspaceAssistantReplySchema.nullable(),
+  status: z.enum(['pending', 'succeeded', 'failed']), error_code: z.string().nullable(), created_at: z.string(),
+})
+export type SavedWorkspaceAssistantRequest = z.infer<typeof savedWorkspaceAssistantRequestSchema>
 
 type ComparisonDraft = Extract<z.infer<typeof comparisonReply>, { status: 'ready' }>
 
@@ -72,6 +79,12 @@ export function parseWorkspaceAssistantReply(text: string, request: WorkspaceAss
 
 export function comparisonAssistantContext(config: LicenseConfig) {
   return { layout: /^\d{1,2}-\d{1,2}-\d{1,2}$/.test(config.layout) ? config.layout : null, schedule: normalizeScheduleMode(config.schedule_mode) }
+}
+
+export function workspaceAssistantRequestIdentity(request: z.input<typeof workspaceAssistantRequestSchema>): string {
+  const config = request.task === 'comparison' ? licenseConfigSchema.safeParse(request.config) : null
+  return canonicalJson([request.task, request.profile_id.trim(), request.question.trim(), request.task === 'comparison'
+    ? config?.success ? config.data : request.config : request.candidates])
 }
 
 export function workspaceAssistantContent(request: WorkspaceAssistantRequest): string {

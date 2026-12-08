@@ -1569,6 +1569,19 @@ CREATE TABLE IF NOT EXISTS ai_schedule_explanations (
   FOREIGN KEY (profile_id, result_id) REFERENCES optimization_result_history(profile_id, id) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS ai_workspace_requests (
+  attempt_id TEXT PRIMARY KEY REFERENCES ai_schedule_usage(id) ON DELETE CASCADE,
+  request_id UUID NOT NULL,
+  user_id TEXT NOT NULL REFERENCES user_accounts(id) ON DELETE CASCADE,
+  profile_id TEXT NOT NULL REFERENCES user_game_accounts(id) ON DELETE CASCADE,
+  task TEXT NOT NULL CHECK (task IN ('comparison', 'cultivation', 'changes')),
+  request_hash TEXT NOT NULL,
+  request_json JSONB NOT NULL,
+  reply_json JSONB,
+  UNIQUE (user_id, request_id)
+);
+CREATE INDEX IF NOT EXISTS idx_ai_workspace_requests_profile_task ON ai_workspace_requests(user_id, profile_id, task);
+
 CREATE TABLE IF NOT EXISTS ai_prompt_trials (
   attempt_id TEXT PRIMARY KEY REFERENCES ai_schedule_usage(id) ON DELETE CASCADE,
   request_id UUID NOT NULL,
@@ -2835,6 +2848,7 @@ const API_ONLY_RUNTIME_TABLES = new Set([
   'ai_schedule_usage',
   'ai_schedule_explanations',
   'ai_prompt_trials',
+  'ai_workspace_requests',
   'ai_call_diagnostics',
   'website_notification_events',
   'qqbot_registration_qualifications',

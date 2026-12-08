@@ -36,9 +36,8 @@ function Advisor({ scope, rows, title = text.cultivation, description = text.cul
   const [selected, setSelected] = useState<string[]>(() => rows.slice(0, 3).map((row) => row.id))
   const chosen = rows.filter((row) => selected.includes(row.id)).slice(0, 8).map((row, index) => ({ ...row, key: `candidate-${index + 1}` }))
   const visible = rows.filter((row) => matchesSearch(row.title, search))
-  const signature = JSON.stringify(chosen.map(({ id, title, facts }) => [id, title, facts]))
   if (!rows.length) return null
-  return <WorkspaceAssistant task="cultivation" revision={signature} title={title} userId={scope.userId} profileId={scope.profileId} description={description} example={text.cultivationExample} disabled={!chosen.length}
+  return <WorkspaceAssistant task="cultivation" title={title} userId={scope.userId} profileId={scope.profileId} description={description} example={text.cultivationExample} disabled={!chosen.length}
       renderControls={(busy) => <div className="v2-advisor-selection">
         <div className="v2-advisor-selection-heading"><strong>{text.cultivationSelected(chosen.length)}</strong>
           <Dialog onOpenChange={(open) => { if (open) setSearch('') }}>

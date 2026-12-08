@@ -113,6 +113,7 @@ describe('account feature rollouts', () => {
     const access = computeFeatureAccess(settings({ ai_cultivation_advisor: ['alpha'], manual_schedule: ['alpha'] }), 'beta')
     const exported = { coverage: {}, workspaces: [], profiles: [], inventory: { onboarding_tasks: [] },
       optimization_results: [{ id: 'r1', source: 'generated' }, { id: 'manual', source: 'manual' }],
+      ai_workspace_requests: [{ task: 'cultivation', request_json: { question: 'hidden-question' } }, { task: 'comparison', reply_json: { answer: 'visible-draft' } }],
       ai_prompt_trials: [
         { task: 'cultivation', result_id: null, response_json: { text: 'hidden-cultivation' } },
         { task: 'schedule_explanation', result_id: 'manual', response_json: { text: 'hidden-manual' } },
@@ -120,6 +121,7 @@ describe('account feature rollouts', () => {
       ] } as unknown as PersonalDataExportV4
     const filtered = projectFeatureDataExport(exported, access)
     expect(filtered.ai_prompt_trials).toEqual([exported.ai_prompt_trials![2]])
+    expect(filtered.ai_workspace_requests).toEqual([exported.ai_workspace_requests![1]])
     expect(JSON.stringify(filtered)).not.toContain('hidden-')
   })
 

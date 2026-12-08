@@ -11,6 +11,10 @@ import { closePool, query } from './postgres'
 import { migrateDatabaseSchema } from './schema'
 import { readScheduleExplanation, reserveScheduleExplanation, settleScheduleExplanation, AiPromptTrialConflictError } from './schedule-explanation-store'
 import { readAiPromptTrial } from './ai-prompt-trial-store'
+import { readWorkspaceAssistantRequest } from './workspace-assistant-store'
+import { AiWorkspaceRequestConflictError } from './schedule-explanation-store'
+import { CONFIG_PRESETS } from '../../src/lib/config'
+import type { WorkspaceAssistantReply, WorkspaceAssistantRequest } from '../../src/lib/workspace-assistant'
 
 let container: StartedPostgreSqlContainer
 beforeAll(async () => {
@@ -42,6 +46,56 @@ async function fixture(balance = '20.00') {
   await adjustBalance({ userId, kind: 'admin_credit', amount: balance, referenceType: 'test', referenceId: randomUUID() })
   return { userId, profileId, resultId, cacheKey: randomUUID(), acceptedPoints: '4.00', diagnostics: { system: '测试系统提示词', input: '{"layout":243}' }, config: { ...config, creditPrices: { ...config.creditPrices } } }
 }
+
+async function workspaceFixture() {
+  const base = await fixture()
+  const request: WorkspaceAssistantRequest = { task: 'comparison', profile_id: base.profileId, request_id: randomUUID(),
+    question: '比较无人机策略', config: CONFIG_PRESETS['243']!, context: { layout: '2-4-3', schedule: 'maa' } }
+  return { ...base, resultId: null, service: 'comparison' as const,
+    workspace: { requestId: request.request_id!, requestHash: 'same-input', request } }
+}
+
+it('persists a formal assistant answer with one debit across concurrent requests, replay and repeated settlement', async () => {
+  const input = await workspaceFixture()
+  const requests = await Promise.all([reserveScheduleExplanation(input), reserveScheduleExplanation(input)])
+  expect(requests.filter((request) => request.attemptId)).toHaveLength(1)
+  const attemptId = requests.find((request) => request.attemptId)!.attemptId!
+  const reply: WorkspaceAssistantReply = { status: 'ready', answer: '比较两个策略', plans: ['current'], schedules: ['8x3'], drones: ['off', 'lmd'], goal: { metrics: ['lmd'], priority: 'lmd' } }
+  await settleScheduleExplanation(input, attemptId, { ...accounted('有效交付', 700), workspaceReply: reply })
+  await settleScheduleExplanation(input, attemptId, accounted('重复结算', 700))
+  expect(await reserveScheduleExplanation(input)).toMatchObject({ attemptId: null })
+  expect(await readWorkspaceAssistantRequest(input.userId, input.profileId, 'comparison', input.workspace.requestId)).toMatchObject({
+    request_id: input.workspace.requestId, request: input.workspace.request, reply, status: 'succeeded',
+  })
+  expect((await getBalanceSummary(input.userId)).available).toBe('18.00')
+  await expect(reserveScheduleExplanation({ ...input, workspace: { ...input.workspace, requestHash: 'changed' } })).rejects.toBeInstanceOf(AiWorkspaceRequestConflictError)
+})
+
+it('restores an uncharged clarification, protects ownership and cascades stored questions when deleting a profile', async () => {
+  const input = await workspaceFixture()
+  const attempt = await reserveScheduleExplanation(input)
+  const reply = { status: 'clarify' as const, reason: '请补充比较条件。' }
+  await settleScheduleExplanation(input, attempt.attemptId!, { ...accounted(null, 700), errorCode: 'no_actionable_result', workspaceReply: reply })
+  expect(await readWorkspaceAssistantRequest(input.userId, input.profileId, 'comparison')).toMatchObject({ reply, status: 'failed' })
+  expect(await readWorkspaceAssistantRequest(randomUUID(), input.profileId, 'comparison', input.workspace.requestId)).toBeNull()
+  expect(await readWorkspaceAssistantRequest(input.userId, randomUUID(), 'comparison', input.workspace.requestId)).toBeNull()
+  expect(await readWorkspaceAssistantRequest(input.userId, input.profileId, 'cultivation', input.workspace.requestId)).toBeNull()
+  expect((await getBalanceSummary(input.userId)).available).toBe('20.00')
+  expect((await query('select cost_micro_cny from ai_schedule_usage where id = $1', [attempt.attemptId])).rows[0].cost_micro_cny).toBe('700')
+  await query('delete from user_game_accounts where id = $1', [input.profileId])
+  expect(await readWorkspaceAssistantRequest(input.userId, input.profileId, 'comparison')).toBeNull()
+})
+
+it('recovers an interrupted formal request without rerunning or charging a late answer', async () => {
+  const input = await workspaceFixture()
+  const attempt = await reserveScheduleExplanation(input)
+  await query("update ai_schedule_usage set created_at = now() - interval '3 minutes' where id = $1", [attempt.attemptId])
+  expect(await readWorkspaceAssistantRequest(input.userId, input.profileId, 'comparison')).toMatchObject({ status: 'failed', error_code: 'interrupted' })
+  expect(await reserveScheduleExplanation(input)).toMatchObject({ attemptId: null })
+  await settleScheduleExplanation(input, attempt.attemptId!, { ...accounted('迟到的答案', 700), workspaceReply: { status: 'clarify', reason: '迟到' } })
+  expect((await getBalanceSummary(input.userId)).available).toBe('20.00')
+  expect(await readWorkspaceAssistantRequest(input.userId, input.profileId, 'comparison')).toMatchObject({ status: 'failed', reply: null })
+})
 
 it('charges one trial for concurrent duplicate requests and replays its output without replacing the formal explanation', async () => {
   const base = await fixture()

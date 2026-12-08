@@ -102,6 +102,8 @@ export const v2Copy = {
   },
   workspaceAssistant: {
     question: '你想完成什么？', asking: '正在整理…', ask: '获取建议', summarize: '提炼重点', loading: '正在读取积分价格与余额…', failed: '助手暂时不可用，请稍后重试。',
+    recovering: '正在核对这次请求；刷新后可继续查看。', noCharge: '本次未扣除积分。',
+    failedNoCharge: '这次未能完成，未扣除积分。可以重新获取建议。', contextChanged: '配置或候选已变化，请重新获取建议。',
     pointsAvailable: (amount: string) => `可用 ${amount} 积分`,
     disclosure: (provider: string) => `问题和相关摘要将发送给 ${provider}。请勿输入凭据或订单信息。`,
     summaryDisclosure: (provider: string) => `变化摘要将发送给 ${provider}。`,
