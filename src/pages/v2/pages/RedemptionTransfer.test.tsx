@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, waitFor } from '../../../test/query-render'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
+import { Link, MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, expect, it, vi } from 'vitest'
 import { copy } from '../../../copy'
 import AddAccount from './AddAccount'
@@ -12,6 +12,17 @@ vi.mock('../../../components/SklandBindingDialog', () => ({ default: () => null 
 vi.mock('../../../lib/site-feature-context', () => ({ useSiteFeatures: () => ({ features: { free_preview: true, cdk_redemption: true } }) }))
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 function Location() { const location = useLocation(); return <output data-testid="location">{location.search}{JSON.stringify(location.state)}</output> }
+it('honors an explicit CDK entry while keeping existing input drafts', async () => {
+  const user = userEvent.setup()
+  render(<TaskDraftProvider><MemoryRouter initialEntries={['/v2']}><AddAccount userId="owner" onAdded={vi.fn()} onInventory={vi.fn()} /><Link to="/v2?mode=cdk">从兑换入口进入</Link></MemoryRouter></TaskDraftProvider>)
+  await user.type(screen.getByLabelText(copy.dashboard.pages_tool_dashboard_RedeemSection_008), '已填名称')
+  expect(screen.getByRole('button', { name: copy.v2.accountCreation.freeTitle })).toHaveAttribute('aria-pressed', 'true')
+  await user.click(screen.getByRole('link', { name: '从兑换入口进入' }))
+  expect(await screen.findByLabelText('CDK')).toBeVisible()
+  expect(screen.getByRole('button', { name: copy.v2.accountCreation.cdkTitle })).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.getByLabelText(copy.dashboard.pages_tool_dashboard_RedeemSection_008)).toHaveValue('已填名称')
+})
+
 it('carries a detected credit code to the credit form and waits for explicit redemption', async () => {
   const fetch = vi.fn(async (url: string, _init?: RequestInit) => {
     if (url === '/api/user/cdk/redeem') return Response.json({ error: '请前往积分页兑换。', code: 'cdk_type_mismatch', target: '/tool/balance' }, { status: 409 })

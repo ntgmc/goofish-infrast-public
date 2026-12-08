@@ -1,5 +1,6 @@
 import { RedemptionIcon as KeyRound } from '../../../components/icons'
-import { Link, useSearchParams } from 'react-router'
+import { useEffect } from 'react'
+import { Link, useLocation, useSearchParams } from 'react-router'
 import { copy } from '../../../copy'
 import type { AuthSuccessResponse } from '../../../lib/types'
 import SklandBindingDialog from '../../../components/SklandBindingDialog'
@@ -13,6 +14,12 @@ const ui = copy.v2.accountCreation
 export default function AddAccount({ userId, onAdded, onInventory, guided = false }: { userId: string; onAdded: (payload: AuthSuccessResponse) => Promise<void>; onInventory: () => void; guided?: boolean }) {
   const [params] = useSearchParams()
   const model = useAccountRedemption({ onRedeemed: (payload) => void onAdded(payload), onInventoryRedeemed: onInventory, preferPreview: params.get('mode') !== 'cdk', autoStartTour: false, draftScope: `add-account:${userId}` })
+  const location = useLocation()
+  const requestedMode = params.get('mode')
+  useEffect(() => {
+    if (requestedMode === 'cdk' && model.features.cdk_redemption) model.setMode('cdk')
+    if (requestedMode === 'preview' && model.features.free_preview) model.setMode('preview')
+  }, [location.key, requestedMode])
   const choices = [
     ...(model.features.free_preview ? [{ id: 'preview' as const, label: ui.freeTitle, description: ui.freeSummary, icon: SklandIcon }] : []),
     ...(model.features.cdk_redemption ? [{ id: 'cdk' as const, label: ui.cdkTitle, description: ui.cdkSummary, icon: KeyRound }] : []),
