@@ -13,7 +13,7 @@ const profileId = z.string().trim().min(1).max(128)
 export const workspaceAssistantTaskSchema = z.enum(['comparison', 'cultivation', 'changes'])
 
 export const workspaceAssistantRequestSchema = z.discriminatedUnion('task', [
-  z.strictObject({ task: z.literal('comparison'), profile_id: profileId, accepted_points: aiAcceptedPointsSchema, request_id: z.uuid().optional(), question, config: licenseConfigSchema, context: z.strictObject({
+  z.strictObject({ task: z.literal('comparison'), profile_id: profileId, accepted_points: aiAcceptedPointsSchema, request_id: z.uuid().optional(), question, clarification: z.string().trim().min(1).max(120).optional(), config: licenseConfigSchema, context: z.strictObject({
     layout: z.string().regex(/^\d{1,2}-\d{1,2}-\d{1,2}$/).nullable(), schedule: z.enum(['maa', 'variable', 'rotation']),
   }) }),
   z.strictObject({ task: z.enum(['cultivation', 'changes']), profile_id: profileId, accepted_points: aiAcceptedPointsSchema, request_id: z.uuid().optional(), question, candidates: z.array(candidate).min(1).max(12) })
@@ -34,11 +34,12 @@ const comparisonPlan = z.strictObject({
   schedule: z.enum(['current', 'variable', '8x3', 'rotation']).optional(),
   drone: z.enum(['current', 'off', 'auto', 'inventory_balance', 'lmd', 'orundum', 'pure_gold', 'battle_record', 'originium_shard']).optional(),
 })
+const preservedCondition = z.enum(['layout', 'production', 'schedule', 'drones'])
 const comparisonReply = z.discriminatedUnion('status', [
-  z.strictObject({ status: z.literal('ready'), answer: z.string().trim().min(1).max(1200), plans: z.array(z.union([z.literal('current'), comparisonPlan])).min(1).max(3),
+  z.strictObject({ status: z.literal('ready'), preserve: z.array(preservedCondition).max(4).refine((values) => new Set(values).size === values.length).optional(), answer: z.string().trim().min(1).max(1200), plans: z.array(z.union([z.literal('current'), comparisonPlan])).min(1).max(3),
     schedules: z.array(z.enum(['variable', '8x3', 'rotation'])).max(3).optional(),
     drones: z.array(z.enum(['off', 'auto', 'inventory_balance', 'lmd', 'orundum', 'pure_gold', 'battle_record', 'originium_shard'])).max(8).optional(), goal: comparisonGoalSchema }),
-  z.strictObject({ status: z.enum(['unsupported', 'clarify']), reason: z.string().trim().min(1).max(120) }),
+  z.strictObject({ status: z.enum(['unsupported', 'clarify']), reason: z.string().trim().min(1).max(120), choices: z.array(z.string().trim().min(1).max(120)).min(2).max(4).optional() }),
 ])
 
 const selectionReply = z.strictObject({ keys: z.array(candidateKey).max(3) })
@@ -68,7 +69,13 @@ export function parseWorkspaceAssistantReply(text: string, request: WorkspaceAss
     if (result.data.status === 'ready') {
       try {
         const factors = comparisonAssistantFactors(result.data, request.config)
-        if (!('variants' in factors)) return null
+        if (!('variants' in factors) || !result.data.preserve) return null
+        for (const variant of factors.variants) {
+          if (variant === 'current') continue
+          if (result.data.preserve.some((condition) => condition === 'layout' ? variant.layout !== 'current'
+            : condition === 'production' ? variant.layout !== 'current' || variant.plan !== null
+              : condition === 'schedule' ? variant.schedule !== 'current' : variant.drone !== 'current')) return null
+        }
         const expansion = expandScenarioComparison(request.config, factors)
         if (expansion.scenarios.length < 2 || expansion.skipped.some((item) => item.code === 'missing_product')) return null
       } catch { return null }
@@ -88,12 +95,13 @@ export function comparisonAssistantContext(config: LicenseConfig) {
 export function workspaceAssistantRequestIdentity(request: z.input<typeof workspaceAssistantRequestSchema>): string {
   const config = request.task === 'comparison' ? licenseConfigSchema.safeParse(request.config) : null
   return canonicalJson([request.task, request.profile_id.trim(), request.question.trim(), request.task === 'comparison'
-    ? config?.success ? config.data : request.config : request.candidates])
+    ? config?.success ? config.data : request.config : request.candidates, ...(request.task === 'comparison' && request.clarification ? [request.clarification] : [])])
 }
 
 export function workspaceAssistantContent(request: WorkspaceAssistantRequest): string {
   return JSON.stringify(request.task === 'comparison' ? {
     question: request.question,
+    ...(request.clarification && { clarification: request.clarification }),
     context: { ...comparisonAssistantContext(request.config), shiftHours: request.config.shift_hours ?? null,
       production: getCurrentScenarioProductionPlan(request.config), drones: request.config.drones ?? null },
   } : { question: request.question, candidates: request.candidates })

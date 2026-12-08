@@ -7,12 +7,13 @@ const request: Extract<WorkspaceAssistantRequest, { task: 'comparison' }> = {
   task: 'comparison', profile_id: 'p1', question: '比较方案', config: CONFIG_PRESETS['243']!, context: { layout: '2-4-3', schedule: 'maa' },
 }
 const lmd = { layout: 'current', allocation: null, schedule: '8x3', drone: 'lmd' }
-const draft = { status: 'ready', answer: '比较两个策略', plans: ['current', lmd], goal: { metrics: ['lmd'], priority: 'lmd' } }
+const draft = { status: 'ready', preserve: [], answer: '比较两个策略', plans: ['current', lmd], goal: { metrics: ['lmd'], priority: 'lmd' } }
 
 it('matches a saved request after normalization without depending on its confirmed price or request number', () => {
   const input = { ...request, question: ' 比较方案 ', config: { ...request.config, drones: { enable: false } } }
   const normalized = workspaceAssistantRequestSchema.parse({ ...input, accepted_points: '2.00', request_id: '11111111-1111-4111-8111-111111111111' })
   expect(workspaceAssistantRequestIdentity(input)).toBe(workspaceAssistantRequestIdentity(normalized))
+  expect(JSON.parse(workspaceAssistantRequestIdentity(normalized))).toHaveLength(4)
   expect(() => workspaceAssistantRequestIdentity({ ...input, question: '' })).not.toThrow()
 })
 
@@ -69,6 +70,28 @@ it('can read old saved drafts while rejecting newly generated drafts with global
   const old = { ...draft, plans: ['current'], schedules: ['8x3'], drones: ['off', 'lmd'] }
   expect(workspaceAssistantReplySchema.safeParse(old).success).toBe(true)
   expect(parseWorkspaceAssistantReply(JSON.stringify(old), request)).toBeNull()
+})
+
+it.each([
+  ['layout', { ...lmd, layout: '243' }],
+  ['production', { ...lmd, allocation: { lmd: 2, orundum: 0, pureGold: 2, battleRecord: 2, originiumShard: 0 } }],
+  ['schedule', lmd],
+  ['drones', lmd],
+])('rejects a draft that changes its explicitly preserved %s condition', (condition, alternative) => {
+  expect(parseWorkspaceAssistantReply(JSON.stringify({ ...draft, preserve: [condition], plans: ['current', alternative] }), request)).toBeNull()
+})
+
+it('accepts drone comparisons only when the declared layout, production and schedule stay current', () => {
+  expect(parseWorkspaceAssistantReply(JSON.stringify({ ...draft, preserve: ['layout', 'production', 'schedule'], plans: ['current', { ...lmd, schedule: 'current' }] }), request)).toMatchObject({ preserve: ['layout', 'production', 'schedule'] })
+  const { preserve: _preserve, ...old } = draft
+  expect(workspaceAssistantReplySchema.safeParse(old).success).toBe(true)
+  expect(parseWorkspaceAssistantReply(JSON.stringify(old), request)).toBeNull()
+})
+
+it('keeps the original question and the selected clarification in the input identity and model content', () => {
+  const clarified = { ...request, clarification: '252满右' }
+  expect(workspaceAssistantRequestIdentity(clarified)).not.toEqual(workspaceAssistantRequestIdentity(request))
+  expect(JSON.parse(workspaceAssistantContent(clarified))).toMatchObject({ question: request.question, clarification: '252满右' })
 })
 
 it('sends the model production and shift summaries without inventory or search parameters', () => {

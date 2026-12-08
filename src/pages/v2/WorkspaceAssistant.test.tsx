@@ -71,6 +71,22 @@ it('recovers a completed request after losing its response without automatically
   await waitFor(() => expect(mocks.read.mock.calls.length).toBeGreaterThan(1))
 })
 
+it('keeps the original question while choosing a clarification and waits for explicit paid submission', async () => {
+  const user = userEvent.setup()
+  saved = { request_id: crypto.randomUUID(), request: props.buildRequest('保留无人机配置，比较252和当前布局'), status: 'succeeded', error_code: null, created_at: new Date().toISOString(),
+    reply: { status: 'clarify', reason: '请选择252变体', choices: ['252满右', '252左侧缺一', '252全部满级'] } }
+  const originalQuestion = saved.request.question
+  render(<WorkspaceAssistant {...props} />)
+  await user.click(screen.getByText(text.comparison, { exact: true }))
+  await user.click(await screen.findByRole('button', { name: '252左侧缺一' }))
+  expect(screen.getByLabelText(text.question)).toHaveValue(originalQuestion)
+  expect(screen.getByText(text.clarificationSelected('252左侧缺一'))).toBeVisible()
+  expect(mocks.ask).not.toHaveBeenCalled()
+  await user.click(screen.getByRole('button', { name: copy.balance.paid_action(text.ask, '2') }))
+  await waitFor(() => expect(mocks.ask).toHaveBeenCalledOnce())
+  expect(mocks.ask.mock.calls[0][0]).toMatchObject({ question: originalQuestion, clarification: '252左侧缺一', accepted_points: '2.00' })
+})
+
 it('withholds a saved draft after the configuration changes or the feature is revoked', async () => {
   const view = render(<WorkspaceAssistant {...props} />)
   await ask()

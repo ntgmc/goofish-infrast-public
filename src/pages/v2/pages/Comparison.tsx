@@ -73,6 +73,7 @@ function ComparisonWorkspace({ workflow: w, onConfig }: { workflow: V2Workflow; 
         if (scenarios.length < 2) return <Notice>{assistant.comparisonTooFew}</Notice>
         return <><div className="v2-assistant-scenario-result">
           <h3>{assistant.preview(scenarios.length)}</h3><p>{reply.answer}</p>
+          {reply.preserve && reply.preserve.length > 0 && <p>{assistant.preservedConditions}：{reply.preserve.map((condition) => assistant.preservedCondition[condition]).join('、')}</p>}
           <dl><div><dt>{assistant.comparisonFocus}</dt><dd>{reply.goal.metrics.map((metric) => comparisonMetricLabels[metric]).join('、')}</dd></div>
             {reply.goal.priority && <div><dt>{assistant.comparisonFirst}</dt><dd>{comparisonMetricLabels[reply.goal.priority]}</dd></div>}</dl>
           <ol>{scenarios.map((scenario) => <li key={scenario.id}>{scenario.label}</li>)}</ol>

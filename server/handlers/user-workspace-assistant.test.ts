@@ -99,7 +99,7 @@ it.each([
   { plans: [{ layout: '243', allocation: null, schedule: '8x3', drone: 'auto' }] },
   { plans: ['current', { layout: '243', allocation: { lmd: 0, orundum: 0, pureGold: 0, battleRecord: 0, originiumShard: 0 }, schedule: '8x3', drone: 'off' }] },
 ])('rejects an unusable comparison before charging even when the JSON shape is valid: %j', async ({ plans }) => {
-  const reply = { status: 'ready', answer: '比较方案', plans, goal: { metrics: ['lmd'], priority: 'lmd' } }
+  const reply = { status: 'ready', preserve: [], answer: '比较方案', plans, goal: { metrics: ['lmd'], priority: 'lmd' } }
   mocks.generate.mockResolvedValueOnce(generate(JSON.stringify(reply)))
   const response = await call({ task: 'comparison', profile_id: 'private-profile', question: '比较方案', config: CONFIG_PRESETS['243'], context: { layout: '2-4-3', schedule: 'maa' } })
   expect(response.status).toBe(502)
@@ -108,7 +108,7 @@ it.each([
 
 it('sends only the comparison context summary and settles a valid expanded draft', async () => {
   const config = { ...CONFIG_PRESETS['243'], intermediate_inventory: { 'Pure Gold': 12345 }, shift_hours: [12, 6, 6] }
-  mocks.generate.mockResolvedValueOnce(generate(JSON.stringify({ status: 'ready', answer: '比较策略', plans: ['current', { layout: 'current', allocation: null, schedule: '8x3', drone: 'off' }], goal: { metrics: ['lmd'], priority: 'lmd' } })))
+  mocks.generate.mockResolvedValueOnce(generate(JSON.stringify({ status: 'ready', preserve: [], answer: '比较策略', plans: ['current', { layout: 'current', allocation: null, schedule: '8x3', drone: 'off' }], goal: { metrics: ['lmd'], priority: 'lmd' } })))
   const response = await call({ task: 'comparison', profile_id: 'private-profile', question: '比较策略', config, context: { layout: '2-4-3', schedule: 'maa' } })
   expect(response.status).toBe(200)
   const content = mocks.generate.mock.calls[0][0]

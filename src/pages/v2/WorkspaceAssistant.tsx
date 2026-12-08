@@ -55,6 +55,7 @@ function AssistantPanel({ task, title, userId, profileId, description, example, 
   })
   const [open, setOpen] = useState(Boolean(submission))
   const [question, setQuestion] = useState<string | null>(null)
+  const [clarification, setClarification] = useState<string | null | undefined>(null)
   const [error, setError] = useState<string | null>(null)
   const [posting, setPosting] = useState(false)
   const request = useRef<AbortController | null>(null)
@@ -65,7 +66,13 @@ function AssistantPanel({ task, title, userId, profileId, description, example, 
   const state = availability.data
   const saved = state?.request
   const input = fixedQuestion ?? (question ?? saved?.request.question ?? submission?.question ?? '').trim()
-  const matches = saved && workspaceAssistantRequestIdentity(buildRequest(input)) === workspaceAssistantRequestIdentity(saved.request)
+  const original = saved?.request ?? submission
+  const selectedClarification = clarification === null ? original?.task === 'comparison' ? original.clarification : undefined : clarification
+  function prepareRequest(value: string): WorkspaceAssistantRequest {
+    const draft = buildRequest(value)
+    return draft.task === 'comparison' && selectedClarification ? { ...draft, clarification: selectedClarification } : draft
+  }
+  const matches = saved && workspaceAssistantRequestIdentity(prepareRequest(input)) === workspaceAssistantRequestIdentity(saved.request)
   const reply = matches ? saved?.reply : null
   const busy = posting || saved?.status === 'pending'
   const delivered = useRef(onReply)
@@ -80,7 +87,7 @@ function AssistantPanel({ task, title, userId, profileId, description, example, 
     request.current = controller
     setPosting(true)
     setError(null)
-    const draft = buildRequest(input)
+    const draft = prepareRequest(input)
     const body = { ...draft, request_id: !saved && submission && workspaceAssistantRequestIdentity(submission) === workspaceAssistantRequestIdentity(draft)
       ? submission.request_id ?? crypto.randomUUID() : crypto.randomUUID(), accepted_points: state.credits.charge ?? '0.00' }
     setSubmission(body)
@@ -110,7 +117,8 @@ function AssistantPanel({ task, title, userId, profileId, description, example, 
   const content = <div className="v2-workspace-assistant-body">
     {renderControls?.(busy)}
     <form className="v2-workspace-assistant-form" onSubmit={submit} aria-describedby={id}>
-      {!fixedQuestion && <div className="v2-field"><span><label htmlFor={`${id}-question`}>{text.question}</label></span><textarea id={`${id}-question`} className="v2-input" rows={2} maxLength={300} required value={question ?? saved?.request.question ?? submission?.question ?? ''} placeholder={example} disabled={busy} onChange={(event) => { setQuestion(event.currentTarget.value); setError(null) }} /></div>}
+      {!fixedQuestion && <div className="v2-field"><span><label htmlFor={`${id}-question`}>{text.question}</label></span><textarea id={`${id}-question`} className="v2-input" rows={2} maxLength={300} required value={question ?? saved?.request.question ?? submission?.question ?? ''} placeholder={example} disabled={busy} onChange={(event) => { setQuestion(event.currentTarget.value); setClarification(undefined); setError(null) }} /></div>}
+      {selectedClarification && <div className="v2-actions"><p>{text.clarificationSelected(selectedClarification)}</p><button type="button" className="v2-text-button" disabled={busy} onClick={() => setClarification(undefined)}>{text.clearClarification}</button></div>}
       <div className="v2-assistant-footer">
         <div id={id} className="v2-workspace-assistant-status" aria-live="polite">
           {availability.isLoading ? <p>{text.loading}</p> : availability.isError ? <p>{text.failed}</p> : <>
@@ -132,7 +140,7 @@ function AssistantPanel({ task, title, userId, profileId, description, example, 
     {saved?.status === 'pending' && <p role="status">{text.asking}</p>}
     {saved?.status === 'failed' && !saved.reply && <Notice error>{text.failedNoCharge}</Notice>}
     {saved?.reply && !matches && question === null && <Notice>{text.contextChanged}</Notice>}
-    {reply && <div className="v2-workspace-assistant-result" aria-live="polite">{renderReply(reply)}{!hasWorkspaceAssistantDelivery(reply) && <p>{text.noCharge}</p>}</div>}
+    {reply && <div className="v2-workspace-assistant-result" aria-live="polite">{renderReply(reply)}{'status' in reply && reply.status === 'clarify' && reply.choices && <div className="v2-actions">{reply.choices.map((choice) => <button type="button" className="v2-button v2-button-secondary" key={choice} onClick={() => setClarification(choice)}>{choice}</button>)}</div>}{!hasWorkspaceAssistantDelivery(reply) && <p>{text.noCharge}</p>}</div>}
   </div>
   const heading = <AssistantTitle title={title} description={description} />
   return fixedQuestion ? <section className="v2-workspace-assistant v2-assistant-inline" aria-label={title}>

@@ -33,7 +33,7 @@ const baseFactors: ScenarioComparisonFactors = {
 describe('expandScenarioComparison', () => {
   it('keeps the real room positions, levels and production when the goal only changes drone policy', () => {
     const config = { ...CONFIG_PRESETS['252-1'], shift_hours: [12, 6, 6], facility_layout: ['trading_2', 'manufacture_3', 'power_1'], intermediate_inventory: { 'Pure Gold': 30 } }
-    const reply = parseWorkspaceAssistantReply(JSON.stringify({ status: 'ready', answer: '保留当前布局', plans: [
+    const reply = parseWorkspaceAssistantReply(JSON.stringify({ status: 'ready', preserve: ['layout'], answer: '保留当前布局', plans: [
       { layout: 'current', allocation: null, schedule: 'current', drone: 'off' }, { layout: 'current', allocation: null, schedule: 'current', drone: 'lmd' },
     ], goal: { metrics: ['lmd'], priority: 'lmd' } }),
     { task: 'comparison', profile_id: 'test', question: '保持布局，比较无人机。', config, context: { layout: '2-5-2', schedule: 'maa' } })
