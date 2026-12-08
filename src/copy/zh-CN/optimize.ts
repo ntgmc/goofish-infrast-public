@@ -468,11 +468,11 @@ export const optimizeCopy = {
   // src/pages/tool/optimize/ResultSection.tsx
   pages_tool_optimize_ResultSection_014: "排班已完成。已完整验证 {evaluated}/{candidate} 项培养建议，本次完整模拟次数已用完，其余建议尚未验证。",
   // src/pages/tool/optimize/ResultSection.tsx
-  pages_tool_optimize_ResultSection_015: "需要高级版 CDK 权限",
+  pages_tool_optimize_ResultSection_015: "需要高级版权益",
   // src/pages/tool/optimize/ResultSection.tsx
-  pages_tool_optimize_ResultSection_016: "解锁完整练度建议",
+  pages_tool_optimize_ResultSection_016: "培养建议与回本分析",
   // src/pages/tool/optimize/ResultSection.tsx
-  pages_tool_optimize_ResultSection_017: "兑换高级版 CDK 后，可根据实际干员、库存与当前排班查看培养优先级、预计收益、培养成本和回本周期。",
+  pages_tool_optimize_ResultSection_017: "高级版可结合干员、库存和当前排班，比较培养收益、材料成本与回本时间。",
   // src/pages/tool/optimize/ResultSection.tsx
   pages_tool_optimize_ResultSection_018: "购买高级版 CDK",
   // src/pages/tool/optimize/ResultSection.tsx

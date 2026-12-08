@@ -1390,7 +1390,7 @@ function memoryLicenseUtilsModule() {
       const valid = validateConfig(config)
       if (!valid.ok) return valid
       if (config.permission_blocked) return { ok: false, message: 'permission blocked' }
-      if (config.optimizer_search) return { ok: false, message: '免费个人排班不允许设置 optimizer_search' }
+      if (config.optimizer_search) return { ok: false, message: '当前档案不支持自定义搜索设置，请使用基建预设。' }
       if (!matchesFreePreset(config)) return { ok: false, message: '免费个人排班仅支持预设布局' }
       if (hasForbiddenDroneConfig(config)) return { ok: false, message: '免费个人排班不允许高级无人机策略' }
       return { ok: true, config: { ...config, optimizer_search: undefined } }

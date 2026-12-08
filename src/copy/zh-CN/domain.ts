@@ -397,11 +397,11 @@ export const domainCopy = {
   // src/components/result-panel/ResultPanel.tsx
   components_result_panel_ResultPanel_024: "生成结果",
   // src/components/result-panel/ResultPanel.tsx
-  components_result_panel_ResultPanel_025: "免费个人排班已就绪",
+  components_result_panel_ResultPanel_025: "排班方案已就绪",
   // src/components/result-panel/ResultPanel.tsx
   components_result_panel_ResultPanel_027: "排班方案已就绪",
   // src/components/result-panel/ResultPanel.tsx
-  components_result_panel_ResultPanel_028: "按下方结果设置完整的游戏内轮换，也可保存排班图片。免费版不支持 MAA 导出和高级分析。",
+  components_result_panel_ResultPanel_028: "按下方结果设置游戏内轮换，也可保存排班图片。",
   // src/components/result-panel/ResultPanel.tsx
   components_result_panel_ResultPanel_030: "对照排班设置各设施的预设队列，再在游戏内轮换换班。",
   // src/components/result-panel/ResultPanel.tsx

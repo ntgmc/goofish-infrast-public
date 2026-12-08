@@ -294,7 +294,7 @@ export const toolsCopy = {
   // src/pages/DepotValuePage.tsx
   pages_DepotValuePage_066: "数量 ",
   // src/pages/DepotValuePage.tsx
-  pages_DepotValuePage_067: "免费生成你的仓库资产分享图",
+  pages_DepotValuePage_067: "导入仓库，查看材料价值",
   // src/pages/DepotValuePage.tsx
   pages_DepotValuePage_068: "MAA 基建排班优化器 · ",
   // src/pages/DepotValuePage.tsx

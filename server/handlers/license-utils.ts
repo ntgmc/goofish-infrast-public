@@ -488,10 +488,10 @@ export function resolveFreePreviewConfig(
     return { ok: false, message: '免费个人排班支持一天3换（8小时一换）或一天2换（12小时一换）。' }
   }
   if (config.optimizer_search) {
-    return { ok: false, message: '免费个人排班不允许设置 optimizer_search。' }
+    return { ok: false, message: '当前档案不支持自定义搜索设置，请使用基建预设。' }
   }
   if (hasForbiddenFreePreviewDroneConfig(config)) {
-    return { ok: false, message: '免费个人排班仅允许预设无人机策略或中间产物库存派生的自动无人机策略。' }
+    return { ok: false, message: '请使用预设无人机策略，或根据中间产物库存自动配置。' }
   }
   const preset = PRESET_CONFIGS.find((item) =>
     isPresetConfigMatch(config, item) || isLegacyFreePreviewMaaConfigMatch(config, item)

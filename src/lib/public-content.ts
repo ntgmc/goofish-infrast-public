@@ -6,7 +6,7 @@ import { attendanceCopy } from '../copy/zh-CN/attendance'
 import { legacyAttendancePricingCopy } from '../copy/zh-CN/pricing-content'
 
 export const PUBLIC_CONTENT_VERSION = 1 as const
-export const PUBLIC_CONTENT_DEFAULTS_REVISION = 25 as const
+export const PUBLIC_CONTENT_DEFAULTS_REVISION = 26 as const
 export const ATTENDANCE_COMPARISON_ID = 'skland-attendance' as const
 export const PUBLIC_PRICING_PLAN_IDS = [
   'free_preview',
@@ -548,6 +548,20 @@ export function resolvePublicContentSettings(value: unknown): { content: PublicC
     }
     const account = migratedDraft.pricing.presentation.account
     if (account.attendance_entitlement === legacyAttendancePricingCopy.entitlement) account.attendance_entitlement = attendanceCopy.entitlement
+  }
+  if (storedDefaultsRevision < 26) {
+    const previous = copy.publicContent.legacy_pricing_task_copy
+    const presentation = migratedDraft.pricing.presentation
+    for (const planId of ['single_account_monthly', 'single_account_lifetime'] as const) {
+      if (presentation.cards.recommendations[planId] === previous.recommendations[planId]) {
+        presentation.cards.recommendations[planId] = DEFAULT_PUBLIC_CONTENT_DRAFT.pricing.presentation.cards.recommendations[planId]
+      }
+    }
+    for (const field of ['title', 'body'] as const) {
+      if (presentation.story.exports[field] === previous.exports[field]) {
+        presentation.story.exports[field] = DEFAULT_PUBLIC_CONTENT_DRAFT.pricing.presentation.story.exports[field]
+      }
+    }
   }
   return {
     content: {

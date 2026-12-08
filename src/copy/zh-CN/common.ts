@@ -457,7 +457,7 @@ export const commonCopy = {
   // src/components/ScheduleProgress.tsx
   components_ScheduleProgress_028: "快速筛选",
   // src/components/ScheduleProgress.tsx
-  components_ScheduleProgress_029: "计算所有可用组合，并为自动模式选择合适班次。",
+  components_ScheduleProgress_029: "正在安排各设施的干员与班次。",
   // src/components/ScheduleProgress.tsx
   components_ScheduleProgress_030: "整理对比结果",
   // src/components/ScheduleProgress.tsx

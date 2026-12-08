@@ -11,7 +11,7 @@ export const scheduleExplanationCopy = {
   retry: '重新读取',
   failed: '读取解读失败，请重试。',
   disclosure: (provider: string) => `点击生成将向 ${provider} 发送本次排班的产出、班次、相关库存和培养建议摘要。`,
-  saved: '解读已保存，再次查看免费。',
+  saved: '解读已保存。',
   pending: '正在分析排班…',
   streaming: '正在生成解读…',
   reason: {

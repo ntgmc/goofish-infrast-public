@@ -63,7 +63,7 @@ export const feedbackCopy = {
   imageProcessingFailed: '图片处理失败，请重新选择图片。',
   reportFailure: '反馈此问题',
   viewFailure: '查看反馈',
-  failureNotReportable: '当前任务无需提交异常反馈，请按错误提示处理后重试。',
+  failureNotReportable: '此任务不支持关联异常反馈，可通过「反馈」说明遇到的问题。',
   failureFallback: '优化任务未能完成。',
   failureMessage: (jobId: string, error: string) => `优化任务未能完成，希望协助排查此问题。\n任务编号：${jobId}\n错误提示：${error}`,
   submit: '提交反馈',

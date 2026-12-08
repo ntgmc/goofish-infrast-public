@@ -75,6 +75,35 @@ describe('public content settings', () => {
     expect(normalizePublicContentSettings(stored).pricing.presentation.attendance_gift.name).toBe('森空岛自动签到')
   })
 
+  it('refreshes old task copy field by field while preserving custom content and the stored input', () => {
+    const stored = { ...cloneDefaultPublicContentSettings(), defaults_revision: 25 }
+    const previous = copy.publicContent.legacy_pricing_task_copy
+    const presentation = stored.pricing.presentation
+    presentation.cards.recommendations = { ...previous.recommendations }
+    Object.assign(presentation.story.exports, previous.exports)
+    presentation.cards.features.reverse()
+    stored.pricing.comparison_rows.reverse()
+    stored.pricing.plans.single_account_lifetime.purchase_url = 'https://example.com/custom-purchase'
+    const original = structuredClone(stored)
+    const migrated = normalizePublicContentSettings(stored)
+    expect(migrated.pricing.presentation.cards.recommendations).toEqual(DEFAULT_PUBLIC_CONTENT_DRAFT.pricing.presentation.cards.recommendations)
+    expect(migrated.pricing.presentation.story.exports).toEqual(DEFAULT_PUBLIC_CONTENT_DRAFT.pricing.presentation.story.exports)
+    expect(migrated).toEqual({ ...original, defaults_revision: PUBLIC_CONTENT_DEFAULTS_REVISION, pricing: { ...original.pricing, presentation: migrated.pricing.presentation } })
+    expect(migrated.pricing.presentation.cards.features).toEqual(original.pricing.presentation.cards.features)
+    expect(stored).toEqual(original)
+    expect(normalizePublicContentSettings(migrated)).toEqual(migrated)
+
+    presentation.cards.recommendations.single_account_lifetime = '管理员自定义标签'
+    presentation.story.exports.body = '管理员自定义导出说明'
+    const custom = normalizePublicContentSettings(stored).pricing.presentation
+    expect(custom.cards.recommendations.single_account_monthly).toBe(DEFAULT_PUBLIC_CONTENT_DRAFT.pricing.presentation.cards.recommendations.single_account_monthly)
+    expect(custom.cards.recommendations.single_account_lifetime).toBe('管理员自定义标签')
+    expect(custom.story.exports.title).toBe(DEFAULT_PUBLIC_CONTENT_DRAFT.pricing.presentation.story.exports.title)
+    expect(custom.story.exports.body).toBe('管理员自定义导出说明')
+    stored.defaults_revision = PUBLIC_CONTENT_DEFAULTS_REVISION
+    expect(normalizePublicContentSettings(stored)).toEqual(stored)
+  })
+
   it('validates editable presentation and rejects unknown template variables', () => {
     const draft = structuredClone(DEFAULT_PUBLIC_CONTENT_DRAFT)
     draft.pricing.presentation.cards.archive_gift = '保留 {count} 份结果'

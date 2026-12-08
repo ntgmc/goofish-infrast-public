@@ -1,4 +1,11 @@
 export const publicContentCopy = {
+  legacy_pricing_task_copy: {
+    recommendations: { single_account_monthly: '尝鲜首选', single_account_lifetime: '长期之选' },
+    exports: {
+      title: 'MAA 排班，不限次数下载',
+      body: '维护期内，按需要生成排班并下载 MAA 执行文件，次数不限。调整配置或更新干员后，可重新生成并下载新方案。',
+    },
+  },
   pricing_comparison_recompute: '基于已有排班重算',
   legacy_recompute_feature: '个人增量重算',
   legacy_recompute_summaries: {
