@@ -16,7 +16,7 @@ export class AttendanceAttemptError extends Error {
   constructor(original: unknown, stage: AttendanceDiagnostic['stage'], region: SklandRegion, readonly uncertain: boolean, verification: AttendanceDiagnostic['verification'] = null, verificationError?: unknown) {
     const failure = describeFailure(original, stage)
     const secondary = verificationError === undefined ? null : describeFailure(verificationError, 'status')
-    const outcome = failure.stage === 'submit' ? uncertain ? '签到结果待确认，可能已经完成，请核实今日状态。' : '本次签到未完成。'
+    const outcome = failure.stage === 'submit' ? uncertain ? '签到结果待确认，可能已经完成，请在可再次请求后继续签到。' : '本次签到未完成。'
       : '今日签到状态未确认，本次未提交签到。'
     super(`${reasons[failure.category]}${failure.category === 'credential' || failure.category === 'account' ? '' : outcome}${secondary ? `复核时：${reasons[secondary.category]}` : ''}`)
     this.name = 'AttendanceAttemptError'
