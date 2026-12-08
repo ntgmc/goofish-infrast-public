@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { AdminInventoryCampaign as Campaign, AdminInventoryGiftVersion } from '../../../lib/admin-inventory-contracts'
 import type { ItemDefinition } from '../../../lib/inventory-contracts'
 import { canIssueItem, Field, type InventoryPanelProps } from './InventoryEditors'
@@ -15,7 +15,7 @@ function publishedGiftVersions(versions: AdminInventoryGiftVersion[], itemCode: 
     .sort((left, right) => right.version - left.version)
 }
 
-export function InventoryDistributionPanel({ data, busy, run }: InventoryPanelProps) {
+export function InventoryDistributionPanel({ data, busy, run, recipients }: InventoryPanelProps & { recipients?: string[] }) {
   const [grant, setGrant] = useState(initialItem)
   const [campaignDraft, setCampaignDraft] = useState(initialItem)
   const [userId, setUserId] = useState('')
@@ -27,6 +27,12 @@ export function InventoryDistributionPanel({ data, busy, run }: InventoryPanelPr
   const [targetUsers, setTargetUsers] = useState('')
   const [campaignReason, setCampaignReason] = useState('')
   const [rootPassword, setRootPassword] = useState('')
+  useEffect(() => {
+    if (!recipients?.length) return
+    setTargetMode('user_ids')
+    if (recipients.length === 1) setUserId(recipients[0])
+    else setTargetUsers(recipients.join('\n'))
+  }, [recipients])
   const userIds = [...new Set(targetUsers.split(/[\s,，]+/).filter(Boolean))]
   const recipientCount = targetMode === 'all_users' ? data.user_count : userIds.length
   const totalQuantity = Number.isInteger(campaignDraft.quantity) ? recipientCount * campaignDraft.quantity : '—'
@@ -56,7 +62,7 @@ export function InventoryDistributionPanel({ data, busy, run }: InventoryPanelPr
         if (!grantValid) return
         void run<{ grant_id: string | null }>('/api/admin/inventory', {
           action: 'grant', user_id: userId.trim(), ...payload(grant), reason: grantReason.trim(),
-        }, '道具已发放。', { idempotencyScope: 'grant' }).then((response) => {
+        }, '道具已发放。', { idempotencyScope: 'grant', confirmation: `确认向用户 ${userId.trim()} 发放 ${grant.quantity} 个 ${grant.itemCode}？` }).then((response) => {
           if (response?.grant_id) {
             setLastGrantId(response.grant_id)
             setRevokeGrantId(response.grant_id)

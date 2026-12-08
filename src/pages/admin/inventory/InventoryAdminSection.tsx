@@ -1,4 +1,6 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router'
+import { usePrivateQueryScope } from '../../../lib/private-query-scope'
 import { useAdminPanelQuery } from '../../../lib/admin-panel-query'
 import { adminApiJson } from '../../../lib/admin-api-client'
 import { adminInventoryOverviewSchema, type AdminInventoryOverview as Overview } from '../../../lib/admin-inventory-contracts'
@@ -27,6 +29,22 @@ export default function InventoryAdminSection() {
   const data = query.data
   const [activeTab, setActiveTab] = useState<AdminTab>('catalog')
   const [visited, setVisited] = useState<AdminTab[]>(['catalog'])
+  const [recipients, setRecipients] = useState<string[]>([])
+  const location = useLocation()
+  const navigate = useNavigate()
+  const owner = usePrivateQueryScope('admin')
+  useEffect(() => {
+    const state: unknown = location.state
+    if (!state || typeof state !== 'object' || !('inventoryRecipients' in state)) return
+    if ('inventoryAdmin' in state && state.inventoryAdmin === owner.identity && Array.isArray(state.inventoryRecipients)
+      && state.inventoryRecipients.length > 0 && state.inventoryRecipients.length <= 10000
+      && state.inventoryRecipients.every((id: unknown) => typeof id === 'string' && id.length > 0 && id.length <= 128)) {
+      setRecipients([...new Set(state.inventoryRecipients as string[])])
+      setActiveTab('distribution')
+      setVisited((current) => current.includes('distribution') ? current : [...current, 'distribution'])
+    }
+    navigate(location.pathname + location.search + location.hash, { replace: true, state: null })
+  }, [location.key, owner.identity, navigate])
   const [busy, setBusy] = useState(false)
   const [writeError, setError] = useState<string | null>(null)
   const error = writeError ?? query.error?.message
@@ -97,7 +115,7 @@ export default function InventoryAdminSection() {
         {tab.id === 'catalog' && <CatalogPanel {...props} />}
         {tab.id === 'packs' && <InventoryPacksPanel {...props} />}
         {tab.id === 'onboarding' && <InventoryOnboardingPanel {...props} />}
-        {tab.id === 'distribution' && <InventoryDistributionPanel {...props} />}
+        {tab.id === 'distribution' && <InventoryDistributionPanel {...props} recipients={recipients} />}
         {tab.id === 'qqbot' && <InventoryQqBotCampaignsPanel {...props} />}
         {tab.id === 'audit' && <AuditPanel data={data} />}
       </>}

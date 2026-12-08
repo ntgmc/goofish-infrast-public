@@ -114,6 +114,10 @@ the draft and requires explicit reload before another save. Other failures keep
 all input for retry. Switching admin sections keeps unsaved drafts in memory;
 reloading the browser requires a warning and loses unsaved input.
 
+## Item distribution from selected users
+
+Administrators with `admin_manage` can select users on the current users page and open 向所选用户发道具. The distribution center carries one recipient into the single-user form or multiple recipients into the specified-users campaign form. The temporary list is scoped to the current administrator, consumed on arrival and kept out of the URL. Selecting recipients performs no grant; item, quantity, validity, reason and final recipient confirmation remain required.
+
 ## AI prompt publication and trials
 
 AI 服务 → 提示词调试 uses `admin_manage` to edit and publish four task prompts.

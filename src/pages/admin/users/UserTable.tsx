@@ -1,3 +1,6 @@
+import { Link } from 'react-router'
+import { adminPath } from '../../../lib/app-routes'
+import { usePrivateQueryScope } from '../../../lib/private-query-scope'
 import type { AdminUserFilters } from '../../../lib/admin-user-filters'
 import { DEFAULT_ADMIN_USER_FILTERS } from '../../../lib/admin-user-filters'
 import { operationsFailureLabels } from '../../../lib/operations-drilldown'
@@ -34,6 +37,7 @@ export function UserTable(props: Props) {
   const selectedUsers = users.filter((user) => selected.includes(user.id))
   const allSelected = users.length > 0 && selectedUsers.length === users.length
   const canManage = capabilities.includes('user_manage')
+  const owner = usePrivateQueryScope('admin')
   const filter = (key: keyof AdminUserFilters, value: string) => props.onFilters({ ...filters, [key]: value })
   const advancedCount = (Object.keys(filters) as Array<keyof AdminUserFilters>).filter((key) => key !== 'status' && key !== 'permission' && filters[key] !== DEFAULT_ADMIN_USER_FILTERS[key]).length
   return <section className="tool-panel admin-user-records">
@@ -97,6 +101,7 @@ export function UserTable(props: Props) {
       <button type="button" className="tool-secondary-action text-sm" disabled={busy || !selectedUsers.length} onClick={() => void props.onCopy('id')}>复制用户 ID</button>
       <button type="button" className="tool-secondary-action text-sm" disabled={busy || !selectedUsers.length} onClick={() => void props.onCopy('email')}>复制邮箱</button>
       <button type="button" className="tool-secondary-action text-sm" disabled={busy || !selectedUsers.length} onClick={props.onExport}>导出所选 CSV</button>
+      {capabilities.includes('admin_manage') && !busy && selectedUsers.length > 0 && <Link className="tool-secondary-action text-sm" to={adminPath('items')} state={{ inventoryRecipients: selectedUsers.map((user) => user.id), inventoryAdmin: owner.identity }}>向所选用户发道具</Link>}
       {canManage && <>
         <button type="button" className="tool-danger-action text-sm" disabled={busy || !selectedUsers.some((user) => user.status === 'active')} onClick={() => void props.onBulk('freeze')}>批量冻结</button>
         <button type="button" className="tool-secondary-action text-sm" disabled={busy || !selectedUsers.some((user) => user.status === 'frozen')} onClick={() => void props.onBulk('unfreeze')}>批量解冻</button>
