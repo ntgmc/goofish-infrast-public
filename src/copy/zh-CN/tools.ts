@@ -91,7 +91,7 @@ export const toolsCopy = {
     active: '历史排班', archived: '已归档排班',
     import: '导入 JSON', loading: '正在读取排班表…',
     importSettings: '补充文件缺少的信息',
-    importHint: '支持完整计算结果 JSON 和 MAA 排班 JSON，最大 5 MB，252 可直接导入。文件缺少班次时长或产物时，使用下方配置；调整后请重新导入。',
+    importHint: '支持完整计算结果 JSON 和 MAA 排班 JSON，最大 5 MB，252 可直接导入。文件缺少班次时长或产物时，使用下方配置；调整后自动应用到已导入文件。',
     start: '模拟并对比',
     progress: (side: string, stage: string) => `${side} · ${stage}`,
     simulated: '两份排班已完成模拟。',

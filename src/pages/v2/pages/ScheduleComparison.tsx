@@ -32,7 +32,7 @@ const text = copy.tools.scheduleComparison
 const manual = copy.tools.manualSchedule
 const sides = [text.before, text.after]
 type Choice = { name: string; source: OptimizeResult; config: LicenseConfig }
-type Slot = { selection: string; choice?: Choice; loading?: boolean; error?: string }
+type Slot = { selection: string; choice?: Choice; loading?: boolean; error?: string; file?: { name: string; content: string } }
 
 export default function ScheduleComparison({ session, onOpenProfile }: {
   session: V2Session
@@ -87,8 +87,23 @@ function ComparisonWorkspace({ userId, profileId, operators, config, workspace }
   const baseConfig = configDraft ?? (preset ? normalizeConfig(CONFIG_PRESETS[preset]) : config)
   const importConfig: LicenseConfig = { ...baseConfig, shift_hours: shiftHours ?? baseConfig.shift_hours }
   const configuredHours = Array.isArray(importConfig.shift_hours) ? importConfig.shift_hours.join('-') : importConfig.shift_hours ?? '8-8-8'
-  const left = slots[0].choice
-  const right = slots[1].choice
+  const importKey = canonicalJson(importConfig)
+  const resolvedSlots = useMemo(() => slots.map((slot) => {
+    if (!slot.file) return slot
+    try {
+      const source = parseManualScheduleJson(slot.file.content, importConfig, operators)
+      return { ...slot, error: undefined, choice: { name: slot.file.name, source, config: importConfig } }
+    } catch (cause) { return { ...slot, choice: undefined, error: importError(cause) } }
+  }), [slots, importKey, operators])
+  const previousImportKey = useRef(importKey)
+  useEffect(() => {
+    if (previousImportKey.current === importKey) return
+    previousImportKey.current = importKey
+    setOutputs((current) => current.map((output, side) => slots[side].file ? null : output))
+    setJobs((current) => current.map((job, side) => slots[side].file ? null : job))
+  }, [importKey])
+  const left = resolvedSlots[0].choice
+  const right = resolvedSlots[1].choice
   const differences = useMemo(() => left && right ? compareScheduleOperators(left.source, right.source) : null, [left, right])
 
   useEffect(() => {
@@ -119,7 +134,8 @@ function ComparisonWorkspace({ userId, profileId, operators, config, workspace }
         if (file.size > 5_000_000) throw new Error(manual.tooLarge)
         const content = await file.text()
         if (!current()) return
-        source = parseManualScheduleJson(content, fallback, operators)
+        setSlots((current) => current.map((slot, side) => side === index ? { selection, file: { name: file.name, content } } : slot))
+        return
       } else {
         const item = await fetchCachedResultHistoryDetail(client, userId, profileId, selection)
         if (!current()) return
@@ -130,9 +146,7 @@ function ComparisonWorkspace({ userId, profileId, operators, config, workspace }
       if (current()) setSlots((current) => current.map((slot, side) => side === index ? { selection, choice: { name, source, config: fallback } } : slot))
     } catch (cause) {
       if (!current()) return
-      const message = cause instanceof Error && (cause instanceof UnownedScheduleOperatorsError ||
-        [manual.tooLarge, manual.importMissingProduct, manual.fiammettaInvalid,
-          copy.common.facilityLayoutRequired, copy.domain.lib_config_035].some((message) => message === cause.message)) ? cause.message : manual.importFailed
+      const message = importError(cause)
       setSlots((current) => current.map((slot, side) => side === index ? { selection, error: message } : slot))
     }
   }
@@ -198,7 +212,7 @@ function ComparisonWorkspace({ userId, profileId, operators, config, workspace }
 
   return <>
     <p className="v2-muted">{text.basis}</p>
-    <div className="v2-schedule-comparison-inputs">{slots.map((slot, index) => <section key={index} aria-label={sides[index]}>
+    <div className="v2-schedule-comparison-inputs">{resolvedSlots.map((slot, index) => <section key={index} aria-label={sides[index]}>
       <SectionTitle title={sides[index]} />
       <label className="v2-field"><span>{text.select}</span><select className="v2-input" aria-label={`${sides[index]} · ${text.select}`} value={slot.selection} disabled={busy} onChange={(event) => void select(index, event.target.value)}>
         <option value="" disabled>{text.placeholder}</option>
@@ -238,6 +252,12 @@ function ComparisonWorkspace({ userId, profileId, operators, config, workspace }
     {!busy && left && right && outputs.some(Boolean) && <ProductionComparison outputs={outputs} names={[left?.name ?? '', right?.name ?? '']} />}
     {differences && <OperatorComparison differences={differences} operators={operators} />}
   </>
+}
+
+function importError(cause: unknown): string {
+  return cause instanceof Error && (cause instanceof UnownedScheduleOperatorsError ||
+    [manual.tooLarge, manual.importMissingProduct, manual.fiammettaInvalid,
+      copy.common.facilityLayoutRequired, copy.domain.lib_config_035].some((message) => message === cause.message)) ? cause.message : manual.importFailed
 }
 
 function ProductionComparison({ outputs, names }: { outputs: (OptimizeResult | null)[]; names: string[] }) {

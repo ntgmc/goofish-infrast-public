@@ -187,6 +187,29 @@ it('uses configurable fallback hours for MAA JSON and preserves each table’s o
   expect(mocks.submit.mock.calls[1][0].manualSchedule.source.shift_hours).toEqual([8, 8, 8])
 })
 
+it('reapplies fallback settings to retained files, preserves explicit hours, and waits for a new simulation', async () => {
+  const user = userEvent.setup()
+  render(view())
+  const maa = record('A').result
+  delete maa.shift_hours
+  maa.plans.forEach((plan) => { delete plan.shift_hours })
+  await upload(user, 'before', 'A', JSON.stringify(maa))
+  await upload(user, 'after', 'B')
+  await user.click(screen.getByRole('button', { name: text.start }))
+  await screen.findByRole('region', { name: text.production })
+  await user.click(screen.getByText(text.importSettings))
+  await user.clear(screen.getByLabelText(copy.tools.manualSchedule.shiftHours))
+  await user.type(screen.getByLabelText(copy.tools.manualSchedule.shiftHours), '12-6-6')
+  expect(screen.queryByRole('region', { name: text.production })).not.toBeInTheDocument()
+  expect(screen.getByText('A.json', { selector: 'strong' })).toBeVisible()
+  expect(mocks.submit).toHaveBeenCalledTimes(2)
+  await user.click(screen.getByRole('button', { name: text.start }))
+  await screen.findByRole('region', { name: text.production })
+  expect(mocks.submit).toHaveBeenCalledTimes(4)
+  expect(mocks.submit.mock.calls[2][0].manualSchedule.source.shift_hours).toEqual([12, 6, 6])
+  expect(mocks.submit.mock.calls[3][0].manualSchedule.source.shift_hours).toEqual([8, 8, 8])
+})
+
 it.each(['243', '252'])('imports a %s MAA table without configuring positions and submits its own facilities', async (preset) => {
   const user = userEvent.setup()
   const value = session()
