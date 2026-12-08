@@ -48,8 +48,12 @@ export default function Messages({ userId }: { userId: string }) {
     try { await inbox.update({ action: 'preferences', preferences: { ...inbox.data.preferences, [key]: enabled } }) }
     catch { setError(copy.notifications.updateError) }
   }
+  function refresh() {
+    void messages.refresh(); void inbox.refetch()
+    if (selectedId) void detail.refetch()
+  }
   async function retry() {
-    setError(null); void messages.refresh(); void inbox.refetch()
+    setError(null); refresh()
     if (selected && !selected.opened_at) {
       try { await messages.markRead(selected) } catch { setError(copy.notifications.updateError) }
     }
@@ -58,7 +62,7 @@ export default function Messages({ userId }: { userId: string }) {
   return <div className="inbox-center">
     <div className="inbox-toolbar"><div className="v2-tabs" role="group" aria-label={text.title}>
       {[null, ...messageCategories].map((value) => <button key={value ?? 'all'} type="button" className={category === value ? 'is-active' : ''} aria-pressed={category === value} onClick={() => { setCategory(value); close() }}>{value ? text.categories[value] : text.all}</button>)}
-    </div><div className="v2-actions"><button className="v2-text-button" type="button" disabled={!messages.unreadCount || messages.markingAll} onClick={() => void messages.markAllRead()}>{copy.notifications.markAllRead}</button><button className="v2-text-button" type="button" onClick={() => void messages.refresh()}>{text.refresh}</button></div></div>
+    </div><div className="v2-actions"><button className="v2-text-button" type="button" disabled={!messages.unreadCount || messages.markingAll} onClick={() => void messages.markAllRead()}>{copy.notifications.markAllRead}</button><button className="v2-text-button" type="button" onClick={refresh}>{text.refresh}</button></div></div>
     <div className="inbox-filters"><label><input type="checkbox" checked={unread} onChange={(event) => { setUnread(event.target.checked); close() }} />{text.unreadOnly}</label><label><input type="checkbox" checked={archived} onChange={(event) => { setArchived(event.target.checked); close() }} />{text.archived}</label><span aria-live="polite">{copy.notifications.unreadLive(messages.unreadCount)}</span></div>
     {(error || messages.error || inbox.error) && <div className="tool-alert tool-alert--error" role="alert">{error ?? messages.error ?? copy.notifications.loadError}<button className="v2-text-button" type="button" onClick={() => void retry()}>{copy.notifications.retry}</button></div>}
     <div className="inbox-layout" data-selected={Boolean(selectedId)}>
@@ -73,7 +77,8 @@ export default function Messages({ userId }: { userId: string }) {
       </div>
       <div className="inbox-detail" ref={detailElement} tabIndex={-1} role="region" aria-label={text.detail}>
         {selectedId && <div className="inbox-detail-actions"><button type="button" className="v2-text-button inbox-back" onClick={close}>{text.back}</button>{selected && <button className="v2-text-button" type="button" disabled={inbox.updating} onClick={() => { void inbox.update({ action: selected.archived_at ? 'restore' : 'archive', id: selected.id }).then(close).catch(() => setError(text.actionError)) }}>{selected.archived_at ? text.restore : text.archive}</button>}</div>}
-        {selected ? <InboxMessage key={selected.id} message={selected} /> : <p className="inbox-empty" role="status">{detail.isFetching ? text.loading : selectedId && detail.error ? copy.notifications.loadError : text.select}</p>}
+        {selectedId && detail.error && <div className="tool-alert tool-alert--error" role="alert">{copy.notifications.loadError}<button className="v2-text-button" type="button" disabled={detail.isFetching} onClick={() => void detail.refetch()}>{copy.notifications.retry}</button></div>}
+        {selected ? <InboxMessage key={selected.id} message={selected} /> : !detail.error && <p className="inbox-empty" role="status">{detail.isFetching ? text.loading : text.select}</p>}
       </div>
     </div>
     <details className="inbox-preferences"><summary>{text.preferences}</summary><p>{text.preferenceHelp}</p>{inbox.data && <div className="inbox-preference-options">{(['system', 'marketing', 'important_only'] as const).map((key) => <label key={key}><input type="checkbox" checked={inbox.data!.preferences[key]} disabled={inbox.updating} onChange={(event) => void setPreference(key, event.target.checked)} />{key === 'important_only' ? text.importantOnly : text[key]}</label>)}</div>}{inbox.updating && <p role="status">{text.saving}</p>}</details>
