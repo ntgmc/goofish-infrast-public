@@ -1,5 +1,5 @@
 import { RedemptionIcon as KeyRound } from '../../../components/icons'
-import { useSearchParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { copy } from '../../../copy'
 import type { AuthSuccessResponse } from '../../../lib/types'
 import SklandBindingDialog from '../../../components/SklandBindingDialog'
@@ -29,7 +29,7 @@ export default function AddAccount({ userId, onAdded, onInventory, guided = fals
       <SectionTitle title={firstBinding && model.mode === 'preview' ? copy.v2.firstSchedule.import : choices.find((choice) => choice.id === model.mode)?.label ?? text.pages_tool_dashboard_RedeemSection_002}
         description={firstBinding && model.mode === 'preview' ? copy.v2.firstSchedule.importHelp : model.mode === 'preview' ? ui.freeDescription : ui.cdkDescription} />
       {firstBinding && <p className="v2-muted">{copy.v2.firstSchedule.accountHelp}</p>}
-      <Notice error>{model.error}</Notice>
+      <Notice error>{model.error}{model.balanceCdk && <Link to="/v2?section=balance" state={{ redemptionCdk: model.balanceCdk, redemptionUserId: userId }}>{copy.balance.go_to_balance_redeem}</Link>}</Notice>
       {model.mode === 'cdk' && <Field label="CDK" value={model.cdk} maxLength={256} required autoComplete="off" onChange={(event) => model.setCdk(event.target.value)} />}
       {!firstBinding && fields}
       <button className="v2-button v2-button-primary" type="submit" disabled={model.loading} aria-busy={model.loading}>{model.mode === 'preview' && <SklandIcon />}{model.loading ? ui.redeeming : model.mode === 'preview' ? firstBinding ? copy.v2.firstSchedule.importAction : ui.freeAction : text.pages_tool_dashboard_RedeemSection_015}</button>

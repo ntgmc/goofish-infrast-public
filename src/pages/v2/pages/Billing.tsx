@@ -1,3 +1,5 @@
+import { useEffect } from 'react'
+import { useLocation, useNavigate } from 'react-router'
 import { copy } from '../../../copy'
 import { useBalance } from '../../tool/dashboard/BalanceSection'
 import { formatPoints } from '../../../lib/balance-contracts'
@@ -11,6 +13,14 @@ export function Balance({ userId, activeProfileId, redemptionEnabled }: {
   userId: string; activeProfileId: string | null; redemptionEnabled: boolean
 }) {
   const m = useBalance(userId, activeProfileId)
+  const location = useLocation()
+  const navigate = useNavigate()
+  useEffect(() => {
+    const state: unknown = location.state
+    if (!state || typeof state !== 'object' || !('redemptionCdk' in state)) return
+    if ('redemptionUserId' in state && state.redemptionUserId === userId && typeof state.redemptionCdk === 'string' && state.redemptionCdk.length <= 256) m.setCdk(state.redemptionCdk)
+    navigate(location.pathname + location.search + location.hash, { replace: true, state: null })
+  }, [location.key, userId, navigate])
   const resolve = useInternalHref()
   const text = copy.balance
   if (!m.page) return m.loading ? <Loading label={text.loading} skeleton="list" /> : <Notice error>{m.error ?? text.load_failed}<button className="v2-text-button" onClick={() => void m.load()}>{text.retry}</button></Notice>

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useTaskDraft } from '../../../lib/task-drafts'
 import type { AuthSuccessResponse } from '../../../lib/types'
-import { apiJson } from '../../../lib/api-client'
+import { ApiError, apiJson } from '../../../lib/api-client'
 import { markInventoryStale } from '../../../lib/inventory-refresh'
 import GuidedTour, { useFirstRunTour, type TourDefinition } from '../../../components/GuidedTour'
 import SklandBindingDialog, { type SklandPayload } from '../../../components/SklandBindingDialog'
@@ -27,6 +27,7 @@ export function useAccountRedemption({ onRedeemed, onInventoryRedeemed, tourRepl
   const [note, setNote] = useTaskDraft(draftScope ? `${draftScope}:note` : null, '')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [balanceCdk, setBalanceCdk] = useState<string | null>(null)
   const [claimDialogOpen, setClaimDialogOpen] = useState(false)
   const [idempotencyKey, setIdempotencyKey] = useTaskDraft(draftScope ? `${draftScope}:request` : null, () => crypto.randomUUID())
   const { guard: guardPersonalUseDeclaration, declarationDialog } = usePersonalUseDeclaration({
@@ -65,6 +66,7 @@ export function useAccountRedemption({ onRedeemed, onInventoryRedeemed, tourRepl
     }
     setLoading(true)
     setError(null)
+    setBalanceCdk(null)
     try {
       const data = await apiJson<CdkRedeemResponse>('/api/user/cdk/redeem', {
         method: 'POST',
@@ -80,6 +82,7 @@ export function useAccountRedemption({ onRedeemed, onInventoryRedeemed, tourRepl
       else onInventoryRedeemed?.(data.item.name)
     } catch (caught) {
       setError((caught as Error).message)
+      if (caught instanceof ApiError && caught.code === 'cdk_type_mismatch' && caught.data && typeof caught.data === 'object' && 'target' in caught.data && caught.data.target === '/tool/balance') setBalanceCdk(cdk)
     } finally {
       setLoading(false)
     }
@@ -94,7 +97,7 @@ export function useAccountRedemption({ onRedeemed, onInventoryRedeemed, tourRepl
     onRedeemed(payload)
   }
 
-  return { features, mode, setMode, cdk, setCdk, displayName, setDisplayName, note, setNote, loading, error, setError,
+  return { features, mode, setMode, cdk, setCdk, displayName, setDisplayName, note, setNote, loading, error, setError, balanceCdk,
     claimDialogOpen, setClaimDialogOpen, submit, handleClaimPayload, declarationDialog, redeemTour, redeemTourDefinition }
 }
 

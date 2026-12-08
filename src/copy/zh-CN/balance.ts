@@ -31,6 +31,7 @@ export const balanceCopy = {
   load_failed: '暂时无法加载积分，请稍后重试。',
   retry: '重试',
   go_to_redeem: '前往账号兑换页',
+  go_to_balance_redeem: '前往积分兑换',
   go_to_points: '前往积分页',
   cdk_credit: '积分 CDK 兑换',
   admin_credit: '管理员发放',
