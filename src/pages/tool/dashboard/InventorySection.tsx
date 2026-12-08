@@ -459,6 +459,7 @@ export default function InventorySection({ userId, activeProfileId, onPayload, o
         open={lifetimeDialogOpen}
         profile={null}
         context="lifetime_voucher_use"
+        claimProfileMeta={{ displayName: lifetimeDisplayName, note: lifetimeNote }}
         onOpenChange={setLifetimeDialogOpen}
         onPayload={handleLifetimePayload}
       />

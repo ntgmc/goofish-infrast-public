@@ -184,6 +184,8 @@ export type FreePreviewPendingClaimRecord =
   | FreePreviewPendingConfirmationRecord
 
 interface LifetimeVoucherPendingBindingBase {
+  display_name?: string
+  note?: string
   region?: SklandRegion
   confirmation_id: string
   user_id: string

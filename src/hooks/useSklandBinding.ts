@@ -159,10 +159,10 @@ export function useSklandBinding({
   ), [])
 
   const profilePayload = useCallback(() => (
-    isFreePreviewClaim
+    isProfilelessBinding
       ? { display_name: claimProfileMeta?.displayName ?? '', note: claimProfileMeta?.note ?? '' }
-      : isLifetimeVoucherUse ? {} : { profile_id: profile?.id }
-  ), [claimProfileMeta?.displayName, claimProfileMeta?.note, isFreePreviewClaim, isLifetimeVoucherUse, profile?.id])
+      : { profile_id: profile?.id }
+  ), [claimProfileMeta?.displayName, claimProfileMeta?.note, isProfilelessBinding, profile?.id])
 
   const profileReferencePayload = useCallback(() => (
     isProfilelessBinding ? {} : { profile_id: profile?.id }

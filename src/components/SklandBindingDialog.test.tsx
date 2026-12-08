@@ -164,7 +164,7 @@ describe('SklandBindingDialog accessibility', () => {
     expect(screen.getByRole('button', { name: '立即检查授权' })).toBeEnabled()
   })
 
-  it('sends only endpoint-owned fields while confirming a free-preview credential import', async () => {
+  it.each([['free_preview_claim', 'free-preview'], ['lifetime_voucher_use', 'lifetime-voucher']] as const)('sends profile metadata while previewing %s and only confirmation fields on final save', async (context, endpoint) => {
     const user = userEvent.setup()
     const mockedApiJson = vi.mocked(apiJson)
     mockedApiJson
@@ -191,7 +191,7 @@ describe('SklandBindingDialog accessibility', () => {
       <SklandBindingDialog
         open
         profile={null}
-        context="free_preview_claim"
+        context={context}
         claimProfileMeta={{ displayName: '免费档案', note: '新用户' }}
         onOpenChange={vi.fn()}
         onPayload={vi.fn()}
@@ -204,7 +204,7 @@ describe('SklandBindingDialog accessibility', () => {
 
     await waitFor(() => expect(mockedApiJson).toHaveBeenNthCalledWith(
       1,
-      '/api/user/skland/free-preview/credential/preview',
+      `/api/user/skland/${endpoint}/credential/preview`,
       expect.objectContaining({
         method: 'POST',
         json: {
@@ -222,7 +222,7 @@ describe('SklandBindingDialog accessibility', () => {
 
     await waitFor(() => expect(mockedApiJson).toHaveBeenNthCalledWith(
       2,
-      '/api/user/skland/free-preview/account/select',
+      `/api/user/skland/${endpoint}/account/select`,
       expect.objectContaining({
         method: 'POST',
         json: { selection_id: 'selection-free', uid: '12345678' },
@@ -233,7 +233,7 @@ describe('SklandBindingDialog accessibility', () => {
 
     await waitFor(() => expect(mockedApiJson).toHaveBeenNthCalledWith(
       3,
-      '/api/user/skland/free-preview/login/confirm',
+      `/api/user/skland/${endpoint}/login/confirm`,
       expect.objectContaining({
         method: 'POST',
         json: {

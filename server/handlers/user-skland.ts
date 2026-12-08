@@ -257,7 +257,7 @@ export default async (req: Request): Promise<Response> => {
       const scanCode = await getScanCode(scan.scanId, scan.region)
       if (!scanCode) return jsonResponse({ status: 'pending' }, 202)
       const accountToken = await getHypergryphTokenByScanCode(scanCode, scan.region)
-      return await createPendingLifetimeVoucherBinding(auth.user, await getCredByHypergryphToken(accountToken, scan.region), undefined, scan.region)
+      return await createPendingLifetimeVoucherBinding(auth.user, await getCredByHypergryphToken(accountToken, scan.region), body.display_name, body.note, undefined, scan.region)
     }
 
     if (pathname.endsWith('/lifetime-voucher/credential/preview')) {
@@ -266,7 +266,7 @@ export default async (req: Request): Promise<Response> => {
       const body = await readJsonBody(req)
       const cred = extractSklandCredential(body.credential_text)
       if (!cred) return jsonResponse({ error: '缺少森空岛凭据。' }, 400)
-      return await createPendingLifetimeVoucherBinding(auth.user, cred, normalizeCredentialSource(body.source), readSklandRegion(body.region))
+      return await createPendingLifetimeVoucherBinding(auth.user, cred, body.display_name, body.note, normalizeCredentialSource(body.source), readSklandRegion(body.region))
     }
 
     if (pathname.endsWith('/lifetime-voucher/account/select')) {
@@ -1016,12 +1016,16 @@ async function confirmProfileSklandBinding(input: {
 async function createPendingLifetimeVoucherBinding(
   user: AuthPayloadUser,
   cred: string,
+  displayNameValue: unknown,
+  noteValue: unknown,
   source?: CredentialSource,
   region: SklandRegion = getSklandRegionOptions().default_region,
 ): Promise<Response> {
   if (await getItemBalance(user.id, 'lifetime_profile_voucher') < 1) {
     return jsonResponse({ error: '背包中没有可用的终身版兑换 CDK。', code: 'item_unavailable' }, 409)
   }
+  const displayName = normalizeProfileDisplayName(displayNameValue)
+  const note = typeof noteValue === 'string' ? normalizeProfileNote(noteValue) : undefined
   const accounts = await listSklandArknightsBindingsByCred(cred, region)
   const now = new Date()
   const confirmationId = randomUUID()
@@ -1029,12 +1033,12 @@ async function createPendingLifetimeVoucherBinding(
   const expiresAt = new Date(now.getTime() + PENDING_BINDING_TTL_MS).toISOString()
   if (accounts.length > 1) {
     await saveLifetimeVoucherPendingBinding({
-      stage: 'account_selection', confirmation_id: confirmationId, user_id: user.id, accounts, region,
+      stage: 'account_selection', confirmation_id: confirmationId, user_id: user.id, accounts, region, display_name: displayName, note,
       encrypted_cred: encryptSklandCredential(cred), ...(source && { source }), created_at: createdAt, expires_at: expiresAt,
     })
     return accountSelectionResponse(confirmationId, accounts, '请选择要绑定或升级为终身版的明日方舟账号。')
   }
-  return createLifetimeVoucherConfirmation(user, cred, accounts[0].uid, { confirmationId, createdAt, expiresAt, region })
+  return createLifetimeVoucherConfirmation(user, cred, accounts[0].uid, { confirmationId, createdAt, expiresAt, region, displayName, note })
 }
 
 async function selectLifetimeVoucherAccount(user: AuthPayloadUser, selectionId: string, uid: string): Promise<Response> {
@@ -1055,6 +1059,8 @@ async function selectLifetimeVoucherAccount(user: AuthPayloadUser, selectionId: 
     createdAt: pending.created_at,
     expiresAt: pending.expires_at,
     region: pending.region,
+    displayName: pending.display_name,
+    note: pending.note,
   })
 }
 
@@ -1062,13 +1068,13 @@ async function createLifetimeVoucherConfirmation(
   user: AuthPayloadUser,
   cred: string,
   uid: string,
-  options: { confirmationId: string; createdAt: string; expiresAt: string; region?: SklandRegion },
+  options: { confirmationId: string; createdAt: string; expiresAt: string; region?: SklandRegion; displayName?: string; note?: string },
 ): Promise<Response> {
   const imported = await importSklandOperatorsByCred(cred, { uid, region: options.region })
   const operatorsCheck = validateOperators(imported.operators)
   if (!operatorsCheck.ok) throw new Error(operatorsCheck.message)
   await saveLifetimeVoucherPendingBinding({
-    stage: 'confirmation', confirmation_id: options.confirmationId, user_id: user.id, region: options.region,
+    stage: 'confirmation', confirmation_id: options.confirmationId, user_id: user.id, region: options.region, display_name: options.displayName, note: options.note,
     uid: imported.binding.uid, nickname: imported.binding.nickname, channel_name: imported.binding.channel_name,
     operator_count: operatorsCheck.operators.length, encrypted_cred: encryptSklandCredential(cred),
     created_at: options.createdAt, expires_at: options.expiresAt,
@@ -1145,8 +1151,8 @@ async function confirmLifetimeVoucherBinding(
       : emptyWorkspace(profileId)
     const baseProfile: UserGameAccountRecord = existingProfile ?? {
       version: 1, id: profileId, user_id: user.id, kind: 'cdk', cdk_key: null, cdk_code_hash: null,
-      cdk_order_hash: null, permission: 'advanced', status: 'active', display_name: imported.binding.nickname || '终身档案',
-      note: '使用终身版兑换 CDK 绑定。', created_at: now, updated_at: now,
+      cdk_order_hash: null, permission: 'advanced', status: 'active', display_name: pending.display_name || imported.binding.nickname || '终身档案',
+      note: pending.note ?? '使用终身版兑换 CDK 绑定。', created_at: now, updated_at: now,
     }
     const nextProfile: UserGameAccountRecord = {
       ...baseProfile,
