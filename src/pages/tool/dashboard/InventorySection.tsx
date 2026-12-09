@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useInventoryQuery } from '../../../lib/inventory-query'
 import { useAppReducedMotion } from '../../../lib/motion-preference'
 import { copy } from '../../../copy/index'
-import { matchesSearch } from '../../../lib/search'
+import { filterSearch } from '../../../lib/search'
 import { apiJson, getApiErrorMessage } from '../../../lib/api-client'
 import { useSiteFeatures } from '../../../lib/site-feature-context'
 import type { SklandPayload } from '../../../components/SklandBindingDialog'
@@ -89,10 +89,7 @@ export function useInventory({ userId, activeProfileId, onPayload, onLifetimePro
     ])
   }, [inventoryQuery.refetch, tasksQuery.refetch, features.onboarding_tasks])
 
-  const filtered = useMemo(() => (inventory?.stacks ?? []).filter((stack) => {
-    if (category !== 'all' && stack.item.kind !== category) return false
-    return matchesSearch(stack.item.name, search)
-  }), [category, inventory?.stacks, search])
+  const filtered = useMemo(() => filterSearch((inventory?.stacks ?? []).filter((stack) => category === 'all' || stack.item.kind === category), search, (stack) => stack.item.name), [category, inventory?.stacks, search])
 
   const runItemAction = async () => {
     if (!selected || busy || !canUseSelected) return

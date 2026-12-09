@@ -30,6 +30,15 @@ describe('shared search matching', () => {
     expect(filterSearch([text], query, (value) => value)).toEqual(expected ? [text] : [])
   })
 
+  it('returns an independent array without reading text for an empty query', () => {
+    const items = [{ name: '银灰' }, { name: '能天使' }]
+    const result = filterSearch(items, ' \n\t ', () => { throw new Error('empty search must not read text') })
+    expect(result).toEqual(items)
+    expect(result).not.toBe(items)
+    result.reverse()
+    expect(items.map((item) => item.name)).toEqual(['银灰', '能天使'])
+  })
+
   it('preserves result order, object identity and mixed-query semantics when batching pinyin matches', () => {
     const items = ['干员4', '干员5', '六星干员调用凭证·2026', '重庆', '绿野', 'lüye', '普通档案', 'PRTS 作业 main_1001', '阿米娅', '能天使', 'doc@example.test ID_123']
       .map((name, index) => ({ name, id: index }))

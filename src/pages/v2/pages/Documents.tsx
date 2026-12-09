@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { SearchIcon as Search, NextIcon as ArrowRight } from '../../../components/icons'
 import { copy } from '../../../copy'
-import { matchesSearch } from '../../../lib/search'
+import { filterSearch } from '../../../lib/search'
 import { legalContent, pageMeta, EFFECTIVE_DATE, type PublicInfoPageKind } from '../../../lib/legal-content'
 import { usePublicContent } from '../../../lib/public-content-context'
 import { groupFaqItems } from '../../../lib/faq-groups'
@@ -26,7 +26,7 @@ function Help() {
   const [search, setSearch] = useState('')
   const input = useRef<HTMLInputElement>(null)
   const searching = Boolean(search.trim())
-  const items = content.faq.items.filter((item) => matchesSearch(`${item.question}\n${item.answer}`, search))
+  const items = filterSearch(content.faq.items, search, (item) => `${item.question}\n${item.answer}`)
   const groups = groupFaqItems(items)
   return <div className="v2-help-workspace"><div className="v2-help-search"><p className="v2-lead">{content.faq.intro}</p><label className="v2-field" htmlFor="v2-faq-search"><span>{copy.public.faq_search_label}</span><span className="v2-search"><Search size={18} aria-hidden="true" /><input id="v2-faq-search" ref={input} type="search" value={search} placeholder={copy.public.faq_search_placeholder} aria-describedby="v2-faq-results" onChange={(event) => setSearch(event.target.value)} /></span></label>{search && <button type="button" className="v2-text-button" onClick={() => { setSearch(''); input.current?.focus() }}>{copy.public.faq_search_clear}</button>}<p id="v2-faq-results" role="status" className="v2-muted">{searching ? copy.public.faq_search_results(items.length) : copy.public.faq_total(items.length)}</p>
       <nav className="v2-help-groups" aria-label={copy.public.faq_groups_label}>{groups.map((group) => <a key={group.id} href={`#faq-${group.id}`}><span>{group.title}</span><small>{group.items.length}</small></a>)}</nav>

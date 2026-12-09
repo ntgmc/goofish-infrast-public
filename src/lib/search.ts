@@ -17,11 +17,13 @@ export function matchesSearch(text: string, query: string): boolean {
 }
 
 export function filterSearch<T>(items: T[], query: string, getText: (item: T) => string): T[] {
+  const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  if (!terms.length) return items.slice()
   let candidates = items.map((item) => {
     const text = getText(item)
     return { item, text, source: text.toLowerCase() }
   })
-  for (const term of query.trim().toLowerCase().split(/\s+/).filter(Boolean)) {
+  for (const term of terms) {
     const direct = candidates.map(({ text, source }) => source.includes(term) || Boolean(PinyinMatch.match(text, term)))
     const parts = term.match(/[a-zü]+|[^a-zü]+/g) ?? []
     const offsets: number[] = candidates.map((_, index) => direct[index] || parts.length < 2 ? -1 : 0)

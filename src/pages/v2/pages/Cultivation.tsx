@@ -4,7 +4,7 @@ import SklandDataActions from '../../../components/SklandDataActions'
 import { useTaskDraft } from '../../../lib/task-drafts'
 import { useSiteFeatures } from '../../../lib/site-feature-context'
 import { allocateCultivationMaterials } from '../../../lib/cultivation-planner'
-import { matchesSearch } from '../../../lib/search'
+import { filterSearch } from '../../../lib/search'
 import { UndoIcon, ExcludeIcon, NextIcon, ExternalLinkIcon } from '../../../components/icons'
 import { copy } from '../../../copy'
 import { AnimatedValue } from '../../../components/MotionPrimitives'
@@ -139,7 +139,7 @@ function Community({ row, data }: { row: CultivationCandidate; data: Cultivation
 function CandidateComparison({ model: m, data }: { model: Model; data: CultivationData }) {
   const [search, setSearch] = useState('')
   const [visible, setVisible] = useState(50)
-  const rows = useMemo(() => data.candidates.filter((row) => matchesSearch(row.name, search)).sort((a, b) => (b.weightedFrequency ?? b.frequency) - (a.weightedFrequency ?? a.frequency)), [data, search])
+  const rows = useMemo(() => filterSearch(data.candidates, search, (row) => row.name).sort((a, b) => (b.weightedFrequency ?? b.frequency) - (a.weightedFrequency ?? a.frequency)), [data, search])
   return <>
     <SectionTitle title={text.comparison} description={text.comparisonHint} />
     <div className="v2-cultivation-search"><Field label={text.search} type="search" value={search} onChange={(event) => { setSearch(event.target.value); setVisible(50) }} /></div>
@@ -159,7 +159,7 @@ function CandidateComparison({ model: m, data }: { model: Model; data: Cultivati
 function SpecialItems({ data, preference, scope, active }: Parameters<typeof useSpecialItems>[0] & { scope: CultivationProjectScope | null; active: boolean }) {
   const m = useSpecialItems({ data, preference })
   const [search, setSearch] = useState('')
-  const items = m.items.filter((item) => matchesSearch(`${item.name} ${item.scope}`, search))
+  const items = filterSearch(m.items, search, (item) => `${item.name} ${item.scope}`)
   return <>
     <SectionTitle title={text.specialItems} description={text.specialHint} />
     {!m.items.length ? <EmptyState title={text.noSpecialItems} /> : <div className="v2-special-workspace">

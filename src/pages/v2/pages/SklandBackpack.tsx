@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { MaterialIcon } from '../../../components/icons'
 import { copy } from '../../../copy'
 import itemCatalog from '../../../data/skland-items.json'
-import { matchesSearch } from '../../../lib/search'
+import { filterSearch } from '../../../lib/search'
 import { Notice } from '../components/WorkspaceUI'
 import './skland-game.css'
 
@@ -20,7 +20,7 @@ export default function SklandBackpack({ items, names, userId, uid }: {
   uid: string
 }) {
   const [search, setSearch] = useState('')
-  const visible = Object.entries(items ?? {}).filter(([id]) => matchesSearch(`${names[id] ?? catalog[id]?.name ?? ''} ${id}`, search))
+  const visible = filterSearch(Object.entries(items ?? {}), search, ([id]) => `${names[id] ?? catalog[id]?.name ?? ''} ${id}`)
     .sort(([left], [right]) => (catalog[left]?.sort ?? Infinity) - (catalog[right]?.sort ?? Infinity)
       || (names[left] ?? catalog[left]?.name ?? '').localeCompare(names[right] ?? catalog[right]?.name ?? '', 'zh-CN', { numeric: true }))
   return <>
