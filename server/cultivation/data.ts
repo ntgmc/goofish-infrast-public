@@ -62,7 +62,7 @@ export function buildCultivationData(snapshot: PrtsSnapshot, playerInfo: unknown
         demands.set(branch.operatorId, count)
       }
       if (!entry) { missingOperators.add(operator.name); continue }
-      if (!entry.demandKeys.includes(demandKey)) {
+      if (!Object.hasOwn(entry.demandWeights, demandKey)) {
         entry.demandKeys.push(demandKey); entry.frequency++
         if (!group) entry.fixedFrequency++
         if (entry.examples.length < 3) entry.examples.push(homeworkId)
