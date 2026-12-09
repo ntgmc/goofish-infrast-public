@@ -9,11 +9,10 @@ import {
   type PublicContentSettingsV1,
 } from '../../src/lib/public-content'
 import { query } from './postgres'
-import { ensureDatabaseSchema } from './schema'
+import { ensureDatabaseSchema as ensureSchema } from './schema'
 import { SettingsConflictError } from './settings-conflict'
 
 const PUBLIC_CONTENT_SETTINGS_KEY = 'global'
-let schemaReady: Promise<void> | null = null
 
 export async function getPublicContentSettings(): Promise<AdminPublicContentSettingsV1> {
   await ensureSchema()
@@ -56,12 +55,4 @@ export async function savePublicContentSettings(input: PublicContentDraftV1, exp
   const revision = result.rows[0]?.revision
   if (revision === undefined) throw new SettingsConflictError()
   return { ...saved, revision }
-}
-
-async function ensureSchema(): Promise<void> {
-  schemaReady ??= ensureDatabaseSchema().catch((error) => {
-    schemaReady = null
-    throw error
-  })
-  await schemaReady
 }

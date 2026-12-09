@@ -5,7 +5,7 @@ import { formatOptimizeJobHardTimeout, getOptimizeGlobalWorkerConcurrency, getOp
 import { query, withTransaction } from './postgres'
 import { recordOptimizationToolRunInTransaction } from './tool-usage-store'
 import { recordAdminOperationAuditInTransaction } from './admin-operation-audit-store'
-import { ensureDatabaseSchema } from './schema'
+import { ensureDatabaseSchema as ensureSchema } from './schema'
 import {
   commitReservedItemsInTransaction,
   ItemUnavailableError,
@@ -272,7 +272,6 @@ declare global {
   var __maaOptimizeJobStoreForTesting: OptimizeJobStore | undefined
 }
 
-let schemaReady: Promise<void> | null = null
 let queueEstimateCache: { estimates: Map<string, OptimizeJobQueueEstimate>; expiresAt: number } | null = null
 let queueEstimateInFlight: Promise<Map<string, OptimizeJobQueueEstimate>> | null = null
 
@@ -2885,13 +2884,4 @@ function ownsMemoryAttempt(
     && job.attempt_count === attemptNo
     && job.worker_id === workerId
     && job.lock_token === lockToken)
-}
-
-
-function ensureSchema(): Promise<void> {
-  schemaReady ??= ensureDatabaseSchema().catch((error) => {
-    schemaReady = null
-    throw error
-  })
-  return schemaReady
 }

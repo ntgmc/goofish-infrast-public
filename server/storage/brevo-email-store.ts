@@ -7,7 +7,7 @@ import type {
   EmailProvider,
 } from '../../src/lib/types'
 import { withTransaction, query, type QueryClient } from './postgres'
-import { ensureDatabaseSchema } from './schema'
+import { ensureDatabaseSchema as ensureSchema } from './schema'
 
 export const BREVO_DAILY_EMAIL_LIMIT = 300
 const BREVO_QUOTA_TIMEZONE = 'UTC' as const
@@ -84,7 +84,6 @@ export class BrevoDailyQuotaExceededError extends Error {
   }
 }
 
-let schemaReady: Promise<void> | null = null
 
 export async function reserveBrevoEmail(
   purpose: BrevoEmailPurpose,
@@ -429,12 +428,4 @@ function purposeLimit(purpose: BrevoEmailPurpose, policy: BrevoEmailQuotaPolicy)
 
 function clampReserve(value: number): number {
   return Number.isInteger(value) ? Math.max(0, Math.min(BREVO_DAILY_EMAIL_LIMIT, value)) : 0
-}
-
-async function ensureSchema(): Promise<void> {
-  schemaReady ??= ensureDatabaseSchema().catch((error) => {
-    schemaReady = null
-    throw error
-  })
-  await schemaReady
 }

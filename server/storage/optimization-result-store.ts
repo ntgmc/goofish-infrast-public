@@ -7,7 +7,7 @@ import type {
   WorkspaceResultHistorySummary,
 } from '../../src/lib/types'
 import { query, withTransaction } from './postgres'
-import { ensureDatabaseSchema } from './schema'
+import { ensureDatabaseSchema as ensureSchema } from './schema'
 
 const OPTIMIZATION_RESULT_PAGE_SIZE = 20
 export const OPTIMIZATION_RESULT_PAGE_MAX_SIZE = 50
@@ -60,15 +60,6 @@ export class OptimizationResultMutationError extends Error {
   }
 }
 
-let schemaReady: Promise<void> | null = null
-
-async function ensureSchema(): Promise<void> {
-  schemaReady ??= ensureDatabaseSchema().catch((error) => {
-    schemaReady = null
-    throw error
-  })
-  await schemaReady
-}
 
 export async function listProfileOptimizationResults(
   profileId: string,

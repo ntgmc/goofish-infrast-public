@@ -18,7 +18,7 @@ import {
   type ProfileCapacitySummary,
 } from '../../src/lib/inventory-contracts'
 import { WORKSPACE_ARCHIVED_RESULT_MAX_LIMIT, WORKSPACE_RESULT_HISTORY_LIMIT, WORKSPACE_SAVED_CONFIG_LIMIT } from '../../src/lib/workspace-limits'
-import { ensureDatabaseSchema } from './schema'
+import { ensureDatabaseSchema as ensureSchema } from './schema'
 import { query, withTransaction } from './postgres'
 import { emptyWorkspace, isDepotValueProfile, listProfilesForUser, updateProfileWorkspaceInTransaction, type UserGameAccountRecord } from './user-store'
 import { FREE_PREVIEW_LIMITED_CDK_ACTIVITY, isFreePreviewLimitedCdkActivityActive } from '../free-preview-trial'
@@ -217,7 +217,6 @@ type GrantInput = {
   now?: string
 }
 
-let schemaReady: Promise<void> | null = null
 
 export async function listInventory(userId: string, now = new Date()): Promise<InventoryResponse> {
   await ensureSchema()
@@ -1349,12 +1348,4 @@ function taskCopy(code: OnboardingTaskCode): { title: string; description: strin
   if (code === 'welcome_inventory') return { title: '认识网站', description: '了解网站的主要功能，查看可领取的欢迎奖励。' }
   if (code === 'bind_skland') return { title: '绑定森空岛', description: '为任意排班档案成功绑定一次森空岛。' }
   return { title: '完成首次主排班', description: '成功完成任意账号档案的一次主排班。' }
-}
-
-function ensureSchema(): Promise<void> {
-  schemaReady ??= ensureDatabaseSchema().catch((error) => {
-    schemaReady = null
-    throw error
-  })
-  return schemaReady
 }

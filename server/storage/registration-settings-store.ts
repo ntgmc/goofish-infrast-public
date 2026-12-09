@@ -1,6 +1,6 @@
 import { query, withTransaction } from './postgres'
 import { SettingsConflictError } from './settings-conflict'
-import { ensureDatabaseSchema } from './schema'
+import { ensureDatabaseSchema as ensureSchema } from './schema'
 import type { BrevoQuotaAction, EmailProviderPriority } from '../../src/lib/types'
 
 const REGISTRATION_SETTINGS_KEY = 'global'
@@ -48,7 +48,6 @@ export class RegistrationSettingsValidationError extends Error {
   }
 }
 
-let schemaReady: Promise<void> | null = null
 
 export function normalizeRegistrationSettings(value: unknown): RegistrationSettingsV5 {
   const source = value && typeof value === 'object' ? value as Partial<RegistrationSettingsV5> : {}
@@ -188,12 +187,4 @@ function validateReserve(
     return null
   }
   return Number(value)
-}
-
-async function ensureSchema(): Promise<void> {
-  schemaReady ??= ensureDatabaseSchema().catch((error) => {
-    schemaReady = null
-    throw error
-  })
-  await schemaReady
 }

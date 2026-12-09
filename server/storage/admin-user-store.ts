@@ -1,5 +1,5 @@
 import { query, withTransaction } from './postgres'
-import { ensureDatabaseSchema } from './schema'
+import { ensureDatabaseSchema as ensureSchema } from './schema'
 import type { AdminUserRecord } from '../handlers/admin-auth'
 import type { PasswordHashRecord } from '../security/password'
 import {
@@ -20,7 +20,6 @@ export interface AdminUserStore {
   list: () => Promise<AdminUserRecord[]>
 }
 
-let schemaReady: Promise<void> | null = null
 
 export function createPostgresAdminUserStore(): AdminUserStore {
   return {
@@ -134,9 +133,4 @@ export function createPostgresAdminUserStore(): AdminUserStore {
       return result.rows.map((row) => row.record_json)
     },
   }
-}
-
-async function ensureSchema(): Promise<void> {
-  if (!schemaReady) schemaReady = ensureDatabaseSchema()
-  await schemaReady
 }

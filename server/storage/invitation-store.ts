@@ -18,7 +18,7 @@ import type {
 import { saveUserAccountInTransaction } from './cdk-redemption'
 import { grantItemsInTransaction, InventoryError } from './inventory-store'
 import { query, withTransaction } from './postgres'
-import { ensureDatabaseSchema } from './schema'
+import { ensureDatabaseSchema as ensureSchema } from './schema'
 import { SettingsConflictError } from './settings-conflict'
 import type { UserAccountRecord } from './user-store'
 
@@ -99,7 +99,6 @@ function parseInvitationSettingsSnapshot(value: unknown): InvitationSettings {
   return parsed.data
 }
 
-let schemaReady: Promise<void> | null = null
 
 export function normalizeInvitationCode(value: unknown): string | null {
   if (typeof value !== 'string') return null
@@ -1370,14 +1369,6 @@ function nextShanghaiMidnight(now: Date): string {
 
 function cloneSettings(settings: InvitationSettings): InvitationSettings {
   return JSON.parse(JSON.stringify(settings)) as InvitationSettings
-}
-
-function ensureSchema(): Promise<void> {
-  schemaReady ??= ensureDatabaseSchema().catch((error) => {
-    schemaReady = null
-    throw error
-  })
-  return schemaReady
 }
 
 type InvitationRow = {

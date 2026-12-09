@@ -1,7 +1,6 @@
 import { query } from './postgres'
-import { ensureDatabaseSchema } from './schema'
+import { ensureDatabaseSchema as ensureSchema } from './schema'
 
-let schemaReady: Promise<void> | null = null
 
 export interface AdminSessionRecord {
   id: string
@@ -68,9 +67,4 @@ export function createPostgresAdminSessionStore(): AdminSessionStore {
       )
     },
   }
-}
-
-async function ensureSchema(): Promise<void> {
-  if (!schemaReady) schemaReady = ensureDatabaseSchema()
-  await schemaReady
 }

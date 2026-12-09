@@ -8,7 +8,7 @@ import { OPERATIONS_COHORT_SQL } from './operations-overview-store'
 import { OPERATIONS_MEMBERS_SQL } from './operations-members-sql'
 import { USAGE_RETENTION_DAYS } from './usage-store'
 import { query, withTransaction } from './postgres'
-import { ensureDatabaseSchema } from './schema'
+import { ensureDatabaseSchema as ensureSchema } from './schema'
 import { mergeDuplicateSklandProfiles } from './profile-merge-store'
 import {
   recordAdminOperationAuditInTransaction,
@@ -44,7 +44,6 @@ import {
   type WorkspaceOptimizationResultOverview,
 } from './optimization-result-store'
 
-let schemaReady: Promise<void> | null = null
 
 export interface UserAccountRecord {
   version: 1
@@ -1903,12 +1902,4 @@ function countOwnedOperators(operators: LicenseOperator[] | null | undefined): n
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
-}
-
-function ensureSchema(): Promise<void> {
-  schemaReady ??= ensureDatabaseSchema().catch((error) => {
-    schemaReady = null
-    throw error
-  })
-  return schemaReady
 }
