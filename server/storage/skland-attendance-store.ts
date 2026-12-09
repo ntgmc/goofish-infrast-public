@@ -5,7 +5,7 @@ import { ensureDatabaseSchema } from './schema'
 import type { UserGameAccountRecord } from './user-store'
 import { canReceiveMessage, insertInboxMessage } from './inbox-store'
 
-const settingsColumns = `user_id,uid,profile_id,enabled,endfield_enabled,requires_confirmation,pause_reason,to_json(issue_since)#>>'{}' as issue_since,to_json(last_request_at)#>>'{}' as last_request_at,to_json(retry_after)#>>'{}' as retry_after,to_json(enabled_at)#>>'{}' as enabled_at,to_json(updated_at)#>>'{}' as updated_at`
+const settingsColumns = `user_id,uid,profile_id,enabled,scheduled_time,endfield_enabled,requires_confirmation,pause_reason,to_json(issue_since)#>>'{}' as issue_since,to_json(last_request_at)#>>'{}' as last_request_at,to_json(retry_after)#>>'{}' as retry_after,to_json(enabled_at)#>>'{}' as enabled_at,to_json(updated_at)#>>'{}' as updated_at`
 const dayColumns = `game,roles_json as roles,day::text,state,to_json(attempted_at)#>>'{}' as attempted_at,to_json(finished_at)#>>'{}' as finished_at,auto_attempts,to_json(retry_at)#>>'{}' as retry_at,error,awards_json as awards,diagnostic_json as diagnostic`
 export async function readAttendanceSettings(userId: string, uid: string): Promise<AttendanceSettings | null> {
   await ensureDatabaseSchema()

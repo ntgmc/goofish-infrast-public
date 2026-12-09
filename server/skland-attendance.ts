@@ -23,16 +23,16 @@ export async function getAttendanceStatus(userId: string, profileId: string, now
   const executionEligibility = execution ? await attendanceEligibility(execution) : null
   const blocked = settings?.requires_confirmation || executionEligibility?.eligible === false || execution?.skland_binding?.credential_status === 'invalid'
   const nextDay = attendanceDay(new Date(attendanceDayStart(attendanceDay(now)) + 86400_000))
-  const resume = settings && attendanceDay(new Date(settings.updated_at)) === attendanceDay(now) && (!settings.last_request_at || Date.parse(settings.updated_at) > Date.parse(settings.last_request_at))
-  const next = Math.min(...(settings?.endfield_enabled ? [today, endfieldToday] : [today]).map((result) => attendanceComplete(result) || result?.auto_attempts === 4 ? attendanceScheduledAt(userId, uid, nextDay)
-    : result?.retry_at ? Date.parse(result.retry_at) : resume ? now.getTime() : attendanceScheduledAt(userId, uid, attendanceDay(now))))
+  const resume = settings && !settings.scheduled_time && attendanceDay(new Date(settings.updated_at)) === attendanceDay(now) && (!settings.last_request_at || Date.parse(settings.updated_at) > Date.parse(settings.last_request_at))
+  const next = Math.min(...(settings?.endfield_enabled ? [today, endfieldToday] : [today]).map((result) => attendanceComplete(result) || result?.auto_attempts === 4 ? attendanceScheduledAt(userId, uid, nextDay, settings?.scheduled_time)
+    : result?.retry_at ? Date.parse(result.retry_at) : resume ? now.getTime() : attendanceScheduledAt(userId, uid, attendanceDay(now), settings?.scheduled_time)))
   return { uid, settings, today, history, endfield: { today: endfieldToday, history: endfieldHistory }, eligible: eligibility.eligible, available: availability.available,
     reason: availability.reason ?? (settings?.enabled ? settings.pause_reason ?? executionEligibility?.reason : null) ?? eligibility.reason,
     execution_profile: execution ? { id: execution.id, name: execution.display_name } : null,
     next_at: settings?.enabled && availability.available && !blocked ? new Date(Math.max(now.getTime(), next)).toISOString() : null,
     retry_after: settings?.retry_after ?? null }
 }
-export async function configureAttendance(userId: string, profileId: string, enabled: boolean, endfieldEnabled = false): Promise<void> {
+export async function configureAttendance(userId: string, profileId: string, enabled: boolean, endfieldEnabled = false, scheduledTime?: string): Promise<void> {
   await ensureDatabaseSchema()
   const profile = await attendanceProfile(userId, profileId)
   const uid = profile?.skland_binding?.uid
@@ -45,11 +45,25 @@ export async function configureAttendance(userId: string, profileId: string, ena
   await withTransaction(async (client) => {
     const current = (await client.query<{ record_json: UserGameAccountRecord }>('select record_json from user_game_accounts where user_id=$1 and id=$2 for update', [userId, profileId])).rows[0]?.record_json
     if (!current || current.skland_binding?.uid !== uid || enabled && (current.status !== 'active' || !!current.archived_at)) throw new AttendanceError('档案状态已变化，请刷新后重试。')
-    await client.query(`insert into skland_attendance_settings(user_id,uid,profile_id,enabled,enabled_at,endfield_enabled,endfield_enabled_at) values($1,$2,$3,$4,case when $4 then now() end,$5,case when $5 then now() end)
+    await client.query(`insert into skland_attendance_settings(user_id,uid,profile_id,enabled,enabled_at,endfield_enabled,endfield_enabled_at,scheduled_time) values($1,$2,$3,$4,case when $4 then now() end,$5,case when $5 then now() end,$6)
       on conflict(user_id,uid) do update set profile_id=case when $4 then $3 else skland_attendance_settings.profile_id end,enabled=$4,
       requires_confirmation=false,pause_reason=null,issue_since=null,enabled_at=case when $4 then now() else skland_attendance_settings.enabled_at end,
-      endfield_enabled=$5,endfield_enabled_at=case when $5 then coalesce(skland_attendance_settings.endfield_enabled_at,now()) end,updated_at=now()`, [userId, uid, profileId, enabled, enabled && endfieldEnabled])
+      endfield_enabled=$5,endfield_enabled_at=case when $5 then coalesce(skland_attendance_settings.endfield_enabled_at,now()) end,
+      scheduled_time=coalesce($6,skland_attendance_settings.scheduled_time),updated_at=now()`, [userId, uid, profileId, enabled, enabled && endfieldEnabled, scheduledTime ?? null])
     if (!enabled) await client.query("update skland_attendance_days set state=case when diagnostic_json->>'uncertain'='true' then 'unknown' else 'failed' end,retry_at=null,error='自动签到已关闭，可手动核实或重试。' where user_id=$1 and uid=$2 and day=$3 and state='retrying'", [userId, uid, attendanceDay()])
+  })
+}
+export async function configureAttendanceTime(userId: string, profileId: string, scheduledTime: string): Promise<void> {
+  await ensureDatabaseSchema()
+  const profile = await attendanceProfile(userId, profileId)
+  const uid = profile?.skland_binding?.uid
+  if (!profile || !uid) throw new AttendanceError('请先绑定森空岛角色。', 400)
+  if (!await attendanceAccess(profile)) throw new AttendanceError('该功能当前未向此账号开放。', 403)
+  await withTransaction(async (client) => {
+    const current = (await client.query<{ record_json: UserGameAccountRecord }>('select record_json from user_game_accounts where user_id=$1 and id=$2 for update', [userId, profileId])).rows[0]?.record_json
+    if (!current || current.skland_binding?.uid !== uid || current.status !== 'active' || current.archived_at) throw new AttendanceError('档案状态已变化，请刷新后重试。')
+    await client.query(`insert into skland_attendance_settings(user_id,uid,scheduled_time) values($1,$2,$3)
+      on conflict(user_id,uid) do update set scheduled_time=$3,updated_at=now()`, [userId, uid, scheduledTime])
   })
 }
 export async function configureEndfieldAttendance(userId: string, profileId: string, enabled: boolean): Promise<void> {
@@ -65,7 +79,7 @@ export async function configureEndfieldAttendance(userId: string, profileId: str
     if (!enabled) await client.query("update skland_attendance_days set state=case when diagnostic_json->>'uncertain'='true' then 'unknown' else 'failed' end,retry_at=null,error='终末地自动签到已关闭，可手动核实或重试。' where user_id=$1 and uid=$2 and game='endfield' and day=$3 and state='retrying'", [userId, uid, attendanceDay()])
   })
 }
-export async function executeAttendance(userId: string, profileId: string, source: Source, now = new Date()): Promise<void> {
+export async function executeAttendance(userId: string, profileId: string, source: Source, now = new Date(), respectSchedule = false): Promise<void> {
   await ensureDatabaseSchema()
   const profile = await attendanceProfile(userId, profileId)
   const uid = profile?.skland_binding?.uid
@@ -77,8 +91,10 @@ export async function executeAttendance(userId: string, profileId: string, sourc
     const settings = await readAttendanceSettings(userId, uid)
     const games: AttendanceGame[] = source === 'manual' || source === 'check' || settings?.endfield_enabled ? ['arknights', 'endfield'] : ['arknights']
     const pending: Array<{ game: AttendanceGame; previous: AttendanceDay | undefined }> = []
+    const beforeScheduledTime = respectSchedule && settings?.scheduled_time && attendanceScheduledAt(userId, uid, day, settings.scheduled_time) > now.getTime()
     for (const game of games) {
       const previous = (await readAttendanceDays(userId, uid, now, game)).find((row) => row.day === day)
+      if (beforeScheduledTime && !previous?.auto_attempts) continue
       if (!attendanceComplete(previous) && (source !== 'automatic' || (previous?.auto_attempts ?? 0) < 4 && (!previous?.retry_at || Date.parse(previous.retry_at) <= now.getTime()))) pending.push({ game, previous })
     }
     if (!pending.length) return

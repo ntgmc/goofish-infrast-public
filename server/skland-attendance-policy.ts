@@ -33,7 +33,8 @@ export async function attendanceAvailability(profile: UserGameAccountRecord): Pr
   const allowed = channel ? features[channel] : false
   return { available: allowed, reason: allowed ? null : '该渠道签到尚未开放，请稍后查看。' }
 }
-export function attendanceScheduledAt(userId: string, uid: string, day: string): number {
+export function attendanceScheduledAt(userId: string, uid: string, day: string, scheduledTime?: string | null): number {
+  if (scheduledTime) return Date.parse(`${day}T${scheduledTime}:00+08:00`)
   const offset = createHash('sha256').update(`${userId}:${uid}`).digest().readUInt32BE(0) % (2 * 3600_000)
   return attendanceDayStart(day) + 3600_000 + offset
 }

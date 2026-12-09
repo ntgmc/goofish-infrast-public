@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS skland_attendance_days (
   awards_json JSONB,
   PRIMARY KEY(user_id, uid, day)
 );
+ALTER TABLE skland_attendance_settings ADD COLUMN IF NOT EXISTS scheduled_time TEXT CHECK (scheduled_time ~ '^(0[0-9]|1[0-9]|2[0-3]):[0-5][0-9]$');
 ALTER TABLE skland_attendance_settings ADD COLUMN IF NOT EXISTS endfield_enabled BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE skland_attendance_settings ADD COLUMN IF NOT EXISTS endfield_enabled_at TIMESTAMPTZ;
 ALTER TABLE skland_attendance_days ADD COLUMN IF NOT EXISTS game TEXT NOT NULL DEFAULT 'arknights' CHECK(game IN ('arknights','endfield'));

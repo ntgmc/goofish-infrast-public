@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useAttendanceStatus } from '../../../lib/skland-attendance-query'
 import { attendanceCopy as text } from '../../../copy/zh-CN/attendance'
 import { apiJson } from '../../../lib/api-client'
-import { attendanceComplete, type AttendanceStatus, type AttendanceDay, type AttendanceDiagnostic } from '../../../lib/skland-attendance'
+import { attendanceComplete, type AttendanceStatus, type AttendanceDay, type AttendanceDiagnostic, type AttendanceRequest } from '../../../lib/skland-attendance'
 import type { UserGameAccount } from '../../../lib/types'
 import Link from '../../../components/InternalLink'
 import { Notice } from '../components/WorkspaceUI'
@@ -16,15 +16,17 @@ export default function SklandAttendance({ userId, profile, onAuthorize }: { use
   const client = useQueryClient()
   const prefix = ['user', userId, null, 'skland-attendance']
   const status = useAttendanceStatus(userId, profile.id)
-  const mutation = useMutation({ mutationFn: ({ action, endfield }: { action: 'enable' | 'disable' | 'sign' | 'endfield'; endfield?: boolean }) => apiJson<AttendanceStatus>('/api/user/skland/attendance', { method: 'POST', json: { action, profile_id: profile.id, ...(action !== 'disable' ? { consent: true } : {}), ...(action === 'enable' ? { endfield_enabled: endfield } : action === 'endfield' ? { enabled: endfield } : {}) }, fallbackMessage: text.updateError }),
+  const mutation = useMutation({ mutationFn: (body: AttendanceRequest) => apiJson<AttendanceStatus>('/api/user/skland/attendance', { method: 'POST', json: body, fallbackMessage: body.action === 'schedule' ? text.timeUpdateError : text.updateError }),
     onSuccess: async () => { await client.invalidateQueries({ queryKey: prefix }); void client.invalidateQueries({ queryKey: ['user', userId, null, 'notifications'] }) },
     onError: () => { void client.invalidateQueries({ queryKey: prefix }) },
   })
   const [confirm, setConfirm] = useState(false)
   const [consent, setConsent] = useState(false)
   const [endfield, setEndfield] = useState(false)
+  const [timeDraft, setTimeDraft] = useState<string | null>(null)
   const [now, setNow] = useState(Date.now)
   const data = status.data
+  const scheduledTime = timeDraft ?? data?.settings?.scheduled_time ?? ''
   const cooldown = data?.retry_after ? Date.parse(data.retry_after) : 0
   useEffect(() => {
     setNow(Date.now())
@@ -46,8 +48,17 @@ export default function SklandAttendance({ userId, profile, onAuthorize }: { use
     history.set(result.day, results)
   }
   function openConfirmation() { setEndfield(data?.settings?.endfield_enabled ?? false); setConfirm(true) }
-  async function operate(action: 'enable' | 'disable' | 'sign' | 'endfield', includeEndfield = endfield) {
-    try { await mutation.mutateAsync({ action, endfield: includeEndfield }); setConfirm(false); setConsent(false) } catch { /* The persistent error below keeps the user's confirmation available. */ }
+  async function operate(action: 'enable' | 'disable' | 'sign' | 'endfield' | 'schedule', includeEndfield = endfield) {
+    const body: AttendanceRequest = action === 'disable' ? { action, profile_id: profile.id }
+      : action === 'schedule' ? { action, profile_id: profile.id, scheduled_time: scheduledTime }
+      : action === 'enable' ? { action, profile_id: profile.id, consent: true, endfield_enabled: includeEndfield, ...(scheduledTime ? { scheduled_time: scheduledTime } : {}) }
+      : action === 'endfield' ? { action, profile_id: profile.id, consent: true, enabled: includeEndfield }
+      : { action, profile_id: profile.id, consent: true }
+    try {
+      await mutation.mutateAsync(body)
+      if (action === 'schedule' || action === 'enable') setTimeDraft(null)
+      if (action !== 'schedule') { setConfirm(false); setConsent(false) }
+    } catch { /* The persistent error below keeps the user's input available. */ }
   }
   return <section className="v2-panel skland-attendance" aria-labelledby="attendance-title">
     <header className="skland-attendance-heading">
@@ -72,13 +83,19 @@ export default function SklandAttendance({ userId, profile, onAuthorize }: { use
       <div className="skland-attendance-automatic">
         <div className="skland-attendance-preferences">
           <label className="skland-attendance-setting">
-            <span><span className="skland-attendance-setting-title"><span className="font-medium">{text.automatic}</span><span className="v2-muted" aria-hidden="true">{enabled ? paused ? text.settingStates.paused : text.settingStates.on : text.settingStates.off}</span></span><span className="skland-attendance-schedule">{text.schedule}</span></span>
+            <span><span className="skland-attendance-setting-title"><span className="font-medium">{text.automatic}</span><span className="v2-muted" aria-hidden="true">{enabled ? paused ? text.settingStates.paused : text.settingStates.on : text.settingStates.off}</span></span><span className="skland-attendance-schedule">{data.settings?.scheduled_time ? text.scheduleAt(data.settings.scheduled_time) : text.schedule}</span></span>
             <Switch aria-label={text.automatic} checked={enabled} disabled={mutation.isPending || !enabled && (!data.eligible || !data.available)} onChange={(event) => { if (event.target.checked) openConfirmation(); else void operate('disable') }} />
           </label>
           {enabled && <label className="skland-attendance-setting">
             <span><span className="font-medium">{text.endfieldAutomatic}</span><span className="skland-attendance-schedule">{text.endfieldHelp}</span></span>
             <Switch aria-label={text.endfieldAutomatic} checked={!!data.settings?.endfield_enabled} disabled={mutation.isPending || !data.settings?.endfield_enabled && (paused || data.execution_profile?.id !== profile.id)} onChange={(event) => void operate('endfield', event.target.checked)} />
           </label>}
+          <form className="skland-attendance-time" aria-label={text.saveTime} onSubmit={(event) => { event.preventDefault(); void operate('schedule') }}>
+            <label className="v2-field"><span>{text.timeLabel}</span><input className="v2-input" type="time" required step={60} value={scheduledTime} aria-describedby="attendance-time-help" disabled={mutation.isPending || profile.status !== 'active' || !!profile.archived_at} onChange={(event) => setTimeDraft(event.target.value)} /></label>
+            <button type="submit" className="v2-button v2-button-secondary" disabled={mutation.isPending || timeDraft === null || timeDraft === data.settings?.scheduled_time}>{mutation.isPending && mutation.variables?.action === 'schedule' ? text.savingTime : text.saveTime}</button>
+            <p id="attendance-time-help" className="v2-muted">{text.timeHelp}</p>
+            {mutation.isSuccess && mutation.variables.action === 'schedule' && timeDraft === null && <p role="status" className="v2-muted">{text.timeSaved}</p>}
+          </form>
           {data.reason && <Notice>{data.reason}</Notice>}
           {enabled && (data.execution_profile || data.next_at) && <dl className="skland-attendance-details">
             {data.execution_profile && <div><dt>{text.execution}</dt><dd>{data.execution_profile.name}</dd></div>}
