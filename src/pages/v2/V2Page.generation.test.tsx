@@ -6,7 +6,7 @@ import { MemoryRouter, Route, Routes } from 'react-router'
 import AuthPage from './AuthPage'
 import { TaskDraftProvider } from '../../lib/task-drafts'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { apiJson, apiJsonOrNull } from '../../lib/api-client'
+import { apiJson } from '../../lib/api-client'
 import { copy } from '../../copy'
 import { FIRST_SCHEDULE_INTENT_KEY } from '../../lib/first-schedule'
 import { MotionPreferenceProvider } from '../../lib/motion-preference'
@@ -26,7 +26,6 @@ vi.mock('../../lib/skland-region-query', () => ({ sklandRegionsQueryOptions: {
 vi.mock('../../lib/api-client', async (original) => ({
   ...await original<typeof import('../../lib/api-client')>(),
   apiJson: vi.fn(),
-  apiJsonOrNull: vi.fn(),
 }))
 
 const profile: UserGameAccount = {
@@ -80,7 +79,6 @@ beforeEach(() => {
   window.localStorage.setItem('maatool-reduce-motion', 'true')
   vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
   vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined)
-  vi.mocked(apiJsonOrNull).mockResolvedValue(null)
 })
 
 afterEach(() => {

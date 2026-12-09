@@ -8,16 +8,6 @@
 }
 .feedback-trigger > svg { flex: none; }
 .feedback-trigger.feedback-trigger-icon { width: 44px; padding-inline: 0; }
-.feedback-trigger.v2-help-link {
-  width: 100%;
-  margin-bottom: var(--space-xs);
-  text-align: left;
-  color: var(--color-v2-rail-ink);
-  transition: background-color var(--motion-instant) var(--motion-ease-enter), color var(--motion-instant) var(--motion-ease-enter), border-color var(--motion-instant) var(--motion-ease-enter);
-}
-.feedback-trigger.v2-help-link > svg { margin-left: 0; color: var(--color-v2-rail-accent); }
-.feedback-trigger.v2-help-link:active { background: var(--color-v2-rail-line); }
-.feedback-trigger.v2-help-link:focus-visible { outline: 2px solid var(--color-v2-rail-accent); outline-offset: 3px; }
 .feedback-dialog, .feedback-admin-workbench {
   --feedback-surface: var(--v2-paper, var(--theme-surface-0));
   --feedback-hover: var(--v2-bg, var(--theme-surface-2));
@@ -189,7 +179,6 @@
 @media (hover: hover) {
   .feedback-tab:hover:not(:disabled) { color: var(--feedback-accent); }
   .feedback-image-thumbnail:hover { border-color: var(--feedback-accent); }
-  .feedback-trigger.v2-help-link:hover { border-color: var(--color-v2-rail-accent); background: var(--color-v2-rail-line); color: var(--color-v2-rail-ink); }
   .feedback-dialog .feedback-action:hover:not(:disabled),
   .feedback-dialog [data-slot="dialog-close"]:hover { background: var(--feedback-hover); color: var(--feedback-ink); }
   .feedback-dialog .feedback-action-primary:hover:not(:disabled) { background: var(--feedback-accent-hover); color: var(--feedback-on-accent); }

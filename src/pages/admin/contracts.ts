@@ -2,7 +2,7 @@ import type { AnnouncementStats as AnnouncementReachStats, LicenseOperator, Prod
 import type { AdminSection } from '../../lib/app-routes'
 import type { OperationsUserProgress } from '../../lib/operations-drilldown'
 import { copy } from '../../copy/index'
-import { getPermissionProfile, getPermissionRank, listAdminIssuablePermissions, productPolicies } from '../../lib/product-catalog'
+import { getPermissionProfile, getPermissionRank, listAdminIssuablePermissions } from '../../lib/product-catalog'
 
 export type { AdminSection } from '../../lib/app-routes'
 export type Permission = RawPermissionMode
@@ -416,13 +416,6 @@ export const EMPTY_ANNOUNCEMENT_REACH_STATS: AnnouncementReachStats = {
   visitor_reads: 0,
   unread: 0,
   read_rate: 0,
-}
-
-export const DEFAULT_RISK_SETTINGS: RiskControlSettings = {
-  operator_data_risk_enabled: productPolicies.risk.operator_data_enabled_by_default,
-  revision: 0,
-  can_configure: false,
-  updated_at: null,
 }
 
 export const permissionLabels = new Proxy({} as Record<Permission, string>, {

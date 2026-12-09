@@ -443,7 +443,6 @@ textarea.v2-input { resize: vertical; }
   .v2-first-schedule-layout { gap: var(--space-sm); }
   .v2-first-schedule-guide { padding: var(--space-3xs) var(--space-xs); }
   .v2-first-schedule-guide details[open] { padding-bottom: var(--space-xs); }
-  .v2-page-section .v2-login-panel { padding: var(--space-sm); }
   .v2-generation-state { margin-bottom: var(--space-xs); }
   .v2-generation-flow { gap: 0; }
   .v2-generation-preparation > .v2-block-title { display: none; }

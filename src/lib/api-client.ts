@@ -68,18 +68,7 @@ export type ApiRequestInit = Omit<RequestInit, 'body'> & {
 }
 
 export async function apiJson<T>(url: string, init: ApiRequestInit = {}): Promise<T> {
-  const pending = await request(url, init)
-  try {
-    const result = await parseJson<T>(pending.response, url, init.fallbackMessage)
-    pending.completeSuccess()
-    return result
-  } catch (error) {
-    const normalized = pending.normalizeError(error)
-    pending.completeFailure(normalized)
-    throw normalized
-  } finally {
-    pending.cleanup()
-  }
+  return consumeResponse(url, init, (response) => parseJson<T>(response, url, init.fallbackMessage))
 }
 
 export async function apiStream<T>(url: string, init: ApiRequestInit, consume: (response: Response) => Promise<T>): Promise<T> {
@@ -98,52 +87,12 @@ export async function apiStream<T>(url: string, init: ApiRequestInit, consume: (
   }
 }
 
-export async function apiJsonOrNull<T>(url: string, init: ApiRequestInit = {}): Promise<T | null> {
-  const pending = await request(url, init)
-  try {
-    if (pending.response.status === 204) {
-      pending.completeSuccess()
-      return null
-    }
-    const result = await parseJson<T>(pending.response, url, init.fallbackMessage)
-    pending.completeSuccess()
-    return result
-  } catch (error) {
-    const normalized = pending.normalizeError(error)
-    pending.completeFailure(normalized)
-    throw normalized
-  } finally {
-    pending.cleanup()
-  }
-}
-
 export async function apiVoid(url: string, init: ApiRequestInit = {}): Promise<void> {
-  const pending = await request(url, init)
-  try {
-    await pending.response.body?.cancel()
-    pending.completeSuccess()
-  } catch (error) {
-    const normalized = pending.normalizeError(error)
-    pending.completeFailure(normalized)
-    throw normalized
-  } finally {
-    pending.cleanup()
-  }
+  return consumeResponse(url, init, (response) => response.body?.cancel())
 }
 
 export async function apiBlob(url: string, init: ApiRequestInit = {}): Promise<Blob> {
-  const pending = await request(url, init)
-  try {
-    const result = await pending.response.blob()
-    pending.completeSuccess()
-    return result
-  } catch (error) {
-    const normalized = pending.normalizeError(error)
-    pending.completeFailure(normalized)
-    throw normalized
-  } finally {
-    pending.cleanup()
-  }
+  return consumeResponse(url, init, (response) => response.blob())
 }
 
 export function getApiErrorMessage(error: unknown, fallback: string): string {
@@ -159,16 +108,27 @@ export function getApiRetryAfterSeconds(error: unknown): number | null {
   return error instanceof ApiError ? error.retryAfterSeconds : null
 }
 
-export function getApiRequestId(error: unknown): string | null {
-  return error instanceof ApiError ? error.requestId : null
-}
-
 type PendingResponse = {
   response: Response
   cleanup: () => void
   normalizeError: (error: unknown) => ApiError
   completeSuccess: () => void
   completeFailure: (error: ApiError) => void
+}
+
+async function consumeResponse<T>(url: string, init: ApiRequestInit, consume: (response: Response) => T | Promise<T>): Promise<T> {
+  const pending = await request(url, init)
+  try {
+    const result = await consume(pending.response)
+    pending.completeSuccess()
+    return result
+  } catch (error) {
+    const normalized = pending.normalizeError(error)
+    pending.completeFailure(normalized)
+    throw normalized
+  } finally {
+    pending.cleanup()
+  }
 }
 
 async function request(url: string, init: ApiRequestInit): Promise<PendingResponse> {
