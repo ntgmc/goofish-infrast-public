@@ -48,6 +48,7 @@ export default function FeatureTestPlansSection() {
   const rollouts = buildFeatureRollouts(plans)
   const released = settings ? ROLLOUT_FEATURE_KEYS.filter((feature) => settings.rollouts?.[feature]?.mode === 'selected' && rollouts[feature]?.mode !== 'selected') : []
   const globalFeatures = settings && computeEffectiveSiteFeatures({ ...settings, rollouts: undefined })
+  const closedFeatures = selected?.status === 'active' ? selected.features.filter((feature) => !settings?.features[feature]) : []
   const accounts = [...(query.data?.accounts ?? []), ...addedAccounts]
   const edit = (next: FeatureTestPlan[]) => { setPlans(next); setDirty(true); setNotice(null); setError(null) }
   const update = (patch: Partial<FeatureTestPlan>) => edit(plans.map((plan) => plan.id === selectedId ? { ...plan, ...patch } : plan))
@@ -57,7 +58,7 @@ export default function FeatureTestPlansSection() {
     edit([...plans, { id, name: '', status: 'active', features: [], user_ids: [] }]); select(id)
     requestAnimationFrame(() => document.getElementById('test-plan-name')?.focus())
   }
-  const save = async () => {
+  const save = async (enableSelected = false) => {
     const parsed = featureTestPlansSchema.safeParse(plans)
     if (!parsed.success) {
       const issue = parsed.error.issues[0]
@@ -70,12 +71,13 @@ export default function FeatureTestPlansSection() {
     if (reason.trim().length < 2) { setError('请填写至少两个字的修改原因。'); document.getElementById('test-plan-reason')?.focus(); return }
     if (!settings || saving || conflict) return
     if (released.length && !window.confirm(`保存后，以下功能将向全部账号开放：${released.map((feature) => copy.features.feature_labels[feature]).join('、')}。仍需满足功能开关和原有权益。确认保存？`)) return
+    if (enableSelected && !window.confirm(`将开启以下功能并保存全部测试计划：${closedFeatures.map((feature) => copy.features.feature_labels[feature]).join('、')}。这些功能仅向各自测试计划中的测试用户开放，上级功能、档案权益和 AI 积分要求仍生效。确认开启并保存？`)) return
     setSaving(true); setError(null); setNotice(null)
     try {
-      const data = await adminApiJson<Response>(endpoint, { method: 'PUT', json: { test_plans: parsed.data, expected_revision: settings.revision, reason: reason.trim() }, fallbackMessage: '测试计划保存失败，请重试。' })
+      const data = await adminApiJson<Response>(endpoint, { method: 'PUT', json: { test_plans: parsed.data, ...(enableSelected && { enable_features: closedFeatures }), expected_revision: settings.revision, reason: reason.trim() }, fallbackMessage: '测试计划保存失败，请重试。' })
       await query.write(data); apply(data)
       void client.invalidateQueries({ queryKey: SITE_FEATURE_QUERY_KEY })
-      setNotice('测试计划已保存。')
+      setNotice(enableSelected ? '测试计划已保存，所选功能已开启。' : '测试计划已保存。')
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 409) setConflict(true)
       setError(cause instanceof Error ? cause.message : '测试计划保存失败，请重试。')
@@ -111,7 +113,7 @@ export default function FeatureTestPlansSection() {
           setAddedAccounts((current) => [...current.filter((item) => item.id !== account.id), account]); update({ user_ids: [...selected.user_ids, account.id] })
         }} onRemove={(id) => update({ user_ids: selected.user_ids.filter((member) => member !== id) })} />
         <section aria-labelledby="test-plan-features" className="admin-test-features"><h3 id="test-plan-features" tabIndex={-1} className="font-semibold">测试功能（{selected.features.length}）</h3>
-          <p className="text-sm text-ink-secondary">请至少选择一项功能。<Link to="/admin/features" className="underline">前往功能开关</Link>管理全站开放或暂停状态。</p>
+          <p className="text-sm text-ink-secondary">勾选功能可设置测试范围；功能关闭时，还需开启后才能测试。<Link to="/admin/features" className="underline">前往功能开关</Link>管理全站开放或暂停状态。</p>
           <label className="grid gap-2 text-sm" htmlFor="test-feature-search"><span>筛选功能</span><input id="test-feature-search" name="feature_search" type="search" className="tool-field" value={featureSearch} onChange={(event) => setFeatureSearch(event.currentTarget.value)} /></label>
           {FEATURE_GROUPS.map((group) => {
             const features = group.features.filter((feature) => ROLLOUT_FEATURE_KEYS.includes(feature as never) && (feature !== 'metered_billing' || METERED_BILLING_AVAILABLE)
@@ -122,9 +124,12 @@ export default function FeatureTestPlansSection() {
               <fieldset><legend className="sr-only">{group.label}</legend><div className="admin-test-feature-options">{features.map((feature) => <label key={feature}>
               <input type="checkbox" name={`test-feature-${feature}`} checked={selected.features.includes(feature)} disabled={saving} className="h-4 w-4 accent-brand-600"
                 onChange={(event) => update({ features: event.currentTarget.checked ? [...selected.features, feature] : selected.features.filter((key) => key !== feature) })} />
-              <span>{copy.features.feature_labels[feature]}{!globalFeatures?.[feature] && <small className="block text-ink-secondary">全站或上级功能未开放</small>}</span></label>)}</div></fieldset></details>
+              <span>{copy.features.feature_labels[feature]}{!settings.features[feature] ? <small className="block text-ink-secondary">功能尚未开启</small> : !globalFeatures?.[feature] && <small className="block text-ink-secondary">上级功能尚未开启</small>}</span></label>)}</div></fieldset></details>
           })}
           {featureSearch && !ROLLOUT_FEATURE_KEYS.some((feature) => copy.features.feature_labels[feature].includes(featureSearch.trim()) || FEATURE_GROUPS.some((group) => group.features.includes(feature) && group.label.includes(featureSearch.trim()))) && <p role="status" className="text-sm text-ink-secondary">没有匹配功能，请更换关键词。</p>}
+          {closedFeatures.length > 0 && <div className="tool-notice"><p>以下所选功能尚未开启：{closedFeatures.map((feature) => copy.features.feature_labels[feature]).join('、')}。</p>
+            <p>填写修改原因后，可同时开启这些功能并保存测试名单。</p>
+            <button type="button" className="tool-secondary-action mt-3" disabled={saving || conflict} onClick={() => void save(true)}>开启所选功能并保存</button></div>}
           {blocked.length > 0 && <div className="tool-notice" role="status"><p>以下测试用户仍受功能开放、上级内测范围或 AI 积分入口限制：</p><ul>{blocked.map(({ feature, count }) => <li key={feature}>{copy.features.feature_labels[feature]}：{count} 位用户暂不可用</li>)}</ul></div>}
         </section>
         <div className="admin-test-remove"><p className="text-sm text-ink-secondary">移除计划后，未被其他计划限制的功能将在保存后全量开放。</p>

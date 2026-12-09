@@ -1,3 +1,5 @@
+import { useEffect } from 'react'
+import { useLocation, useNavigate } from 'react-router'
 import { copy } from '../../../copy'
 import { useBalance } from '../../tool/dashboard/BalanceSection'
 import { formatPoints } from '../../../lib/balance-contracts'
@@ -11,12 +13,20 @@ export function Balance({ userId, activeProfileId, redemptionEnabled }: {
   userId: string; activeProfileId: string | null; redemptionEnabled: boolean
 }) {
   const m = useBalance(userId, activeProfileId)
+  const location = useLocation()
+  const navigate = useNavigate()
+  useEffect(() => {
+    const state: unknown = location.state
+    if (!state || typeof state !== 'object' || !('redemptionCdk' in state)) return
+    if ('redemptionUserId' in state && state.redemptionUserId === userId && typeof state.redemptionCdk === 'string' && state.redemptionCdk.length <= 256) m.setCdk(state.redemptionCdk)
+    navigate(location.pathname + location.search + location.hash, { replace: true, state: null })
+  }, [location.key, userId, navigate])
   const resolve = useInternalHref()
   const text = copy.balance
   if (!m.page) return m.loading ? <Loading label={text.loading} skeleton="list" /> : <Notice error>{m.error ?? text.load_failed}<button className="v2-text-button" onClick={() => void m.load()}>{text.retry}</button></Notice>
   const debt = m.page.balance.debt ?? '0.00'
   return <div className="v2-balance-workspace"><section className="v2-balance-summary"><div><span className="v2-label">{text.available}</span><strong>{formatPoints(m.page.balance.available ?? '0.00')}</strong><small>{text.unit}</small></div><Facts items={[[text.reserved, formatPoints(m.page.balance.reserved ?? '0.00')], [text.lifetime_credited, formatPoints(m.page.balance.lifetime_credited ?? '0.00')], ...(debt !== '0.00' ? [[text.debt, formatPoints(debt)] as [string, string]] : [])]} /></section><p className="v2-lead">{text.description}</p><Notice error>{m.error}{m.errorTarget && <a href={resolve(m.errorTarget)}>{text.go_to_redeem}</a>}</Notice><Notice>{m.notice}</Notice>
-    <div className="v2-balance-controls"><section><SectionTitle title={text.ai_prices} /><Facts items={AI_CREDIT_SERVICES.map((service) => [text.services[service], m.page!.ai_prices?.[service] ? text.ai_price(formatPoints(m.page!.ai_prices[service]!)) : text.unpriced])} /><p className="v2-muted">{text.free_help}</p></section>
+    <div className="v2-balance-controls"><section><SectionTitle title={text.ai_prices} /><Facts items={AI_CREDIT_SERVICES.map((service) => [text.services[service], m.page!.ai_prices?.[service] ? text.ai_price(formatPoints(m.page!.ai_prices[service]!)) : text.unpriced])} /></section>
     {redemptionEnabled && <form onSubmit={m.redeem}><SectionTitle title={text.redeem_title} description={text.redeem_description} /><Field label={text.redeem_placeholder} value={m.cdk} required onChange={(event) => { m.setCdk(event.target.value); m.setPending(null) }} /><button type="submit" className="v2-button v2-button-primary" disabled={m.redeeming} aria-busy={m.redeeming}>{m.redeeming ? text.redeeming : text.redeem}</button></form>}</div>
     <section><SectionTitle title={text.history} />{!m.page.transactions.length ? <EmptyState title={text.empty} /> : <ol className="v2-balance-ledger">{m.page.transactions.map((transaction) => <li key={transaction.id}><time>{new Date(transaction.created_at).toLocaleString('zh-CN')}</time><strong>{transaction.service ? text.services[transaction.service] : text[transaction.kind]}</strong><b data-debit={transaction.amount.startsWith('-')}>{transaction.amount.startsWith('-') ? formatPoints(transaction.amount) : `+${formatPoints(transaction.amount)}`}</b><small>{copy.metered.balance.transaction_balance(formatPoints(transaction.balance_after))}</small></li>)}</ol>}{m.loadingMore && <Loading label={text.loading} skeleton="list" />}{m.page.next_cursor && <button className="v2-button v2-button-secondary" aria-busy={m.loadingMore} disabled={m.loadingMore} onClick={() => void m.loadMore()}>{m.loadingMore ? text.loading : text.load_more}</button>}</section>
   </div>

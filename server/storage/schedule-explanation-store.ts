@@ -1,15 +1,16 @@
 import { randomUUID } from 'node:crypto'
 import type { ScheduleExplanationState } from '../../src/lib/schedule-explanation'
-import type { AiGenerationAccounting, AiPriceSnapshot } from '../../src/lib/ai-usage'
+import type { AiCallDiagnostics, AiGenerationResult, AiPriceSnapshot } from '../../src/lib/ai-usage'
 import type { ScheduleExplanationConfig } from './ai-settings-store'
 import { query, withTransaction, type QueryClient } from './postgres'
 import type { AiCreditService } from '../../src/lib/ai-credits'
 import { normalizeStoredPoints, pointsToMinor } from '../../src/lib/balance-contracts'
 import { reserveAiCredits, settleAiCredits } from './ai-credit-store'
 import type { AiGenerationContext } from '../../src/lib/ai-prompts'
-import type { WorkspaceAssistantReply } from '../../src/lib/workspace-assistant'
+import type { WorkspaceAssistantReply, WorkspaceAssistantRequest } from '../../src/lib/workspace-assistant'
 
 export class AiPromptTrialConflictError extends Error {}
+export class AiWorkspaceRequestConflictError extends Error {}
 
 interface ExplanationInput {
   userId: string
@@ -20,7 +21,9 @@ interface ExplanationInput {
   service?: AiCreditService
   acceptedPoints?: string
   generationContext?: AiGenerationContext
+  diagnostics?: Pick<AiCallDiagnostics, 'system' | 'input'>
   trial?: { requestId: string; requestHash: string }
+  workspace?: { requestId: string; requestHash: string; request: WorkspaceAssistantRequest }
 }
 
 export async function readScheduleExplanation(input: ExplanationInput) {
@@ -41,6 +44,14 @@ export async function reserveScheduleExplanation(input: ExplanationInput) {
         return { state, attemptId: null }
       }
     }
+    if (input.workspace) {
+      const previous = await client.query<{ request_hash: string }>('select request_hash from ai_workspace_requests where user_id = $1 and request_id = $2::uuid',
+        [input.userId, input.workspace.requestId])
+      if (previous.rows[0]) {
+        if (previous.rows[0].request_hash !== input.workspace.requestHash) throw new AiWorkspaceRequestConflictError()
+        return { state, attemptId: null }
+      }
+    }
     if (!state.available) return { state, attemptId: null }
     const charge = state.credits.charge
     if (pointsToMinor(charge) > pointsToMinor(input.acceptedPoints ?? '0.00')) {
@@ -54,8 +65,13 @@ export async function reserveScheduleExplanation(input: ExplanationInput) {
       profile_id, result_id, pricing, cost_basis, reserved_micro_cny, credit_service, points_amount, generation_context)
       values ($1, $2, $3, 'pending', $4, now(), $5, $6, $7::jsonb, 'reserved', $4, $8, $9::numeric, $10::jsonb)`,
     [attemptId, input.userId, input.cacheKey, input.config.reservation,
-      input.resultId ? input.profileId : null, input.resultId, JSON.stringify(pricing), input.service ?? 'schedule_explanation', charge,
+      input.profileId, input.resultId, JSON.stringify(pricing), input.service ?? 'schedule_explanation', charge,
       input.generationContext ? JSON.stringify(input.generationContext) : null])
+    if (input.diagnostics) await client.query(`insert into ai_call_diagnostics (attempt_id, user_id, profile_id, result_id, system, input)
+      values ($1, $2, $3, $4, $5, $6)`, [attemptId, input.userId, input.profileId, input.resultId, input.diagnostics.system, input.diagnostics.input])
+    if (input.workspace) await client.query(`insert into ai_workspace_requests (attempt_id, request_id, user_id, profile_id, task, request_hash, request_json)
+      values ($1, $2::uuid, $3, $4, $5, $6, $7::jsonb)`,
+    [attemptId, input.workspace.requestId, input.userId, input.profileId, input.service, input.workspace.requestHash, JSON.stringify(input.workspace.request)])
     if (input.trial) await client.query(`insert into ai_prompt_trials (attempt_id, request_id, user_id, profile_id, result_id, task, request_hash)
       values ($1, $2::uuid, $3, $4, $5, $6, $7)`,
     [attemptId, input.trial.requestId, input.userId, input.profileId, input.resultId, input.service ?? 'schedule_explanation', input.trial.requestHash])
@@ -63,7 +79,7 @@ export async function reserveScheduleExplanation(input: ExplanationInput) {
   })
 }
 
-export async function settleScheduleExplanation(input: ExplanationInput, attemptId: string, result: AiGenerationAccounting & { text: string | null; durationMs: number; trialReply?: WorkspaceAssistantReply | null }) {
+export async function settleScheduleExplanation(input: ExplanationInput, attemptId: string, result: AiGenerationResult & { durationMs: number; trialReply?: WorkspaceAssistantReply | null; workspaceReply?: WorkspaceAssistantReply | null }) {
   const { text, cost, costBasis, usage, breakdown, providerRequestId, errorCode, durationMs } = result
   await withTransaction(async (client) => {
     await client.query("select pg_advisory_xact_lock(hashtext('schedule-explanation-budget'))")
@@ -74,11 +90,18 @@ export async function settleScheduleExplanation(input: ExplanationInput, attempt
       costBasis, usage ? JSON.stringify(usage) : null, breakdown ? JSON.stringify(breakdown) : null, providerRequestId, errorCode, durationMs])
     const attempt = settled.rows[0]
     if (!attempt) return
+    if (text) await client.query('delete from ai_call_diagnostics where attempt_id = $1', [attemptId])
+    else await client.query('update ai_call_diagnostics set output = $2 where attempt_id = $1', [attemptId, result.outputText])
     await settleAiCredits(client, { attemptId, userId: attempt.user_id, service: attempt.credit_service,
       amount: attempt.points_amount, succeeded: Boolean(text) })
     if (input.trial) {
       if (text && attempt.user_id) await client.query('update ai_prompt_trials set response_json = $2::jsonb where attempt_id = $1',
         [attemptId, JSON.stringify({ text, reply: result.trialReply ?? null })])
+      return
+    }
+    if (input.workspace) {
+      if (result.workspaceReply && attempt.user_id) await client.query('update ai_workspace_requests set reply_json = $2::jsonb where attempt_id = $1',
+        [attemptId, JSON.stringify(result.workspaceReply)])
       return
     }
     if (!text || !attempt.user_id || !input.resultId) return

@@ -343,6 +343,7 @@ export async function prepareOptimizeJob(
             activeProfileId,
             cdkUsageRef: checkedCdkRecord ? { code_hash: checkedCdkRecord.code_hash } : null,
             factors: body.factors,
+            ...(body.goal && { goal: body.goal }),
             estimate,
           },
         },

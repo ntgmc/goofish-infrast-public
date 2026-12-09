@@ -1,8 +1,10 @@
 import { z } from 'zod'
+import { comparisonGoalSchema } from './workspace-assistant'
 import { copy } from '../copy/index'
 import { appBuildMetaSchema } from './app-build-meta-validation'
 import type {
   ScenarioComparisonFactors,
+  ScenarioCombinationFactors,
   ScenarioComparisonResult,
   ScenarioMetrics,
   ScenarioProductionPlan,
@@ -42,7 +44,7 @@ const scenarioLayoutFactorSchema = z.discriminatedUnion('layout', [
   z.strictObject({ layout: z.literal('current'), plans: z.array(scenarioProductionPlanSchema).max(0) }),
 ])
 
-export const scenarioComparisonFactorsSchema: z.ZodType<ScenarioComparisonFactors> = z.strictObject({
+const scenarioCombinationFactorsSchema: z.ZodType<ScenarioCombinationFactors> = z.strictObject({
   layouts: z.array(scenarioLayoutFactorSchema).min(1).max(3),
   maaSchedules: z.array(z.enum(['variable', '8x3'])).max(2),
   includeRotation: z.boolean(),
@@ -76,7 +78,18 @@ export const scenarioComparisonFactorsSchema: z.ZodType<ScenarioComparisonFactor
       message: copy.domain.lib_scenario_comparison_validation_005(MAX_RAW_SCENARIO_COMBINATIONS),
     })
   }
-}) as z.ZodType<ScenarioComparisonFactors>
+}) as z.ZodType<ScenarioCombinationFactors>
+
+export const scenarioComparisonFactorsSchema: z.ZodType<ScenarioComparisonFactors> = z.union([
+  scenarioCombinationFactorsSchema,
+  z.strictObject({ variants: z.array(z.union([
+    z.literal('current'),
+    z.strictObject({ layout: z.union([z.literal('current'), scenarioPresetLayoutSchema]), plan: scenarioProductionPlanSchema.nullable(),
+      schedule: z.enum(['current', 'variable', '8x3', 'rotation']), drone: z.union([scenarioDroneStrategySchema, z.literal('current')]) })
+      .refine((variant) => variant.plan !== null || variant.layout === 'current', { message: copy.v2.comparison.missingPlan })
+      .refine((variant) => variant.schedule !== 'rotation' || variant.drone === 'off' || variant.drone === 'current', { message: copy.v2.comparison.rotationWithoutDrones }),
+  ])).min(1).max(24) }),
+])
 
 const scenarioOrundumMetricsSchema = z.strictObject({
   sustainablePerDay: finiteNumber,
@@ -116,6 +129,8 @@ const scenarioSkipSchema = z.strictObject({
 })
 
 export const scenarioComparisonResultSchema: z.ZodType<ScenarioComparisonResult> = z.object({
+  input: z.object({ config: extensibleLicenseConfigSchema, factors: scenarioComparisonFactorsSchema }).optional(),
+  goal: comparisonGoalSchema.optional(),
   kind: z.literal('scenario_comparison'),
   scenarioCount: z.number().int().min(0).max(24),
   screeningCount: z.number().int().min(0).max(24),
@@ -130,11 +145,11 @@ export const scenarioComparisonResultSchema: z.ZodType<ScenarioComparisonResult>
     layout: z.union([scenarioPresetLayoutSchema, z.literal('current')]),
     productionPlan: scenarioProductionPlanSchema,
     scheduleMode: z.enum(['maa', 'rotation']),
-    scheduleStrategy: z.enum(['variable', '8x3', 'rotation']),
+    scheduleStrategy: z.enum(['variable', '8x3', 'rotation', 'current']),
     shiftHours: z.array(finiteNumber.positive().max(24)).min(1).max(24),
     operationsPerDay: finiteNumber.min(2).max(4),
     variableShiftFallback: z.boolean(),
-    droneStrategy: scenarioDroneStrategySchema,
+    droneStrategy: z.union([scenarioDroneStrategySchema, z.literal('current')]),
     status: z.enum(['succeeded', 'failed']),
     screening: scenarioMetricsSchema.optional(),
     verified: scenarioMetricsSchema.optional(),
@@ -142,7 +157,7 @@ export const scenarioComparisonResultSchema: z.ZodType<ScenarioComparisonResult>
     error: z.string().max(4_000).optional(),
   }).passthrough()).max(24),
   frontierScenarioIds: z.array(z.string().max(256)).max(24),
-  frontierBasis: z.literal('fast_top_3_per_actual_operation_cost_then_layout_aware_verification'),
+  frontierBasis: z.enum(['fast_top_3_per_actual_operation_cost_then_layout_aware_verification', 'all_goal_candidates_then_layout_aware_verification']),
   warnings: z.array(z.string().max(4_000)).max(100),
   buildMeta: appBuildMetaSchema,
 }).passthrough().superRefine((result, context) => {

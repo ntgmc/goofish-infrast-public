@@ -1539,9 +1539,22 @@ ALTER TABLE ai_schedule_usage ADD COLUMN IF NOT EXISTS credit_service TEXT NOT N
 ALTER TABLE ai_schedule_usage ADD COLUMN IF NOT EXISTS points_amount NUMERIC(20,2) NOT NULL DEFAULT 0 CHECK (points_amount >= 0);
 ALTER TABLE ai_schedule_usage DROP CONSTRAINT IF EXISTS ai_schedule_usage_cost_basis_check;
 ALTER TABLE ai_schedule_usage ADD CONSTRAINT ai_schedule_usage_cost_basis_check CHECK (cost_basis IN ('usage', 'estimated', 'reserved', 'legacy'));
+-- A profile FK can clear before its reports cascade; clear both identifiers together.
+CREATE OR REPLACE FUNCTION clear_ai_usage_result_reference() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  NEW.result_id := NULL;
+  RETURN NEW;
+END;
+$$;
+DROP TRIGGER IF EXISTS ai_usage_clear_profile ON ai_schedule_usage;
+CREATE TRIGGER ai_usage_clear_profile BEFORE UPDATE OF profile_id ON ai_schedule_usage
+  FOR EACH ROW WHEN (NEW.profile_id IS NULL) EXECUTE FUNCTION clear_ai_usage_result_reference();
+ALTER TABLE ai_schedule_usage DROP CONSTRAINT IF EXISTS ai_schedule_usage_profile_fkey;
+ALTER TABLE ai_schedule_usage ADD CONSTRAINT ai_schedule_usage_profile_fkey
+  FOREIGN KEY (profile_id) REFERENCES user_game_accounts(id) ON DELETE SET NULL;
 ALTER TABLE ai_schedule_usage DROP CONSTRAINT IF EXISTS ai_schedule_usage_result_fkey;
 ALTER TABLE ai_schedule_usage ADD CONSTRAINT ai_schedule_usage_result_fkey
-  FOREIGN KEY (profile_id, result_id) REFERENCES optimization_result_history(profile_id, id) ON DELETE SET NULL;
+  FOREIGN KEY (profile_id, result_id) REFERENCES optimization_result_history(profile_id, id) ON DELETE SET NULL (result_id);
 CREATE INDEX IF NOT EXISTS idx_ai_schedule_usage_user ON ai_schedule_usage(user_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_ai_schedule_usage_created ON ai_schedule_usage(created_at);
 CREATE UNIQUE INDEX IF NOT EXISTS uq_ai_schedule_usage_pending ON ai_schedule_usage(cache_key) WHERE status = 'pending';
@@ -1556,6 +1569,19 @@ CREATE TABLE IF NOT EXISTS ai_schedule_explanations (
   FOREIGN KEY (profile_id, result_id) REFERENCES optimization_result_history(profile_id, id) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS ai_workspace_requests (
+  attempt_id TEXT PRIMARY KEY REFERENCES ai_schedule_usage(id) ON DELETE CASCADE,
+  request_id UUID NOT NULL,
+  user_id TEXT NOT NULL REFERENCES user_accounts(id) ON DELETE CASCADE,
+  profile_id TEXT NOT NULL REFERENCES user_game_accounts(id) ON DELETE CASCADE,
+  task TEXT NOT NULL CHECK (task IN ('comparison', 'cultivation', 'changes')),
+  request_hash TEXT NOT NULL,
+  request_json JSONB NOT NULL,
+  reply_json JSONB,
+  UNIQUE (user_id, request_id)
+);
+CREATE INDEX IF NOT EXISTS idx_ai_workspace_requests_profile_task ON ai_workspace_requests(user_id, profile_id, task);
+
 CREATE TABLE IF NOT EXISTS ai_prompt_trials (
   attempt_id TEXT PRIMARY KEY REFERENCES ai_schedule_usage(id) ON DELETE CASCADE,
   request_id UUID NOT NULL,
@@ -1566,6 +1592,28 @@ CREATE TABLE IF NOT EXISTS ai_prompt_trials (
   request_hash TEXT NOT NULL,
   response_json JSONB,
   UNIQUE (user_id, request_id),
+  FOREIGN KEY (profile_id, result_id) REFERENCES optimization_result_history(profile_id, id) ON DELETE CASCADE
+);
+
+UPDATE ai_schedule_usage usage
+SET profile_id = reference.profile_id, result_id = reference.result_id
+FROM (
+  SELECT trial.attempt_id, trial.user_id, trial.profile_id, trial.result_id FROM ai_prompt_trials trial
+  UNION ALL
+  SELECT usage.id, saved.user_id, saved.profile_id, saved.result_id FROM ai_schedule_explanations saved
+    JOIN ai_schedule_usage usage ON usage.cache_key = saved.cache_key AND usage.user_id = saved.user_id
+) reference
+WHERE usage.id = reference.attempt_id AND usage.user_id = reference.user_id
+  AND usage.profile_id IS NULL;
+
+CREATE TABLE IF NOT EXISTS ai_call_diagnostics (
+  attempt_id TEXT PRIMARY KEY REFERENCES ai_schedule_usage(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES user_accounts(id) ON DELETE CASCADE,
+  profile_id TEXT NOT NULL REFERENCES user_game_accounts(id) ON DELETE CASCADE,
+  result_id TEXT,
+  system TEXT NOT NULL,
+  input TEXT NOT NULL,
+  output TEXT,
   FOREIGN KEY (profile_id, result_id) REFERENCES optimization_result_history(profile_id, id) ON DELETE CASCADE
 );
 
@@ -2800,6 +2848,8 @@ const API_ONLY_RUNTIME_TABLES = new Set([
   'ai_schedule_usage',
   'ai_schedule_explanations',
   'ai_prompt_trials',
+  'ai_workspace_requests',
+  'ai_call_diagnostics',
   'website_notification_events',
   'qqbot_registration_qualifications',
   'personal_use_declaration_versions',

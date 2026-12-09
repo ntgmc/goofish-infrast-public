@@ -243,6 +243,7 @@ describe('optimization job dispatcher', () => {
 
   it('accepts rotation-only factors and rejects an empty set of schedule modes', async () => {
     const payload = scenarioPayload()
+    if ('variants' in payload.factors) throw new Error('Expected a manual combination fixture')
     payload.factors.maaSchedules = []
     payload.factors.includeRotation = true
     const port = fakePort()

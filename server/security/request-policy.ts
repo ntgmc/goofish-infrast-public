@@ -34,7 +34,7 @@ import {
   workspaceSavedConfigActionSchema,
 } from '../../src/lib/workspace-validation'
 import { scenarioComparisonFactorsSchema } from '../optimization/jobs/runtime-contracts'
-import { workspaceAssistantRequestSchema } from '../../src/lib/workspace-assistant'
+import { comparisonGoalSchema, workspaceAssistantRequestSchema } from '../../src/lib/workspace-assistant'
 import { manualPlansSchema } from '../../src/lib/manual-schedule'
 import { manualScheduleSourceSchema } from '../../src/lib/manual-schedule-tool'
 import { valueClockComparisonRequestSchema } from '../../src/lib/value-clock-comparison'
@@ -288,7 +288,14 @@ export const requestSchemas = {
   }).refine(({ features, pause_notices }) => !PAUSABLE_SITE_FEATURES.some((feature) => features[feature] && pause_notices?.[feature]), {
     path: ['pause_notices'], message: '暂停说明只能用于已暂停的功能。',
   }),
-  adminFeatureTestPlans: strict({ test_plans: featureTestPlansSchema, reason: adminOperationReasonSchema, expected_revision: expectedRevisionSchema }),
+  adminFeatureTestPlans: strict({
+    test_plans: featureTestPlansSchema,
+    enable_features: z.array(z.enum(SITE_FEATURE_KEYS)).min(1).max(SITE_FEATURE_KEYS.length).optional(),
+    reason: adminOperationReasonSchema,
+    expected_revision: expectedRevisionSchema,
+  }).refine(({ test_plans, enable_features }) => !enable_features || enable_features.every((feature) => test_plans.some((plan) => plan.status === 'active' && plan.features.includes(feature))), {
+    path: ['enable_features'], message: '只能开启测试中计划已选择的功能。',
+  }),
   adminAiSettings: adminAiSettingsUpdateSchema,
   adminAiPrompt: adminAiPromptUpdateSchema,
   aiPromptTrial: aiPromptTrialRequestSchema,
@@ -588,6 +595,7 @@ export const requestSchemas = {
       operators: licenseOperatorsSchema,
       config: licenseConfigSchema,
       factors: scenarioComparisonFactorsSchema,
+      goal: comparisonGoalSchema.optional(),
       billing_quote_id: optionalString(128),
       pricing_version: optionalString(64),
       accepted_max_points: optionalString(32),
@@ -892,7 +900,7 @@ const ROUTE_POLICIES = new Map<string, RoutePolicy>([
   ['/api/user/results', route({ GET: none() }, ['profile_id', 'scope', 'cursor', 'limit'])],
   ['/api/user/schedule-explanation', route({ GET: none(), POST: json('standard', requestSchemas.scheduleExplanation) }, ['profile_id', 'result_id'])],
   ['/api/user/value-clock/comparisons', route({ GET: none(), POST: json('standard', requestSchemas.valueClockComparison) }, ['profile_id'])],
-  ['/api/user/workspace-assistant', route({ GET: none(), POST: json('standard', requestSchemas.workspaceAssistant) }, ['profile_id', 'task'])],
+  ['/api/user/workspace-assistant', route({ GET: none(), POST: json('standard', requestSchemas.workspaceAssistant) }, ['profile_id', 'task', 'request_id'])],
   ['/api/user/maa-export', route({ POST: json('standard', requestSchemas.maaExport) })],
   ['/api/user/full-result-export', route({ POST: json('standard', requestSchemas.fullResultExport) })],
   ['/api/user/result-archive', route({ POST: json('standard', requestSchemas.resultArchive) })],

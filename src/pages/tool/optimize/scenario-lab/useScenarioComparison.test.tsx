@@ -33,6 +33,7 @@ afterEach(() => {
 describe('useScenarioComparison', () => {
   it('opens historical results while mounted, ignores other profiles and discards superseded responses', async () => {
     const historicalResult: ScenarioComparisonResult = {
+      goal: { metrics: ['experience'], priority: 'experience' },
       kind: 'scenario_comparison', scenarioCount: 0, screeningCount: 0, verifiedCount: 0, failedCount: 0,
       rawCombinationCount: 0, skipped: [], points: [], frontierScenarioIds: [], warnings: [],
       frontierBasis: 'fast_top_3_per_actual_operation_cost_then_layout_aware_verification',
@@ -51,6 +52,7 @@ describe('useScenarioComparison', () => {
     act(() => restoreScenarioComparisonJob(options.profileId, 'history-newer'))
     await waitFor(() => expect(result.current.result).toEqual(historicalResult))
     expect(result.current.loading).toBe(false)
+    expect(result.current.resultGoal).toEqual(historicalResult.goal)
 
     await act(async () => finishOlderRequest({ id: 'history-older', status: 'succeeded', result: { ...historicalResult, warnings: ['older'] } } as never))
     expect(result.current.job?.id).toBe('history-newer')
@@ -62,6 +64,16 @@ describe('useScenarioComparison', () => {
     const reopened = renderHook(() => useScenarioComparison(options))
     expect(reopened.result.current.result).toEqual(historicalResult)
     expect(apiJson).toHaveBeenCalledTimes(2)
+  })
+
+  it('includes the confirmed goal in the durable calculation request', async () => {
+    vi.mocked(apiJson).mockRejectedValueOnce(new Error('Connection lost'))
+    const { result } = renderHook(() => useScenarioComparison({ profileId: 'goal-profile', operators: [], config: {} as LicenseConfig }))
+    const goal = { metrics: ['experience'] as const, priority: 'experience' as const }
+    await act(async () => result.current.run(false, null, { ...goal, metrics: [...goal.metrics] }))
+    expect(apiJson).toHaveBeenCalledWith('/api/optimization/jobs', expect.objectContaining({ json: expect.objectContaining({ goal }) }))
+    const stored = JSON.parse(sessionStorage.getItem('maa:scenario-lab:v2:goal-profile')!)
+    expect(JSON.parse(stored.pendingSubmission.requestJson).goal).toEqual(goal)
   })
 
   it('clears the previous failed task before a new submission is rejected', async () => {
@@ -135,7 +147,7 @@ describe('useScenarioComparison', () => {
       operators: [],
       config: {} as LicenseConfig,
     }))
-    expect(result.current.factors.maaSchedules).toEqual(['variable', '8x3'])
+    expect(result.current.factors).toMatchObject({ maaSchedules: ['variable', '8x3'] })
   })
 
   it('filters the retired two-shift MAA option from stored sessions', () => {
@@ -149,7 +161,7 @@ describe('useScenarioComparison', () => {
       config: {} as LicenseConfig,
     }))
 
-    expect(result.current.factors.maaSchedules).toEqual(['variable', '8x3'])
+    expect(result.current.factors).toMatchObject({ maaSchedules: ['variable', '8x3'] })
   })
 
   it('clears a corrupted deep session shape and restores safe defaults', () => {

@@ -40,7 +40,7 @@ async function openMaterials(user: ReturnType<typeof userEvent.setup>) {
   if (!(summary.parentElement as HTMLDetailsElement).open) await user.click(summary)
 }
 async function openPlan(user: ReturnType<typeof userEvent.setup>, settings = false) {
-  await user.click(screen.getByRole('tab', { name: text.route }))
+  await user.click(await screen.findByRole('tab', { name: text.route }))
   const summary = screen.getByText(text.planSettings, { selector: 'summary > span' }).parentElement!
   if (settings && !(summary.parentElement as HTMLDetailsElement).open) await user.click(summary)
 }
@@ -168,6 +168,32 @@ it('turns a selected goal into an income-linked route and changes configuration 
   await toggleGoal(user, text.resume)
   await openPlan(user)
   expect(await screen.findByRole('heading', { name: text.route })).toBeInTheDocument()
+})
+
+it('restores route conditions after remount and keeps them isolated by profile', async () => {
+  mocks.snapshot.mockReturnValue({ data: { version: 'cached' }, busy: false, error: '', refresh: mocks.refresh, available: true, expired: false })
+  const user = userEvent.setup()
+  const view = (id = 'mine') => <MemoryRouter><CultivationProjects session={session(id)} onConfig={vi.fn()} /></MemoryRouter>
+  const first = render(view())
+  await openPlan(user, true)
+  const budget = screen.getByRole('spinbutton', { name: text.dailySanity })
+  await user.clear(budget); await user.type(budget, '120')
+  await user.clear(screen.getByLabelText(text.start)); await user.type(screen.getByLabelText(text.start), '2026-12-20')
+  await user.click(screen.getByRole('checkbox', { name: text.allOpen }))
+  await user.selectOptions(screen.getByRole('combobox', { name: text.normal }), 'temporary')
+  await user.selectOptions(screen.getByRole('combobox', { name: text.temporary }), 'normal')
+  first.unmount()
+  const second = render(view())
+  await openPlan(user, true)
+  expect(screen.getByRole('spinbutton', { name: text.dailySanity })).toHaveValue(120)
+  expect(screen.getByLabelText(text.start)).toHaveValue('2026-12-20')
+  expect(screen.getByRole('checkbox', { name: text.allOpen })).toBeChecked()
+  expect(screen.getByRole('combobox', { name: text.normal })).toHaveValue('temporary')
+  expect(screen.getByRole('combobox', { name: text.temporary })).toHaveValue('normal')
+  second.rerender(view('other'))
+  await openPlan(user, true)
+  expect(screen.getByRole('spinbutton', { name: text.dailySanity })).toHaveValue(240)
+  expect(screen.getByRole('combobox', { name: text.temporary })).toHaveValue('')
 })
 
 it('groups Amiya forms into one choice and saves the selected profession without offering the same operator twice', async () => {

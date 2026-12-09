@@ -1,5 +1,5 @@
 import { buildFeatureRollouts, normalizeAdminSiteFeatureSettings } from '../../src/lib/feature-test-plans'
-import type { AdminSiteFeatureSettingsV1, FeaturePauseNotices, FeatureRollouts, FeatureTestPlan, SiteFeatures } from '../../src/lib/site-features'
+import type { AdminSiteFeatureSettingsV1, FeaturePauseNotices, FeatureRollouts, FeatureTestPlan, SiteFeatureKey, SiteFeatures } from '../../src/lib/site-features'
 import {
   DEFAULT_SITE_FEATURE_SETTINGS,
   SITE_FEATURE_KEYS,
@@ -49,12 +49,12 @@ export async function saveSiteFeatureSettings(features: SiteFeatures, expectedRe
 }
 
 export async function saveFeatureTestPlans(plans: FeatureTestPlan[], expectedRevision: number,
-  audit: Pick<AdminOperationAuditInput, 'actorUsername' | 'reason' | 'requestId'>): Promise<AdminSiteFeatureSettingsV1> {
-  return saveSettings({ test_plans: plans, rollouts: buildFeatureRollouts(plans) }, expectedRevision, audit)
+  audit: Pick<AdminOperationAuditInput, 'actorUsername' | 'reason' | 'requestId'>, enableFeatures?: SiteFeatureKey[]): Promise<AdminSiteFeatureSettingsV1> {
+  return saveSettings({ test_plans: plans, rollouts: buildFeatureRollouts(plans) }, expectedRevision, audit, enableFeatures)
 }
 
 async function saveSettings(patch: Partial<Pick<AdminSiteFeatureSettingsV1, 'features' | 'pause_notices' | 'rollouts' | 'test_plans'>>, expectedRevision: number,
-  audit?: Pick<AdminOperationAuditInput, 'actorUsername' | 'reason' | 'requestId'>): Promise<AdminSiteFeatureSettingsV1> {
+  audit?: Pick<AdminOperationAuditInput, 'actorUsername' | 'reason' | 'requestId'>, enableFeatures: SiteFeatureKey[] = []): Promise<AdminSiteFeatureSettingsV1> {
   await ensureSchema()
   return withTransaction(async (client) => {
     await client.query("select pg_advisory_xact_lock(hashtext('ai-settings'))")
@@ -62,7 +62,7 @@ async function saveSettings(patch: Partial<Pick<AdminSiteFeatureSettingsV1, 'fea
     const row = previous.rows[0]
     if ((row?.revision ?? 0) !== expectedRevision) throw new SettingsConflictError()
     const before = normalizeAdminSiteFeatureSettings(row?.record_json)
-    const saved = { ...normalizeSiteFeatureSettings({ features: patch.features ?? before.features, pause_notices: patch.pause_notices ?? before.pause_notices,
+    const saved = { ...normalizeSiteFeatureSettings({ features: { ...(patch.features ?? before.features), ...Object.fromEntries(enableFeatures.map((feature) => [feature, true])) }, pause_notices: patch.pause_notices ?? before.pause_notices,
       rollouts: patch.rollouts ?? before.rollouts, updated_at: new Date().toISOString() }),
       ...((patch.test_plans ?? before.test_plans) && { test_plans: patch.test_plans ?? before.test_plans }) }
     const revision = expectedRevision + 1

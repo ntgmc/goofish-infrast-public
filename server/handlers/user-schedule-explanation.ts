@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import type { AiGenerationAccounting } from '../../src/lib/ai-usage'
+import type { AiGenerationResult } from '../../src/lib/ai-usage'
 import type { ScheduleExplanationState } from '../../src/lib/schedule-explanation'
 import { ZodError } from 'zod'
 import { projectOptimizeResultForCapabilities } from '../../src/lib/optimize-result-projection'
@@ -46,6 +46,7 @@ export default async function userScheduleExplanationHandler(req: Request): Prom
       userId: auth.user.id, profileId: profile.id, resultId: stored.id, config,
       acceptedPoints: ids.accepted_points,
       generationContext: aiGenerationContext('schedule_explanation', JSON.stringify(summary), getAiPrompt('schedule_explanation', config), config),
+      diagnostics: { system: getAiPrompt('schedule_explanation', config), input: JSON.stringify(summary) },
       cacheKey: createHash('sha256').update(JSON.stringify([SCHEDULE_EXPLANATION_VERSION, auth.user.id, profile.id, stored.id, summary])).digest('hex'),
     }
     if (req.method === 'GET') return jsonResponse(await readScheduleExplanation(input))
@@ -53,12 +54,12 @@ export default async function userScheduleExplanationHandler(req: Request): Prom
     if (!attemptId) return jsonResponse(state)
     const finish = async (onDelta?: (text: string) => void) => {
       const started = Date.now()
-      let generated: AiGenerationAccounting & { text: string | null }
+      let generated: AiGenerationResult
       try {
         generated = onDelta ? await generateScheduleExplanation(summary, config, onDelta) : await generateScheduleExplanation(summary, config)
       } catch (error) {
         const localError = error instanceof Error && (error.message === 'explanation_input_too_large' || error.message === 'explanation_disabled')
-        generated = { text: null, cost: localError ? 0 : config.reservation, costBasis: localError ? 'usage' : 'reserved',
+        generated = { text: null, outputText: null, cost: localError ? 0 : config.reservation, costBasis: localError ? 'usage' : 'reserved',
           usage: null, breakdown: null, providerRequestId: null,
           errorCode: localError ? (error.message === 'explanation_disabled' ? 'disabled' : 'input_too_large') : 'provider_error' }
       }

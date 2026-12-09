@@ -2,6 +2,8 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { DEFAULT_AI_SETTINGS } from '../../src/lib/ai-settings'
 import { hashAiInput } from '../ai-prompts'
 import handler from './admin-ai-prompt-trial'
+import { CONFIG_PRESETS } from '../../src/lib/config'
+import { workspaceAssistantContent } from '../../src/lib/workspace-assistant'
 
 const mocks = vi.hoisted(() => ({ admin: vi.fn(), auth: vi.fn(), gate: vi.fn(), profile: vi.fn(), profiles: vi.fn(), authorize: vi.fn(),
   result: vi.fn(), list: vi.fn(), config: vi.fn(), read: vi.fn(), reserve: vi.fn(), settle: vi.fn(), generate: vi.fn(), find: vi.fn(), trial: vi.fn() }))
@@ -80,12 +82,28 @@ it('uses the draft with normal reservation and accounting, validates candidate k
   expect((await call(run)).status).toBe(200)
   expect(mocks.generate).toHaveBeenCalledWith(content, expect.anything(), run.prompt)
   expect(mocks.reserve).toHaveBeenCalledWith(expect.objectContaining({ userId: 'u1', profileId: 'p1', resultId: null, acceptedPoints: '3.00', service: 'cultivation',
-    trial: { requestId, requestHash: expect.any(String) }, generationContext: expect.objectContaining({ trial: true, prompt_hash: hashAiInput(run.prompt), input_hash: run.input_hash, settings_revision: 7 }) }))
+    diagnostics: { system: run.prompt, input: content }, trial: { requestId, requestHash: expect.any(String) }, generationContext: expect.objectContaining({ trial: true, prompt_hash: hashAiInput(run.prompt), input_hash: run.input_hash, settings_revision: 7 }) }))
   expect(mocks.settle).toHaveBeenCalledWith(expect.objectContaining({ trial: { requestId, requestHash: expect.any(String) } }), 'a1',
     expect.objectContaining({ text: '{"keys":["candidate-1"]}', trialReply: { keys: ['candidate-1'] }, cost: 600 }))
-  mocks.generate.mockResolvedValueOnce({ text: '{"keys":["unknown"]}', cost: 600, costBasis: 'usage', errorCode: null })
+  mocks.generate.mockResolvedValueOnce({ text: '{"keys":["unknown"]}', outputText: '{"keys":["unknown"]}', cost: 600, costBasis: 'usage', errorCode: null })
   await call({ ...run, request_id: '22222222-2222-4222-8222-222222222222' })
-  expect(mocks.settle).toHaveBeenLastCalledWith(expect.anything(), 'a1', expect.objectContaining({ text: null, errorCode: 'incomplete_output', cost: 600 }))
+  expect(mocks.settle).toHaveBeenLastCalledWith(expect.anything(), 'a1', expect.objectContaining({ text: null, outputText: '{"keys":["unknown"]}', errorCode: 'incomplete_output', cost: 600 }))
+})
+
+it('rejects an uncomputable comparison in prompt trials with the same validation as normal requests', async () => {
+  const comparison = { task: 'comparison' as const, profile_id: 'p1', question: '比较两个无人机策略', config: CONFIG_PRESETS['243']!, context: { layout: '2-4-3', schedule: 'maa' as const } }
+  const output = JSON.stringify({ status: 'ready', preserve: [], answer: '比较条件', plans: ['current', { layout: '243', allocation: { lmd: 0, orundum: 0, pureGold: 0, battleRecord: 0, originiumShard: 0 }, schedule: '8x3', drone: 'off' }], goal: { metrics: ['lmd'], priority: null } })
+  mocks.generate.mockResolvedValueOnce({ text: output, outputText: output, cost: 600, costBasis: 'usage', errorCode: null })
+  await call({ ...run, sample: comparison, input_hash: hashAiInput(workspaceAssistantContent(comparison)) })
+  expect(mocks.settle).toHaveBeenCalledWith(expect.anything(), 'a1', expect.objectContaining({ text: null, cost: 600, errorCode: 'incomplete_output' }))
+})
+
+it('uses the same delivery rule for an empty trial selection and retains provider expense', async () => {
+  mocks.generate.mockResolvedValueOnce({ text: '{"keys":[]}', outputText: '{"keys":[]}', cost: 600, costBasis: 'usage', errorCode: null })
+  await call(run)
+  expect(mocks.settle).toHaveBeenCalledWith(expect.anything(), 'a1', expect.objectContaining({
+    text: null, outputText: '{"keys":[]}', trialReply: { keys: [] }, cost: 600, errorCode: 'no_actionable_result',
+  }))
 })
 
 it('does not call the provider on replays, unavailable balances, changed input, foreign profiles or revoked feature access', async () => {

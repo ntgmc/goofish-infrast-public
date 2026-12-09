@@ -5,7 +5,7 @@ import { useSklandSnapshot } from '../../hooks/useSklandSnapshot'
 import { recordSklandSnapshotError } from '../../lib/skland-snapshot-client'
 import type { CultivationData } from '../../lib/cultivation-contract'
 import { allocateProjectMaterials, buildProjectRoute, projectDaysEarlier, readProjectIncome, validProjectDate, type CultivationProject } from '../../lib/cultivation-projects'
-import { readCultivationProjects, saveCultivationProjects, subscribeCultivationProjects } from '../../lib/cultivation-project-import'
+import { readCultivationProjects, readProjectRouteSettings, saveCultivationProjects, saveProjectRouteSettings, subscribeCultivationProjects } from '../../lib/cultivation-project-import'
 import type { UserGameAccount } from '../../lib/types'
 import { useResultHistoryDetailQuery } from '../tool/optimize/result-history-query'
 import type { V2Session } from '../v2/OptionsDrawer'
@@ -41,17 +41,18 @@ export function useCultivationProjects(session: V2Session, profile: UserGameAcco
   const [phase, setPhase] = useState<'syncing' | 'calculating' | null>(null)
   const busy = phase !== null
   const [error, setError] = useState<string | null>(null)
-  const [dailySanity, setDailySanity] = useState('240')
-  const [startDate, setStartDate] = useState(() => new Date(Date.now() + 4 * 3600000).toISOString().slice(0, 10))
-  const [allOpen, setAllOpen] = useState(false)
+  const [savedSettings] = useState(() => readProjectRouteSettings(scope))
+  const [dailySanity, setDailySanity] = useState(savedSettings?.dailySanity ?? '240')
+  const [startDate, setStartDate] = useState(() => savedSettings?.startDate ?? new Date(Date.now() + 4 * 3600000).toISOString().slice(0, 10))
+  const [allOpen, setAllOpen] = useState(savedSettings?.allOpen ?? false)
   const request = useRef<AbortController | null>(null)
   useEffect(() => () => request.current?.abort(), [])
   useEffect(() => {
     if (snapshot.available === false) { request.current?.abort(); calculatedVersion.current = ''; setData(null); setPhase(null) }
   }, [snapshot.available])
   const history = session.workspace?.profile_id === profile.id ? session.workspace.result_history.filter((row) => row.source !== 'manual') : []
-  const [normalId, setNormalId] = useState(history[0]?.id ?? '')
-  const [temporaryId, setTemporaryId] = useState('')
+  const [normalId, setNormalId] = useState(savedSettings?.normalId ?? history[0]?.id ?? '')
+  const [temporaryId, setTemporaryId] = useState(savedSettings?.temporaryId ?? '')
   const normalQuery = useResultHistoryDetailQuery(userId, profile.id, normalId || undefined)
   const temporaryQuery = useResultHistoryDetailQuery(userId, profile.id, temporaryId || undefined)
   const production = useMemo(() => normalQuery.isLoading || temporaryQuery.isLoading ? null : ({ normal: normalQuery.data ?? null, temporary: temporaryQuery.data ?? null,
@@ -61,6 +62,11 @@ export function useCultivationProjects(session: V2Session, profile: UserGameAcco
   const temporaryIncome = readProjectIncome(currentProduction?.temporary?.result.daily_production)
   const productionInvalid = !currentProduction || Boolean(currentProduction.error) || Boolean(normalId && !normalIncome || temporaryId && !temporaryIncome)
   const validSettings = dailySanity.trim() !== '' && Number.isInteger(Number(dailySanity)) && Number(dailySanity) >= 0 && Number(dailySanity) <= 2000 && validProjectDate(startDate)
+  useEffect(() => {
+    if (!validSettings) return
+    try { saveProjectRouteSettings({ userId, profileId: profile.id }, { dailySanity, startDate, allOpen, normalId, temporaryId }); setStorageError(false) }
+    catch { setStorageError(true) }
+  }, [userId, profile.id, validSettings, dailySanity, startDate, allOpen, normalId, temporaryId])
   const settings = { dailySanity: Number(dailySanity), startDate, days: 180, allOpen }
   const plans = useMemo(() => {
     if (!data || snapshot.expired || !validSettings || productionInvalid) return null

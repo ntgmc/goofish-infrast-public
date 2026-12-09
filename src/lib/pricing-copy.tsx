@@ -39,7 +39,11 @@ export function usePricingCopy() {
     pages_PricingPage_008: p.account.feature_column,
     pages_PricingPage_010: p.account.feedback,
     pages_PricingPage_017: (price: string, discount: number) => format(p.cards.discount, { price, discount }),
-    purchase: { ...p.purchase, upgrade_redeem_description: (name: string) => format(p.purchase.upgrade_redeem_description, { name }) },
+    purchase: {
+      ...p.purchase,
+      upgrade_redeem_description: (name: string) => format(p.purchase.upgrade_redeem_description, { name }),
+      renew_redeem_description: (name: string) => format(p.purchase.renew_redeem_description, { name }),
+    },
     account: p.account,
   }
 }

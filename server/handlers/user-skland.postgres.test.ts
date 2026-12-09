@@ -137,6 +137,18 @@ it('keeps the game nickname when a voucher creates a new lifetime profile', asyn
   expect(confirmed.body.active_profile).toMatchObject({ kind: 'cdk', display_name: nickname, note: '使用终身版兑换 CDK 绑定。' })
 })
 
+it('uses the requested metadata for a new lifetime profile and replays it without consuming twice', async () => {
+  await grantItem({ userId, itemCode: 'lifetime_profile_voucher', quantity: 1, expiry: { mode: 'never' }, sourceType: 'test', sourceId: randomUUID() , recipientRole: 'test' })
+  const pending = await request('/lifetime-voucher/credential/preview', { credential_text: 'regression-fixture-cred', display_name: ' 主账号 ', note: ' 官服主号 ' })
+  expect(pending.status).toBe(200)
+  const body = { confirmation_id: pending.body.confirmation_id, idempotency_key: randomUUID() }
+  const result = await request('/lifetime-voucher/login/confirm', body)
+  expect(result.status).toBe(200)
+  expect(result.body.active_profile).toMatchObject({ display_name: '主账号', note: '官服主号' })
+  expect((await request('/lifetime-voucher/login/confirm', body)).body).toMatchObject({ replayed: true, active_profile: { display_name: '主账号', note: '官服主号' } })
+  expect(await getItemBalance(userId, 'lifetime_profile_voucher')).toBe(0)
+})
+
 it.each([
   { name: '免费个人排班', note: '已绑定森空岛的免费个人排班档案。', expectedName: '个人排班', expectedNote: '' },
   { name: '主账号', note: '已绑定森空岛的免费个人排班档案。', expectedName: '主账号', expectedNote: '' },
@@ -148,7 +160,8 @@ it.each([
   const binding = await preview('', target.id)
   expect((await request('/login/confirm', { profile_id: target.id, confirmation_id: binding.body.confirmation_id, idempotency_key: randomUUID() })).status).toBe(200)
   await grantItem({ userId, itemCode: 'lifetime_profile_voucher', quantity: 1, expiry: { mode: 'never' }, sourceType: 'test', sourceId: randomUUID(), recipientRole: 'test' })
-  const pending = await preview('/lifetime-voucher')
+  const pending = await request('/lifetime-voucher/credential/preview', { credential_text: 'regression-fixture-cred', display_name: '新建名称', note: '新建备注' })
+  expect(pending.status).toBe(200)
   const body = { confirmation_id: pending.body.confirmation_id, idempotency_key: randomUUID() }
   const confirmed = await request('/lifetime-voucher/login/confirm', body)
   expect(confirmed.status).toBe(200)

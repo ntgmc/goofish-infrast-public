@@ -131,6 +131,13 @@ export default function V2Dashboard({ session, workflow, taskCenterAction, gener
     return profile?.kind === 'cdk' && profile.status === 'active' && !profile.archived_at
       && isProfileExpired(profile) && features.profiles && features.cdk_redemption ? profile : null
   }
+  function selectResultView(id: View, label: string) {
+    const expiredProfile = getRenewalProfile()
+    if (expiredProfile && (id === 'training' || id === 'analysis') && hasCapability({ permission: expiredProfile.permission }, id === 'training' ? 'view_upgrade_suggestions' : 'view_full_data')) {
+      setRenewalFeature(label); return
+    }
+    setView(id); if (id === 'manual') setManualOpened(true)
+  }
   const renewalProfile = getRenewalProfile()
   useEffect(() => { setRenewalFeature(null) }, [session.activeProfile?.id, session.activeProfile?.expires_at, section])
   const [shift, setShift] = useState(0)
@@ -388,13 +395,7 @@ export default function V2Dashboard({ session, workflow, taskCenterAction, gener
             history={[...(workflow?.resultHistory ?? []), ...(workflow?.archivedResults ?? [])]} newResult={Boolean(workflow?.currentResult || workflow?.finalResult)} onConfigure={() => openPanel('config')} /></div>
           <div className="v2-result-toolbar">
           <div className="v2-content-tabs" role="group" aria-label={text.resultTabs}>
-            {([['schedule', text.scheduleTab], ['analysis', text.analysisTab], ...(showManual ? [['manual', text.manualTab] as const] : []), ...(sample || restrictedPreview || workflow?.suggestions?.length || result.upgrade_suggestions_status ? [['training', text.trainingTab] as const] : [])] as const).map(([id, label]) => <button type="button" key={id} aria-pressed={view === id} onClick={() => {
-              const expiredProfile = getRenewalProfile()
-              if (expiredProfile && (id === 'training' || id === 'analysis') && hasCapability({ permission: expiredProfile.permission }, id === 'training' ? 'view_upgrade_suggestions' : 'view_full_data')) {
-                setRenewalFeature(label); return
-              }
-              setView(id); if (id === 'manual') setManualOpened(true)
-            }}>
+            {([['schedule', text.scheduleTab], ['analysis', text.analysisTab], ...(showManual ? [['manual', text.manualTab] as const] : []), ...(sample || restrictedPreview || workflow?.suggestions?.length || result.upgrade_suggestions_status ? [['training', text.trainingTab] as const] : [])] as const).map(([id, label]) => <button type="button" key={id} aria-pressed={view === id} onClick={() => selectResultView(id, label)}>
               {label}{view === id && <MotionNavIndicator layoutId="result-tab" variant="underline" />}
             </button>)}
           </div>

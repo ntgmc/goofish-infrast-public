@@ -15,11 +15,12 @@ import { compareScheduleOperators, scheduleProductionMetrics, type ScheduleAssig
 import { getOptimizePollRetryDelayMs } from '../../../lib/optimize-poll'
 import { useSiteFeatures } from '../../../lib/site-feature-context'
 import { useTaskDraft } from '../../../lib/task-drafts'
-import type { LicenseConfig, LicenseOperator, OptimizeResult, UserWorkspace } from '../../../lib/types'
+import type { LicenseConfig, LicenseOperator, OptimizeJobAccepted, OptimizeResult, UserWorkspace } from '../../../lib/types'
+import type { CreateOptimizationJobRequest } from '../../../lib/optimization-contracts'
 import { useQueryClient } from '@tanstack/react-query'
 import { fetchCachedResultHistoryDetail } from '../../tool/optimize/result-history-query'
 import { submitOptimizationJob } from '../../tool/optimize/optimization-api'
-import { fetchOptimizeJobSnapshotStatus, isOptimizeJobPollCancelled, isRetryableOptimizePollError, waitForOptimizePoll } from '../../tool/optimize/job-progress'
+import { clearOptimizeSubmissionKey, fetchOptimizeJobSnapshotStatus, getOrCreateOptimizeSubmissionKey, isOptimizeJobPollCancelled, isRetryableOptimizePollError, waitForOptimizePoll } from '../../tool/optimize/job-progress'
 import { useResultHistoryPagination } from '../../tool/optimize/useResultHistoryPagination'
 import type { V2Session } from '../OptionsDrawer'
 import { v2Path } from '../navigation'
@@ -31,7 +32,7 @@ const text = copy.tools.scheduleComparison
 const manual = copy.tools.manualSchedule
 const sides = [text.before, text.after]
 type Choice = { name: string; source: OptimizeResult; config: LicenseConfig }
-type Slot = { selection: string; choice?: Choice; loading?: boolean; error?: string }
+type Slot = { selection: string; choice?: Choice; loading?: boolean; error?: string; file?: { name: string; content: string } }
 
 export default function ScheduleComparison({ session, onOpenProfile }: {
   session: V2Session
@@ -70,7 +71,8 @@ function ComparisonWorkspace({ userId, profileId, operators, config, workspace }
   const inputsKey = canonicalJson({ config, operators })
   const draftKey = `schedule-comparison:${userId}:${profileId}:${inputsKey}`
   const [slots, setSlots] = useTaskDraft<Slot[]>(`${draftKey}:slots`, [{ selection: '' }, { selection: '' }])
-  const [outputs, setOutputs] = useState<(OptimizeResult | null)[]>([null, null])
+  const [outputs, setOutputs] = useTaskDraft<(OptimizeResult | null)[]>(`${draftKey}:outputs`, [null, null])
+  const [jobs, setJobs] = useTaskDraft<(OptimizeJobAccepted | null)[]>(`${draftKey}:jobs`, [null, null])
   const [progress, setProgress] = useState<{ side: number; stage: ScheduleSimulationStage } | null>(null)
   const busy = progress !== null
   const [error, setError] = useState<string | null>(null)
@@ -85,13 +87,27 @@ function ComparisonWorkspace({ userId, profileId, operators, config, workspace }
   const baseConfig = configDraft ?? (preset ? normalizeConfig(CONFIG_PRESETS[preset]) : config)
   const importConfig: LicenseConfig = { ...baseConfig, shift_hours: shiftHours ?? baseConfig.shift_hours }
   const configuredHours = Array.isArray(importConfig.shift_hours) ? importConfig.shift_hours.join('-') : importConfig.shift_hours ?? '8-8-8'
-  const left = slots[0].choice
-  const right = slots[1].choice
+  const importKey = canonicalJson(importConfig)
+  const resolvedSlots = useMemo(() => slots.map((slot) => {
+    if (!slot.file) return slot
+    try {
+      const source = parseManualScheduleJson(slot.file.content, importConfig, operators)
+      return { ...slot, error: undefined, choice: { name: slot.file.name, source, config: importConfig } }
+    } catch (cause) { return { ...slot, choice: undefined, error: importError(cause) } }
+  }), [slots, importKey, operators])
+  const previousImportKey = useRef(importKey)
+  useEffect(() => {
+    if (previousImportKey.current === importKey) return
+    previousImportKey.current = importKey
+    setOutputs((current) => current.map((output, side) => slots[side].file ? null : output))
+    setJobs((current) => current.map((job, side) => slots[side].file ? null : job))
+  }, [importKey])
+  const left = resolvedSlots[0].choice
+  const right = resolvedSlots[1].choice
   const differences = useMemo(() => left && right ? compareScheduleOperators(left.source, right.source) : null, [left, right])
 
   useEffect(() => {
     setSlots((current) => current.map((slot) => ({ ...slot, loading: false })))
-    setOutputs([null, null])
     setProgress(null)
     setError(null)
     simulationLock.current = false
@@ -107,7 +123,8 @@ function ComparisonWorkspace({ userId, profileId, operators, config, workspace }
     requests.current[index] = controller
     const current = () => !controller.signal.aborted && currentInputs.current === inputsKey
     setSlots((current) => current.map((slot, side) => side === index ? { selection, loading: true } : slot))
-    setOutputs([null, null])
+    setOutputs((current) => current.map((output, side) => side === index ? null : output))
+    setJobs((current) => current.map((job, side) => side === index ? null : job))
     setError(null)
     try {
       let source: OptimizeResult
@@ -117,7 +134,8 @@ function ComparisonWorkspace({ userId, profileId, operators, config, workspace }
         if (file.size > 5_000_000) throw new Error(manual.tooLarge)
         const content = await file.text()
         if (!current()) return
-        source = parseManualScheduleJson(content, fallback, operators)
+        setSlots((current) => current.map((slot, side) => side === index ? { selection, file: { name: file.name, content } } : slot))
+        return
       } else {
         const item = await fetchCachedResultHistoryDetail(client, userId, profileId, selection)
         if (!current()) return
@@ -128,9 +146,7 @@ function ComparisonWorkspace({ userId, profileId, operators, config, workspace }
       if (current()) setSlots((current) => current.map((slot, side) => side === index ? { selection, choice: { name, source, config: fallback } } : slot))
     } catch (cause) {
       if (!current()) return
-      const message = cause instanceof Error && (cause instanceof UnownedScheduleOperatorsError ||
-        [manual.tooLarge, manual.importMissingProduct, manual.fiammettaInvalid,
-          copy.common.facilityLayoutRequired, copy.domain.lib_config_035].some((message) => message === cause.message)) ? cause.message : manual.importFailed
+      const message = importError(cause)
       setSlots((current) => current.map((slot, side) => side === index ? { selection, error: message } : slot))
     }
   }
@@ -141,18 +157,22 @@ function ComparisonWorkspace({ userId, profileId, operators, config, workspace }
     const run = ++simulationRun.current
     const isCancelled = () => simulationRun.current !== run || currentInputs.current !== inputsKey
     setError(null)
-    setOutputs([null, null])
     let index = 0
     try {
-      for (const choice of [left, right]) {
+      for (; index < 2; index += 1) {
         const side = index
+        if (outputs[side]) continue
+        const choice = [left, right][side]
+        const storageKey = `${draftKey}:side:${side}`
         const report = (stage: ScheduleSimulationStage) => setProgress((current) => current?.side === side && current.stage === stage ? current : { side, stage })
         report('submitting')
-        const accepted = await submitOptimizationJob({
+        const payload: CreateOptimizationJobRequest = {
           kind: 'schedule', identity: { type: 'profile', profileId }, operators, config: choice.config,
           includeUpgradeSuggestions: false, manualSchedule: { source: choice.source, plans: createManualPlans(choice.source), purpose: 'comparison' },
-        }, text.failed)
+        }
+        const accepted = jobs[side] ?? await submitOptimizationJob(payload, text.failed, getOrCreateOptimizeSubmissionKey(storageKey, payload))
         if (isCancelled()) return
+        setJobs((current) => current.map((job, i) => i === side ? accepted : job))
         report(scheduleSimulationStage(accepted))
         let failures = 0
         while (!isCancelled()) {
@@ -164,7 +184,11 @@ function ComparisonWorkspace({ userId, profileId, operators, config, workspace }
               setOutputs((current) => current.map((output, i) => i === side ? job.result : output))
               break
             }
-            if (job.status !== 'queued' && job.status !== 'running') throw new Error(job.error.message)
+            if (job.status !== 'queued' && job.status !== 'running') {
+              clearOptimizeSubmissionKey(storageKey)
+              setJobs((current) => current.map((entry, i) => i === side ? null : entry))
+              throw new Error(job.error.message)
+            }
             report(scheduleSimulationStage(job))
             await waitForOptimizePoll(job.pollAfterMs ?? 1000, isCancelled)
           } catch (cause) {
@@ -175,7 +199,6 @@ function ComparisonWorkspace({ userId, profileId, operators, config, workspace }
           }
         }
         if (isCancelled()) return
-        index += 1
       }
     } catch (cause) {
       if (!isCancelled() && !isOptimizeJobPollCancelled(cause)) setError(text.progress(sides[index], cause instanceof Error ? cause.message : text.failed))
@@ -189,7 +212,7 @@ function ComparisonWorkspace({ userId, profileId, operators, config, workspace }
 
   return <>
     <p className="v2-muted">{text.basis}</p>
-    <div className="v2-schedule-comparison-inputs">{slots.map((slot, index) => <section key={index} aria-label={sides[index]}>
+    <div className="v2-schedule-comparison-inputs">{resolvedSlots.map((slot, index) => <section key={index} aria-label={sides[index]}>
       <SectionTitle title={sides[index]} />
       <label className="v2-field"><span>{text.select}</span><select className="v2-input" aria-label={`${sides[index]} · ${text.select}`} value={slot.selection} disabled={busy} onChange={(event) => void select(index, event.target.value)}>
         <option value="" disabled>{text.placeholder}</option>
@@ -218,17 +241,23 @@ function ComparisonWorkspace({ userId, profileId, operators, config, workspace }
         <option value="">{manual.currentLayout}</option>{Object.entries(CONFIG_PRESETS).map(([key, value]) => <option key={key} value={key}>{value.desc}</option>)}
       </select></label><Field label={manual.shiftHours} help={manual.shiftHint} value={configuredHours} disabled={busy} onChange={(event) => setShiftHours(event.target.value)} /></div>
       <FacilityLayoutEditor key={JSON.stringify([baseConfig.trading_stations_count, baseConfig.manufacturing_stations_count, baseConfig.trading_station_levels, baseConfig.manufacturing_station_levels])}
-        config={baseConfig} onUpdate={(mutate) => { const next = structuredClone(baseConfig); mutate(next); setConfigDraft(next) }} />
+        config={baseConfig} readOnly={busy} onUpdate={(mutate) => { const next = structuredClone(baseConfig); mutate(next); setConfigDraft(next) }} />
     </details>
     <div className="v2-schedule-comparison-run">
-      <button className="v2-button v2-button-primary" disabled={busy || !left || !right} onClick={() => void simulate()}><ScheduleComparisonIcon size={18} aria-hidden="true" />{text.start}</button>
+      <button className="v2-button v2-button-primary" disabled={busy || !left || !right || outputs.every(Boolean)} onClick={() => void simulate()}><ScheduleComparisonIcon size={18} aria-hidden="true" />{text.start}</button>
       {progress && <ScheduleSimulationProgress stage={progress.stage} side={progress.side} steps={sides.map((label, index) => ({ label, complete: Boolean(outputs[index]) }))} />}
       <p className="sr-only" role="status">{!busy && outputs.every(Boolean) ? text.simulated : ''}</p>
     </div>
     <Notice error>{error}</Notice>
-    {!busy && outputs.some(Boolean) && <ProductionComparison outputs={outputs} names={[left?.name ?? '', right?.name ?? '']} />}
+    {!busy && left && right && outputs.some(Boolean) && <ProductionComparison outputs={outputs} names={[left?.name ?? '', right?.name ?? '']} />}
     {differences && <OperatorComparison differences={differences} operators={operators} />}
   </>
+}
+
+function importError(cause: unknown): string {
+  return cause instanceof Error && (cause instanceof UnownedScheduleOperatorsError ||
+    [manual.tooLarge, manual.importMissingProduct, manual.fiammettaInvalid,
+      copy.common.facilityLayoutRequired, copy.domain.lib_config_035].some((message) => message === cause.message)) ? cause.message : manual.importFailed
 }
 
 function ProductionComparison({ outputs, names }: { outputs: (OptimizeResult | null)[]; names: string[] }) {

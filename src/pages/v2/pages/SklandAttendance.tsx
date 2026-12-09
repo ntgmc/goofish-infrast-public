@@ -16,7 +16,7 @@ export default function SklandAttendance({ userId, profile, onAuthorize }: { use
   const client = useQueryClient()
   const prefix = ['user', userId, null, 'skland-attendance']
   const status = useAttendanceStatus(userId, profile.id)
-  const mutation = useMutation({ mutationFn: ({ action, endfield }: { action: 'enable' | 'disable' | 'sign' | 'endfield' | 'check'; endfield?: boolean }) => apiJson<AttendanceStatus>('/api/user/skland/attendance', { method: 'POST', json: { action, profile_id: profile.id, ...(action !== 'disable' && action !== 'check' ? { consent: true } : {}), ...(action === 'enable' ? { endfield_enabled: endfield } : action === 'endfield' ? { enabled: endfield } : {}) }, fallbackMessage: text.updateError }),
+  const mutation = useMutation({ mutationFn: ({ action, endfield }: { action: 'enable' | 'disable' | 'sign' | 'endfield'; endfield?: boolean }) => apiJson<AttendanceStatus>('/api/user/skland/attendance', { method: 'POST', json: { action, profile_id: profile.id, ...(action !== 'disable' ? { consent: true } : {}), ...(action === 'enable' ? { endfield_enabled: endfield } : action === 'endfield' ? { enabled: endfield } : {}) }, fallbackMessage: text.updateError }),
     onSuccess: async () => { await client.invalidateQueries({ queryKey: prefix }); void client.invalidateQueries({ queryKey: ['user', userId, null, 'notifications'] }) },
     onError: () => { void client.invalidateQueries({ queryKey: prefix }) },
   })
@@ -46,7 +46,7 @@ export default function SklandAttendance({ userId, profile, onAuthorize }: { use
     history.set(result.day, results)
   }
   function openConfirmation() { setEndfield(data?.settings?.endfield_enabled ?? false); setConfirm(true) }
-  async function operate(action: 'enable' | 'disable' | 'sign' | 'endfield' | 'check', includeEndfield = endfield) {
+  async function operate(action: 'enable' | 'disable' | 'sign' | 'endfield', includeEndfield = endfield) {
     try { await mutation.mutateAsync({ action, endfield: includeEndfield }); setConfirm(false); setConsent(false) } catch { /* The persistent error below keeps the user's confirmation available. */ }
   }
   return <section className="v2-panel skland-attendance" aria-labelledby="attendance-title">
@@ -65,8 +65,6 @@ export default function SklandAttendance({ userId, profile, onAuthorize }: { use
         <div className="skland-attendance-action">
           <button type="button" className={`v2-button ${completed ? 'v2-button-secondary' : 'v2-button-primary'}`} disabled={completed || busy || !data.available || cooldown > now || profile.status !== 'active' || !!profile.archived_at} onClick={() => void operate('sign')}>{completed ? text.states.already : busy ? text.signing : text.sign}</button>
           {!completed && <p className="v2-muted">{text.manualConsent}</p>}
-          {!completed && <button type="button" className="v2-button v2-button-secondary" disabled={busy || !data.available || cooldown > now || profile.status !== 'active' || !!profile.archived_at} onClick={() => void operate('check')}>{text.check}</button>}
-          {!completed && <p className="v2-muted">{text.checkHelp}</p>}
           {!completed && cooldown > now && <p className="v2-muted">{text.cooldown}：{formatShanghaiDateTime(data.retry_after!)}</p>}
         </div>
       </div>

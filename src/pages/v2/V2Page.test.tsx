@@ -2251,6 +2251,27 @@ describe('V2 feature continuity', () => {
     expect(workflow.handleGenerate).not.toHaveBeenCalled()
   })
 
+  it.each(['term', 'expired'] as const)('continues from a purchase dialog to renew the same %s profile while keeping new-profile redemption explicit', async (state) => {
+    connect()
+    session.activeProfile!.expires_at = state === 'term' ? '2099-01-01T00:00:00Z' : '2020-01-01T00:00:00Z'
+    const content = cloneDefaultPublicContentSettings()
+    content.pricing.plans.single_account_monthly.purchase_url = 'https://example.com/monthly'
+    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => Response.json(String(url).includes('/api/site/public-content') ? content : { notifications: [], unread_count: 0, next_cursor: null }))
+    const user = userEvent.setup()
+    render(<MemoryRouter initialEntries={['/v2?section=pricing&profile_id=profile-1']}><PublicContentProvider><V2Page /><RouteLocation /></PublicContentProvider></MemoryRouter>, { wrapper: MotionPreferenceProvider })
+    await user.click(await screen.findByRole('button', { name: copy.public.pricing_purchase_labels.single_account_monthly }))
+    const dialog = within(await screen.findByRole('dialog', { name: copy.public.purchase.title }))
+    expect(dialog.getByText(copy.public.purchase.renew_redeem_description('My Doctor'))).toBeVisible()
+    expect(dialog.getByRole('link', { name: copy.v2.profileUpgrade.newProfile })).toHaveAttribute('href', '/v2?section=add-account&profile_id=profile-1&mode=cdk')
+    const renewal = dialog.getByRole('link', { name: copy.public.pricing_choice.renew_action })
+    expect(renewal).toHaveAttribute('href', '/v2?section=add-account&profile_id=profile-1&mode=renew')
+    await user.click(renewal)
+    expect(await screen.findByRole('form', { name: copy.v2.profileRenewal.title })).toBeVisible()
+    expect(screen.getByTestId('route-location')).toHaveTextContent('section=add-account&profile_id=profile-1&mode=renew')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(fetch.mock.calls.some(([url]) => String(url).includes('/cdk/redeem'))).toBe(false)
+  })
+
   it.each(['term', 'expired', 'lifetime', 'frozen-free'] as const)('shows current pricing entitlements and the correct account path for %s', async (state) => {
     connect()
     const profile = session.activeProfile!

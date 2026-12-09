@@ -21,7 +21,7 @@ export default async function adminFeatureTestPlansHandler(req: Request): Promis
     if (req.method !== 'PUT') return jsonResponse({ error: 'Method not allowed' }, 405)
     const parsed = requestSchemas.adminFeatureTestPlans.safeParse(await getValidatedJson(req, requestSchemas.adminFeatureTestPlans))
     if (!parsed.success) return jsonResponse({ error: parsed.error.issues[0].message, code: 'invalid_request' }, 400)
-    const { test_plans, expected_revision, reason } = parsed.data
+    const { test_plans, enable_features, expected_revision, reason } = parsed.data
     const members = [...new Set(test_plans.flatMap((plan) => plan.user_ids))]
     if (members.length) {
       const users = await query<{ id: string }>('select id from user_accounts where id = any($1::text[])', [members])
@@ -29,7 +29,7 @@ export default async function adminFeatureTestPlansHandler(req: Request): Promis
     }
     const settings = await saveFeatureTestPlans(test_plans, expected_revision, {
       actorUsername: authentication.username, reason, requestId: req.headers.get('x-request-id')?.trim() || randomUUID(),
-    })
+    }, enable_features)
     return settingsResponse(settings)
   } catch (error) {
     if (error instanceof SettingsConflictError) return jsonResponse({ error: '功能配置或测试计划已更新，请重新加载后再保存。', code: 'settings_conflict' }, 409)

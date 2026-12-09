@@ -24,7 +24,16 @@ export interface AiGenerationAccounting {
   usage: AiTokenUsage | null
   breakdown: AiCostBreakdown | null
   providerRequestId: string | null
-  errorCode: 'provider_error' | 'input_too_large' | 'disabled' | 'incomplete_output' | null
+  errorCode: 'provider_error' | 'input_too_large' | 'disabled' | 'incomplete_output' | 'no_actionable_result' | null
+}
+export interface AiGenerationResult extends AiGenerationAccounting {
+  text: string | null
+  outputText: string | null
+}
+export interface AiCallDiagnostics {
+  system: string
+  input: string
+  output: string | null
 }
 export interface AiUsageRecord {
   id: string
@@ -75,6 +84,7 @@ export interface AdminAiUsagePage {
 export interface AdminAiUsageDetail {
   item: AiUsageRecord
   explanation: { text: string; created_at: string } | null
+  diagnostics: AiCallDiagnostics | null
 }
 export interface AiUsageFilters {
   from?: string

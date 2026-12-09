@@ -1,6 +1,8 @@
+import type { ComparisonGoal } from './workspace-assistant'
 import type { AppBuildMeta, LicenseConfig, OrundumEconomy } from './types'
 import { copy } from '../copy/index'
-import { CONFIG_PRESETS } from './config'
+import { CONFIG_PRESETS, cloneConfig, isVariableShiftScheduleEnabled, normalizeConfig, normalizeScheduleMode, parseShiftHours } from './config'
+import { canonicalJson } from './crypto'
 
 
 const SCENARIO_COMPARISON_MAX_SCENARIOS = 24
@@ -40,12 +42,20 @@ interface ScenarioLayoutFactor {
   plans: ScenarioProductionPlan[];
 }
 
-export interface ScenarioComparisonFactors {
+export interface ScenarioCombinationFactors {
   layouts: ScenarioLayoutFactor[];
   maaSchedules: ScenarioMaaSchedule[];
   includeRotation: boolean;
   droneStrategies: ScenarioDroneStrategy[];
 }
+
+export type ScenarioVariant = 'current' | {
+  layout: ComparisonLayout;
+  plan: ScenarioProductionPlan | null;
+  schedule: ScenarioMaaSchedule | 'rotation' | 'current';
+  drone: ScenarioDroneStrategy | 'current';
+}
+export type ScenarioComparisonFactors = ScenarioCombinationFactors | { variants: ScenarioVariant[] }
 
 interface ScenarioSkipSummary {
   code: 'duplicate' | 'missing_product';
@@ -61,11 +71,11 @@ export interface ScenarioDefinition {
   layout: ComparisonLayout;
   productionPlan: ScenarioProductionPlan;
   scheduleMode: ScenarioScheduleMode;
-  scheduleStrategy: ScenarioMaaSchedule | 'rotation';
+  scheduleStrategy: ScenarioMaaSchedule | 'rotation' | 'current';
   shiftHours: number[];
   operationsPerDay: number;
   variableShiftFallback: boolean;
-  droneStrategy: ScenarioDroneStrategy;
+  droneStrategy: ScenarioDroneStrategy | 'current';
 }
 
 export interface ScenarioExpansion {
@@ -114,6 +124,8 @@ export interface ScenarioComparisonPoint extends ScenarioDefinition {
 }
 
 export interface ScenarioComparisonResult {
+  input?: { config: LicenseConfig; factors: ScenarioComparisonFactors };
+  goal?: ComparisonGoal;
   kind: 'scenario_comparison';
   scenarioCount: number;
   screeningCount: number;
@@ -123,7 +135,7 @@ export interface ScenarioComparisonResult {
   skipped: ScenarioSkipSummary[];
   points: ScenarioComparisonPoint[];
   frontierScenarioIds: string[];
-  frontierBasis: 'fast_top_3_per_actual_operation_cost_then_layout_aware_verification';
+  frontierBasis: 'fast_top_3_per_actual_operation_cost_then_layout_aware_verification' | 'all_goal_candidates_then_layout_aware_verification';
   warnings: string[];
   buildMeta: AppBuildMeta;
 }
@@ -191,6 +203,7 @@ export function expandScenarioComparison(
   baseConfig: LicenseConfig,
   factors: ScenarioComparisonFactors,
 ): ScenarioExpansion {
+  if ('variants' in factors) return expandBoundScenarios(baseConfig, factors)
   validateFactors(factors)
   const scenarios: ScenarioDefinition[] = []
   const seen = new Set<string>()
@@ -249,7 +262,8 @@ export function expandScenarioComparison(
   return { rawCombinationCount, variableScenarioCount, scenarios, skipped }
 }
 
-export function selectVerificationScenarioIds(points: ScenarioComparisonPoint[]): string[] {
+export function selectVerificationScenarioIds(points: ScenarioComparisonPoint[], goal?: ComparisonGoal): string[] {
+  if (goal && points.length <= 3) return points.filter((point) => point.status === 'succeeded' && point.screening).map((point) => point.id)
   const groups = new Map<number, ScenarioComparisonPoint[]>()
   for (const point of points) {
     if (point.status !== 'succeeded' || !point.screening || point.operationsPerDay <= 0) continue
@@ -309,7 +323,7 @@ function dominates(left: ScenarioComparisonPoint, right: ScenarioComparisonPoint
   return outputNoWorse && costNoWorse && (outputStrictlyBetter || costStrictlyBetter)
 }
 
-function validateFactors(factors: ScenarioComparisonFactors): void {
+function validateFactors(factors: ScenarioCombinationFactors): void {
   assertExactKeys(factors, ['layouts', 'maaSchedules', 'includeRotation', 'droneStrategies'], copy.domain.lib_scenario_comparison_015)
   if (!factors || !Array.isArray(factors.layouts) || !Array.isArray(factors.maaSchedules) || !Array.isArray(factors.droneStrategies)) {
     throw new Error(copy.domain.lib_scenario_comparison_016)
@@ -388,6 +402,83 @@ function addScenario(
   seen.add(scenario.id)
   scenarios.push(scenario)
   return 1
+}
+
+function expandBoundScenarios(baseConfig: LicenseConfig, factors: { variants: ScenarioVariant[] }): ScenarioExpansion {
+  assertExactKeys(factors, ['variants'], copy.domain.lib_scenario_comparison_015)
+  if (!Array.isArray(factors.variants) || factors.variants.length === 0 || factors.variants.length > SCENARIO_COMPARISON_MAX_SCENARIOS) throw new Error(copy.domain.lib_scenario_comparison_008)
+  const scenarios: ScenarioDefinition[] = []
+  const seen = new Set<string>()
+  const configurations = new Set<string>()
+  let duplicates = 0
+  for (const variant of factors.variants) {
+    let scenario: ScenarioDefinition
+    if (variant === 'current') {
+      const mode = normalizeScheduleMode(baseConfig.schedule_mode)
+      const hours = parseShiftHours(baseConfig.shift_hours) ?? [8, 8, 8]
+      scenario = { id: 'current-baseline', label: `${copy.v2.comparison.currentBaseline} · ${currentScheduleLabel(baseConfig)}`, config: cloneConfig(baseConfig), layout: 'current',
+        productionPlan: getCurrentScenarioProductionPlan(baseConfig), scheduleMode: mode === 'rotation' ? 'rotation' : 'maa',
+        scheduleStrategy: 'current', droneStrategy: 'current', shiftHours: hours, operationsPerDay: isVariableShiftScheduleEnabled(baseConfig) ? 0 : hours.length, variableShiftFallback: false }
+    } else {
+      assertExactKeys(variant, ['layout', 'plan', 'schedule', 'drone'], copy.domain.lib_scenario_comparison_015)
+      if (variant.plan === null && variant.layout !== 'current') throw new Error(copy.v2.comparison.missingPlan)
+      const plan = variant.plan ?? getCurrentScenarioProductionPlan(baseConfig)
+      if (variant.schedule === 'rotation' && variant.drone !== 'off' && variant.drone !== 'current') throw new Error(copy.v2.comparison.rotationWithoutDrones)
+      const config = variant.layout === 'current' ? { ...baseConfig, product_requirements: {
+        trading_stations: compactCounts({ LMD: plan.trading.lmd, Orundum: plan.trading.orundum }),
+        manufacturing_stations: compactCounts({ 'Pure Gold': plan.manufacturing.pureGold, 'Battle Record': plan.manufacturing.battleRecord, 'Originium Shard': plan.manufacturing.originiumShard }),
+      } } : baseConfig
+      const expansion = expandScenarioComparison(config, {
+        layouts: [{ layout: variant.layout, plans: variant.layout === 'current' ? [] : [plan] }],
+        maaSchedules: variant.schedule === 'rotation' ? [] : [variant.schedule === 'current' ? '8x3' : variant.schedule], includeRotation: variant.schedule === 'rotation', droneStrategies: [variant.drone === 'current' ? 'off' : variant.drone],
+      })
+      scenario = expansion.scenarios[0]!
+      const inherited = cloneConfig(baseConfig)
+      if (variant.plan === null) {
+        scenario.config.product_requirements = inherited.product_requirements
+        scenario.config.allow_product_rebalance = inherited.allow_product_rebalance
+        scenario.config.auto_balance_source = inherited.auto_balance_source
+      }
+      if (variant.schedule === 'current') {
+        scenario.config.schedule_mode = inherited.schedule_mode
+        scenario.config.shift_hours = inherited.shift_hours
+        scenario.config.variable_shift_schedule = inherited.variable_shift_schedule
+        scenario.scheduleStrategy = 'current'
+        scenario.scheduleMode = normalizeScheduleMode(inherited.schedule_mode) === 'rotation' ? 'rotation' : 'maa'
+        scenario.shiftHours = parseShiftHours(inherited.shift_hours) ?? [8, 8, 8]
+        scenario.operationsPerDay = isVariableShiftScheduleEnabled(inherited) ? 0 : scenario.shiftHours.length
+      }
+      if (variant.drone === 'current') {
+        scenario.config.drones = inherited.drones
+        scenario.droneStrategy = 'current'
+        const products = { ...scenario.config.product_requirements.trading_stations, ...scenario.config.product_requirements.manufacturing_stations }
+        if (inherited.drones?.enable && !inherited.drones.auto && inherited.drones.targets.some((target) => !(products[target] > 0))) throw new Error(copy.v2.comparison.currentDroneMissingProduct)
+      }
+      if (scenario.scheduleMode === 'rotation' && scenario.config.drones?.enable) throw new Error(copy.v2.comparison.rotationWithoutDrones)
+      scenario.id = `${scenario.id}-${variant.plan === null ? 'inherit' : 'fixed'}-${variant.schedule}-${variant.drone}`
+      const schedule = variant.schedule === 'current' ? currentScheduleLabel(inherited) : scenarioScheduleLabel(variant.schedule)
+      scenario.label = `${productionPlanLabel(variant.layout, plan)} · ${schedule} · ${variant.drone === 'current' ? copy.v2.comparison.currentDrones : SCENARIO_DRONE_LABELS[variant.drone]}`
+      scenario.config.desc = scenario.label
+    }
+    const normalized = normalizeConfig(scenario.config)
+    if (!isVariableShiftScheduleEnabled(normalized)) delete normalized.variable_shift_schedule
+    normalized.product_requirements = { trading_stations: compactCounts(normalized.product_requirements.trading_stations), manufacturing_stations: compactCounts(normalized.product_requirements.manufacturing_stations) }
+    const { desc: _description, ...config } = normalized
+    const fingerprint = canonicalJson(config)
+    if (seen.has(fingerprint)) { duplicates++; continue }
+    seen.add(fingerprint)
+    configurations.add(canonicalJson([scenario.layout, scenario.productionPlan]))
+    scenarios.push(scenario)
+  }
+  if (configurations.size > SCENARIO_COMPARISON_MAX_ADDITIONAL_CONFIGS) throw new Error(copy.domain.lib_scenario_comparison_validation_012(SCENARIO_COMPARISON_MAX_ADDITIONAL_CONFIGS))
+  return { rawCombinationCount: factors.variants.length, variableScenarioCount: scenarios.filter((scenario) => isVariableShiftScheduleEnabled(scenario.config)).length,
+    scenarios, skipped: duplicates ? [{ code: 'duplicate', count: duplicates, message: copy.domain.lib_scenario_comparison_013 }] : [] }
+}
+
+function currentScheduleLabel(config: LicenseConfig): string {
+  if (isVariableShiftScheduleEnabled(config)) return copy.v2.comparison.currentAutoSchedule
+  const hours = (parseShiftHours(config.shift_hours) ?? [8, 8, 8]).join('/')
+  return normalizeScheduleMode(config.schedule_mode) === 'rotation' ? copy.v2.comparison.currentRotation(hours) : copy.v2.comparison.currentSchedule(hours)
 }
 
 function buildScenario(

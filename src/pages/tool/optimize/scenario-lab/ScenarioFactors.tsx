@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type {
   ScenarioComparisonFactors,
+  ScenarioCombinationFactors,
   ScenarioDroneStrategy,
   ScenarioLayout,
   ScenarioMaaSchedule,
@@ -39,7 +40,7 @@ export default function ScenarioFactors({
   disabled,
   onChange,
 }: {
-  factors: ScenarioComparisonFactors;
+  factors: ScenarioCombinationFactors;
   disabled: boolean;
   onChange: (next: ScenarioComparisonFactors) => void;
 }) {

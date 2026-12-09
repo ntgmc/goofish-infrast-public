@@ -1,5 +1,8 @@
 import { useState } from 'react'
 import { copy, CURRENT_LOCALE } from '../../../copy'
+import { isVariableShiftScheduleEnabled, normalizeConfig, parseShiftHours } from '../../../lib/config'
+import { canonicalJson } from '../../../lib/crypto'
+import { describeConfigDiff } from '../../../lib/workspace-history'
 import type { LicenseConfig } from '../../../lib/types'
 import type { ScenarioComparisonPoint, ScenarioComparisonResult } from '../../../lib/scenario-comparison'
 import type { ComparisonGoal } from '../../../lib/workspace-assistant'
@@ -21,27 +24,32 @@ type MetricKey = (typeof productionColumns)[number]['key'] | 'productionSanityPe
 const goalMetricKeys = { lmd: 'lmdPerDay', experience: 'battleRecordPerDay', orundum: 'orundumPerDay', sanity: 'productionSanityPerDay', operations: 'operationsPerDay' } as const
 export const comparisonMetricLabels = { lmd: text.lmd, experience: text.experience, orundum: text.orundum, sanity: text.sanity, operations: text.operations }
 
-export default function ComparisonResults({ result, goal, disabled, onApply }: {
+export default function ComparisonResults({ result, goal: requestedGoal, currentConfig, disabled, onApply }: {
   result: ScenarioComparisonResult
   goal?: ComparisonGoal | null
+  currentConfig?: LicenseConfig
   disabled: boolean
   onApply: (config: LicenseConfig) => void
 }) {
+  const goal = result.goal ?? requestedGoal
+  const allVerified = result.points.filter((point) => point.status === 'succeeded' && point.screening).every((point) => point.verified)
+  const points = allVerified ? result.points : result.points.map((point) => ({ ...point, verified: undefined, isFrontier: false }))
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [baselineId, setBaselineId] = useState<string | null>(null)
   const [production, setProduction] = useState(Boolean(goal?.metrics.some((metric) => metric === 'lmd' || metric === 'experience' || metric === 'orundum')))
   const [sort, setSort] = useState<{ key: MetricKey; ascending: boolean } | null>(null)
-  const available = result.points.filter((point) => point.status === 'succeeded' && (point.verified ?? point.screening))
-  const selected = result.points.find((point) => point.id === selectedId)
-    ?? available.find((point) => point.isFrontier) ?? available[0] ?? result.points[0]
-  const baseline = available.find((point) => point.id === baselineId) ?? available[0]
+  const available = points.filter((point) => point.status === 'succeeded' && (point.verified ?? point.screening))
+  const selected = points.find((point) => point.id === selectedId)
+    ?? available.find((point) => point.isFrontier) ?? available[0] ?? points[0]
+  const baseline = available.find((point) => point.id === baselineId) ?? available.find((point) => point.id === 'current-baseline') ?? available[0]
   const columns = production ? productionColumns : sanityColumns
-  const sorted = [...result.points].sort((a, b) => {
-    const aValue = metricValue(a, sort?.key ?? 'productionSanityPerDay')
-    const bValue = metricValue(b, sort?.key ?? 'productionSanityPerDay')
+  const sorted = [...points].sort((a, b) => {
+    const key = sort?.key ?? (goal?.priority ? goalMetricKeys[goal.priority] : 'productionSanityPerDay')
+    const aValue = metricValue(a, key)
+    const bValue = metricValue(b, key)
     if (aValue == null || bValue == null) return aValue == null ? (bValue == null ? 0 : 1) : -1
     if (sort) return (aValue - bValue) * (sort.ascending ? 1 : -1)
-    return Number(b.isFrontier) - Number(a.isFrontier) || bValue - aValue
+    return (goal?.priority ? 0 : Number(b.isFrontier) - Number(a.isFrontier)) || (goal?.priority === 'operations' ? aValue - bValue : bValue - aValue)
   })
   const changeSort = (key: MetricKey) => setSort((current) => ({
     key, ascending: current?.key === key ? !current.ascending : key === 'operationsPerDay',
@@ -49,6 +57,7 @@ export default function ComparisonResults({ result, goal, disabled, onApply }: {
 
   return <section className="v2-comparison-outcome">
     <SectionTitle title={text.results} description={text.resultsHelp} />
+    <p className="v2-muted">{text.resultBasis(result.buildMeta.data_version)}</p>
     <Facts items={[[text.count, result.scenarioCount], [text.verified, result.verifiedCount], [text.failed, result.failedCount]]} />
     {goal && <GoalAdvice points={available} goal={goal} onSelect={setSelectedId} />}
     <div className="v2-comparison-toolbar">
@@ -62,7 +71,7 @@ export default function ComparisonResults({ result, goal, disabled, onApply }: {
         </select>
       </label>}
     </div>
-    <p className="v2-muted">{text.daily}</p>
+    <p className="v2-muted">{text.daily} · {allVerified ? text.verifiedBasis : text.screeningBasis}</p>
     <div className="v2-comparison-table" role="region" aria-label={text.results} tabIndex={0}>
       <table>
         <thead><tr><th scope="col">{text.scheme}</th>
@@ -86,10 +95,10 @@ export default function ComparisonResults({ result, goal, disabled, onApply }: {
         </tr>)}</tbody>
       </table>
     </div>
-    {selected && <Selected point={selected} production={production} disabled={disabled} onApply={() => onApply(selected.config)} />}
+    {selected && <Selected point={selected} currentConfig={currentConfig} production={production} disabled={disabled} onApply={() => onApply(selected.config)} />}
     {result.warnings.map((warning) => <Notice key={warning}>{warning}</Notice>)}
     <details className="v2-disclosure"><summary>{text.chart}</summary>
-      <ScenarioParetoChart points={result.points} selectedId={selected?.id ?? null} onSelect={setSelectedId} />
+      <ScenarioParetoChart points={points} selectedId={selected?.id ?? null} onSelect={setSelectedId} />
     </details>
   </section>
 }
@@ -131,13 +140,28 @@ function GoalAdvice({ points, goal, onSelect }: { points: ScenarioComparisonPoin
   </div>
 }
 
-function Selected({ point, production, disabled, onApply }: { point: ScenarioComparisonPoint; production: boolean; disabled: boolean; onApply: () => void }) {
+function Selected({ point, currentConfig, production, disabled, onApply }: { point: ScenarioComparisonPoint; currentConfig?: LicenseConfig; production: boolean; disabled: boolean; onApply: () => void }) {
+  const current = currentConfig ? normalizeConfig(currentConfig) : null
+  const target = normalizeConfig(point.config)
+  const changes = current ? describeConfigDiff(target, current) : []
+  if (current) {
+    if (isVariableShiftScheduleEnabled(current) !== isVariableShiftScheduleEnabled(target)) changes.push({ label: text.automaticShifts, before: isVariableShiftScheduleEnabled(current) ? text.enabledSetting : text.disabledSetting, after: isVariableShiftScheduleEnabled(target) ? text.enabledSetting : text.disabledSetting })
+    for (const [key, label] of [['shift_hours', text.shifts], ['trading_station_levels', text.tradingLevels], ['manufacturing_station_levels', text.manufacturingLevels]] as const) {
+      const before = key === 'shift_hours' ? parseShiftHours(current[key]) : current[key]
+      const after = key === 'shift_hours' ? parseShiftHours(target[key]) : target[key]
+      if (canonicalJson(before ?? null) !== canonicalJson(after ?? null)) changes.push({ label, before: before?.join(' / ') ?? text.defaultLevels, after: after?.join(' / ') ?? text.defaultLevels })
+    }
+    if (canonicalJson(current.facility_layout ?? null) !== canonicalJson(target.facility_layout ?? null)) changes.push({ label: text.facilityPositions, before: text.currentPositions, after: text.selectedPositions })
+  }
   const value = point.verified ?? point.screening
   const economy = value?.orundumEconomy
   return <aside className="v2-comparison-selected">
     <SectionTitle title={text.selected} action={<button type="button" className="v2-button v2-button-primary" disabled={disabled || point.status !== 'succeeded' || !value} onClick={onApply}>{text.apply}</button>} />
     <h3>{point.label}</h3>
     <p className="v2-muted">{text.applyHelp}</p>
+    {currentConfig && <details open className="v2-disclosure"><summary>{text.applyChanges}</summary>
+      {changes.length ? <ul>{changes.map((change) => <li key={change.label}><strong>{change.label}</strong>：{change.before} → {change.after}</li>)}</ul> : <p>{text.sameConfig}</p>}
+    </details>}
     <Facts items={[[text.shifts, point.shiftHours.join(' / ')], [text.operations, metricValue(point, 'operationsPerDay') ?? '—'], ...(!production ? [[text.sanityDaily, format(metricValue(point, 'productionSanityPerDay'))] as [string, string]] : [])]} />
     {(point.error || point.status === 'failed') && <Notice error>{point.error ?? text.failed}</Notice>}
     {production && value && point.status === 'succeeded' && <>

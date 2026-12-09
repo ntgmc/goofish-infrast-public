@@ -66,6 +66,7 @@ it('GET only reads; cached or pending POSTs do not call the model', async () => 
 it('projects private capabilities before summarizing and uses a stable cache key', async () => {
   await handler(request('POST'))
   expect(mocks.generate).toHaveBeenCalledWith(expect.objectContaining({ training: [], inventory: [], maaDefaultComparison: null }), expect.anything())
+  expect(mocks.reserve).toHaveBeenCalledWith(expect.objectContaining({ diagnostics: { system: expect.any(String), input: JSON.stringify(mocks.generate.mock.calls[0][0]) } }))
   expect(mocks.settle).toHaveBeenCalledWith(expect.objectContaining({ userId: 'u1', profileId: 'p1', resultId: 'r1' }), 'a1', expect.objectContaining({ text: '解读正文', cost: 600, costBasis: 'usage', providerRequestId: 'req1', durationMs: expect.any(Number) }))
   await handler(request())
   expect(mocks.read.mock.calls[0][0].cacheKey).toBe(mocks.read.mock.calls[1][0].cacheKey)
@@ -78,6 +79,17 @@ it('settles unknown provider expenses conservatively, returns a safe error and r
   expect(await response.text()).not.toContain('secret')
   expect(mocks.settle).toHaveBeenCalledWith(expect.anything(), 'a1', expect.objectContaining({ text: null, cost: 10000, costBasis: 'reserved', errorCode: 'provider_error', usage: null }))
   expect(mocks.generate).toHaveBeenCalledTimes(1)
+})
+
+it('retains incomplete output for admin diagnosis while returning only the safe generation error', async () => {
+  mocks.generate.mockResolvedValue({ text: null, outputText: '尚未完成的排班解读', cost: 600, costBasis: 'usage', usage: null,
+    breakdown: null, providerRequestId: 'req-incomplete', errorCode: 'incomplete_output' })
+  const response = await handler(request('POST'))
+  expect(response.status).toBe(502)
+  expect(await response.text()).not.toContain('尚未完成')
+  expect(mocks.settle).toHaveBeenCalledWith(expect.objectContaining({ profileId: 'p1', resultId: 'r1' }), 'a1', expect.objectContaining({
+    text: null, outputText: '尚未完成的排班解读', cost: 600, errorCode: 'incomplete_output',
+  }))
 })
 
 it('does not charge local validation failures that never contact the provider', async () => {

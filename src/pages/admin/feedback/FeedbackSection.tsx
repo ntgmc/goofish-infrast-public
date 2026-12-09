@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { usePrivateQueryScope } from '../../../lib/private-query-scope'
+import { TaskDraftProvider, useTaskDraft } from '../../../lib/task-drafts'
 import { Link } from 'react-router'
 import { adminPath } from '../../../lib/app-routes'
 import { copy } from '../../../copy'
@@ -57,7 +58,7 @@ export default function FeedbackSection({ active, canManage = false, canViewUser
     return () => window.clearTimeout(timeout)
   }, [email, appliedEmail])
   useEffect(() => { if (selected && window.matchMedia?.('(max-width: 60rem)').matches) detailRegion.current?.scrollIntoView({ block: 'start', behavior: 'instant' }) }, [selected])
-  return <section className="tool-panel min-w-0 p-4 sm:p-6">
+  return <TaskDraftProvider key={owner.identity}><section className="tool-panel min-w-0 p-4 sm:p-6">
     {data?.metrics && <dl className="admin-feedback-metrics" aria-label="反馈处理指标">
       <div className="tool-inset p-3"><dt className="text-xs text-ink-muted">{text.firstResponse}</dt><dd className="mt-2 text-xl font-semibold">{formatDuration(data.metrics.first_response_seconds)}</dd></div>
       <div className="tool-inset p-3"><dt className="text-xs text-ink-muted">{text.longestWait}</dt><dd className="mt-2 text-xl font-semibold">{formatDuration(data.metrics.longest_wait_seconds)}</dd></div>
@@ -89,9 +90,9 @@ export default function FeedbackSection({ active, canManage = false, canViewUser
         </button></li>)}</ul>
         {data && <PaginationControls pagination={data.pagination} loading={loading || saving} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(1) }} />}
       </div>
-      <div ref={detailRegion} className="feedback-admin-detail min-w-0">{selected ? <FeedbackWorkspace key={selected} thread={thread} canManage={canManage} canViewUser={canViewUser} canViewTasks={canViewTasks} /> : <p className="py-8 text-sm text-ink-muted">{text.selectFeedback}</p>}</div>
+      <div ref={detailRegion} className="feedback-admin-detail min-w-0">{selected ? <FeedbackWorkspace key={selected} feedbackId={selected} thread={thread} canManage={canManage} canViewUser={canViewUser} canViewTasks={canViewTasks} /> : <p className="py-8 text-sm text-ink-muted">{text.selectFeedback}</p>}</div>
     </div>
-  </section>
+  </section></TaskDraftProvider>
 }
 
 function formatDuration(seconds: number | null) {
@@ -102,16 +103,16 @@ function formatDuration(seconds: number | null) {
   return hours < 24 ? `${hours}\u00a0小时 ${minutes % 60}\u00a0分钟` : `${Math.floor(hours / 24)}\u00a0天 ${hours % 24}\u00a0小时`
 }
 
-function FeedbackWorkspace({ thread, canManage, canViewUser, canViewTasks }: { thread: ReturnType<typeof useFeedbackThread>; canManage: boolean; canViewUser: boolean; canViewTasks: boolean }) {
+function FeedbackWorkspace({ feedbackId, thread, canManage, canViewUser, canViewTasks }: { feedbackId: string; thread: ReturnType<typeof useFeedbackThread>; canManage: boolean; canViewUser: boolean; canViewTasks: boolean }) {
   const text = copy.feedback
   const formId = useId()
-  const [draftStatus, setDraftStatus] = useState<FeedbackStatus | null>(null)
-  const [assignment, setAssignment] = useState<'keep' | 'mine' | 'unassigned'>('keep')
-  const [message, setMessage] = useState('')
-  const [internalNote, setInternalNote] = useState('')
-  const [reason, setReason] = useState('')
+  const [draftStatus, setDraftStatus] = useTaskDraft<FeedbackStatus | null>(`${feedbackId}:status`, null)
+  const [assignment, setAssignment] = useTaskDraft<'keep' | 'mine' | 'unassigned'>(`${feedbackId}:assignment`, 'keep')
+  const [message, setMessage] = useTaskDraft(`${feedbackId}:message`, '')
+  const [internalNote, setInternalNote] = useTaskDraft(`${feedbackId}:note`, '')
+  const [reason, setReason] = useTaskDraft(`${feedbackId}:reason`, '')
   const [notice, setNotice] = useState<string | null>(null)
-  const [operationKey, setOperationKey] = useState('')
+  const [operationKey, setOperationKey] = useTaskDraft(`${feedbackId}:operation`, '')
   const operation = thread.data?.recent_operations?.find((item) => `${item.source}:${item.id}` === operationKey)
   const feedback = thread.data?.feedback as AdminFeedback | undefined
   return <div className="grid gap-5">

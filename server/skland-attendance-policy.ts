@@ -72,6 +72,6 @@ export function readEndfieldAttendanceResult(value: unknown): { already: boolean
 const attendanceResultSchema = z.object({ already: z.boolean().optional(), awards: z.array(z.object({ resource: z.object({ name: z.string().trim().min(1).max(200) }), count: z.number().finite().nonnegative() })).optional().catch(undefined) })
 export function readAttendanceResult(value: unknown): { already: boolean; awards: AttendanceAward[] | null } {
   const parsed = attendanceResultSchema.safeParse(value)
-  if (!parsed.success) throw new SklandClientError('request_failed', '签到结果暂时无法确认，请核实今日状态。')
+  if (!parsed.success) throw new SklandClientError('request_failed', '签到结果暂时无法确认，请在可再次请求后继续签到。')
   return { already: parsed.data.already === true, awards: parsed.data.awards?.map((award) => ({ name: award.resource.name, count: award.count })) ?? null }
 }

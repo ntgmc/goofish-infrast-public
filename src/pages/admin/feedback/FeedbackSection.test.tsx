@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { copy } from '../../../copy'
 import type { AdminFeedback, FeedbackDetail } from '../../../lib/feedback-contracts'
+import { AdminQueryScope } from '../../../lib/private-query-scope'
 import FeedbackSection from './FeedbackSection'
 
 const mocks = vi.hoisted(() => ({ api: vi.fn() }))
@@ -52,6 +53,41 @@ it('preserves drafts on a conflict and uses the refreshed revision for an audite
   const calls = mocks.api.mock.calls.filter((call) => call[1]?.method === 'PATCH')
   expect(calls[1]![1].json).toMatchObject({ expected_revision: 1, status: 'resolved', message: '已修复，请重新生成。', internal_note: '关联任务 42', reason: '修复完成' })
   expect(screen.getByLabelText(copy.feedback.publicReply)).toHaveValue('')
+})
+
+it('retains separate feedback drafts across selection and section changes and clears them for another administrator', async () => {
+  const other = { ...feedback, id: '6416d551-c5df-4da8-92c2-5ae1681b1d63', email: 'other@example.com' }
+  mocks.api.mockImplementation(async (url) => {
+    const id = new URL(url, 'https://example.test').searchParams.get('feedback_id')
+    if (id) return { feedback: id === other.id ? other : feedback, entries: [], next_before_revision: null }
+    return { items: [feedback, other], pagination: { page: 1, page_size: 25, total: 2, total_pages: 1 } }
+  })
+  const view = (username = 'first-admin', active = true) => <AdminQueryScope.Provider value={{ username, capabilities: ['admin_manage'], active }}><MemoryRouter><FeedbackSection active={active} canManage /></MemoryRouter></AdminQueryScope.Provider>
+  const user = userEvent.setup()
+  const { rerender } = render(view())
+  await user.click(await screen.findByRole('button', { name: /user@example.com/ }))
+  await screen.findByLabelText(copy.feedback.publicReply)
+  fireEvent.change(screen.getByLabelText(copy.feedback.publicReply), { target: { value: '公开回复草稿' } })
+  fireEvent.change(screen.getByLabelText(copy.feedback.internalNote), { target: { value: '内部排查草稿' } })
+  fireEvent.change(screen.getByLabelText(copy.feedback.reason), { target: { value: '待核对' } })
+  await user.selectOptions(screen.getAllByLabelText(copy.feedback.status)[1]!, 'resolved')
+  await user.selectOptions(screen.getByLabelText(copy.feedback.assignment), 'mine')
+  await user.click(screen.getByRole('button', { name: /other@example.com/ }))
+  expect(await screen.findByLabelText(copy.feedback.publicReply)).toHaveValue('')
+  fireEvent.change(screen.getByLabelText(copy.feedback.publicReply), { target: { value: '另一条反馈' } })
+  await user.click(screen.getByRole('button', { name: /user@example.com/ }))
+  expect(await screen.findByLabelText(copy.feedback.publicReply)).toHaveValue('公开回复草稿')
+  expect(screen.getByLabelText(copy.feedback.internalNote)).toHaveValue('内部排查草稿')
+  expect(screen.getByLabelText(copy.feedback.reason)).toHaveValue('待核对')
+  expect(screen.getAllByLabelText(copy.feedback.status)[1]).toHaveValue('resolved')
+  expect(screen.getByLabelText(copy.feedback.assignment)).toHaveValue('mine')
+  rerender(view('first-admin', false))
+  rerender(view())
+  expect(await screen.findByLabelText(copy.feedback.publicReply)).toHaveValue('公开回复草稿')
+  expect(mocks.api.mock.calls.some(([, init]) => init?.method === 'PATCH')).toBe(false)
+  rerender(view('second-admin'))
+  expect(await screen.findByLabelText(copy.feedback.publicReply)).toHaveValue('')
+  expect(screen.getByLabelText(copy.feedback.internalNote)).toHaveValue('')
 })
 
 it('applies the final email search once and cancels a pending search when filters reset', async () => {

@@ -63,15 +63,29 @@ describe('admin feature test plans', () => {
     expect(await response.json()).toMatchObject({ accounts: [account], settings: { revision: 2, test_plans: [{ id: 'legacy-faq', features: ['faq'], user_ids: ['alpha'], status: 'active' }] } })
   })
 
-  it('rejects unknown accounts and passes only plans, revision and audit to storage', async () => {
+  it('preserves ordinary saves and rejects unknown accounts and invalid requests', async () => {
     mocks.query.mockResolvedValueOnce({ rows: [] })
     expect((await handler(request())).status).toBe(400)
     expect(mocks.saveFeatureTestPlans).not.toHaveBeenCalled()
     expect((await handler(request())).status).toBe(200)
-    expect(mocks.saveFeatureTestPlans).toHaveBeenCalledWith([plan], 2, expect.objectContaining({ actorUsername: 'admin', reason: '开放内测' }))
+    expect(mocks.saveFeatureTestPlans).toHaveBeenCalledWith([plan], 2, expect.objectContaining({ actorUsername: 'admin', reason: '开放内测' }), undefined)
     expect((await handler(request({ reason: '' }))).status).toBe(400)
     expect((await handler(request({ features: settings.features }))).status).toBe(400)
     expect((await handler(request({ test_plans: [{ ...plan, features: ['registration'] }] }))).status).toBe(400)
+  })
+
+  it('only opens features restricted by active plans in the same save', async () => {
+    expect((await handler(request({ enable_features: ['faq'] }))).status).toBe(200)
+    expect(mocks.saveFeatureTestPlans).toHaveBeenCalledWith([plan], 2, expect.objectContaining({ reason: '开放内测' }), ['faq'])
+    mocks.saveFeatureTestPlans.mockClear()
+    for (const patch of [
+      { enable_features: ['ai_credits'] },
+      { enable_features: ['registration'] },
+      { enable_features: ['unknown'] },
+      { enable_features: ['faq'], test_plans: [{ ...plan, status: 'paused' }] },
+      { enable_features: ['faq'], test_plans: [{ ...plan, status: 'released' }] },
+    ]) expect((await handler(request(patch))).status).toBe(400)
+    expect(mocks.saveFeatureTestPlans).not.toHaveBeenCalled()
   })
 
   it('returns a revision conflict without reporting success', async () => {

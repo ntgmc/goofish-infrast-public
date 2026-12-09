@@ -1,11 +1,25 @@
 import type { CultivationCandidate } from './cultivation-contract'
 import { cultivationSatisfied } from './cultivation-target'
-import { isCultivationProject, type CultivationProject } from './cultivation-projects'
+import { isCultivationProject, validProjectDate, type CultivationProject } from './cultivation-projects'
+import { z } from 'zod'
 import type { UpgradeSuggestion } from './types'
 
 export type CultivationProjectScope = { userId: string; profileId: string }
 const cultivationProjectStorageKey = ({ userId, profileId }: CultivationProjectScope) => `maatool:cultivation-projects:${userId}:${profileId}`
 const changedEvent = 'maatool:cultivation-projects-changed'
+
+const routeSettingsSchema = z.object({
+  dailySanity: z.string().refine((value) => value.trim() !== '' && Number.isInteger(Number(value)) && Number(value) >= 0 && Number(value) <= 2000),
+  startDate: z.string().refine(validProjectDate), allOpen: z.boolean(), normalId: z.string().max(128), temporaryId: z.string().max(128),
+})
+type ProjectRouteSettings = z.infer<typeof routeSettingsSchema>
+export function readProjectRouteSettings(scope: CultivationProjectScope): ProjectRouteSettings | null {
+  try { return routeSettingsSchema.parse(JSON.parse(localStorage.getItem(`${cultivationProjectStorageKey(scope)}:route`) ?? 'null')) }
+  catch { return null }
+}
+export function saveProjectRouteSettings(scope: CultivationProjectScope, settings: ProjectRouteSettings): void {
+  localStorage.setItem(`${cultivationProjectStorageKey(scope)}:route`, JSON.stringify(settings))
+}
 
 export function readCultivationProjects(scope: CultivationProjectScope): CultivationProject[] {
   const saved: unknown = JSON.parse(localStorage.getItem(cultivationProjectStorageKey(scope)) ?? '[]')

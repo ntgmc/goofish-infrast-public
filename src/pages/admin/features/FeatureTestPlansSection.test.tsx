@@ -22,7 +22,11 @@ const writes = () => adminApiJson.mock.calls.filter(([, options]) => options?.me
 beforeEach(() => {
   online = response()
   adminApiJson.mockReset().mockImplementation(async (path, options) => {
-    if (options?.method === 'PUT') { online = response(options.json.test_plans); online.settings.revision = 3; return online }
+    if (options?.method === 'PUT') {
+      online = { ...online, settings: { ...online.settings, test_plans: options.json.test_plans, rollouts: buildFeatureRollouts(options.json.test_plans), revision: 3,
+        features: { ...online.settings.features, ...Object.fromEntries((options.json.enable_features ?? []).map((feature: string) => [feature, true])) } } }
+      return online
+    }
     if (path.includes('view=users')) return { accounts: [account], pagination: { page: 1, page_size: 25, total: 1, total_pages: 1 } }
     return online
   })
@@ -90,6 +94,56 @@ describe('FeatureTestPlansSection', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true)
     await user.click(screen.getByRole('button', { name: '重新加载' }))
     await waitFor(() => expect(screen.getByLabelText('计划状态')).toHaveValue('active'))
+  })
+
+  it('opens all selected assistants only after confirmation and keeps the draft on failure', async () => {
+    online = response([{ ...initial, features: ['ai_credits', 'ai_schedule_explanation', 'schedule_explanation_avatar', 'ai_goal_comparison', 'ai_cultivation_advisor', 'workspace_page_help', 'ai_change_summary'] }])
+    online.settings.features = { ...online.settings.features, schedule_explanation_avatar: false, workspace_page_help: false }
+    const user = userEvent.setup()
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    mount()
+    const open = await screen.findByRole('button', { name: '开启所选功能并保存' })
+    expect(screen.getByText(/以下所选功能尚未开启：AI 积分/)).toBeInTheDocument()
+    await user.click(open)
+    expect(screen.getByLabelText('修改原因（必填）')).toHaveFocus()
+    expect(confirm).not.toHaveBeenCalled()
+    await user.type(screen.getByLabelText('修改原因（必填）'), '开启工作台助手内测')
+    await user.click(open)
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('仅向各自测试计划中的测试用户开放'))
+    expect(writes()).toHaveLength(0)
+    confirm.mockReturnValue(true)
+    adminApiJson.mockRejectedValueOnce(new ApiError('服务暂不可用', 503, {}, endpoint))
+    await user.click(open)
+    expect(await screen.findByRole('alert')).toHaveTextContent('服务暂不可用')
+    expect(screen.getByLabelText('修改原因（必填）')).toHaveValue('开启工作台助手内测')
+    await user.click(open)
+    await screen.findByText('测试计划已保存，所选功能已开启。')
+    expect(writes()[0][1].json).toEqual(writes()[1][1].json)
+    expect(writes()[1][1].json).toMatchObject({ test_plans: online.settings.test_plans, enable_features: online.settings.test_plans[0].features, expected_revision: 2 })
+    expect(screen.queryByRole('button', { name: '开启所选功能并保存' })).not.toBeInTheDocument()
+    expect(screen.queryByText(/位用户暂不可用/)).not.toBeInTheDocument()
+    expect(screen.getByText('已与线上配置同步')).toBeInTheDocument()
+  })
+
+  it('keeps ordinary saves independent of switches and distinguishes disabled parents', async () => {
+    online = response([{ ...initial, features: ['ai_credits', 'ai_cultivation_advisor', 'workspace_page_help'] }])
+    online.settings.features = { ...online.settings.features, v2: false }
+    const user = userEvent.setup()
+    mount()
+    await user.type(await screen.findByRole('searchbox', { name: '筛选功能' }), '工作台助手')
+    expect(screen.getAllByText('功能尚未开启')).toHaveLength(5)
+    expect(screen.getAllByText('上级功能尚未开启')).toHaveLength(2)
+    await user.type(screen.getByLabelText('修改原因（必填）'), '仅保存名单')
+    await user.type(screen.getByLabelText('计划名称（必填）'), '更新')
+    await user.click(screen.getByRole('button', { name: '保存全部测试计划' }))
+    await screen.findByText('测试计划已保存。')
+    expect(writes()[0][1].json).not.toHaveProperty('enable_features')
+    expect(online.settings.features.ai_credits).toBe(false)
+    expect(screen.getByRole('button', { name: '开启所选功能并保存' })).toBeInTheDocument()
+    await user.selectOptions(screen.getByLabelText('计划状态'), 'paused')
+    expect(screen.queryByRole('button', { name: '开启所选功能并保存' })).not.toBeInTheDocument()
+    await user.selectOptions(screen.getByLabelText('计划状态'), 'released')
+    expect(screen.queryByRole('button', { name: '开启所选功能并保存' })).not.toBeInTheDocument()
   })
 
   it('requires confirmation before removing the final restriction and does not drop paused member names', async () => {

@@ -45,9 +45,55 @@ it('shows scoped totals and tables, then loads billing and saved output only whe
   expect(await within(dialog).findByText('先核对培养成本。')).toBeVisible()
   expect(within(dialog).getByText('provider-request')).toBeVisible()
   expect(within(dialog).getByRole('region', { name: text.breakdown })).toHaveTextContent('¥0.00008')
+  expect(within(dialog).queryByText(text.write_5m)).not.toBeInTheDocument()
+  expect(within(dialog).queryByText(text.write_1h)).not.toBeInTheDocument()
   expect(api.mock.calls.every(([, options]) => options.method !== 'POST')).toBe(true)
   await user.keyboard('{Escape}')
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+})
+
+it.each([
+  { price: 0, tokens: 0, visible: true },
+  { price: null, tokens: 25, visible: true },
+  { price: null, tokens: 0, visible: false },
+])('shows applicable Anthropic write pricing and actual unpriced writes: $price / $tokens', async ({ price, tokens, visible }) => {
+  const user = userEvent.setup()
+  render(<AiServiceSection />)
+  await screen.findByRole('region', { name: text.calls })
+  api.mockResolvedValueOnce({ item: { ...record, pricing: { ...record.pricing, protocol: 'anthropic_messages', cacheWritePrice: price },
+    usage: { ...record.usage, cache_write_5m_tokens: tokens } }, explanation: null })
+  await user.click(screen.getByRole('button', { name: text.detail }))
+  const dialog = await screen.findByRole('dialog')
+  await within(dialog).findByText('provider-request')
+  expect(Boolean(within(dialog).queryByText(text.write_5m))).toBe(visible)
+  expect(within(dialog).queryByText(text.write_1h)).not.toBeInTheDocument()
+})
+
+it('shows failed inputs and rejected output as plain text with the profile and an explicit unassociated result', async () => {
+  const user = userEvent.setup()
+  render(<AiServiceSection />)
+  await screen.findByRole('region', { name: text.calls })
+  api.mockResolvedValueOnce({ item: { ...record, status: 'failed', result_id: null, error_code: 'incomplete_output',
+    generation_context: { task: 'cultivation' } }, explanation: null,
+    diagnostics: { system: '只选择候选', input: '{"question":"先培养谁？"}', output: '<script>invalid output</script>' } })
+  await user.click(screen.getByRole('button', { name: text.detail }))
+  const dialog = await screen.findByRole('dialog')
+  const diagnostics = await within(dialog).findByRole('region', { name: text.diagnostics })
+  expect(diagnostics).toHaveTextContent('只选择候选')
+  expect(diagnostics).toHaveTextContent('{"question":"先培养谁？"}')
+  expect(diagnostics).toHaveTextContent('<script>invalid output</script>')
+  expect(diagnostics.querySelector('script')).toBeNull()
+  expect(within(dialog).getByText('profile1')).toBeVisible()
+  expect(within(dialog).getByText(text.unrelated_result)).toBeVisible()
+  expect(within(dialog).queryByText(text.answer_missing)).not.toBeInTheDocument()
+})
+
+it('explains missing historical failure content instead of showing an empty saved answer', async () => {
+  render(<AiServiceSection />)
+  await screen.findByRole('region', { name: text.calls })
+  api.mockResolvedValueOnce({ item: { ...record, status: 'failed' }, explanation: null, diagnostics: null })
+  fireEvent.click(screen.getByRole('button', { name: text.detail }))
+  expect(await screen.findByText(text.diagnostics_missing)).toBeVisible()
 })
 
 it('applies filters only on submit and uses server pagination', async () => {

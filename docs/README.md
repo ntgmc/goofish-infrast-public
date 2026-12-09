@@ -64,6 +64,10 @@
 
 ## 待核实事项与信息来源
 
+[用户目标与业务流程审查](user-goal-workflow-review.md)记录 2026-12-08 基于用户目标的流程发现、简化建议、代码依据与覆盖限制，供选择后续修复范围。
+
+[AI 产品与技术评审](ai-product-review.md)记录排班解读、培养顾问和自然语言方案比较的现状、功能取舍、推荐流程与分阶段验收；其中建议尚未实施。
+
 [评审待核查事项](review-fixes.md)记录尚未完成的复核范围，不等于已确认缺陷。实际生产部署版本、备份恢复能力、外部服务和真实签到渠道仍需在对应环境验收，见[部署核对项](deployment.md#环境验收与待核实事项)。
 
 业务流程以[产品说明](../PRODUCT.md)和对应功能文档为入口；商品以 [catalog.json](../product/catalog.json) 为源，[PRICE.md](../PRICE.md) 随之生成。数据库版本以[契约文件](../server/database-schema-contract.json)为准，旧版本号只用于识别历史变更。命令以 [package.json](../package.json) 为准，具体检查要求集中在[验证规范](agent-validation.md)。安全报告见[安全策略](../SECURITY.md)。
