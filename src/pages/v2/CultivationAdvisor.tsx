@@ -35,12 +35,11 @@ function Advisor({ scope, rows, title = text.cultivation, description = text.cul
   const chosen = rows.filter((row) => selected.includes(row.id)).slice(0, 8).map((row, index) => ({ ...row, key: `candidate-${index + 1}` }))
   const visible = rows.filter((row) => matchesSearch(row.title, search))
   if (!rows.length) return null
-  return <details className="v2-workspace-assistant v2-candidate-comparison">
-    <summary className="v2-assistant-heading"><span className="v2-assistant-title"><strong>{text.candidateComparison}</strong><small>{text.candidateComparisonHelp}</small></span></summary>
-    <div className="v2-workspace-assistant-body"><div className="v2-advisor-selection">
+  return <WorkspaceAssistant task="cultivation" title={title} userId={scope.userId} profileId={scope.profileId} description={description} example={text.cultivationExample} disabled={!chosen.length} defaultOpen
+    renderControls={(busy) => <div className="v2-advisor-selection">
         <div className="v2-advisor-selection-heading"><strong>{text.cultivationSelected(chosen.length)}</strong>
           <Dialog onOpenChange={(open) => { if (open) setSearch('') }}>
-            <DialogTrigger className="v2-button v2-button-secondary"><ConfigIcon size={15} aria-hidden="true" />{text.cultivationEdit}</DialogTrigger>
+            <DialogTrigger disabled={busy} className="v2-button v2-button-secondary"><ConfigIcon size={15} aria-hidden="true" />{text.cultivationEdit}</DialogTrigger>
             <DialogContent className="v2-dialog v2-advisor-picker" showCloseButton closeLabel={copy.v2.close}>
               <DialogTitle>{text.cultivationCandidates}</DialogTitle>
               <DialogDescription aria-live="polite">{text.cultivationSelected(chosen.length)}</DialogDescription>
@@ -56,10 +55,8 @@ function Advisor({ scope, rows, title = text.cultivation, description = text.cul
             </DialogContent>
           </Dialog>
         </div>
-        {chosen.length ? <ul className="v2-advisor-results">{chosen.map((row) => <li key={row.id}><strong>{row.title}</strong><ul>{row.facts.map((fact) => <li key={fact}>{fact}</li>)}</ul>
-          {row.projects?.length ? <CultivationProjectImport scope={scope} projects={row.projects} partial={row.partial} v2 /> : null}</li>)}</ul> : <p className="v2-muted">{text.cultivationEmpty}</p>}
-      </div>
-      <WorkspaceAssistant task="cultivation" title={title} userId={scope.userId} profileId={scope.profileId} description={description} example={text.cultivationExample} disabled={!chosen.length}
+        {chosen.length ? <ul className="v2-advisor-selected">{chosen.map((row) => <li key={row.id}>{row.title}</li>)}</ul> : <p className="v2-muted">{text.cultivationEmpty}</p>}
+      </div>}
       buildRequest={(question) => ({ task: 'cultivation', profile_id: scope.profileId, question, candidates: chosen.map(({ key, title, facts }) => ({ key, title, facts })) })}
       renderReply={(reply) => 'keys' in reply && reply.keys.length ? <><h3>{text.cultivationResults}</h3><ol className="v2-advisor-results">{reply.keys.map((key) => {
         const row = chosen.find((candidate) => candidate.key === key)
@@ -67,6 +64,4 @@ function Advisor({ scope, rows, title = text.cultivation, description = text.cul
         return <li key={row.id}><strong>{row.title}</strong><ul>{row.facts.map((fact) => <li key={fact}>{fact}</li>)}</ul>
           {row.projects?.length ? <CultivationProjectImport key={row.id} scope={scope} projects={row.projects} partial={row.partial} v2 /> : null}</li>
       })}</ol></> : <Notice>{text.noCandidate}</Notice>} />
-    </div>
-  </details>
 }

@@ -87,7 +87,7 @@ summary.v2-assistant-heading:focus-visible { outline-offset: -3px; }
 .v2-change-list :is(.v2-workspace-assistant, .v2-change-items) p { margin: 0; }
 
 @container workspace-assistant (min-width: 44rem) {
-  .v2-workspace-assistant-body:has(> .v2-advisor-selection) { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); column-gap: var(--space-lg); }
+  .v2-workspace-assistant-body:has(> .v2-advisor-selection) { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); align-items: start; column-gap: var(--space-lg); }
   .v2-workspace-assistant-body:has(> .v2-advisor-selection) > :is(.v2-notice, .v2-workspace-assistant-result) { grid-column: 1 / -1; }
   .v2-advisor-selection { align-content: start; }
 }

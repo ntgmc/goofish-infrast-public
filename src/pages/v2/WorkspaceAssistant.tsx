@@ -21,6 +21,7 @@ type Props = {
   description: string
   example?: string
   fixedQuestion?: string
+  defaultOpen?: boolean
   visible?: boolean
   disabled?: boolean
   renderControls?: (busy: boolean) => ReactNode
@@ -36,7 +37,7 @@ export default function WorkspaceAssistant(props: Props) {
   if (pause) {
     const badge = <span className="v2-feature-pause-badge">{copy.features.paused_title}</span>
     return props.fixedQuestion ? <section className="v2-workspace-assistant v2-assistant-inline"><header className="v2-assistant-heading"><AssistantTitle title={props.title} />{badge}</header><p className="v2-workspace-assistant-body">{pause}</p></section>
-      : <details className="v2-workspace-assistant"><summary className="v2-assistant-heading"><AssistantTitle title={props.title} />{badge}<ExpandIcon className="v2-assistant-chevron" size={16} aria-hidden="true" /></summary><p className="v2-workspace-assistant-body">{pause}</p></details>
+      : <details className="v2-workspace-assistant" open={props.defaultOpen}><summary className="v2-assistant-heading"><AssistantTitle title={props.title} />{badge}<ExpandIcon className="v2-assistant-chevron" size={16} aria-hidden="true" /></summary><p className="v2-workspace-assistant-body">{pause}</p></details>
   }
   return features[feature] ? <AssistantPanel key={`${props.userId}:${props.profileId}:${props.task}`} {...props} title={grayFeatures?.includes(feature) ? `${props.title} · ${copy.features.rollout.badge}` : props.title} /> : null
 }
@@ -45,7 +46,7 @@ function AssistantTitle({ title, description }: { title: string; description?: s
   return <><span className="v2-assistant-icon"><GenerateIcon size={18} aria-hidden="true" /></span><span className="v2-assistant-title"><strong>{title}</strong>{description && <small>{description}</small>}</span></>
 }
 
-function AssistantPanel({ task, title, userId, profileId, description, example, fixedQuestion, visible, disabled, renderControls, buildRequest, renderReply, onReply }: Props) {
+function AssistantPanel({ task, title, userId, profileId, description, example, fixedQuestion, defaultOpen, visible, disabled, renderControls, buildRequest, renderReply, onReply }: Props) {
   const id = useId()
   const resolveHref = useInternalHref()
   const client = useQueryClient()
@@ -53,7 +54,7 @@ function AssistantPanel({ task, title, userId, profileId, description, example, 
   const [submission, setSubmission] = useState<WorkspaceAssistantRequest | null>(() => {
     try { return workspaceAssistantRequestSchema.parse(JSON.parse(sessionStorage.getItem(storageKey) ?? 'null')) } catch { return null }
   })
-  const [open, setOpen] = useState(Boolean(submission))
+  const [open, setOpen] = useState(Boolean(submission) || Boolean(defaultOpen))
   const [question, setQuestion] = useState<string | null>(null)
   const [clarification, setClarification] = useState<string | null | undefined>(null)
   const [error, setError] = useState<string | null>(null)
