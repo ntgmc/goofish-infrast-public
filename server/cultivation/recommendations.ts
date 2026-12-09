@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { matchesSearch } from '../../src/lib/search'
+import { filterSearch } from '../../src/lib/search'
 import { defaultCultivationQuery, matchesCultivationRarity, type CultivationQuery, type CultivationTarget, type CultivationCandidate } from '../../src/lib/cultivation-contract'
 import { asRecord, asRows, type PrtsSnapshot } from './catalog'
 import { readHomeworkRequirements } from './requirements'
@@ -126,6 +126,7 @@ export function prepareRecommendations(snapshot: PrtsSnapshot, homeworks: Iterab
 
 export function calculateCultivationRecommendations(snapshot: PrtsSnapshot, query: CultivationQuery = defaultCultivationQuery, now = Date.now(), prepared = prepareRecommendations(snapshot)) {
   const { families } = prepared
+  const matchedNames = query.search.trim() ? new Set(filterSearch(Object.values(snapshot.operators), query.search, (operator) => operator.name).map((operator) => operator.name)) : null
   const cutoff = now - (query.days || 180) * 86400000
   const selected = families.filter((family) => {
     const id = family.documents[0].homework.stageId, stage = stageInfo(snapshot, id)
@@ -173,7 +174,7 @@ export function calculateCultivationRecommendations(snapshot: PrtsSnapshot, quer
     for (const member of document.members) {
       if (!query.includeAlternatives && member.group !== null) continue
       const operator = member.requirement.operator!
-      if (!matchesCultivationRarity(operator.rarity, query) || query.profession && operator.profession !== query.profession || !matchesSearch(operator.name, query.search)) continue
+      if (!matchesCultivationRarity(operator.rarity, query) || query.profession && operator.profession !== query.profession || matchedNames && !matchedNames.has(operator.name)) continue
       const samples = byOperator.get(operator.id) ?? []
       samples.push({ ...member, document, family: family.key, weight: weight * member.share, recent: family.published >= cutoff, quality: lower })
       byOperator.set(operator.id, samples)

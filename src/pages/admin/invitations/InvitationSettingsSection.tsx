@@ -8,7 +8,7 @@ import {
   DialogTitle,
 } from '../../../components/ui/dialog'
 import { adminApiJson } from '../../../lib/admin-api-client'
-import { matchesSearch } from '../../../lib/search'
+import { filterSearch } from '../../../lib/search'
 import { itemIconPath } from '../../../lib/inventory-contracts'
 import type {
   AdminInvitationSettingsResponse,
@@ -290,7 +290,7 @@ function ItemPickerDialog({ recipient, catalog, selectedCodes, returnFocusTarget
   onSelect: (item: InvitationRewardCatalogItem) => void
 }) {
   const [search, setSearch] = useState('')
-  const filtered = catalog.filter((item) => matchesSearch(`${item.name} ${item.item_code}`, search))
+  const filtered = filterSearch(catalog, search, (item) => `${item.name} ${item.item_code}`)
   return (
     <Dialog open={recipient !== null} onOpenChange={(open) => { if (!open) onClose() }}>
       <DialogContent

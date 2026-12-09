@@ -146,9 +146,11 @@ describe('atomic password lifecycle', () => {
     expect(page.users.map((user) => user.id)).toEqual([users[0].id])
     expect((await listAdminUserAccountsPage({ page: 1, pageSize: 25, search: 'yinhuiyihao' })).users.map((user) => user.id)).toEqual([users[0].id])
     expect((await listAdminUserAccountsPage({ page: 1, pageSize: 25, search: '%' })).total).toBe(0)
+    expect(await listAdminUserAccountsPage({ page: 99, pageSize: 1, search: 'YH pinyin-0' })).toMatchObject({ total: 1, totalPages: 1, page: 1, users: [{ id: users[0].id }] })
     const cdkOptions = { page: 2, pageSize: 1, search: 'YH', status: 'all', permission: 'all', cdkType: 'all', risk: 'all', generated: 'all' } as const
     expect(await store.listAdminPage!(cdkOptions)).toMatchObject({ total: 2, totalPages: 2, page: 2, records: [{ order_note: '银灰一号' }] })
     expect(await store.listAdminPage!({ ...cdkOptions, search: 'yinhuiyihao' })).toMatchObject({ total: 1, records: [{ order_note: '银灰一号' }] })
+    expect(await store.listAdminPage!({ ...cdkOptions, search: 'YH pinyin-order-0' })).toMatchObject({ total: 1, totalPages: 1, page: 1, records: [{ order_note: '银灰一号' }] })
     expect(await store.listAdminPage!({ ...cdkOptions, status: 'used' })).toMatchObject({ total: 0, records: [] })
     expect(await store.listAdminPage!({ ...cdkOptions, search: '_' })).toMatchObject({ total: 0, records: [] })
   })

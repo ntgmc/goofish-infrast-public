@@ -1,5 +1,5 @@
 import type { QueryClient } from './postgres'
-import { matchesSearch } from '../../src/lib/search'
+import { filterSearch } from '../../src/lib/search'
 import { query, withTransaction } from './postgres'
 import { ensureDatabaseSchema as ensureSchema } from './schema'
 import {
@@ -407,7 +407,7 @@ export function createPostgresCdkRecordStore(): CdkRecordStore {
            from cdk_records where ${conditions.join(' and ')}`,
           values,
         )
-        conditions.push(`key = any(${add(candidates.rows.filter((row) => matchesSearch(row.search_text, options.search)).map((row) => row.key))}::text[])`)
+        conditions.push(`key = any(${add(filterSearch(candidates.rows, options.search, (row) => row.search_text).map((row) => row.key))}::text[])`)
       }
       const where = conditions.join(' and ')
       const countResult = await query<{ total: string }>(`select count(*)::text as total from cdk_records where ${where}`, values)

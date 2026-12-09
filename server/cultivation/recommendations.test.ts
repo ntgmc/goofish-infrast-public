@@ -19,6 +19,15 @@ const observing = { ...defaultCultivationQuery, includeUncertain: true }
 const weights = (input: PrtsSnapshot) => new Map(calculateCultivationRecommendations(input, observing, now).recommendations.flatMap((row) => row.samples.map((sample) => [sample.document.homework.id, sample.weight] as const)))
 
 describe('independent cultivation recommendation evidence', () => {
+  it.each([['ceshi', true], ['CSGY', true], ['测试 干员', true], ['ceshi2026', false], ['no-matching-operator', false]] as const)('filters prepared evidence by %s without changing matching recommendations', (search, matches) => {
+    const input = snapshot([job(1), job(2), job(3)])
+    const prepared = prepareRecommendations(input)
+    const baseline = calculateCultivationRecommendations(input, observing, now, prepared)
+    const result = calculateCultivationRecommendations(input, { ...observing, search }, now, prepared)
+    expect(baseline.recommendations.length).toBeGreaterThan(0)
+    expect(result).toEqual({ ...baseline, recommendations: matches ? baseline.recommendations : [] })
+  })
+
   it('caps copies, ignores prose, preserves the earliest publication, and keeps delay variants own feedback', () => {
     const originals = [job(1), job(2), job(3)]
     const base = calculateCultivationRecommendations(snapshot(originals), defaultCultivationQuery, now)

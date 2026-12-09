@@ -1,6 +1,6 @@
 import type { QueryClient } from './postgres'
 import { createHash, randomUUID } from 'node:crypto'
-import { matchesSearch } from '../../src/lib/search'
+import { filterSearch } from '../../src/lib/search'
 import { getCommercialTierSummary, getMeteredBillingPolicy, pointsToMinor } from '../../src/lib/metered-billing'
 import type { UserGameAccount } from '../../src/lib/types'
 import { ensureDatabaseSchema } from './schema'
@@ -162,7 +162,7 @@ export async function listCommercialProfiles(input: {
            and (($2::boolean and archived_at is not null) or (not $2::boolean and archived_at is null))`,
         [input.userId, input.state === 'archived'],
       )
-      ids = candidates.rows.filter((row) => matchesSearch(row.search_text, search)).map((row) => row.id)
+      ids = filterSearch(candidates.rows, search, (row) => row.search_text).map((row) => row.id)
     }
     const values: unknown[] = [input.userId, input.state === 'archived', ids, limit + 1]
     let cursorClause = ''

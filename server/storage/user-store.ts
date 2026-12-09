@@ -1,7 +1,7 @@
 import type { QueryClient } from './postgres'
 import type { SklandRegion } from '../../src/lib/skland-region'
 import { createHash, createHmac } from 'node:crypto'
-import { matchesSearch } from '../../src/lib/search'
+import { filterSearch } from '../../src/lib/search'
 import type { AdminUserFilters } from '../../src/lib/admin-user-filters'
 import type { OperationsDrilldown, OperationsUserProgress } from '../../src/lib/operations-drilldown'
 import { OPERATIONS_COHORT_SQL } from './operations-overview-store'
@@ -1310,7 +1310,7 @@ export async function listAdminUserAccountsPage(options: {
        ${conditions.length ? `where ${conditions.join(' and ')}` : ''}`,
       values,
     )
-    const ids = [...new Set(candidates.rows.filter((row) => matchesSearch(row.search_text, options.search)).map((row) => row.id))]
+    const ids = [...new Set(filterSearch(candidates.rows, options.search, (row) => row.search_text).map((row) => row.id))]
     conditions.push(`user_accounts.id = any(${add(ids)}::text[])`)
   }
   const where = conditions.length ? `where ${conditions.join(' and ')}` : ''
