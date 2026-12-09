@@ -7,7 +7,7 @@ import { copy } from '../../copy'
 import type { ScheduleExplanationState } from '../../lib/schedule-explanation'
 import { DEFAULT_SITE_FEATURES } from '../../lib/site-features'
 import type { OptimizeResult } from '../../lib/types'
-import ScheduleExplanation, { ScheduleResultBrief } from './ScheduleExplanation'
+import ScheduleExplanation from './ScheduleExplanation'
 
 const mocks = vi.hoisted(() => ({ api: vi.fn(), features: vi.fn() }))
 vi.mock('../../lib/site-feature-context', () => ({ useSiteFeatures: () => ({ features: mocks.features() }) }))
@@ -240,17 +240,6 @@ it('docks the fixed launcher at either edge and keeps its position across reopen
   expect(group.style.right).toBe('8px')
   expect(screen.queryByRole('group')).not.toBeInTheDocument()
   workspace.remove()
-})
-
-it('shows the actionable mood check before requesting any AI content', () => {
-  const inspect = vi.fn()
-  const view = render(<ScheduleResultBrief result={report} onSchedule={inspect} />)
-  expect(screen.getByText(text.moodUnknown)).toBeVisible()
-  fireEvent.click(screen.getByRole('button', { name: text.inspectSchedule }))
-  expect(inspect).toHaveBeenCalledOnce()
-  view.rerender(<ScheduleResultBrief result={{ ...report, mood_simulation: { valid: true, daily_loop_stable: true, iterations: 1, degrading_operators: [] } }} onSchedule={inspect} />)
-  expect(screen.getByText(text.moodReady)).toBeVisible()
-  expect(mocks.api).not.toHaveBeenCalled()
 })
 
 it('opens the public sample in the same window without requesting an AI explanation', async () => {

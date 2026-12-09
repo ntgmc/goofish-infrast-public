@@ -224,18 +224,6 @@ function ExplanationWindow({ children, sample = false, busy = false }: { childre
   </Dialog>
 }
 
-export function ScheduleResultBrief({ result, onSchedule, onTraining }: { result: OptimizeResult; onSchedule: () => void; onTraining?: () => void }) {
-  const mood = result.mood_simulation
-  const verified = mood?.valid && mood.daily_loop_stable
-  const count = result.upgrade_suggestions?.length ?? 0
-  return <section className="v2-result-brief" aria-label={text.briefTitle}>
-    <div><h2>{text.briefTitle}</h2><p>{verified ? text.moodReady : mood ? text.moodWarning : text.moodUnknown}</p>
-      {count > 0 && <p>{text.trainingChoices(count)}</p>}</div>
-    <div className="v2-actions"><button type="button" className="v2-text-button" onClick={onSchedule}>{text.inspectSchedule}</button>
-      {count > 0 && onTraining && <button type="button" className="v2-text-button" onClick={onTraining}>{text.inspectTraining}</button>}</div>
-  </section>
-}
-
 function dockPosition(right: number, bottom: number, snap: boolean) {
   const width = document.documentElement.getBoundingClientRect().width || window.innerWidth
   const left = Math.max(0, document.querySelector('.v2-main')?.getBoundingClientRect().left ?? 0)

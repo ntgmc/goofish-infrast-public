@@ -31,7 +31,7 @@ import ScheduleBoard from './ScheduleBoard'
 import ScheduleContext from './ScheduleContext'
 import IncomeAnalysis from './IncomeAnalysis'
 import ProductionSummary from './ProductionSummary'
-import ScheduleExplanation, { ScheduleResultBrief } from './ScheduleExplanation'
+import ScheduleExplanation from './ScheduleExplanation'
 import ResultChanges from './ResultChanges'
 import PageHelp from './pages/PageHelp'
 import ResultExportDrawer from './ResultExportDrawer'
@@ -393,8 +393,6 @@ export default function V2Dashboard({ session, workflow, taskCenterAction, gener
           <div className="v2-overview-metrics"><ProductionSummary result={result} prepared={prepared} sample={sample} userId={session.user?.id} profileId={session.activeProfile?.id} resultId={exportResultId}
             resultConfig={workflow?.historyItem?.result === result ? workflow.historyItem.config : undefined}
             history={[...(workflow?.resultHistory ?? []), ...(workflow?.archivedResults ?? [])]} newResult={Boolean(workflow?.currentResult || workflow?.finalResult)} onConfigure={() => openPanel('config')} /></div>
-          <ScheduleResultBrief result={result} onSchedule={() => selectResultView('schedule', text.scheduleTab)}
-            onTraining={sample || restrictedPreview || workflow?.suggestions?.length || result.upgrade_suggestions_status ? () => selectResultView('training', text.trainingTab) : undefined} />
           <div className="v2-result-toolbar">
           <div className="v2-content-tabs" role="group" aria-label={text.resultTabs}>
             {([['schedule', text.scheduleTab], ['analysis', text.analysisTab], ...(showManual ? [['manual', text.manualTab] as const] : []), ...(sample || restrictedPreview || workflow?.suggestions?.length || result.upgrade_suggestions_status ? [['training', text.trainingTab] as const] : [])] as const).map(([id, label]) => <button type="button" key={id} aria-pressed={view === id} onClick={() => selectResultView(id, label)}>
