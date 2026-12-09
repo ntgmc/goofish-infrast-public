@@ -1973,7 +1973,6 @@ function userStoreMigrationMock() {
     export class RegistrationEmailConflictError extends Error {}
     export async function insertUserAccountForRegistration() {}
     export async function updateUserPasswordAtomically() { return { ok: false, reason: 'password_update_conflict' } }
-    export async function deleteEmailVerificationTokenByHash() {}
     export async function getRecentEmailVerificationTokenForUser() {
       return globalThis.__authSecurityRecentVerificationToken ?? null
     }
@@ -2011,7 +2010,6 @@ function userStoreMigrationMock() {
       globalThis.__authSecuritySessions.push(session)
     }
     export async function deleteSessionByTokenHash() {}
-    export async function deleteSessionsForUser() {}
     export async function deleteUserAccount() {}
     export function emptyWorkspace() { return null }
     export async function getAnnouncementReads() { return [] }
@@ -2046,7 +2044,6 @@ function userRegistrationCdkStoreMock() {
       globalThis.__authSecurityRegistrationAccountSyncs.push(structuredClone(user))
     }
     export async function updateUserPasswordAtomically() { return { ok: false, reason: 'password_update_conflict' } }
-    export async function deleteEmailVerificationTokenByHash() {}
     export async function getRecentEmailVerificationTokenForUser() {
       return globalThis.__authSecurityRecentVerificationToken ?? null
     }
@@ -2076,7 +2073,6 @@ function userRegistrationCdkStoreMock() {
       }
     }
     export async function deleteSessionByTokenHash() {}
-    export async function deleteSessionsForUser() {}
     export async function deleteUserAccount() {}
     export async function getAnnouncementReads() { return [] }
     export async function getPasswordResetTokenByHash() { return null }
@@ -2194,7 +2190,6 @@ function userSessionAuthStoreMock() {
     export class RegistrationEmailConflictError extends Error {}
     export async function insertUserAccountForRegistration() {}
     export async function updateUserPasswordAtomically() { return { ok: false, reason: 'password_update_conflict' } }
-    export async function deleteEmailVerificationTokenByHash() {}
     export async function getRecentEmailVerificationTokenForUser() { return null }
     export async function saveEmailVerificationToken() {}
     export async function verifyUserEmailWithToken() { return null }
@@ -2247,7 +2242,6 @@ function userSessionAuthStoreMock() {
     }
     export function toPublicWorkspace(workspace) { return workspace }
     export async function getAnnouncementReads() { return [] }
-    export async function deleteSessionsForUser() {}
     export async function deleteUserAccount() {}
     export function emptyWorkspace() { return null }
     export async function getPasswordResetTokenByHash() { return null }
@@ -2322,7 +2316,6 @@ function passwordResetAuthStoreMock() {
     export class RegistrationEmailDeletedError extends Error {}
     export class RegistrationEmailConflictError extends Error {}
     export async function insertUserAccountForRegistration() {}
-    export async function deleteEmailVerificationTokenByHash() {}
     export async function getRecentEmailVerificationTokenForUser() { return null }
     export async function saveEmailVerificationToken() {}
     export async function verifyUserEmailWithToken() { return null }
@@ -2347,7 +2340,6 @@ function passwordResetAuthStoreMock() {
       return { ok: true, user: { ...globalThis.__authSecurityResetUser, ...input.replacement } }
     }
     export async function deleteSessionByTokenHash() {}
-    export async function deleteSessionsForUser() {}
     export async function deleteUserAccount() {}
     export function emptyWorkspace() { return null }
     export async function getAnnouncementReads() { return [] }

@@ -2027,18 +2027,6 @@ return { version: 1, profile_id: profileId, operators: null, config: null, elite
     export async function getFreePreviewClaim(uidHash) {
       return store.freePreviewClaims.get(uidHash) ?? null
     }
-    export async function claimFreePreviewUid(claim) {
-      const existing = store.freePreviewClaims.get(claim.uid_hash)
-      if (existing) return { ok: false, claim: existing }
-      store.freePreviewClaims.set(claim.uid_hash, claim)
-      return { ok: true, claim }
-    }
-    export async function deleteFreePreviewClaim(uidHash, profileId) {
-      const existing = store.freePreviewClaims.get(uidHash)
-      if (!existing) return
-      if (profileId && existing.profile_id !== profileId) return
-      store.freePreviewClaims.delete(uidHash)
-    }
     export async function saveFreePreviewPendingClaim(claim) {
       store.freePreviewPendingClaims.set(claim.confirmation_id, claim)
     }

@@ -78,14 +78,6 @@ export function validatePasswordInput(value: string): string | null {
   return null
 }
 
-export function inputClassName(hasError: boolean, extra = ''): string {
-  const base = 'tool-field'
-  const state = hasError
-    ? 'border-error/70 bg-error/10 focus:border-error focus:ring-error/20'
-    : ''
-  return `${base} ${state} ${extra}`.trim()
-}
-
 export function formatDate(value: string | null | undefined): string {
   if (!value) return '-'
   const date = new Date(value)

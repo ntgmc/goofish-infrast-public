@@ -19,14 +19,6 @@ export function getPermissionMode(license: LicenseFile): PermissionMode {
   return normalizeRuntimePermission(license.permission)
 }
 
-export function canUseUpgradeFeatures(license: LicenseFile): boolean {
-  return hasCapability({ permission: license.permission }, 'view_upgrade_suggestions')
-}
-
 export function canEditConfig(license: LicenseFile): boolean {
   return hasCapability({ permission: license.permission }, 'edit_full_config')
-}
-
-export function canUseScenarioComparison(license: LicenseFile): boolean {
-  return hasCapability({ permission: license.permission }, 'run_scenario_comparison')
 }

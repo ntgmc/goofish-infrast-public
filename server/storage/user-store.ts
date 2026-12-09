@@ -351,14 +351,6 @@ export async function getUserById(id: string): Promise<UserAccountRecord | null>
   return result.rows[0]?.record_json ?? null
 }
 
-export async function listUserAccounts(): Promise<UserAccountRecord[]> {
-  await ensureSchema()
-  const result = await query<{ record_json: UserAccountRecord }>(
-    'select record_json from user_accounts order by created_at desc',
-  )
-  return result.rows.map((row) => row.record_json)
-}
-
 export async function saveUserAccount(user: UserAccountRecord): Promise<void> {
   await ensureSchema()
   await saveUserAccountWithClient({ query }, user)
@@ -618,15 +610,6 @@ export async function touchSession(session: UserSessionRecord, now: Date, cutoff
 export async function deleteSessionByTokenHash(tokenHash: string): Promise<void> {
   await ensureSchema()
   await query('delete from user_sessions where token_hash = $1', [tokenHash])
-}
-
-export async function deleteSessionsForUser(userId: string, keepTokenHash?: string): Promise<void> {
-  await ensureSchema()
-  if (keepTokenHash) {
-    await query('delete from user_sessions where user_id = $1 and token_hash <> $2', [userId, keepTokenHash])
-    return
-  }
-  await query('delete from user_sessions where user_id = $1', [userId])
 }
 
 export async function savePasswordResetToken(token: PasswordResetTokenRecord): Promise<void> {
@@ -1084,38 +1067,6 @@ export async function getFreePreviewClaim(uidHash: string): Promise<FreePreviewC
   return result.rows[0]?.record_json ?? null
 }
 
-export async function claimFreePreviewUid(
-  claim: FreePreviewClaimRecord,
-): Promise<{ ok: true; claim: FreePreviewClaimRecord } | { ok: false; claim: FreePreviewClaimRecord | null }> {
-  await ensureSchema()
-  const result = await query<{ record_json: FreePreviewClaimRecord }>(
-    `insert into free_preview_claims
-      (uid_hash, user_id, profile_id, claimed_at, record_json)
-     values ($1, $2, $3, $4, $5::jsonb)
-     on conflict (uid_hash) do nothing
-     returning record_json`,
-    [
-      claim.uid_hash,
-      claim.user_id,
-      claim.profile_id,
-      claim.claimed_at,
-      JSON.stringify(claim),
-    ],
-  )
-  const inserted = result.rows[0]?.record_json
-  if (inserted) return { ok: true, claim: inserted }
-  return { ok: false, claim: await getFreePreviewClaim(claim.uid_hash) }
-}
-
-export async function deleteFreePreviewClaim(uidHash: string, profileId?: string): Promise<void> {
-  await ensureSchema()
-  if (profileId) {
-    await query('delete from free_preview_claims where uid_hash = $1 and profile_id = $2', [uidHash, profileId])
-    return
-  }
-  await query('delete from free_preview_claims where uid_hash = $1', [uidHash])
-}
-
 export async function saveFreePreviewPendingClaim(claim: FreePreviewPendingClaimRecord): Promise<void> {
   await ensureSchema()
   await query(
@@ -1488,11 +1439,6 @@ export async function saveEmailVerificationToken(token: EmailVerificationTokenRe
       token.created_at,
     ],
   )
-}
-
-export async function deleteEmailVerificationTokenByHash(tokenHash: string): Promise<void> {
-  await ensureSchema()
-  await query('delete from email_verification_tokens where token_hash = $1 and used_at is null', [tokenHash])
 }
 
 export async function getRecentEmailVerificationTokenForUser(

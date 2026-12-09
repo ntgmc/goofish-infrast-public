@@ -1,4 +1,4 @@
-import type { LicenseConfig, OptimizeResult, WorkspaceResultHistorySummary } from './types'
+import type { LicenseConfig, WorkspaceResultHistorySummary } from './types'
 import { copy, CURRENT_LOCALE } from '../copy/index'
 import { normalizeDroneAutoStrategy } from './config'
 
@@ -72,10 +72,6 @@ export function formatPlanName(config: LicenseConfig | null | undefined, fallbac
 
 export function formatResultHistorySummary(summary: WorkspaceResultHistorySummary): string {
   return [summary.layout?.replace(/-/g, ''), summary.source === 'manual' ? copy.domain.manual_schedule.tab : null, formatScheduleMode(summary)].filter(Boolean).join(' · ')
-}
-
-export function isMaaJsonDownloadable(result: OptimizeResult): boolean {
-  return result.schedule_mode !== 'rotation'
 }
 
 function pushDiff(rows: ConfigDiffItem[], label: string, before: string, after: string): void {
