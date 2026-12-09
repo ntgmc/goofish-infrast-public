@@ -317,20 +317,4 @@ export const dashboardCopy = {
   pages_tool_dashboard_RedeemSection_tour_004: "输入未使用的 CDK，可以同时填写档案名称和备注。兑换成功后会创建正式游戏档案。",
   pages_tool_dashboard_RedeemSection_tour_005: "领取免费个人排班",
   pages_tool_dashboard_RedeemSection_tour_006: "点击领取，完成森空岛授权并确认游戏 UID 后，即可创建免费档案。",
-  // src/pages/tool/ProfileUpgradePrompt.tsx
-  pages_tool_ProfileUpgradePrompt_001: "背包中有档案升级道具",
-  // src/pages/tool/ProfileUpgradePrompt.tsx
-  pages_tool_ProfileUpgradePrompt_002: "背包中有一张限时 CDK，请前往背包查看有效期和当前可用状态。",
-  // src/pages/tool/ProfileUpgradePrompt.tsx
-  pages_tool_ProfileUpgradePrompt_003: "背包中有多种档案升级道具，请前往背包查看用途和有效期。",
-  // src/pages/tool/ProfileUpgradePrompt.tsx
-  pages_tool_ProfileUpgradePrompt_004: "当前免费档案可以使用终身版兑换 CDK，升级为长期高级档案。",
-  // src/pages/tool/ProfileUpgradePrompt.tsx
-  pages_tool_ProfileUpgradePrompt_005: "到背包查看可用道具。档案升级成功后才会消耗道具。",
-  // src/pages/tool/ProfileUpgradePrompt.tsx
-  pages_tool_ProfileUpgradePrompt_006: "不再提示",
-  // src/pages/tool/ProfileUpgradePrompt.tsx
-  pages_tool_ProfileUpgradePrompt_007: "暂时关闭",
-  // src/pages/tool/ProfileUpgradePrompt.tsx
-  pages_tool_ProfileUpgradePrompt_008: "前往背包查看",
 } as const

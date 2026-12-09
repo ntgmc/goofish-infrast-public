@@ -1,22 +1,4 @@
-import type { ReactNode } from 'react'
-import type { LicenseOperator, OptimizeResult, RawPermissionMode, UserGameAccountKind } from '../../lib/types'
-
-export interface ResultPanelProps {
-  result: OptimizeResult;
-  operators?: LicenseOperator[];
-  onDownload?: () => void;
-  onDownloadFullResult?: () => void;
-  downloadBusy?: boolean;
-  fullResultDownloadBusy?: boolean;
-  fullDataAvailable?: boolean;
-  onSaveWorkfile?: () => void;
-  detailDefaultOpen?: boolean;
-  suggestionsSlot?: ReactNode;
-  manualPreviewSlot?: ReactNode;
-  previewLimit?: OptimizeResult['preview_limit'];
-  manualEditProfile?: { id: string; kind: UserGameAccountKind; permission: RawPermissionMode };
-  manualSimulationBaseline?: { id: string; config: import('../../lib/types').LicenseConfig };
-}
+import type { OptimizeResult } from '../../lib/types'
 
 export type RoomOperator = {
   crossStation?: boolean;
@@ -48,5 +30,3 @@ export type RoomRow = {
 export type PreparedPlan = OptimizeResult['plans'][number] & {
   rows: RoomRow[];
 }
-
-export type ResultTabId = 'board' | 'board-v2' | 'manual' | 'data' | 'detail' | 'import' | 'suggestions'

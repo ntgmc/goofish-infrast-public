@@ -12,7 +12,7 @@ TanStack Query v5 管理普通页面读取：库存、新手任务、优化任�
 
 | 数据 | 查询键 |
 | --- | --- |
-| 库存（页面、余额提示与档案升级提示共用） | `['user', userId, profileId, 'inventory']` |
+| 库存（页面与余额提示共用） | `['user', userId, profileId, 'inventory']` |
 | 新手任务 | `['user', userId, profileId, 'onboarding-tasks']` |
 | 优化任务分页 | `['user', userId, profileId, 'optimization-jobs']` |
 | 积分余额与明细分页 | `['user', userId, profileId, 'balance']` |
@@ -60,7 +60,7 @@ TanStack Query v5 管理普通页面读取：库存、新手任务、优化任�
 
 ## 刷新与修改
 
-- `markInventoryStale()` 仍是道具使用、领取和其他库存变化的通知入口。`QueryProvider` 通过现有 `useInventoryRefresh` 将通知转换为库存和新手任务查询失效，回到前台时也刷新。请求中收到的失效通知在请求结束后补刷，多个消费者共享同一请求。优先计算券的数量、永久数量和最近到期日从同一份库存派生，生成页面共用库存错误与重试；请求失败保留上次成功数量，同时取消优先券选择。切换档案或券数归零也取消选择。任务结束后只刷新一次库存。档案升级提示同样复用该查询，只在档案符合条件且未被关闭时订阅；从库存派生可用升级道具，保留弹窗避让和按用户关闭提示，读取失败时安静隐藏。
+- `markInventoryStale()` 仍是道具使用、领取和其他库存变化的通知入口。`QueryProvider` 通过现有 `useInventoryRefresh` 将通知转换为库存和新手任务查询失效，回到前台时也刷新。请求中收到的失效通知在请求结束后补刷，多个消费者共享同一请求。优先计算券的数量、永久数量和最近到期日从同一份库存派生，生成页面共用库存错误与重试；请求失败保留上次成功数量，同时取消优先券选择。切换档案或券数归零也取消选择。任务结束后只刷新一次库存。
 - 好友邀请使用 `useInfiniteQuery`，沿用服务端游标，刷新已加载页面时使用新游标并按记录 ID 去重。有待结算记录时每 15 秒查询，页面隐藏时暂停轮询，回到前台时刷新；慢请求不会被轮询中断。读取或观察到已发奖邀请数量变化时，通过库存通知刷新道具余额。邀请码生成、更换、暂停和恢复保留原提交与更换确认；操作成功后使该用户各档案的邀请查询失效，读取失败不重提修改。
 - 优化任务使用 `useInfiniteQuery`，打开任务中心或有进行中任务时每 10 秒刷新，否则每 30 秒刷新。页面隐藏时暂停轮询，回到前台时刷新。现有跨标签页任务通知仍合并为延迟 250 毫秒的刷新；慢请求不会被定时查询反复取消。刷新已加载的多页时依次读取新的游标，合并结果时按任务 ID 去重。
 - 取消任务仍执行原有确认与提交，成功后使对应用户、档案的任务列表失效。
@@ -130,4 +130,4 @@ V2 分页按用户或公开身份、页码与未读筛选隔离。直达尚未�
 
 公共内容校验失败时保留最后成功的内容；站点开关失败时关闭功能。服务状态每 30 秒刷新，保留对 HTTP 503 有效状态正文的解析。页面构建信息与更新提示共用健康读取，更新提示只接受成功健康响应并在发现新版本后停止轮询。更新记录保留翻页失败时继续显示上一次成功正文的行为，通过缓存中的页码读取正文，不另存一份响应；重试仍请求当前页。注册设置只在注册表单打开时读取。管理账号设置页先确认管理员会话，再按身份读取账号列表；列表重试与 Root 授权的创建、替换、删除分开处理。
 
-涉及缓存共享、身份切换、迟到响应、退出清理或修改后的失效时，运行 `admin-panel-query.test.tsx`、`useAdminDetailQuery.test.tsx`、`use-feedback-thread.test.ts`、`NotificationCenter.test.tsx`、`balance-actions.test.tsx`、`useResultHistoryPagination.test.tsx`、`inventory-query.test.tsx`、`inventory-hooks.test.tsx`、`useOptimizationTaskCenter.test.tsx`、`useOptimizeWorkflow.races.test.tsx`、`BalanceSection.test.tsx`、`CommercialProfilesSection.test.tsx`、`ProfileUpgradePrompt.test.tsx`、`announcement-query.test.tsx`、V2 `Announcements.test.tsx`、`Accessibility.test.tsx`、`useAdminUserList.test.tsx`、`useAdminCdkData.test.tsx`、`useAdminOverview.test.ts`、`useAdminController.test.tsx`、`OperationsTodosPanel.test.tsx`、`QueueMonitorPanel.test.tsx`、`AdminDashboardView.navigation.test.tsx` 及相关页面集成测试，再按 [验证规则](agent-validation.md) 运行仓库检查。
+涉及缓存共享、身份切换、迟到响应、退出清理或修改后的失效时，运行 `admin-panel-query.test.tsx`、`useAdminDetailQuery.test.tsx`、`use-feedback-thread.test.ts`、`NotificationCenter.test.tsx`、`balance-actions.test.tsx`、`useResultHistoryPagination.test.tsx`、`inventory-query.test.tsx`、`inventory-hooks.test.tsx`、`useOptimizationTaskCenter.test.tsx`、`useOptimizeWorkflow.races.test.tsx`、`BalanceSection.test.tsx`、`CommercialProfilesSection.test.tsx`、`announcement-query.test.tsx`、V2 `Announcements.test.tsx`、`Accessibility.test.tsx`、`useAdminUserList.test.tsx`、`useAdminCdkData.test.tsx`、`useAdminOverview.test.ts`、`useAdminController.test.tsx`、`OperationsTodosPanel.test.tsx`、`QueueMonitorPanel.test.tsx`、`AdminDashboardView.navigation.test.tsx` 及相关页面集成测试，再按 [验证规则](agent-validation.md) 运行仓库检查。

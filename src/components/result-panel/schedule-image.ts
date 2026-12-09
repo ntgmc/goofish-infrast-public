@@ -1,5 +1,5 @@
 import { copy } from '../../copy/index'
-import { buildBoardRoomGroups, buildBoardSlots } from './ResultBoard'
+import { buildBoardRoomGroups, buildBoardSlots } from './board-layout'
 import { buildBoardV2Rooms } from './ResultBoardV2'
 import { formatCompactNumber, type PreparedResult } from './formatters'
 import { ROOM_LABELS } from './labels'
