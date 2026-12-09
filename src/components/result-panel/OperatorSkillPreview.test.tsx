@@ -16,12 +16,13 @@ function renderPreview(dialogTrigger: boolean) {
   return { button, tile: button.querySelector('span')! }
 }
 
-it('keeps a single-operator dialog trigger free of focus previews after dismissal and closes hover previews on leave', () => {
+it('keeps a single-operator dialog trigger free of focus previews after dismissal and closes hover previews on leave', async () => {
   const { button, tile } = renderPreview(true)
   act(() => { button.focus(); vi.advanceTimersByTime(200) })
   expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
   fireEvent.pointerOver(tile, { pointerType: 'mouse' })
   act(() => vi.advanceTimersByTime(200))
+  await act(async () => { await vi.dynamicImportSettled() })
   expect(screen.getByRole('tooltip')).toHaveTextContent('物流专家')
   fireEvent.pointerOut(tile, { relatedTarget: document.body, pointerType: 'mouse' })
   act(() => vi.advanceTimersByTime(150))
@@ -31,13 +32,16 @@ it('keeps a single-operator dialog trigger free of focus previews after dismissa
   expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
 })
 
-it('preserves focus previews for a standalone operator button', () => {
+it('preserves focus previews for a standalone operator button', async () => {
   const { button, tile } = renderPreview(false)
   act(() => { button.focus(); vi.advanceTimersByTime(200) })
+  await act(async () => { await vi.dynamicImportSettled() })
   expect(screen.getByRole('tooltip')).toHaveTextContent('物流专家')
+  expect(button).toHaveAttribute('aria-describedby', screen.getByRole('tooltip').id)
   fireEvent.pointerOut(tile, { relatedTarget: document.body, pointerType: 'mouse' })
   act(() => vi.advanceTimersByTime(150))
   expect(screen.getByRole('tooltip')).toBeInTheDocument()
   act(() => { button.blur(); vi.advanceTimersByTime(150) })
   expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
+  expect(button).not.toHaveAttribute('aria-describedby')
 })

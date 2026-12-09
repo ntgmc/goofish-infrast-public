@@ -1,4 +1,4 @@
-import { memo, useEffect, useId, useRef, useState, type KeyboardEvent, type ComponentType } from 'react'
+import { lazy, memo, Suspense, useEffect, useId, useRef, useState, type KeyboardEvent, type ComponentType } from 'react'
 import { useLocation } from 'react-router'
 import { AnimatePresence, LayoutGroup, motion, useIsPresent } from 'motion/react'
 import { OpenDetailsIcon as ArrowUpRight, DormitoryIcon as BedDouble, ControlRoomIcon as Building2, DroneIcon as Drone, ManufactureIcon as Factory, TrainingRoomIcon as GraduationCap, GridViewIcon as LayoutGrid, ListViewIcon as List, RecruitmentIcon as UserRoundSearch, MeetingRoomIcon, OperatorsIcon as Users, ProcessingRoomIcon as Wrench, PowerPlantIcon as Zap, RecyclingStationIcon, UnknownFacilityIcon, FiammettaIcon } from '../../components/icons'
@@ -15,8 +15,9 @@ import type { OptimizeResult } from '../../lib/types'
 import TradingIcon from './TradingIcon'
 import SharedCardDialog from '../../components/ui/shared-card-dialog'
 import { DialogDescription, DialogTitle } from '../../components/ui/dialog'
-import BuildingSkills from './BuildingSkills'
 import { RoomProduction } from './IncomeAnalysis'
+
+const BuildingSkills = lazy(() => import('./BuildingSkills'))
 
 const text = copy.v2
 const ROOM_ORDER = ['trading', 'manufacture', 'control', 'power', 'meeting', 'processing', 'hire', 'training', 'dormitory']
@@ -224,7 +225,7 @@ function RoomDetails({ room, result, shift, showProduction }: { room: BoardRoom;
         return <section className="v2-room-operator" key={operator.name} aria-label={operator.name}>
           <div className="v2-operator-row"><Avatar operator={operator} /><strong>{operator.name}</strong></div>
           <RoomMood start={mood?.start} end={mood?.end} maximum={maxMood} />
-          <BuildingSkills operator={operator} />
+          <Suspense fallback={<p role="status" className="v2-muted">{copy.features.loading}</p>}><BuildingSkills operator={operator} /></Suspense>
         </section>
       }) : <p className="v2-muted">{room.row?.isAutofill || room.data?.autofill ? copy.domain.components_result_panel_formatters_005 : copy.domain.result_board_v2.empty_room}</p>}
     </section>

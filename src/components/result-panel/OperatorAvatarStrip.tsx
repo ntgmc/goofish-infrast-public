@@ -1,8 +1,10 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { LinkedOperatorIcon as Link2, AddIcon as Plus } from '../icons'
 import { copy } from '../../copy'
 import type { RoomOperator } from './types'
-import { operatorProfession, RECOVERY_SUPPORT_ICON_SRC } from './building-skills'
+import { RECOVERY_SUPPORT_ICON_SRC } from './labels'
+
+const OperatorProfessionIcon = lazy(() => import('./OperatorProfessionIcon'))
 
 export default function OperatorAvatarStrip({
   operators,
@@ -77,7 +79,6 @@ export function OperatorAvatarTile({
     'block font-medium text-ink-secondary',
   ].join(' ')
   const initial = name.trim().slice(0, 1) || '?'
-  const profession = showProfession && operator ? operatorProfession(operator) : undefined
 
   return (
     <div className={`${tileWidth} min-w-0 text-center`} title={operator ? undefined : name}
@@ -101,11 +102,8 @@ export function OperatorAvatarTile({
             {operator ? initial : <Plus size={24} />}
           </div>
         )}
-        {profession && (
-          <img src={`/operator-professions/${profession}.png`} alt={copy.domain.result_board_v2.professions[profession]}
-            title={copy.domain.result_board_v2.professions[profession]}
-            className={`absolute right-0 top-0 rounded-bl bg-zinc-950/85 p-0.5 ${large ? 'h-6 w-6' : micro ? 'h-3 w-3' : 'h-4 w-4'}`} />
-        )}
+        {showProfession && operator && <Suspense fallback={null}><OperatorProfessionIcon operator={operator}
+          className={`absolute right-0 top-0 rounded-bl bg-zinc-950/85 p-0.5 ${large ? 'h-6 w-6' : micro ? 'h-3 w-3' : 'h-4 w-4'}`} /></Suspense>}
         {operator?.crossStation && (
           <span
             role="img"

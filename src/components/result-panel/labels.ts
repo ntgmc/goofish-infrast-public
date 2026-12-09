@@ -1,4 +1,7 @@
 import { copy } from '../../copy/index'
+
+export const RECOVERY_SUPPORT_ICON_SRC = '/building-skills/bskill_dorm_all&one1.png'
+
 export const ROOM_LABELS: Record<string, string> = {
   trading: copy.domain.components_result_panel_labels_001,
   manufacture: copy.domain.components_result_panel_labels_002,

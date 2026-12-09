@@ -33,6 +33,15 @@ function Board({ result }: { result: OptimizeResult }) {
 }
 
 describe('result board', () => {
+  it('loads profession icons when requested', async () => {
+    const result = createResult()
+    result.plans[0].rooms.trading![0].operators = ['能天使']
+    render(<ResultBoardV2 prepared={prepareResult(result, false, false, [
+      { id: 'char_103_angel', name: '能天使', own: true, elite: 2, rarity: 6 },
+    ])} isRotationMode={false} activePlan={0} onPlanChange={() => undefined} showProfession />)
+    expect(await screen.findByAltText('狙击')).toHaveAttribute('src', '/operator-professions/SNIPER.png')
+  })
+
   it('shows one shift with larger portraits, handles image failure and switches shifts', async () => {
     const user = userEvent.setup()
     const { container } = render(<Board result={createResult()} />)
