@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { UserGameAccountRecord } from './storage/user-store'
 import type { StoredSklandSnapshot } from './storage/skland-snapshot-store'
 import { SKLAND_FRESH_MS, SKLAND_MAX_AGE_MS } from '../src/lib/skland-snapshot'
@@ -43,7 +43,22 @@ beforeEach(() => {
   mocks.inventory.mockResolvedValue(inventory)
 })
 
+afterEach(() => vi.useRealTimers())
+
 describe('shared Skland snapshots', () => {
+  it('reuses the latest persisted inventory for ten minutes before updating upstream', async () => {
+    vi.useFakeTimers()
+    const previous = saved(599_999)
+    mocks.rows.set('user:uid', previous)
+    expect(await getSklandSnapshot(profile, ['inventory'], { wait: true })).toEqual(previous)
+    expect(mocks.inventory).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1)
+    const next = await getSklandSnapshot(profile, ['inventory'], { wait: true })
+    expect(next.inventory!.data).toEqual(inventory)
+    expect(next.inventory!.fetchedAt).not.toBe(previous.inventory!.fetchedAt)
+    expect(mocks.inventory).toHaveBeenCalledOnce()
+  })
+
   it('reuses persisted data across businesses without upstream requests', async () => {
     mocks.rows.set('user:uid', saved())
     expect((await getSklandSnapshot(profile, ['inventory'])).credentialVerification).toBeUndefined()

@@ -59,15 +59,15 @@ it('replaces refresh with reauthorization only after a credential failure, then 
   expect(session.applyAuthPayload).not.toHaveBeenCalled()
   expect(await screen.findByRole('button', { name: copy.skland.refresh })).toBeEnabled()
 })
-it('limits live automatic sync to ten minutes across focus and remounts while allowing manual refresh and reauthorization', async () => {
+it.each(['inventory', 'live'] as const)('limits %s automatic sync to ten minutes across focus and remounts while allowing manual refresh and reauthorization', async (resource) => {
   vi.useFakeTimers()
-  const page = render(<Page resource="live" />)
+  const page = render(<Page resource={resource} />)
   await act(async () => {})
   expect(apiJson).toHaveBeenCalledTimes(1)
   await act(async () => { await vi.advanceTimersByTimeAsync(10_000); window.dispatchEvent(new Event('focus')) })
   expect(apiJson).toHaveBeenCalledTimes(1)
   page.unmount()
-  render(<Page resource="live" />)
+  render(<Page resource={resource} />)
   await act(async () => { await vi.advanceTimersByTimeAsync(589_999); window.dispatchEvent(new Event('focus')) })
   expect(apiJson).toHaveBeenCalledTimes(1)
   await act(async () => { await vi.advanceTimersByTimeAsync(1); window.dispatchEvent(new Event('focus')) })
@@ -77,10 +77,10 @@ it('limits live automatic sync to ten minutes across focus and remounts while al
   await act(async () => resetSklandProfileSnapshot(session.user!.id, session.activeProfile!))
   expect(apiJson).toHaveBeenCalledTimes(4)
 })
-it('syncs live data every ten minutes while visible and waits for focus when hidden', async () => {
+it.each(['inventory', 'live'] as const)('syncs %s data every ten minutes while visible and waits for focus when hidden', async (resource) => {
   vi.useFakeTimers()
   const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
-  render(<Page resource="live" />)
+  render(<Page resource={resource} />)
   await act(async () => {})
   await act(async () => { await vi.advanceTimersByTimeAsync(600_000) })
   expect(apiJson).toHaveBeenCalledTimes(2)

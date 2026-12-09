@@ -2,7 +2,7 @@
 
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import userEvent from '@testing-library/user-event'
-import { cleanup, render, screen, waitFor, within } from '../../test/query-render'
+import { act, cleanup, render, screen, waitFor, within } from '../../test/query-render'
 import { copy } from '../../copy'
 import type { OptimizeResult, UpgradeTrainingCost } from '../../lib/types'
 import type { V2Session } from './OptionsDrawer'
@@ -27,7 +27,26 @@ beforeEach(() => {
   mocks.api.mockResolvedValue(response(100))
 })
 
-afterEach(cleanup)
+afterEach(() => { cleanup(); vi.useRealTimers() })
+
+it('reuses inventory costs on return visits for ten minutes and then revalidates', async () => {
+  vi.useFakeTimers()
+  const view = <LiveUpgradeSuggestions suggestions={[suggestion]} session={session} resultId="result-1" />
+  const { rerender } = render(view)
+  await act(async () => {})
+  expect(mocks.api).toHaveBeenCalledOnce()
+  rerender(<div />)
+  await act(async () => { await vi.advanceTimersByTimeAsync(599_999) })
+  rerender(view)
+  await act(async () => {})
+  expect(mocks.api).toHaveBeenCalledOnce()
+  expect(screen.getByText('仍有缺口')).toBeInTheDocument()
+  rerender(<div />)
+  await act(async () => { await vi.advanceTimersByTimeAsync(1) })
+  rerender(view)
+  await act(async () => {})
+  expect(mocks.api).toHaveBeenCalledTimes(2)
+})
 
 it('recovers missing stored costs and updates stock and payback when the shared snapshot changes', async () => {
   const user = userEvent.setup()
