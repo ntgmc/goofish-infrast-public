@@ -28,7 +28,6 @@ export const publicCopy = {
   announcement_reminder_deadline: "访问提醒截止时间（可选）",
   announcement_reminder_help: "普通报告和功能介绍请留空，用户可展开公告条阅读。需要及时关注的通知可设置截止时间，登录用户访问时弹窗提醒；到期后仍可在公告中心查看。",
   // src/components/PublicFooter.tsx
-  components_PublicFooter_001: "常见问题",
   // src/components/PublicFooter.tsx
   components_PublicFooter_002: "用户服务协议",
   // src/components/PublicFooter.tsx
@@ -46,11 +45,8 @@ export const publicCopy = {
   // src/components/PublicFooter.tsx
   components_PublicFooter_009: "常见问题",
   // src/components/PublicFooter.tsx
-  components_PublicFooter_010: "加入 QQ 群",
   // src/components/PublicFooter.tsx
-  components_PublicFooter_011: "加入 MaaTool 交流群",
   // src/pages/ChangelogPage.tsx
-  pages_ChangelogPage_001: "MaaTool 官方",
   // src/pages/ChangelogPage.tsx
   pages_ChangelogPage_002: "更新日志",
   // src/pages/ChangelogPage.tsx
@@ -102,145 +98,81 @@ export const publicCopy = {
   // src/pages/AnnouncementsPage.tsx
   pages_AnnouncementsPage_001: "加载公告失败，请稍后重试",
   // src/pages/AnnouncementsPage.tsx
-  pages_AnnouncementsPage_002: "MaaTool 官方",
   // src/pages/AnnouncementsPage.tsx
-  pages_AnnouncementsPage_003: "公告",
   // src/pages/AnnouncementsPage.tsx
   pages_AnnouncementsPage_004: "查看近期通知和历史公告。",
   // src/pages/AnnouncementsPage.tsx
-  pages_AnnouncementsPage_005: "返回工具",
   // src/pages/AnnouncementsPage.tsx
   pages_AnnouncementsPage_006: "正在加载公告...",
   // src/pages/AnnouncementsPage.tsx
-  pages_AnnouncementsPage_007: "暂时没有新的公告。",
   // src/pages/AnnouncementsPage.tsx
-  pages_AnnouncementsPage_008: "横幅",
   // src/pages/AnnouncementsPage.tsx
-  pages_AnnouncementsPage_009: "站内公告",
   // src/pages/LandingPage.tsx
   pages_LandingPage_001: "导入干员数据",
   // src/pages/LandingPage.tsx
-  pages_LandingPage_002: "添加游戏账号，核对森空岛昵称和 UID 后导入数据。也可以上传 MAA 干员识别文件。",
   // src/pages/LandingPage.tsx
-  pages_LandingPage_003: "检查基建配置",
   // src/pages/LandingPage.tsx
-  pages_LandingPage_004: "填写基建房间和排班规则。缺少必要配置时，页面会提示你补齐。",
   // src/pages/LandingPage.tsx
-  pages_LandingPage_005: "下载排班方案",
   // src/pages/LandingPage.tsx
-  pages_LandingPage_006: "查看预计收益和练度建议，下载排班 JSON 并导入 MAA。",
   // src/pages/LandingPage.tsx
-  pages_LandingPage_007: "预计总效率",
   // src/pages/LandingPage.tsx
-  pages_LandingPage_008: "基于当前干员与房间配置",
   // src/pages/LandingPage.tsx
-  pages_LandingPage_009: "制造站产量",
   // src/pages/LandingPage.tsx
-  pages_LandingPage_010: "117.0 件/日",
   // src/pages/LandingPage.tsx
-  pages_LandingPage_011: "赤金与作战记录分项可查",
   // src/pages/LandingPage.tsx
-  pages_LandingPage_012: "预计日产出",
   // src/pages/LandingPage.tsx
-  pages_LandingPage_013: "74,133 龙门币",
   // src/pages/LandingPage.tsx
-  pages_LandingPage_014: "以实际生成结果为准",
   // src/pages/LandingPage.tsx
-  pages_LandingPage_015: "等效理智",
   // src/pages/LandingPage.tsx
-  pages_LandingPage_016: "337.1 / 日",
   // src/pages/LandingPage.tsx
-  pages_LandingPage_017: "将收益和培养成本换算后比较",
   // src/pages/LandingPage.tsx
-  pages_LandingPage_018: "MAA 基建排班优化器",
   // src/pages/LandingPage.tsx
-  pages_LandingPage_019: "森空岛导入 · 等效理智 · MAA JSON",
   // src/pages/LandingPage.tsx
-  pages_LandingPage_020: "公告",
   // src/pages/LandingPage.tsx
-  pages_LandingPage_021: "进入工作台",
   // src/pages/LandingPage.tsx
-  pages_LandingPage_022: "适合使用 MAA 的《明日方舟》玩家",
   // src/pages/LandingPage.tsx
   pages_LandingPage_023: "按你的干员和练度安排基建。",
   // src/pages/LandingPage.tsx
-  pages_LandingPage_024: "从森空岛或 MAA 导入干员数据，按你的基建配置生成排班。查看预计产出和培养成本，选好方案后导入 MAA 使用。",
   // src/pages/LandingPage.tsx
-  pages_LandingPage_025: "导入时先核对森空岛昵称和 UID，无需提供游戏密码。",
   // src/pages/LandingPage.tsx
-  pages_LandingPage_026: "开始排班",
   landing_view_results: "先看排班结果",
   landing_result_preview: "排班结果 · 实际界面",
   landing_result_context: "示例账号的计算结果，实际收益取决于你的干员与基建配置。",
   landing_more_tools: "更多工具与服务",
   // src/pages/LandingPage.tsx
-  pages_LandingPage_027: "免费仓库估值",
   // src/pages/LandingPage.tsx
-  pages_LandingPage_028: "获取 CDK",
   // src/pages/LandingPage.tsx
-  pages_LandingPage_029: "数据来源",
   // src/pages/LandingPage.tsx
-  pages_LandingPage_030: "森空岛 / MAA",
   // src/pages/LandingPage.tsx
-  pages_LandingPage_031: "排班文件",
   // src/pages/LandingPage.tsx
-  pages_LandingPage_032: "排班 JSON",
   // src/pages/LandingPage.tsx
-  pages_LandingPage_033: "收益参考",
   // src/pages/LandingPage.tsx
-  pages_LandingPage_034: "等效理智",
   // src/pages/LandingPage.tsx
-  pages_LandingPage_035: "三步完成",
   // src/pages/LandingPage.tsx
-  pages_LandingPage_036: "导入数据，检查配置，然后生成排班。",
   // src/pages/LandingPage.tsx
-  pages_LandingPage_037: "生成结果后，可以直接下载排班方案或退出登录。",
   // src/pages/LandingPage.tsx
-  pages_LandingPage_038: "排班结果页：下载 JSON，查看等效理智、效率指标和练度成本。",
   // src/pages/LandingPage.tsx
-  pages_LandingPage_039: "查看方案和预计收益，展开明细了解计算依据与房间安排。",
   // src/pages/LandingPage.tsx
-  pages_LandingPage_040: "查看排班收益",
   // src/pages/LandingPage.tsx
-  pages_LandingPage_041: "比较培养成本与预计收益",
   // src/pages/LandingPage.tsx
-  pages_LandingPage_042: "结果包含排班 JSON、预计日产出和等效理智。查看练度成本和预计回本时间，再决定是否培养干员。",
   // src/pages/LandingPage.tsx
-  pages_LandingPage_043: "准备开始",
   // src/pages/LandingPage.tsx
-  pages_LandingPage_044: "导入当前账号数据，生成排班方案。",
   // src/pages/LandingPage.tsx
-  pages_LandingPage_045: "工作区会自动保存。你可以随时返回账号列表、下载结果或退出登录。",
   // src/pages/LandingPage.tsx
-  pages_LandingPage_046: "打开工作台",
   // src/pages/LandingPage.tsx
-  pages_LandingPage_047: "排班生成结果示意",
   // src/pages/LandingPage.tsx
-  pages_LandingPage_048: "排班已生成",
   // src/pages/LandingPage.tsx
-  pages_LandingPage_049: "基于当前干员、库存与基建配置",
   // src/pages/LandingPage.tsx
-  pages_LandingPage_050: "可下载",
   // src/pages/LandingPage.tsx
-  pages_LandingPage_051: "在工作台导入森空岛数据、检查干员和基建配置，然后生成排班。",
   // src/pages/LandingPage.tsx
-  pages_LandingPage_052: "生成状态",
   // src/pages/LandingPage.tsx
-  pages_LandingPage_053: "已完成",
   // src/pages/LandingPage.tsx
-  pages_LandingPage_054: "确认账号与数据来源",
   // src/pages/LandingPage.tsx
-  pages_LandingPage_055: "计算排班与收益指标",
   // src/pages/LandingPage.tsx
-  pages_LandingPage_056: "整理可导入的 JSON 结果",
   // src/pages/LandingPage.tsx
-  pages_LandingPage_057: "下一步",
   // src/pages/LandingPage.tsx
-  pages_LandingPage_058: "下载排班 JSON",
   // src/pages/LandingPage.tsx
-  pages_LandingPage_059: "在 MAA 的自定义基建配置中选择该文件。",
   // src/pages/LandingPage.tsx
-  pages_LandingPage_060: "结果已可导出",
   // src/pages/PublicInfoPage.tsx
   pages_PublicInfoPage_001: "2026年7月25日",
   // src/pages/PublicInfoPage.tsx
@@ -356,15 +288,11 @@ export const publicCopy = {
   // src/pages/PublicInfoPage.tsx
   pages_PublicInfoPage_057: "使用前请了解排班结果的适用范围、第三方服务关系和知识产权归属。",
   // src/pages/PublicInfoPage.tsx
-  pages_PublicInfoPage_058: "MAA 基建排班优化器",
   // src/pages/PublicInfoPage.tsx
-  pages_PublicInfoPage_059: "MaaTool 官方",
   // src/pages/PublicInfoPage.tsx
-  pages_PublicInfoPage_060: "公开页面导航",
   // src/pages/PublicInfoPage.tsx
   pages_PublicInfoPage_061: "反馈",
   // src/pages/PublicInfoPage.tsx
-  pages_PublicInfoPage_062: "返回首页",
   // src/pages/PublicInfoPage.tsx
   pages_PublicInfoPage_063: "生效日期：",
   // src/pages/PublicInfoPage.tsx
@@ -406,9 +334,7 @@ export const publicCopy = {
   // src/pages/PricingPage.tsx
   pages_PricingPage_010: "提交反馈",
   // src/pages/PricingPage.tsx
-  pages_PricingPage_011: "返回首页",
   // src/pages/PricingPage.tsx
-  pages_PricingPage_012: "个人维护方案",
   pricing_purchase_labels: {
     single_account_monthly: "购买 30 天",
     single_account_half_year: "购买 90 天",
@@ -555,7 +481,6 @@ export const publicCopy = {
   pricing_upgrade_purchase: "前往闲鱼补差价",
   pricing_upgrade_unavailable: "升级商品待上架",
   // src/pages/PricingPage.tsx
-  pages_PricingPage_016: "仅限一个游戏 UID，按所选期限有效；绑定森空岛 UID 后不支持自行更换。",
   // src/pages/PricingPage.tsx
   pages_PricingPage_017: (originalPrice: string, discountFold: number) => `原价 ${originalPrice} · ${discountFold} 折`,
   // src/pages/PublicInfoPage.tsx

@@ -18,10 +18,12 @@ vi.mock('../../../lib/api-client', () => ({
   getApiErrorMessage: (error: unknown, fallback: string) => error instanceof Error ? error.message : fallback,
 }))
 
-import BalanceSectionView, { useBalance } from './BalanceSection'
+import { MemoryRouter } from 'react-router'
+import { useBalance } from './BalanceSection'
+import { Balance } from '../../v2/pages/Billing'
 
 function BalanceSection({ redemptionEnabled }: { redemptionEnabled: boolean }) {
-  return <BalanceSectionView userId="user" activeProfileId="profile-1" redemptionEnabled={redemptionEnabled} />
+  return <MemoryRouter><Balance userId="user" activeProfileId="profile-1" redemptionEnabled={redemptionEnabled} /></MemoryRouter>
 }
 import { ApiError } from '../../../lib/api-client'
 
@@ -98,25 +100,16 @@ describe('BalanceSection', () => {
     render(<BalanceSection redemptionEnabled />)
 
     expect(await screen.findByText('12.3')).toBeInTheDocument()
-    const historyToggle = screen.getByText('积分明细').closest('summary')!
-    const history = historyToggle.closest('details')!
-    expect(history).not.toHaveAttribute('open')
-    await user.click(historyToggle)
-    expect(history).toHaveAttribute('open')
+    expect(screen.getByRole('heading', { name: '积分明细' })).toBeInTheDocument()
     expect(screen.getByText('+12.3')).toBeInTheDocument()
     expect(screen.getByText('12000')).toBeInTheDocument()
-    expect(screen.getByText('1000 积分/每次成功生成')).toBeInTheDocument()
-    expect(screen.getByText('Lv1 · 1350 积分/每次成功生成')).toBeInTheDocument()
-    expect(screen.getByText('还差 38000 积分（门槛 50000）')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'AI 服务积分价格' })).toBeInTheDocument()
     expect(screen.queryByText(/\.00/)).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: '查看更多记录' }))
 
     await waitFor(() => expect(mocks.apiJson).toHaveBeenNthCalledWith(2, '/api/user/balance?cursor=next%20page', expect.objectContaining({ signal: expect.any(AbortSignal) })))
     expect(await screen.findByText('-2')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '查看更多记录' })).not.toBeInTheDocument()
-    expect(history).toHaveAttribute('open')
-    await user.click(historyToggle)
-    expect(history).not.toHaveAttribute('open')
   })
 
   it('shows pending recovery only when the account has debt', async () => {
@@ -141,7 +134,6 @@ describe('BalanceSection', () => {
 
     expect(await screen.findByText('待补扣积分')).toBeInTheDocument()
     expect(screen.getByText('25')).toBeInTheDocument()
-    expect(screen.getByText('Lv1 · 已暂停，待补扣 25 积分')).toBeInTheDocument()
   })
 
   it('reuses the idempotency key after an unknown result and refreshes after success', async () => {
@@ -163,7 +155,7 @@ describe('BalanceSection', () => {
     const user = userEvent.setup()
     render(<BalanceSection redemptionEnabled />)
     await screen.findByText('+12.3')
-    const input = screen.getByPlaceholderText('输入积分 CDK')
+    const input = screen.getByRole('textbox', { name: '输入积分 CDK' })
     await user.type(input, 'balance-code')
     await user.click(screen.getByRole('button', { name: '确认兑换' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('网络结果未知')
@@ -186,12 +178,12 @@ describe('BalanceSection', () => {
     const user = userEvent.setup()
     render(<BalanceSection redemptionEnabled />)
     await screen.findByText('+12.3')
-    await user.type(screen.getByPlaceholderText('输入积分 CDK'), 'balance-code')
+    await user.type(screen.getByRole('textbox', { name: '输入积分 CDK' }), 'balance-code')
     await user.click(screen.getByRole('button', { name: '确认兑换' }))
     expect(await screen.findByText(/兑换成功：\+10 积分/)).toBeInTheDocument()
     expect(await screen.findByRole('alert')).toHaveTextContent('账单刷新失败')
     expect(mocks.apiJson.mock.calls.filter(([url]) => url === '/api/user/balance/redeem')).toHaveLength(1)
-    expect(screen.getByPlaceholderText('输入积分 CDK')).toHaveValue('')
+    expect(screen.getByRole('textbox', { name: '输入积分 CDK' })).toHaveValue('')
   })
 
   it('shows only the allowlisted account redemption target for a mismatched CDK', async () => {
@@ -207,7 +199,7 @@ describe('BalanceSection', () => {
     render(<BalanceSection redemptionEnabled />)
     await screen.findByText('+12.3')
 
-    await user.type(screen.getByPlaceholderText('输入积分 CDK'), 'account-code')
+    await user.type(screen.getByRole('textbox', { name: '输入积分 CDK' }), 'account-code')
     await user.click(screen.getByRole('button', { name: '确认兑换' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('该 CDK 应在账号兑换页使用')

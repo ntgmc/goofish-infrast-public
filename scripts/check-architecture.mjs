@@ -273,14 +273,9 @@ async function checkProductCatalogOwnership() {
 }
 
 async function checkRadixUiOwnership() {
-  const directRadixUiExceptions = new Set([
-    // The tour owns target-aware positioning, its transparent overlay, and its custom scrim.
-    'src/components/GuidedTour.tsx',
-  ])
-
   for await (const filename of glob('src/**/*.{ts,tsx}')) {
     const normalized = filename.replaceAll('\\', '/')
-    if (normalized.startsWith('src/components/ui/') || directRadixUiExceptions.has(normalized)) continue
+    if (normalized.startsWith('src/components/ui/')) continue
 
     const source = await readFile(filename, 'utf8')
     const sourceFile = ts.createSourceFile(
