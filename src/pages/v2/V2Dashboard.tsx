@@ -90,6 +90,8 @@ export default function V2Dashboard({ session, workflow, taskCenterAction, gener
   const { hash, pathname } = useLocation()
   const navigate = useNavigate()
   const section = v2Section(params, hash, pathname)
+  const [overviewOpened, setOverviewOpened] = useState(section === 'overview')
+  if (section === 'overview' && !overviewOpened) setOverviewOpened(true)
   const reportedPage = useRef<string | null>(null)
   useEffect(() => {
     const report = () => {
@@ -357,7 +359,7 @@ export default function V2Dashboard({ session, workflow, taskCenterAction, gener
           <V2PageTransition motionKey={section} className="v2-page-transition">{(displayedSection) => <>
           <WorkspaceSections section={displayedSection} session={guardedSession} workflow={workflow} generationProgress={generationProgress} onAccountAdded={accountAdded} onToolDirtyChange={setToolDirty} onOpenProfile={(profile) => openProfile(profile, section === 'skland' ? 'skland' : section === 'manual-tool' ? 'manual-tool' : 'overview')} onUpgradeProfile={(profile) => openProfile(profile, 'add-account')} onNavigate={navigateSection} onConfig={() => openPanel('config')} onOperators={() => openPanel('operators')} generationDisabledReason={generationDisabledReason}
             firstSchedule={firstSchedule} configConfirmed={configConfirmed} />
-          <div hidden={displayedSection !== 'overview'}>
+          {overviewOpened && <div hidden={displayedSection !== 'overview'}>
           <div className="v2-page-title v2-overview-heading">
             <div className="v2-overview-title"><h1>{sample ? text.exampleSchedule : text.title}</h1><span className="v2-ready-tag">{sample ? text.sampleSource : SCHEDULE_MODE_LABELS[resultMode]}</span>
               {!sample && <span className="sr-only">{text.ownSource}</span>}
@@ -440,7 +442,7 @@ export default function V2Dashboard({ session, workflow, taskCenterAction, gener
           {!sample && session.user && session.activeProfile && previousResult && <ResultChanges key={`${arrivalKey}:${previousResult.id}`} userId={session.user.id} profileId={session.activeProfile.id} result={result} previous={previousResult} />}
           </div>
           <div className="v2-sample-notice"><span className="v2-notice-icon"><Sparkles size={16} /></span><p>{text.estimateNotice}</p>{sample && signedIn && <button type="button" onClick={() => openPanel('account')}>{text.account}<ArrowRight size={14} /></button>}</div>
-          </div>
+          </div>}
           </>}</V2PageTransition>
           <footer className="v2-footer"><span>{text.brand}</span><nav>{(['pricing', 'status', 'support', 'terms', 'privacy', 'disclaimer'] as const).filter((entry) => v2SectionAvailable(entry, features)).map((entry) => <Link key={entry} to={v2Path(entry, session.activeProfile?.id)}>{sectionLabels[entry]}</Link>)}</nav></footer>
         </main>
