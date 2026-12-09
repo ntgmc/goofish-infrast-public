@@ -5,7 +5,7 @@ export const scheduleExplanationCopy = {
   launcher: '排班解读',
   collapse: '收起解读',
   moveHint: '拖动到左右两侧停靠，左右键切换侧边，上下键调整高度',
-  savedBasis: '解读依据这份排班保存时的数据。培养材料缺口会按最新库存更新，可在培养建议中核对。',
+  savedBasis: '排班产出以保存时的数据为准，培养成本按解读生成时的最近库存核算。当前材料缺口可在培养建议中核对。',
   description: '检查库存能用多久，比较培养成本与收益。',
   generate: '解读这份排班',
   loading: '正在读取解读…',

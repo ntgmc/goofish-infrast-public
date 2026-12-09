@@ -3,7 +3,7 @@ import type { AiGenerationResult } from '../../src/lib/ai-usage'
 import type { ScheduleExplanationState } from '../../src/lib/schedule-explanation'
 import { ZodError } from 'zod'
 import { projectOptimizeResultForCapabilities } from '../../src/lib/optimize-result-projection'
-import { buildScheduleExplanationSummary, generateScheduleExplanation, SCHEDULE_EXPLANATION_VERSION } from '../schedule-explanation'
+import { buildCurrentScheduleExplanationSummary, buildScheduleExplanationSummary, generateScheduleExplanation, SCHEDULE_EXPLANATION_VERSION } from '../schedule-explanation'
 import { getScheduleExplanationConfig } from '../storage/ai-settings-store'
 import { hasTrainingDiagnosisEntitlement } from '../optimization/jobs/entitlements'
 import { parseOptimizeResult } from '../optimization/jobs/runtime-contracts'
@@ -39,15 +39,17 @@ export default async function userScheduleExplanationHandler(req: Request): Prom
     const access = await currentFeatureAccess(auth.user.id)
     if (stored.source === 'manual' && access?.manual_schedule === false) return featureAccessDeniedResponse('manual_schedule')
     const result = projectOptimizeResultForCapabilities(parseOptimizeResult(stored.result), authorization.subject, Boolean(stored.job_id) && await hasTrainingDiagnosisEntitlement(stored.job_id!))
-    const summary = buildScheduleExplanationSummary(result)
+    const reportSummary = buildScheduleExplanationSummary(result)
     const config = await getScheduleExplanationConfig()
     if (config.accessAllowed === false) return featureAccessDeniedResponse('ai_schedule_explanation')
+    const summary = req.method === 'POST' ? await buildCurrentScheduleExplanationSummary(result, profile) : reportSummary
     const input = {
       userId: auth.user.id, profileId: profile.id, resultId: stored.id, config,
       acceptedPoints: ids.accepted_points,
       generationContext: aiGenerationContext('schedule_explanation', JSON.stringify(summary), getAiPrompt('schedule_explanation', config), config),
       diagnostics: { system: getAiPrompt('schedule_explanation', config), input: JSON.stringify(summary) },
-      cacheKey: createHash('sha256').update(JSON.stringify([SCHEDULE_EXPLANATION_VERSION, auth.user.id, profile.id, stored.id, summary])).digest('hex'),
+      // Keep saved answers and pending requests readable when the live inventory changes.
+      cacheKey: createHash('sha256').update(JSON.stringify([SCHEDULE_EXPLANATION_VERSION, auth.user.id, profile.id, stored.id, reportSummary])).digest('hex'),
     }
     if (req.method === 'GET') return jsonResponse(await readScheduleExplanation(input))
     const { state, attemptId } = await reserveScheduleExplanation(input)
