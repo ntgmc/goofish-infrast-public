@@ -213,7 +213,7 @@ it.each([null, '2099-01-01T00:00:00Z'])('lets a first-time guest choose when to 
   }]
   const user = userEvent.setup()
   mount('/')
-  const notice = screen.getByRole('region', { name: copy.public.components_AnnouncementBanner_001 })
+  const notice = await screen.findByRole('region', { name: copy.public.components_AnnouncementBanner_001 })
   expect(within(notice).getByText('排班实测报告')).toBeVisible()
   expect(screen.getByRole('heading', { name: copy.v2.exampleSchedule })).toBeVisible()
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -226,11 +226,11 @@ it.each([null, '2099-01-01T00:00:00Z'])('lets a first-time guest choose when to 
   expect(window.localStorage.getItem('maa-announcement-read:guest-report')).toBeNull()
 })
 
-it('keeps the global banner first and respects the announcements feature switch', () => {
+it('keeps the global banner first and respects the announcements feature switch', async () => {
   session.popups = [{ id: 'ordinary-report', kind: 'popup', active: true, title: '普通报告', body: '正文', created_at: '', updated_at: '' }]
   session.banner = { id: 'service-banner', kind: 'banner', active: true, title: '服务通知', body: '通知内容', created_at: '', updated_at: '' }
   const view = mount()
-  expect(screen.getByRole('region', { name: copy.public.components_AnnouncementBanner_001 })).toHaveTextContent('服务通知')
+  expect(await screen.findByRole('region', { name: copy.public.components_AnnouncementBanner_001 })).toHaveTextContent('服务通知')
   expect(screen.queryByText('普通报告')).not.toBeInTheDocument()
   session.banner = null
   mocks.features.mockReturnValue({ status: 'ready', features: { ...DEFAULT_SITE_FEATURES, announcements: false }, retry: vi.fn() })

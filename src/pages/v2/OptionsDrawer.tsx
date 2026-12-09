@@ -1,11 +1,9 @@
 import { lazy, Suspense, useRef, useState } from 'react'
-import ConfigCapabilityPreview from '../../components/ConfigCapabilityPreview'
 import GuestAccountLink from '../../components/GuestAccountLink'
 import type { ConfigDiffItem } from '../../lib/workspace-history'
 import { NotificationIcon, BalanceIcon, BillingIcon, InventoryIcon, LoadingIcon, NextIcon as ArrowRight, SelectedIcon as Check, SettingsIcon, LogoutIcon as LogOut, AccountIcon as UserRound, SuccessIcon } from '../../components/icons'
 import SklandIcon from '../../components/SklandIcon'
 import AppearanceSettings from './AppearanceSettings'
-import SklandDataActions from '../../components/SklandDataActions'
 import { useSklandSnapshot } from '../../hooks/useSklandSnapshot'
 import { recordSklandSnapshotError } from '../../lib/skland-snapshot-client'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../components/ui/dialog'
@@ -23,6 +21,8 @@ import { Loading } from './components/WorkspaceUI'
 import { sectionLabels, v2SectionAvailable, type V2Section } from './navigation'
 
 const text = copy.v2
+const ConfigCapabilityPreview = lazy(() => import('../../components/ConfigCapabilityPreview'))
+const SklandDataActions = lazy(() => import('../../components/SklandDataActions'))
 const ConfigEditor = lazy(() => import('../../components/ConfigEditor'))
 const OperatorManagementPanel = lazy(() => import('./OperatorManagementPanel'))
 export type OptionPanel = 'operators' | 'config' | 'account' | 'settings'
