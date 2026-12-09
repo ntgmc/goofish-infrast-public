@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { AdminQueryScope } from '../../lib/private-query-scope'
 import { Link, Navigate, useLocation } from 'react-router'
 import { adminPath, fallbackAdminPath, resolveAdminSection } from '../../lib/app-routes'
@@ -6,28 +6,29 @@ import { PageTransition } from '../../components/MotionPrimitives'
 import SessionLoader, { SectionLoader } from '../../components/SessionLoader'
 import ThemeSwitcher from '../../components/ThemeSwitcher'
 import { DialogSurfaceProvider } from '../../components/ui/dialog'
-import InvitationSettingsSection from './invitations/InvitationSettingsSection'
-import RegistrationSettingsSection from './registration/RegistrationSettingsSection'
-import QueueMonitorPanel from './optimization/QueueMonitorPanel'
-import FeatureSettingsSection from './features/FeatureSettingsSection'
-import FeatureTestPlansSection from './features/FeatureTestPlansSection'
-import AiServiceSection from './ai/AiServiceSection'
-import PublicContentSettingsSection from './content/PublicContentSettingsSection'
-import AnnouncementSettingsSection from './announcements/AnnouncementSettingsSection'
-import InventoryAdminSection from './inventory/InventoryAdminSection'
-import OverviewSection from './overview/OverviewSection'
-import CdkSection from './cdk/CdkSection'
-import UsersSection from './users/UsersSection'
-import FeedbackSection from './feedback/FeedbackSection'
-import RiskSection from './risk/RiskSection'
-import OperationAuditSection from './audit/OperationAuditSection'
-import MessagesSection from './messages/MessagesSection'
-import SklandAttendanceSection from './SklandAttendanceSection'
 import AdminShell, { canAccessAdminSection } from './AdminShell'
 import { useAdminController } from './useAdminController'
 import { AdminToast } from './shared/AdminToast'
 import { formatDate, omitFieldError, inputClassName } from './shared/helpers'
 import { sectionLabels, type AdminSection } from './contracts'
+
+const InvitationSettingsSection = lazy(() => import('./invitations/InvitationSettingsSection'))
+const RegistrationSettingsSection = lazy(() => import('./registration/RegistrationSettingsSection'))
+const QueueMonitorPanel = lazy(() => import('./optimization/QueueMonitorPanel'))
+const FeatureSettingsSection = lazy(() => import('./features/FeatureSettingsSection'))
+const FeatureTestPlansSection = lazy(() => import('./features/FeatureTestPlansSection'))
+const AiServiceSection = lazy(() => import('./ai/AiServiceSection'))
+const PublicContentSettingsSection = lazy(() => import('./content/PublicContentSettingsSection'))
+const AnnouncementSettingsSection = lazy(() => import('./announcements/AnnouncementSettingsSection'))
+const InventoryAdminSection = lazy(() => import('./inventory/InventoryAdminSection'))
+const OverviewSection = lazy(() => import('./overview/OverviewSection'))
+const CdkSection = lazy(() => import('./cdk/CdkSection'))
+const UsersSection = lazy(() => import('./users/UsersSection'))
+const FeedbackSection = lazy(() => import('./feedback/FeedbackSection'))
+const RiskSection = lazy(() => import('./risk/RiskSection'))
+const OperationAuditSection = lazy(() => import('./audit/OperationAuditSection'))
+const MessagesSection = lazy(() => import('./messages/MessagesSection'))
+const SklandAttendanceSection = lazy(() => import('./SklandAttendanceSection'))
 
 export default function AdminDashboardView() {
   const location = useLocation()
@@ -80,6 +81,7 @@ export default function AdminDashboardView() {
       {visibleSections.filter((section) => section === displayedSection || visitedSections.includes(section)).map((section) => <AdminQueryScope.Provider key={`${c.adminUsername}:${section}`} value={{ username: c.adminUsername, capabilities: c.adminCapabilities, active: section === displayedSection }}><div
         hidden={section !== displayedSection} className="admin-section tool-section-content" data-loading={sectionLoading(section) || undefined}>
         <SectionLoader label={`正在加载${sectionLabels[section]}…`} /><div className="admin-section-body tool-page-content">
+          <Suspense fallback={<SectionLoader label={`正在加载${sectionLabels[section]}…`} />}>
           {section === 'overview' && <OverviewSection model={c} active={displayedSection === 'overview'} />}
           {section === 'users' && <UsersSection model={c} active={displayedSection === 'users'} search={activeSection === 'users' ? location.search : ''} />}
           {section === 'messages' && <MessagesSection />}
@@ -101,6 +103,7 @@ export default function AdminDashboardView() {
             draftSavedAt={c.announcementDraftSavedAt} draftRestored={c.announcementDraftRestored} draftConflict={c.announcementDraftConflict}
             draftError={c.announcementDraftError} draftDirty={c.announcementDraftDirty} onSubmit={c.handleSaveAnnouncement} onDiscardDraft={c.handleDiscardAnnouncementDraft}
             onUpdateBanner={c.updateBanner} onAdd={c.addAnnouncement} onUpdate={c.updateAnnouncement} onDelete={c.deleteAnnouncement} onReorder={c.reorderAnnouncements} />}
+          </Suspense>
         </div>
       </div></AdminQueryScope.Provider>)}
     </>}</PageTransition>
