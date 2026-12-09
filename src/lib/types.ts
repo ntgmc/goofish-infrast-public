@@ -205,9 +205,8 @@ export type OptimizeCalculationStage =
   | 'persisting_result'
   | 'completed';
 
-export interface OptimizeJobAccepted {
+interface OptimizeJobProgress {
   job_id: string;
-  status: 'queued' | 'running';
   priority: OptimizeJobPriority;
   priority_label: string;
   queue_position: number | null;
@@ -230,31 +229,14 @@ export interface OptimizeJobAccepted {
   poll_token?: string;
 }
 
-export interface OptimizeJobStatusResponse {
-  job_id: string;
+export interface OptimizeJobAccepted extends OptimizeJobProgress {
+  status: 'queued' | 'running';
+}
+
+export interface OptimizeJobStatusResponse extends OptimizeJobProgress {
   status: OptimizeJobStatus;
-  priority: OptimizeJobPriority;
-  priority_label: string;
-  queue_position: number | null;
-  submitted_at: string;
   started_at?: string | null;
   finished_at?: string | null;
-  poll_token?: string;
-  poll_after_ms: number;
-  estimated_duration_ms: number;
-  estimate_bucket: OptimizeEstimateBucket;
-  estimate_source: OptimizeEstimateSource;
-  estimate_sample_count: number;
-  estimated_remaining_ms: number | null;
-  estimated_total_ms: number | null;
-  estimate_phase: OptimizeRuntimeEstimatePhase;
-  estimate_updated_at: string;
-  calculation_stage: OptimizeCalculationStage | null;
-  calculation_stage_updated_at: string | null;
-  upgrade_suggestions_requested: boolean;
-  upgrade_suggestions_allowed: boolean;
-  billing?: import('./optimization-contracts').OptimizationBillingSnapshot | null;
-  history_result_id?: string;
   result?: OptimizeResult;
   error?: string;
   error_code?: string;
