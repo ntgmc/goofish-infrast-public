@@ -79,10 +79,10 @@ describe('AnnouncementPopup accessibility', () => {
     const announcement = { ...createAnnouncement('long-reminder', '服务调整'), body: '# 详细说明\n\n**请先保存排班。**\n\n' + '后续说明。\n\n'.repeat(100) }
     render(<MemoryRouter><AnnouncementPopup announcements={[announcement]} /></MemoryRouter>)
     const dialog = await screen.findByRole('dialog', { name: '服务调整' })
-    expect(dialog).toHaveAccessibleDescription('请先保存排班。')
+    await waitFor(() => expect(dialog).toHaveAccessibleDescription('请先保存排班。'))
     expect(screen.getByRole('heading', { name: '服务调整' })).toHaveFocus()
     expect(within(dialog).getByRole('region', { name: '服务调整' })).toHaveAttribute('tabindex', '0')
-    expect(within(dialog).getByRole('heading', { name: '详细说明' })).toBeInTheDocument()
+    expect(await within(dialog).findByRole('heading', { name: '详细说明' })).toBeInTheDocument()
     await user.tab({ shift: true })
     expect(within(dialog).getByRole('button', { name: '已读' })).toHaveFocus()
     await user.tab()
