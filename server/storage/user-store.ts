@@ -1,14 +1,14 @@
 import type { QueryClient } from './postgres'
 import type { SklandRegion } from '../../src/lib/skland-region'
 import { createHash, createHmac } from 'node:crypto'
-import { matchesSearch } from '../../src/lib/search'
+import { filterSearch } from '../../src/lib/search'
 import type { AdminUserFilters } from '../../src/lib/admin-user-filters'
 import type { OperationsDrilldown, OperationsUserProgress } from '../../src/lib/operations-drilldown'
 import { OPERATIONS_COHORT_SQL } from './operations-overview-store'
 import { OPERATIONS_MEMBERS_SQL } from './operations-members-sql'
 import { USAGE_RETENTION_DAYS } from './usage-store'
 import { query, withTransaction } from './postgres'
-import { ensureDatabaseSchema } from './schema'
+import { ensureDatabaseSchema as ensureSchema } from './schema'
 import { mergeDuplicateSklandProfiles } from './profile-merge-store'
 import {
   recordAdminOperationAuditInTransaction,
@@ -44,7 +44,6 @@ import {
   type WorkspaceOptimizationResultOverview,
 } from './optimization-result-store'
 
-let schemaReady: Promise<void> | null = null
 
 export interface UserAccountRecord {
   version: 1
@@ -352,14 +351,6 @@ export async function getUserById(id: string): Promise<UserAccountRecord | null>
   return result.rows[0]?.record_json ?? null
 }
 
-export async function listUserAccounts(): Promise<UserAccountRecord[]> {
-  await ensureSchema()
-  const result = await query<{ record_json: UserAccountRecord }>(
-    'select record_json from user_accounts order by created_at desc',
-  )
-  return result.rows.map((row) => row.record_json)
-}
-
 export async function saveUserAccount(user: UserAccountRecord): Promise<void> {
   await ensureSchema()
   await saveUserAccountWithClient({ query }, user)
@@ -619,15 +610,6 @@ export async function touchSession(session: UserSessionRecord, now: Date, cutoff
 export async function deleteSessionByTokenHash(tokenHash: string): Promise<void> {
   await ensureSchema()
   await query('delete from user_sessions where token_hash = $1', [tokenHash])
-}
-
-export async function deleteSessionsForUser(userId: string, keepTokenHash?: string): Promise<void> {
-  await ensureSchema()
-  if (keepTokenHash) {
-    await query('delete from user_sessions where user_id = $1 and token_hash <> $2', [userId, keepTokenHash])
-    return
-  }
-  await query('delete from user_sessions where user_id = $1', [userId])
 }
 
 export async function savePasswordResetToken(token: PasswordResetTokenRecord): Promise<void> {
@@ -1085,38 +1067,6 @@ export async function getFreePreviewClaim(uidHash: string): Promise<FreePreviewC
   return result.rows[0]?.record_json ?? null
 }
 
-export async function claimFreePreviewUid(
-  claim: FreePreviewClaimRecord,
-): Promise<{ ok: true; claim: FreePreviewClaimRecord } | { ok: false; claim: FreePreviewClaimRecord | null }> {
-  await ensureSchema()
-  const result = await query<{ record_json: FreePreviewClaimRecord }>(
-    `insert into free_preview_claims
-      (uid_hash, user_id, profile_id, claimed_at, record_json)
-     values ($1, $2, $3, $4, $5::jsonb)
-     on conflict (uid_hash) do nothing
-     returning record_json`,
-    [
-      claim.uid_hash,
-      claim.user_id,
-      claim.profile_id,
-      claim.claimed_at,
-      JSON.stringify(claim),
-    ],
-  )
-  const inserted = result.rows[0]?.record_json
-  if (inserted) return { ok: true, claim: inserted }
-  return { ok: false, claim: await getFreePreviewClaim(claim.uid_hash) }
-}
-
-export async function deleteFreePreviewClaim(uidHash: string, profileId?: string): Promise<void> {
-  await ensureSchema()
-  if (profileId) {
-    await query('delete from free_preview_claims where uid_hash = $1 and profile_id = $2', [uidHash, profileId])
-    return
-  }
-  await query('delete from free_preview_claims where uid_hash = $1', [uidHash])
-}
-
 export async function saveFreePreviewPendingClaim(claim: FreePreviewPendingClaimRecord): Promise<void> {
   await ensureSchema()
   await query(
@@ -1360,7 +1310,7 @@ export async function listAdminUserAccountsPage(options: {
        ${conditions.length ? `where ${conditions.join(' and ')}` : ''}`,
       values,
     )
-    const ids = [...new Set(candidates.rows.filter((row) => matchesSearch(row.search_text, options.search)).map((row) => row.id))]
+    const ids = [...new Set(filterSearch(candidates.rows, options.search, (row) => row.search_text).map((row) => row.id))]
     conditions.push(`user_accounts.id = any(${add(ids)}::text[])`)
   }
   const where = conditions.length ? `where ${conditions.join(' and ')}` : ''
@@ -1489,11 +1439,6 @@ export async function saveEmailVerificationToken(token: EmailVerificationTokenRe
       token.created_at,
     ],
   )
-}
-
-export async function deleteEmailVerificationTokenByHash(tokenHash: string): Promise<void> {
-  await ensureSchema()
-  await query('delete from email_verification_tokens where token_hash = $1 and used_at is null', [tokenHash])
 }
 
 export async function getRecentEmailVerificationTokenForUser(
@@ -1903,12 +1848,4 @@ function countOwnedOperators(operators: LicenseOperator[] | null | undefined): n
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
-}
-
-function ensureSchema(): Promise<void> {
-  schemaReady ??= ensureDatabaseSchema().catch((error) => {
-    schemaReady = null
-    throw error
-  })
-  return schemaReady
 }

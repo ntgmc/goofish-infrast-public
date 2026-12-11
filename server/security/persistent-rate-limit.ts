@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { ensureDatabaseSchema } from '../storage/schema'
+import { ensureDatabaseSchema as ensureSchema } from '../storage/schema'
 import { hasDatabaseUrl, query } from '../storage/postgres'
 
 type RateLimitBucketRow = {
@@ -24,7 +24,6 @@ export class RateLimitStoreError extends Error {
   }
 }
 
-let schemaReady: Promise<void> | null = null
 let cleanupCounter = 0
 
 export async function reservePersistentRateLimit(
@@ -109,14 +108,6 @@ function allowWithoutPersistence(): PersistentRateLimitDecision {
       refund: async () => undefined,
     },
   }
-}
-
-async function ensureSchema(): Promise<void> {
-  schemaReady ??= ensureDatabaseSchema().catch((error) => {
-    schemaReady = null
-    throw error
-  })
-  await schemaReady
 }
 
 async function cleanupExpiredBuckets(): Promise<void> {

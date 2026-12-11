@@ -1,5 +1,5 @@
 import type { ProductPermissionMode } from '../../src/lib/types'
-import { matchesSearch } from '../../src/lib/search'
+import { filterSearch } from '../../src/lib/search'
 import type { z } from 'zod'
 import { normalizePointsAmount } from '../../src/lib/balance-contracts'
 import { getPermissionRank, normalizeRuntimePermission } from '../../src/lib/product-catalog'
@@ -794,7 +794,7 @@ function normalizeBinaryFilter(value: string | null, field: string): 'all' | 'ye
 }
 
 function paginateMemoryRecords(records: CdkRecord[], options: AdminCdkPageOptions): AdminCdkPageResult {
-  const filtered = records.filter((record) => {
+  const filtered = filterSearch(records.filter((record) => {
     const hasRisk = record.status === 'frozen' || (record.risk_events?.length ?? 0) > 0
     const generated = (record.schedule_generate_count ?? 0) > 0
     if (options.status !== 'all' && record.status !== options.status) return false
@@ -803,9 +803,8 @@ function paginateMemoryRecords(records: CdkRecord[], options: AdminCdkPageOption
     if (options.riskOnly && !hasRisk) return false
     if (options.risk !== 'all' && hasRisk !== (options.risk === 'yes')) return false
     if (options.generated !== 'all' && generated !== (options.generated === 'yes')) return false
-    if (!matchesSearch([record.code_hash, record.license_order_hash, record.order_note].join(' '), options.search)) return false
     return true
-  }).sort((left, right) => right.created_at.localeCompare(left.created_at) || left.code_hash.localeCompare(right.code_hash))
+  }), options.search, (record) => [record.code_hash, record.license_order_hash, record.order_note].join(' ')).sort((left, right) => right.created_at.localeCompare(left.created_at) || left.code_hash.localeCompare(right.code_hash))
   const totalPages = filtered.length === 0 ? 0 : Math.ceil(filtered.length / options.pageSize)
   const page = totalPages === 0 ? 1 : Math.min(options.page, totalPages)
   return {

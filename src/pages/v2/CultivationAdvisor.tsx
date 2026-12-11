@@ -3,7 +3,7 @@ import CultivationProjectImport from '../../components/CultivationProjectImport'
 import { copy } from '../../copy'
 import { ConfigIcon } from '../../components/icons'
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger, DialogClose } from '../../components/ui/dialog'
-import { matchesSearch } from '../../lib/search'
+import { filterSearch } from '../../lib/search'
 import type { CultivationProject } from '../../lib/cultivation-projects'
 import type { CultivationProjectScope } from '../../lib/cultivation-project-import'
 import { allocateCultivationMaterials } from '../../lib/cultivation-planner'
@@ -33,7 +33,7 @@ function Advisor({ scope, rows, title = text.cultivation, description = text.cul
   const [search, setSearch] = useState('')
   const [selected, setSelected] = useState<string[]>(() => rows.slice(0, 3).map((row) => row.id))
   const chosen = rows.filter((row) => selected.includes(row.id)).slice(0, 8).map((row, index) => ({ ...row, key: `candidate-${index + 1}` }))
-  const visible = rows.filter((row) => matchesSearch(row.title, search))
+  const visible = filterSearch(rows, search, (row) => row.title)
   if (!rows.length) return null
   return <WorkspaceAssistant task="cultivation" title={title} userId={scope.userId} profileId={scope.profileId} description={description} example={text.cultivationExample} disabled={!chosen.length} defaultOpen
     renderControls={(busy) => <div className="v2-advisor-selection">

@@ -201,8 +201,11 @@ describe('database schema ownership', () => {
     process.env.NODE_ENV = 'production'
     queryMock.mockRejectedValueOnce(new Error('transient database error'))
     await expect(ensureDatabaseSchema()).rejects.toThrow('transient database error')
+    await Promise.all([ensureDatabaseSchema(), ensureDatabaseSchema()])
+    const validationCalls = queryMock.mock.calls.length
     await ensureDatabaseSchema()
-    await ensureDatabaseSchema()
+    expect(queryMock).toHaveBeenCalledTimes(validationCalls)
+    expect(queryMock.mock.calls.filter(([statement]) => String(statement).includes('actual.column_name is null'))).toHaveLength(1)
 
     const [statement, values] = queryMock.mock.calls.find(([candidate]) => (
       String(candidate).includes('information_schema.columns')

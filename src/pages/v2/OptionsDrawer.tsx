@@ -1,12 +1,9 @@
-import { useRef, useState } from 'react'
-import ConfigCapabilityPreview from '../../components/ConfigCapabilityPreview'
+import { lazy, Suspense, useRef, useState } from 'react'
 import GuestAccountLink from '../../components/GuestAccountLink'
 import type { ConfigDiffItem } from '../../lib/workspace-history'
 import { NotificationIcon, BalanceIcon, BillingIcon, InventoryIcon, LoadingIcon, NextIcon as ArrowRight, SelectedIcon as Check, SettingsIcon, LogoutIcon as LogOut, AccountIcon as UserRound, SuccessIcon } from '../../components/icons'
 import SklandIcon from '../../components/SklandIcon'
 import AppearanceSettings from './AppearanceSettings'
-import ConfigEditor from '../../components/ConfigEditor'
-import SklandDataActions from '../../components/SklandDataActions'
 import { useSklandSnapshot } from '../../hooks/useSklandSnapshot'
 import { recordSklandSnapshotError } from '../../lib/skland-snapshot-client'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../components/ui/dialog'
@@ -20,10 +17,14 @@ import type { useToolSession } from '../tool/useToolSession'
 import { getProfileAccessLabel, hasFreePreviewAccess } from '../tool/tool-utils'
 import ConfigSaveStatus from '../tool/workspace/ConfigSaveStatus'
 import V2Transition from './V2Transition'
-import OperatorManagementPanel from './OperatorManagementPanel'
+import { Loading } from './components/WorkspaceUI'
 import { sectionLabels, v2SectionAvailable, type V2Section } from './navigation'
 
 const text = copy.v2
+const ConfigCapabilityPreview = lazy(() => import('../../components/ConfigCapabilityPreview'))
+const SklandDataActions = lazy(() => import('../../components/SklandDataActions'))
+const ConfigEditor = lazy(() => import('../../components/ConfigEditor'))
+const OperatorManagementPanel = lazy(() => import('./OperatorManagementPanel'))
 export type OptionPanel = 'operators' | 'config' | 'account' | 'settings'
 export type V2Session = ReturnType<typeof useToolSession>
 
@@ -93,6 +94,7 @@ export default function OptionsDrawer({ panel, onClose, onOpenProfile, onNavigat
           </div>}
         </div>
         <V2Transition motionKey={shownPanel ?? 'closed'} className="v2-drawer-body" layoutScroll>
+        <Suspense fallback={<Loading label={text.loading} />}>
         {isConfig && (
           <>
             <ConfigCapabilityPreview config={config} enabled={!canEditConfig}>
@@ -156,6 +158,7 @@ export default function OptionsDrawer({ panel, onClose, onOpenProfile, onNavigat
           </div>
         )}
         {shownPanel === 'settings' && <div className="v2-options-content"><AppearanceSettings /></div>}
+        </Suspense>
         </V2Transition>
         {isAccount && session.user && <footer className="v2-account-footer">
           <button type="button" className="v2-button v2-button-secondary" disabled={busy || session.openingProfileId !== null} onClick={() => void session.handleLogout()}><LogOut size={18} aria-hidden="true" />{text.logout}</button>

@@ -55,10 +55,10 @@ export async function runAttendanceMaintenance(now = new Date()): Promise<void> 
         const pending = today.filter((result) => !attendanceComplete(result) && (result?.auto_attempts ?? 0) < 4)
         if (!pending.length || pending.some((result) => result?.state === 'running' && result.attempted_at && Date.parse(result.attempted_at) > now.getTime() - 120_000)) continue
         const resume = current && attendanceDay(new Date(current.updated_at)) === day && (!current.last_request_at || Date.parse(current.updated_at) > Date.parse(current.last_request_at))
-        const scheduled = Math.min(...pending.map((result) => result?.retry_at ? Date.parse(result.retry_at) : attendanceScheduledAt(entry.user_id, entry.uid, day)))
-        if (!resumed.rowCount && !resume && now.getTime() < scheduled) continue
+        const scheduled = Math.min(...pending.map((result) => result?.retry_at ? Date.parse(result.retry_at) : attendanceScheduledAt(entry.user_id, entry.uid, day, current?.scheduled_time)))
+        if (now.getTime() < scheduled && (current?.scheduled_time || !resumed.rowCount && !resume)) continue
         await query("update skland_attendance_days set state='retrying' where user_id=$1 and uid=$2 and day=$3 and state='running'", [entry.user_id, entry.uid, day])
-        await executeAttendance(entry.user_id, entry.profile_id, 'automatic', now)
+        await executeAttendance(entry.user_id, entry.profile_id, 'automatic', now, true)
       } catch {
         // One unavailable account must not prevent the remaining accounts from being checked.
         console.warn('[skland-attendance] account processing deferred')

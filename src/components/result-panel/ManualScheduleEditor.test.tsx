@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CONFIG_PRESETS } from '../../lib/config'
 import type { OptimizeResult } from '../../lib/types'
 import type { OptimizationJobSnapshot } from '../../lib/optimization-contracts'
-import ResultPanel from './ResultPanel'
 import ManualScheduleEditor from './ManualScheduleEditor'
 import { createManualPlans, saveManualDraft } from '../../lib/manual-schedule'
 
@@ -35,10 +34,9 @@ beforeEach(() => {
 afterEach(cleanup)
 async function editor(result = source) {
   const user = userEvent.setup()
-  render(<ResultPanel result={result} operators={['芬', '克洛丝', 'Castle-3'].map((name) => ({ id: name, name, own: true, elite: 1, rarity: 3 }))}
-    manualEditProfile={{ id: 'manual-test', kind: 'cdk', permission: 'advanced' }}
-    manualSimulationBaseline={{ id: 'history-1', config: CONFIG_PRESETS['243'] }} />)
-  await user.click(screen.getByRole('tab', { name: '手动排班' }))
+  render(<ManualScheduleEditor source={result} profileId="manual-test"
+    operators={['芬', '克洛丝', 'Castle-3'].map((name) => ({ id: name, name, own: true, elite: 1, rarity: 3 }))}
+    simulationBaseline={{ id: 'history-1', config: CONFIG_PRESETS['243'] }} />)
   return { user, scope: within(await screen.findByRole('region', { name: '手动调整排班' })) }
 }
 describe('manual simulation lifecycle', () => {
@@ -135,12 +133,7 @@ describe('manual simulation lifecycle', () => {
       includeUpgradeSuggestions: false,
     }), expect.any(String))
     expect(scope.getByText('175.00')).toBeInTheDocument()
-    await user.click(screen.getByRole('tab', { name: '数据' }))
-    const data = within(screen.getByRole('tabpanel'))
-    expect(data.queryByText('175.00')).not.toBeInTheDocument()
-    expect(data.getByText('0.00')).toBeInTheDocument()
     expect(source.total_efficiency).toBeUndefined()
-    await user.click(screen.getByRole('tab', { name: '手动排班' }))
     await user.click(scope.getByRole('button', { name: /编辑 制造站.*芬/ }))
     await user.click(screen.getByRole('button', { name: '清空此位置' }))
     await user.click(screen.getByRole('button', { name: '完成' }))

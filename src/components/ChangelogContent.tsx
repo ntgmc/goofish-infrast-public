@@ -1,7 +1,9 @@
+import { lazy, Suspense } from 'react'
 import { copy } from '../copy'
 import type { ChangelogItem, ChangelogRelease, ChangelogSection, ChangelogTag } from '../lib/changelog-contract'
-import AnnouncementMarkdown from './AnnouncementMarkdown'
 import './ChangelogContent.css'
+
+const AnnouncementMarkdown = lazy(() => import('./AnnouncementMarkdown'))
 
 const CATEGORY_LABELS = {
   feature: copy.public.pages_ChangelogPage_021,
@@ -31,7 +33,7 @@ export function ChangelogItemContent({ item, markdown = false }: { item: Changel
   const tags = typeof item === 'string' ? [] : item.tags ?? []
   const scopes = typeof item === 'string' ? [] : [...new Set((item.actions ?? []).map((action) => action.scope))]
   return <>
-    <div className="changelog-item-text">{markdown ? <AnnouncementMarkdown>{text}</AnnouncementMarkdown> : text}</div>
+    <div className="changelog-item-text">{markdown ? <Suspense fallback={<span role="status">{copy.features.loading}</span>}><AnnouncementMarkdown>{text}</AnnouncementMarkdown></Suspense> : text}</div>
     {tags.length > 0 && <ChangelogTags tags={tags} />}
     {scopes.length > 0 && <p className="changelog-action">
       <span className="changelog-badge" data-action="regenerate_schedule">{copy.public.changelogRegenerateSchedule}</span>

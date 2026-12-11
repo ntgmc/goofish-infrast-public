@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { query, withTransaction } from './postgres'
-import { ensureDatabaseSchema } from './schema'
+import { ensureDatabaseSchema as ensureSchema } from './schema'
 import { productPolicies } from '../../src/lib/product-catalog'
 import { SettingsConflictError } from './settings-conflict'
 
@@ -32,7 +32,6 @@ export const DEFAULT_RISK_CONTROL_SETTINGS: RiskControlSettings = {
   updated_at: null,
 }
 
-let schemaReady: Promise<void> | null = null
 
 export function normalizeRiskControlSettings(value: unknown): RiskControlSettings {
   const source = value && typeof value === 'object' ? value as Partial<RiskControlSettings> : {}
@@ -129,12 +128,4 @@ export function createPostgresRiskControlSettingsStore(): RiskControlSettingsSto
       })
     },
   }
-}
-
-function ensureSchema(): Promise<void> {
-  schemaReady ??= ensureDatabaseSchema().catch((error) => {
-    schemaReady = null
-    throw error
-  })
-  return schemaReady
 }

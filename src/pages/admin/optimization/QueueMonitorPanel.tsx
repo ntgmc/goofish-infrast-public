@@ -2,7 +2,7 @@ import { ExpandIcon as ChevronDown, CollapsedIcon as ChevronRight, RefreshIcon a
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { adminApiJson } from '../../../lib/admin-api-client'
-import { matchesSearch } from '../../../lib/search'
+import { filterSearch } from '../../../lib/search'
 import type {
   AdminCapability,
   AdminOptimizationQueueJob,
@@ -78,9 +78,9 @@ function QueueMonitor({ adminUsername, capabilities, active = true, search = '' 
   }, [requestedJob, snapshot])
   const sources = useMemo(() => [...new Set(allJobs.map((job) => job.source))].sort(), [allJobs])
   const filtered = useMemo(() => ({
-    queued: snapshot?.queued_jobs.filter((job) => matchesFilters(job, filters)) ?? [],
-    running: snapshot?.running_jobs.filter((job) => matchesFilters(job, filters)) ?? [],
-    recent: snapshot?.recent_jobs.filter((job) => matchesFilters(job, filters)) ?? [],
+    queued: filterJobs(snapshot?.queued_jobs ?? [], filters),
+    running: filterJobs(snapshot?.running_jobs ?? [], filters),
+    recent: filterJobs(snapshot?.recent_jobs ?? [], filters),
   }), [filters, snapshot])
 
   const toggleJob = (id: string) => {
@@ -377,11 +377,11 @@ function StatusPill({ status }: { status: AdminOptimizationQueueStatus }) {
   return <span className={`tool-status ${className}`}>{statusLabel(status)}</span>
 }
 
-function matchesFilters(job: AdminOptimizationQueueJob, filters: Filters): boolean {
-  if (filters.status !== 'all' && job.status !== filters.status) return false
-  if (filters.source !== 'all' && job.source !== filters.source) return false
-  if (filters.priority !== 'all' && job.priority.label !== filters.priority) return false
-  return matchesSearch([job.id, job.user?.email, job.user?.id, job.profile?.id, job.profile?.display_name].join(' '), filters.query)
+function filterJobs(jobs: AdminOptimizationQueueJob[], filters: Filters): AdminOptimizationQueueJob[] {
+  return filterSearch(jobs.filter((job) => (filters.status === 'all' || job.status === filters.status)
+    && (filters.source === 'all' || job.source === filters.source)
+    && (filters.priority === 'all' || job.priority.label === filters.priority)), filters.query,
+    (job) => [job.id, job.user?.email, job.user?.id, job.profile?.id, job.profile?.display_name].join(' '))
 }
 
 function statusLabel(status: AdminOptimizationQueueStatus): string {

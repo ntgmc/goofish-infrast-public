@@ -3,11 +3,10 @@ import { computeFeatureAccess } from '../../src/lib/site-features'
 import { getSiteFeatureSettings } from './feature-settings-store'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { query, withTransaction } from './postgres'
-import { ensureDatabaseSchema } from './schema'
+import { ensureDatabaseSchema as ensureSchema } from './schema'
 import { getUserById, type UserAccountRecord } from './user-store'
 
 const BINDING_CODE_TTL_MS = 10 * 60_000
-let schemaReady: Promise<void> | null = null
 
 type Binding = {
   id: string
@@ -191,9 +190,4 @@ function decodeNotificationCursor(cursor: string | null): { createdAt: string; i
 
 function hashCode(code: string): string {
   return createHash('sha256').update(code).digest('hex')
-}
-
-function ensureSchema(): Promise<void> {
-  schemaReady ??= ensureDatabaseSchema().catch((error) => { schemaReady = null; throw error })
-  return schemaReady
 }

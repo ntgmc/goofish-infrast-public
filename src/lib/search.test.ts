@@ -30,6 +30,22 @@ describe('shared search matching', () => {
     expect(filterSearch([text], query, (value) => value)).toEqual(expected ? [text] : [])
   })
 
+  it('returns an independent array without reading text for an empty query', () => {
+    const items = [{ name: '银灰' }, { name: '能天使' }]
+    const result = filterSearch(items, ' \n\t ', () => { throw new Error('empty search must not read text') })
+    expect(result).toEqual(items)
+    expect(result).not.toBe(items)
+    result.reverse()
+    expect(items.map((item) => item.name)).toEqual(['银灰', '能天使'])
+  })
+
+  it('preserves literal, whitespace and accent matching when pruning mixed queries', () => {
+    const texts = ['干员4', '干员 4', '干员5', '六星·2 0 2 6', '六星2026', '六星20\u030126', 'PRTS main _ 1 0 0 1', 'PRTS main_1001', 'doc @ exámple . test', '100 % 完成 _ 备份', 'no - matching - operator', '普通档案', '']
+    for (const query of ['ganyuan4', 'ganyuan5', 'liuxing2026', 'lx 2026', '2026', 'main_1001', 'prts main_1001', 'doc@example.test', 'exámple.test', '% _', 'no-matching-operator', '4gy', '20\u030126']) {
+      expect(filterSearch(texts, query, (text) => text), query).toEqual(texts.filter((text) => matchesSearch(text, query)))
+    }
+  })
+
   it('preserves result order, object identity and mixed-query semantics when batching pinyin matches', () => {
     const items = ['干员4', '干员5', '六星干员调用凭证·2026', '重庆', '绿野', 'lüye', '普通档案', 'PRTS 作业 main_1001', '阿米娅', '能天使', 'doc@example.test ID_123']
       .map((name, index) => ({ name, id: index }))

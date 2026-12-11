@@ -61,15 +61,10 @@ export const commonCopy = {
   // src/components/ThemeSwitcher.tsx
   components_ThemeSwitcher_005: "深色",
   // src/components/CompactHeaderMenu.tsx
-  components_CompactHeaderMenu_001: "打开栏目菜单",
   // src/components/CompactHeaderMenu.tsx
-  components_CompactHeaderMenu_002: "更多操作",
   // src/components/ToolBreadcrumbs.tsx
-  components_ToolBreadcrumbs_001: "面包屑",
   // src/components/ToolBreadcrumbs.tsx
-  components_ToolBreadcrumbs_002: "首页",
   // src/components/ToolBreadcrumbs.tsx
-  components_ToolBreadcrumbs_003: "游戏账号",
   // src/App.tsx
   App_001: "正在载入工作台...",
   // src/App.tsx
@@ -109,7 +104,6 @@ export const commonCopy = {
   // src/components/NotFoundPage.tsx
   components_NotFoundPage_006: "进入工作台",
   // src/components/BrandLogo.tsx
-  components_BrandLogo_001: "MAA 基建排班优化器",
   // src/components/BuildMetaStrip.tsx
   components_BuildMetaStrip_001: "当前构建生成于 ",
   // src/components/BuildMetaStrip.tsx
@@ -179,7 +173,6 @@ export const commonCopy = {
   // src/components/ConfigEditor.tsx
   components_ConfigEditor_007: "游戏内轮换",
   // src/components/ConfigEditor.tsx
-  components_ConfigEditor_008: "MAA 自动非固定",
   // src/components/ConfigEditor.tsx
   components_ConfigEditor_009: "排班表固定",
   // src/components/ConfigEditor.tsx
@@ -195,11 +188,8 @@ export const commonCopy = {
   // src/components/ConfigEditor.tsx
   components_ConfigEditor_015: "Admin卡",
   // src/components/ConfigEditor.tsx
-  components_ConfigEditor_016: "243 均衡流 (2赤金/2经验)",
   // src/components/ConfigEditor.tsx
-  components_ConfigEditor_017: "243 搓玉 (2赤金/2源石)",
   // src/components/ConfigEditor.tsx
-  components_ConfigEditor_018: "333 搓玉流",
   // src/components/ConfigEditor.tsx
   components_ConfigEditor_019: " 自定义配置",
   // src/components/ConfigEditor.tsx
@@ -227,35 +217,24 @@ export const commonCopy = {
   // src/components/ConfigEditor.tsx
   components_ConfigEditor_032: "333 搓玉",
   // src/components/ConfigEditor.tsx
-  components_ConfigEditor_033: "按库存微调产物",
   // src/components/ConfigEditor.tsx
-  components_ConfigEditor_034: "选择预设并填写库存后，可按库存自动调整产物数量；也可保持预设数量，查看库存耗尽风险。",
   // src/components/ConfigEditor.tsx
   components_ConfigEditor_035: "243 均衡",
   // src/components/ConfigEditor.tsx
-  components_ConfigEditor_036: "243 搓玉",
   // src/components/ConfigEditor.tsx
-  components_ConfigEditor_037: "333 搓玉",
   // src/components/ConfigEditor.tsx
-  components_ConfigEditor_038: "排班模式",
   // src/components/ConfigEditor.tsx
-  components_ConfigEditor_039: "排班模式",
   // src/components/ConfigEditor.tsx
-  components_ConfigEditor_040: "宿舍规则",
   // src/components/ConfigEditor.tsx
-  components_ConfigEditor_041: "宿舍规则",
   // src/components/ConfigEditor.tsx
   components_ConfigEditor_042: "房间结构",
   // src/components/ConfigEditor.tsx
-  components_ConfigEditor_043: "当前: ",
   // src/components/ConfigEditor.tsx
   components_ConfigEditor_044: "贸易站",
   // src/components/ConfigEditor.tsx
   components_ConfigEditor_045: "制造站",
   // src/components/ConfigEditor.tsx
-  components_ConfigEditor_046: "贸易站",
   // src/components/ConfigEditor.tsx
-  components_ConfigEditor_047: "制造站",
   // src/components/ConfigEditor.tsx
   components_ConfigEditor_048: "产物数量",
   // src/components/ConfigEditor.tsx
@@ -263,7 +242,6 @@ export const commonCopy = {
   // src/components/ConfigEditor.tsx
   components_ConfigEditor_050: "制造",
   // src/components/ConfigEditor.tsx
-  components_ConfigEditor_051: "特殊策略",
   // src/components/ConfigEditor.tsx
   components_ConfigEditor_052: "搓玉理智预算",
   // src/components/ConfigEditor.tsx
@@ -283,7 +261,6 @@ export const commonCopy = {
   // src/components/ConfigEditor.tsx
   components_ConfigEditor_059_details_summary: "展开预算说明",
   // src/components/ConfigEditor.tsx
-  components_ConfigEditor_060: "排班模式",
   // src/components/ConfigEditor.tsx
   components_ConfigEditor_061: "排班模式",
   // src/components/ConfigEditor.tsx
@@ -291,7 +268,6 @@ export const commonCopy = {
   // src/components/ConfigEditor.tsx
   components_ConfigEditor_063: "宿舍规则",
   // src/components/ConfigEditor.tsx
-  components_ConfigEditor_064: "宿舍规则",
   // src/components/ConfigEditor.tsx
   components_ConfigEditor_065: "游戏内轮换需手动安排宿舍，不生成 MAA 文件。",
   // src/components/ConfigEditor.tsx
@@ -323,9 +299,7 @@ export const commonCopy = {
   // src/components/ConfigEditor.tsx
   components_ConfigEditor_077: "中间产物库存",
   // src/components/ConfigEditor.tsx
-  components_ConfigEditor_078: "源石碎片",
   // src/components/ConfigEditor.tsx
-  components_ConfigEditor_079: "赤金",
   // src/components/ConfigEditor.tsx
   components_ConfigEditor_080: "固源岩",
   // src/components/ConfigEditor.tsx
@@ -339,7 +313,6 @@ export const commonCopy = {
   // src/components/ConfigEditor.tsx
   components_ConfigEditor_085: "龙门币，赤金，龙门币",
   // src/components/ConfigEditor.tsx
-  components_ConfigEditor_086: "换班策略",
   // src/components/ConfigEditor.tsx
   components_ConfigEditor_087: "一天3换（8小时一换）",
   // src/components/ConfigEditor.tsx
@@ -353,13 +326,10 @@ export const commonCopy = {
   // src/components/ConfigEditor.tsx
   components_ConfigEditor_092: "自动选择 3 到 4 班的换班间隔，生成结果后按选定的间隔执行。",
   // src/components/ConfigEditor.tsx
-  components_ConfigEditor_093: "选择固定换班频率、自动变间隔换班或自定义班次。",
   // src/components/ConfigEditor.tsx
   components_ConfigEditor_094: "发电站",
   // src/components/ConfigEditor.tsx
-  components_ConfigEditor_095: "手动换班也可选 MAA 排班：对照结果设置游戏内队列，再按时切换全部设施。",
   // src/components/ConfigEditor.tsx
-  components_ConfigEditor_096: "推荐",
   // src/components/ConfigEditor.tsx
   components_ConfigEditor_097: "纯 MAA 自动填满（效率低）",
   // src/components/ConfigEditor.tsx
@@ -367,11 +337,9 @@ export const commonCopy = {
   // src/components/ConfigEditor.tsx
   components_ConfigEditor_101: "一天一换已停用，建议直接使用游戏内队列轮换。",
   // src/components/ConfigEditor.tsx
-  components_ConfigEditor_102: "右满252（经验多）",
   // src/components/ConfigEditor.tsx
   components_ConfigEditor_103: "右满252（经验多）",
   // src/components/ConfigEditor.tsx
-  components_ConfigEditor_104: "右满252（赤金多）",
   // src/components/ConfigEditor.tsx
   components_ConfigEditor_105: "右满252（赤金多）",
   // src/components/ConfigEditor.tsx
@@ -381,7 +349,6 @@ export const commonCopy = {
   components_ConfigEditor_110: "3 发电站",
   components_ConfigEditor_111: "2 发电站",
   // src/components/ConfigEditor.tsx
-  components_ConfigEditor_106: "333 纯钱流",
   // src/components/ConfigEditor.tsx
   components_ConfigEditor_107: "333 纯钱",
   // src/components/InputNumber.tsx
@@ -389,17 +356,11 @@ export const commonCopy = {
   // src/components/InputNumber.tsx
   components_InputNumber_002: "增加",
   // src/components/DeferredFeatureMenu.tsx
-  components_DeferredFeatureMenu_001: "仓库价值分析器",
   // src/components/DeferredFeatureMenu.tsx
-  components_DeferredFeatureMenu_002: "上传 MAA 仓库 JSON，生成“击败 X% 博士”的免费分享图。",
   // src/components/DeferredFeatureMenu.tsx
-  components_DeferredFeatureMenu_003: "已开放",
   // src/components/DeferredFeatureMenu.tsx
-  components_DeferredFeatureMenu_016: "更多",
   // src/components/DeferredFeatureMenu.tsx
-  components_DeferredFeatureMenu_017: "工具与扩展",
   // src/components/DeferredFeatureMenu.tsx
-  components_DeferredFeatureMenu_018: "已开放的小工具可直接使用。",
   // src/components/ScheduleProgress.tsx
   components_ScheduleProgress_001: "排班生成任务状态",
   // src/components/ScheduleProgress.tsx
@@ -751,49 +712,30 @@ export const commonCopy = {
   // src/pages/AdminSetupPage.tsx
   pages_AdminSetupPage_035: "角色：",
   // src/pages/ToolPage.tsx
-  pages_ToolPage_001: "正在确认登录信息...",
   // src/pages/ToolPage.tsx
-  pages_ToolPage_002: "正在载入排班工具...",
   // src/pages/ToolPage.tsx
   pages_ToolPage_003: "暂时无法确认登录状态",
   // src/pages/ToolPage.tsx
-  pages_ToolPage_004: "暂时无法确认登录状态，工作台尚未打开。请稍后重试。",
   // src/pages/ToolPage.tsx
   pages_ToolPage_005: "重新确认登录状态",
   // src/pages/tool/AccountDashboard.tsx
-  pages_tool_AccountDashboard_001: "游戏账号",
   // src/pages/tool/AccountDashboard.tsx
-  pages_tool_AccountDashboard_002: "工具",
   // src/pages/tool/AccountDashboard.tsx
-  pages_tool_AccountDashboard_003: "添加账号",
   // src/pages/tool/AccountDashboard.tsx
-  pages_tool_AccountDashboard_004: "邀请有礼",
   // src/pages/tool/AccountDashboard.tsx
-  pages_tool_AccountDashboard_005: "公告",
   // src/pages/tool/AccountDashboard.tsx
-  pages_tool_AccountDashboard_006: "账号设置",
   // src/pages/tool/AccountDashboard.tsx
-  pages_tool_AccountDashboard_007: "MAA 工作台",
   // src/pages/tool/AccountDashboard.tsx
-  pages_tool_AccountDashboard_008: "账号导航",
   // src/pages/tool/AccountDashboard.tsx
-  pages_tool_AccountDashboard_009: "退出登录",
   // src/pages/tool/AccountDashboard.tsx
-  pages_tool_AccountDashboard_010: "账号工作台",
   // src/pages/tool/AccountDashboard.tsx
-  pages_tool_AccountDashboard_011: "正在查看：",
   // src/pages/tool/AccountDashboard.tsx
-  pages_tool_AccountDashboard_012: "一个登录账号可以管理多个游戏账号。",
   // src/pages/tool/AccountDashboard.tsx
-  pages_tool_AccountDashboard_013: "退出登录",
   // src/pages/tool/AccountDashboard.tsx
-  pages_tool_AccountDashboard_014: "移动端账号导航",
   // src/pages/tool/AccountDashboard.tsx
   pages_tool_AccountDashboard_015: "正在载入...",
   // src/pages/tool/AccountDashboard.tsx
-  pages_tool_AccountDashboard_016: "返回首页",
   // src/pages/tool/AccountDashboard.tsx
-  pages_tool_AccountDashboard_017: "账号操作",
   // src/pages/tool/useToolSession.ts
   pages_tool_useToolSession_001: "确认登录信息失败",
   // src/pages/tool/useToolSession.ts
@@ -845,13 +787,9 @@ export const commonCopy = {
   // src/components/ScheduleProgress.tsx
   components_ScheduleProgress_119: "正在计算 MAA 对比基准",
   // src/components/GuidedTour.tsx
-  components_GuidedTour_001: "跳过导览",
   // src/components/GuidedTour.tsx
-  components_GuidedTour_002: "上一步",
   // src/components/GuidedTour.tsx
-  components_GuidedTour_003: "下一步",
   // src/components/GuidedTour.tsx
-  components_GuidedTour_004: "完成",
   // src/lib/admin-operation-reason.ts
   lib_admin_operation_reason_001: "操作原因或工单号",
   // src/lib/admin-operation-reason.ts

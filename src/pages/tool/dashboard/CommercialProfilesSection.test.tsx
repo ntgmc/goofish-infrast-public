@@ -12,8 +12,8 @@ vi.mock('../../../lib/api-client', () => ({
   getApiErrorMessage: (error: unknown, fallback: string) => error instanceof Error ? error.message : fallback,
 }))
 
-import CommercialProfilesSection, { useCommercialProfiles } from './CommercialProfilesSection'
-import { Commercial } from '../../v2/pages/Billing'
+import { useCommercialProfiles } from './CommercialProfilesSection'
+import { Commercial as CommercialProfilesSection } from '../../v2/pages/Billing'
 
 const limits = {
   active: 2,
@@ -43,12 +43,10 @@ afterEach(() => {
 })
 
 describe('CommercialProfilesSection request boundaries', () => {
-  it.each(['v1', 'v2'])('does not search while typing and requests only after form submission in %s', async (version) => {
+  it('does not search while typing and requests only after form submission', async () => {
     mocks.apiJson.mockResolvedValue(page(profiles))
     const user = userEvent.setup()
-    render(version === 'v1'
-      ? <CommercialProfilesSection userId="user-1" activeProfileId="profile-1" onOpen={vi.fn()} />
-      : <Commercial userId="user-1" activeProfileId="profile-1" onOpen={vi.fn()} />)
+    render(<CommercialProfilesSection userId="user-1" activeProfileId="profile-1" onOpen={vi.fn()} />)
 
     await screen.findByText('甲账号')
     await user.type(screen.getByRole('textbox'), '  乙账号  ')
@@ -71,7 +69,7 @@ describe('CommercialProfilesSection request boundaries', () => {
     render(<CommercialProfilesSection userId="user-1" activeProfileId="profile-1" onOpen={vi.fn()} />)
     await screen.findByText('甲账号')
 
-    const search = screen.getByPlaceholderText('搜索名称或备注')
+    const search = screen.getByRole('textbox', { name: '搜索名称或备注' })
     await user.type(search, '旧')
     await user.click(screen.getByRole('button', { name: '搜索' }))
     await waitFor(() => expect(mocks.apiJson.mock.calls.some(([url]) => String(url).includes('q=%E6%97%A7'))).toBe(true))

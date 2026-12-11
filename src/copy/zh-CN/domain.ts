@@ -226,39 +226,25 @@ export const domainCopy = {
   components_result_panel_Guides_018: "MAA 自定义基建配置中选择排班 JSON 的位置示意图",
   maa_import_enlarge: "点击放大截图",
   maa_import_close: "关闭截图",
-  // src/components/result-panel/ResultBoard.tsx
+  // src/components/result-panel/ResultBoardV2.tsx
   components_result_panel_ResultBoard_001: "游戏内轮换参考图",
-  // src/components/result-panel/ResultBoard.tsx
+  // src/components/result-panel/ResultBoardV2.tsx
   components_result_panel_ResultBoard_002: "MAA 排班参考图",
-  // src/components/result-panel/ResultBoard.tsx
-  components_result_panel_ResultBoard_003: " 个",
-  // src/components/result-panel/ResultBoard.tsx
-  components_result_panel_ResultBoard_004: "队列",
-  // src/components/result-panel/ResultBoard.tsx
-  components_result_panel_ResultBoard_005: "班次",
-  // src/components/result-panel/ResultBoard.tsx
-  components_result_panel_ResultBoard_006: "查看各房间的干员安排，展开详情可查看效率数据。",
-  // src/components/result-panel/ResultBoard.tsx
-  components_result_panel_ResultBoard_007: " 个房间",
-  // src/components/result-panel/ResultBoard.tsx
+  // src/components/result-panel/ResultBoardV2.tsx
   components_result_panel_ResultBoard_008: "\n            暂无可展示的排班总览。\r\n          ",
-  // src/components/result-panel/ResultBoard.tsx
-  components_result_panel_ResultBoard_009: "\n                          未安排\r\n                        ",
-  // src/components/result-panel/ResultBoard.tsx
+  // src/components/result-panel/board-layout.ts
   components_result_panel_ResultBoard_010: "队列",
-  // src/components/result-panel/ResultBoard.tsx
+  // src/components/result-panel/board-layout.ts
   components_result_panel_ResultBoard_011: "班",
-  // src/components/result-panel/ResultBoard.tsx
+  // src/components/result-panel/board-layout.ts
   components_result_panel_ResultBoard_012: "队列",
-  // src/components/result-panel/ResultBoard.tsx
+  // src/components/result-panel/board-layout.ts
   components_result_panel_ResultBoard_013: "队列",
-  // src/components/result-panel/ResultBoard.tsx
+  // src/components/result-panel/board-layout.ts
   components_result_panel_ResultBoard_014: "班",
-  // src/components/result-panel/ResultBoard.tsx
+  // src/components/result-panel/board-layout.ts
   components_result_panel_ResultBoard_015: "多产物",
-  // src/components/result-panel/ResultBoard.tsx
-  components_result_panel_ResultBoard_016: "班次 ",
-  // src/components/result-panel/ResultBoard.tsx
+  // src/components/result-panel/ResultBoardV2.tsx
   components_result_panel_ResultBoard_017: "菲亚梅塔 → ",
   // src/components/result-panel/ResultDetail.tsx
   components_result_panel_ResultDetail_001: "预设队列",
@@ -348,92 +334,10 @@ export const domainCopy = {
   components_result_panel_ResultMetrics_033: "理智",
   // src/components/result-panel/ResultMetrics.tsx
   components_result_panel_ResultMetrics_034: "中间产物库存：",
-  // src/components/result-panel/ResultPanel.tsx
-  components_result_panel_ResultPanel_001: "排班模式",
-  // src/components/result-panel/ResultPanel.tsx
-  components_result_panel_ResultPanel_002: "游戏内轮换",
-  // src/components/result-panel/ResultPanel.tsx
-  components_result_panel_ResultPanel_003: "MAA排班表",
-  // src/components/result-panel/ResultPanel.tsx
-  components_result_panel_ResultPanel_004: "队列数量",
-  // src/components/result-panel/ResultPanel.tsx
-  components_result_panel_ResultPanel_005: "换班节奏",
-  // src/components/result-panel/ResultPanel.tsx
-  components_result_panel_ResultPanel_006: " 组",
-  // src/components/result-panel/ResultPanel.tsx
-  components_result_panel_ResultPanel_007: "统计方式",
-  // src/components/result-panel/ResultPanel.tsx
-  components_result_panel_ResultPanel_008: "统计周期",
-  // src/components/result-panel/ResultPanel.tsx
-  components_result_panel_ResultPanel_009: "每队列 ",
-  // src/components/result-panel/ResultPanel.tsx
-  components_result_panel_ResultPanel_010: "h · 日产量折算 ",
-  // src/components/result-panel/ResultPanel.tsx
-  components_result_panel_ResultPanel_011: " 小时",
-  // src/components/result-panel/ResultPanel.tsx
-  components_result_panel_ResultPanel_012: "按班次配置",
-  // src/components/result-panel/ResultPanel.tsx
-  components_result_panel_ResultPanel_013: "宿舍规则",
-  // src/components/result-panel/ResultPanel.tsx
-  components_result_panel_ResultPanel_014: "轮换模式不导出宿舍",
-  // src/components/result-panel/ResultPanel.tsx
-  components_result_panel_ResultPanel_015: "MAA 自动填满（保留技能依赖）",
-  // src/components/result-panel/ResultPanel.tsx
-  components_result_panel_ResultPanel_016: "排班表固定",
-  // src/components/result-panel/ResultPanel.tsx
-  components_result_panel_ResultPanel_017: "全部班次",
-  // src/components/result-panel/ResultPanel.tsx
-  components_result_panel_ResultPanel_018: "预设队列",
-  // src/components/result-panel/ResultPanel.tsx
-  components_result_panel_ResultPanel_019: "设施明细",
-  // src/components/result-panel/ResultPanel.tsx
-  components_result_panel_ResultPanel_020: "数据",
-  // src/components/result-panel/ResultPanel.tsx
-  components_result_panel_ResultPanel_021: "换班指南",
-  // src/components/result-panel/ResultPanel.tsx
-  components_result_panel_ResultPanel_022: "使用指南",
-  // src/components/result-panel/ResultPanel.tsx
-  components_result_panel_ResultPanel_023: "培养建议",
-  // src/components/result-panel/ResultPanel.tsx
-  components_result_panel_ResultPanel_024: "生成结果",
-  // src/components/result-panel/ResultPanel.tsx
-  components_result_panel_ResultPanel_025: "排班方案已就绪",
-  // src/components/result-panel/ResultPanel.tsx
-  components_result_panel_ResultPanel_027: "排班方案已就绪",
-  // src/components/result-panel/ResultPanel.tsx
-  components_result_panel_ResultPanel_028: "按下方结果设置游戏内轮换，也可保存排班图片。",
-  // src/components/result-panel/ResultPanel.tsx
-  components_result_panel_ResultPanel_030: "对照排班设置各设施的预设队列，再在游戏内轮换换班。",
-  // src/components/result-panel/ResultPanel.tsx
-  components_result_panel_ResultPanel_031: "下载 MAA JSON 并导入 MAA 执行排班。本次结果和配置会保存在账号工作区。",
-  // src/components/result-panel/ResultPanel.tsx
-  components_result_panel_ResultPanel_032: "下载 MAA JSON",
-  // src/components/result-panel/ResultPanel.tsx
-  components_result_panel_ResultPanel_033: "\r\n                  导出本地备份\r\n                ",
-  // src/components/result-panel/ResultPanel.tsx
-  components_result_panel_ResultPanel_034: " 另有 ",
-  // src/components/result-panel/ResultPanel.tsx
-  components_result_panel_ResultPanel_035: " 个房间已隐藏。",
-  // src/components/result-panel/ResultPanel.tsx
-  components_result_panel_ResultPanel_036: "菲亚梅塔",
-  // src/components/result-panel/ResultPanel.tsx
-  components_result_panel_ResultPanel_037: "未启用",
-  // src/components/result-panel/ResultPanel.tsx
-  components_result_panel_ResultPanel_038: "排班结果视图",
-  // src/components/result-panel/ResultPanel.tsx
+  // src/pages/v2/ResultExportDrawer.tsx
   components_result_panel_ResultPanel_039: "下载完整计算数据",
-  // src/components/result-panel/ResultPanel.tsx
-  components_result_panel_ResultPanel_040: "开发者与排障",
-  // src/components/result-panel/ResultPanel.tsx
+  // src/pages/v2/ResultExportDrawer.tsx
   components_result_panel_ResultPanel_041: "包含心情、效率、原始结果和调试数据，可用于分析和排查问题。请勿导入 MAA。",
-  // src/components/result-panel/ResultPanel.tsx
-  components_result_panel_ResultPanel_042: "纯 MAA 自动填满",
-  // src/components/result-panel/ResultPanel.tsx
-  components_result_panel_ResultPanel_043: "已启用但无目标",
-  // src/components/result-panel/ResultPanel.tsx
-  components_result_panel_ResultPanel_044: "未找到符合收益要求的心情恢复对象",
-  components_result_panel_ResultPanel_045: "已记录搜索状态：",
-  components_result_panel_ResultPanel_046: "次",
   // src/components/result-panel/formatters.ts
   components_result_panel_formatters_001: "按每队列 ",
   // src/components/result-panel/formatters.ts

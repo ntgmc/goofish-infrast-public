@@ -9,7 +9,7 @@ import type {
 } from '../../src/lib/types'
 import { notificationsCopy } from '../../src/copy/zh-CN/notifications'
 import { feedbackCopy } from '../../src/copy/zh-CN/feedback'
-import { ensureDatabaseSchema } from './schema'
+import { ensureDatabaseSchema as ensureSchema } from './schema'
 import { query, withTransaction } from './postgres'
 import { snoozeInboxProfile } from './inbox-store'
 import type { InboxMessagePayload, MessageCategory } from '../../src/lib/inbox-contracts'
@@ -46,7 +46,6 @@ export class NotificationError extends Error {
   }
 }
 
-let schemaReady: Promise<void> | null = null
 
 export async function upsertItemGrantNotificationInTransaction(client: QueryClient, input: {
   userId: string
@@ -379,12 +378,4 @@ async function countUnread(userId: string): Promise<number> {
     [userId],
   )
   return Number(result.rows[0]?.count ?? 0)
-}
-
-function ensureSchema(): Promise<void> {
-  schemaReady ??= ensureDatabaseSchema().catch((error) => {
-    schemaReady = null
-    throw error
-  })
-  return schemaReady
 }

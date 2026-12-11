@@ -39,6 +39,20 @@ describe('attendance upstream day and response boundaries', () => {
     expect(first).toBeLessThan(Date.parse('2026-12-02T03:00:00+08:00'))
     expect(first).toBe(attendanceScheduledAt('user', 'uid', '2026-12-02'))
   })
+  it('accepts minute-precision Beijing times and rejects malformed or out-of-range requests', () => {
+    for (const time of ['00:00', '01:05', '09:35', '12:00', '23:59']) {
+      const body = { action: 'schedule', profile_id: 'profile', scheduled_time: time }
+      expect(attendanceRequestSchema.parse(body)).toEqual(body)
+      expect(attendanceRequestSchema.parse({ ...body, action: 'enable', consent: true })).toMatchObject({ scheduled_time: time })
+      expect(attendanceScheduledAt('user', 'uid', '2026-12-02', time)).toBe(Date.parse(`2026-12-02T${time}:00+08:00`))
+    }
+    for (const time of ['', '9:35', '24:00', '12:60', '09:35:00', '09:35Z', ' 09:35', null, 935]) {
+      expect(attendanceRequestSchema.safeParse({ action: 'schedule', profile_id: 'profile', scheduled_time: time }).success).toBe(false)
+      expect(attendanceRequestSchema.safeParse({ action: 'enable', profile_id: 'profile', consent: true, scheduled_time: time }).success).toBe(false)
+    }
+    expect(attendanceRequestSchema.safeParse({ action: 'schedule', profile_id: 'profile', scheduled_time: '09:35', enabled: true }).success).toBe(false)
+    expect(attendanceScheduledAt('user', 'uid', '2026-12-02', null)).toBe(attendanceScheduledAt('user', 'uid', '2026-12-02'))
+  })
   it('bounds three retries, respects upstream delay and never crosses the day', () => {
     const first = Date.parse('2026-12-02T02:00:00+08:00')
     expect([1, 2, 3, 4].map((attempt) => attendanceRetryAt(first, attempt, first))).toEqual([

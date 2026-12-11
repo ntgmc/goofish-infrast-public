@@ -3,7 +3,7 @@ import { buildAdminPagination } from '../handlers/admin-pagination'
 import type { QueryClient } from './postgres'
 import { randomUUID } from 'node:crypto'
 import { query, withTransaction } from './postgres'
-import { ensureDatabaseSchema } from './schema'
+import { ensureDatabaseSchema as ensureSchema } from './schema'
 
 export interface AdminOperationAuditInput {
   actorUsername: string
@@ -18,7 +18,6 @@ export interface AdminOperationAuditInput {
   createdAt?: string
 }
 
-let schemaReady: Promise<void> | null = null
 
 // Keep source IDs distinct: legacy audit tables can contain the same ID.
 const auditSql = `select 'admin'::text as source, id, actor_username, action, target_type, target_id,
@@ -141,9 +140,4 @@ async function insertAdminOperationAudit(
       input.createdAt ?? new Date().toISOString(),
     ],
   )
-}
-
-async function ensureSchema(): Promise<void> {
-  if (!schemaReady) schemaReady = ensureDatabaseSchema()
-  await schemaReady
 }

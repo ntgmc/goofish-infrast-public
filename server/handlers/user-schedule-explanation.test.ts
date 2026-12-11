@@ -4,13 +4,14 @@ import handler from './user-schedule-explanation'
 import { readServerSentEvents } from '../../src/lib/server-sent-events'
 
 const mocks = vi.hoisted(() => ({
-  auth: vi.fn(), profile: vi.fn(), authorization: vi.fn(), result: vi.fn(),
+  auth: vi.fn(), profile: vi.fn(), authorization: vi.fn(), result: vi.fn(), workspace: vi.fn(), costs: vi.fn(),
   read: vi.fn(), reserve: vi.fn(), settle: vi.fn(), generate: vi.fn(), config: vi.fn(),
 }))
 vi.mock('./user-auth', () => ({ requireUserSession: mocks.auth,
   jsonResponse: (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } }),
 }))
-vi.mock('../storage/user-store', () => ({ getProfileForUser: mocks.profile }))
+vi.mock('../storage/user-store', () => ({ getProfileForUser: mocks.profile, getProfileWorkspace: mocks.workspace }))
+vi.mock('./training-cost', () => ({ attachTrainingCostsToUpgradeSuggestions: mocks.costs }))
 vi.mock('./profile-authorization', () => ({ resolveProfileAuthorization: mocks.authorization }))
 vi.mock('../storage/optimization-result-store', () => ({ getProfileOptimizationResult: mocks.result }))
 vi.mock('../storage/schedule-explanation-store', () => ({ readScheduleExplanation: mocks.read, reserveScheduleExplanation: mocks.reserve, settleScheduleExplanation: mocks.settle }))
@@ -61,11 +62,44 @@ it('GET only reads; cached or pending POSTs do not call the model', async () => 
   mocks.reserve.mockResolvedValueOnce({ state: { ...state, pending: true }, attemptId: null })
   expect((await handler(request('POST'))).status).toBe(200)
   expect(mocks.generate).not.toHaveBeenCalled()
+  expect(mocks.workspace).not.toHaveBeenCalled()
+  expect(mocks.costs).not.toHaveBeenCalled()
+})
+
+it('sends refreshed inventory costs to AI while reads and duplicate submissions keep the saved answer key', async () => {
+  const profile = { id: 'p1', kind: 'cdk', permission: 'ultimate' }
+  mocks.profile.mockResolvedValue(profile)
+  mocks.authorization.mockResolvedValue({ ok: true, subject: profile })
+  mocks.workspace.mockResolvedValue({ operators: [{ id: 'operator-current' }] })
+  const bucket = (value: number) => ({ cash: value, exp: 0, materials: [], equivalent_sanity: value })
+  mocks.costs.mockResolvedValue([{ ...report.upgrade_suggestions![0],
+    roi: { daily_sanity_gain: 10, payback_days: null },
+    training_cost: { status: 'available', totals: bucket(100), available: bucket(80), missing: bucket(20) },
+  }])
+  expect((await handler(request('POST'))).status).toBe(200)
+  expect(mocks.costs).toHaveBeenCalledWith({ suggestions: report.upgrade_suggestions,
+    operators: [{ id: 'operator-current' }], profile })
+  const summary = mocks.generate.mock.calls[0][0]
+  expect(summary.training[0]).toMatchObject({ costStatus: 'available', totalCostSanity: 100, missingSanity: 20,
+    stockCoversTraining: false, materialGatheringPaybackDays: 2, totalCostPaybackDays: 10 })
+  const input = mocks.reserve.mock.calls[0][0]
+  expect(input.diagnostics.input).toBe(JSON.stringify(summary))
+  expect(mocks.settle.mock.calls[0][0].cacheKey).toBe(input.cacheKey)
+  expect((await handler(request())).status).toBe(200)
+  expect(mocks.read.mock.lastCall?.[0].cacheKey).toBe(input.cacheKey)
+  expect(mocks.costs).toHaveBeenCalledOnce()
+  mocks.costs.mockResolvedValue([{ ...report.upgrade_suggestions![0], training_cost: { status: 'unavailable', missing: bucket(0) } }])
+  mocks.reserve.mockResolvedValueOnce({ state, attemptId: null })
+  expect((await handler(request('POST'))).status).toBe(200)
+  expect(mocks.reserve.mock.lastCall?.[0].cacheKey).toBe(input.cacheKey)
+  expect(mocks.generate).toHaveBeenCalledOnce()
 })
 
 it('projects private capabilities before summarizing and uses a stable cache key', async () => {
   await handler(request('POST'))
   expect(mocks.generate).toHaveBeenCalledWith(expect.objectContaining({ training: [], inventory: [], maaDefaultComparison: null }), expect.anything())
+  expect(mocks.costs).not.toHaveBeenCalled()
+  expect(mocks.workspace).not.toHaveBeenCalled()
   expect(mocks.reserve).toHaveBeenCalledWith(expect.objectContaining({ diagnostics: { system: expect.any(String), input: JSON.stringify(mocks.generate.mock.calls[0][0]) } }))
   expect(mocks.settle).toHaveBeenCalledWith(expect.objectContaining({ userId: 'u1', profileId: 'p1', resultId: 'r1' }), 'a1', expect.objectContaining({ text: '解读正文', cost: 600, costBasis: 'usage', providerRequestId: 'req1', durationMs: expect.any(Number) }))
   await handler(request())

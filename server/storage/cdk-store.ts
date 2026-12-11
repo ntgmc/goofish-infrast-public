@@ -1,7 +1,7 @@
 import type { QueryClient } from './postgres'
-import { matchesSearch } from '../../src/lib/search'
+import { filterSearch } from '../../src/lib/search'
 import { query, withTransaction } from './postgres'
-import { ensureDatabaseSchema } from './schema'
+import { ensureDatabaseSchema as ensureSchema } from './schema'
 import {
   getCdkBalanceAmount,
   getCdkItemCode,
@@ -15,7 +15,6 @@ import {
 } from '../handlers/license-utils'
 import { normalizeRuntimePermission } from '../../src/lib/product-catalog'
 
-let schemaReady: Promise<void> | null = null
 
 export class CdkScenarioQuotaExceededError extends Error {
   readonly code = 'subscription_scenario_quota_exceeded' as const
@@ -408,7 +407,7 @@ export function createPostgresCdkRecordStore(): CdkRecordStore {
            from cdk_records where ${conditions.join(' and ')}`,
           values,
         )
-        conditions.push(`key = any(${add(candidates.rows.filter((row) => matchesSearch(row.search_text, options.search)).map((row) => row.key))}::text[])`)
+        conditions.push(`key = any(${add(filterSearch(candidates.rows, options.search, (row) => row.search_text).map((row) => row.key))}::text[])`)
       }
       const where = conditions.join(' and ')
       const countResult = await query<{ total: string }>(`select count(*)::text as total from cdk_records where ${where}`, values)
@@ -490,12 +489,4 @@ async function syncLinkedProfileAuthorization(client: QueryClient, cdkKey: strin
       where cdk_key = $1`,
     [cdkKey, permission, status, updatedAt, patch],
   )
-}
-
-function ensureSchema(): Promise<void> {
-  schemaReady ??= ensureDatabaseSchema().catch((error) => {
-    schemaReady = null
-    throw error
-  })
-  return schemaReady
 }

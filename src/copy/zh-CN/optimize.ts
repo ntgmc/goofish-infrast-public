@@ -104,7 +104,6 @@ export const optimizeCopy = {
   // src/components/UpgradeSuggestions.tsx
   components_UpgradeSuggestions_030: "缺口理智",
   // src/components/UpgradeSuggestions.tsx
-  components_UpgradeSuggestions_031: "库存状态",
   // src/components/UpgradeSuggestions.tsx
   components_UpgradeSuggestions_032: "材料成本暂不可用",
   // src/components/UpgradeSuggestions.tsx
@@ -206,19 +205,12 @@ export const optimizeCopy = {
   // src/components/UpgradeSuggestions.tsx
   components_UpgradeSuggestions_081: "材料可合成",
   // src/pages/tool/optimize/ConfigSection.tsx
-  pages_tool_optimize_ConfigSection_001: "排班配置",
   // src/pages/tool/optimize/ConfigSection.tsx
-  pages_tool_optimize_ConfigSection_002: "待重新生成",
   // src/pages/tool/optimize/ConfigSection.tsx
-  pages_tool_optimize_ConfigSection_003: "需处理",
   // src/pages/tool/optimize/ConfigSection.tsx
-  pages_tool_optimize_ConfigSection_007: "基建配置",
   // src/pages/tool/optimize/ConfigSection.tsx
-  pages_tool_optimize_ConfigSection_009: "变化记录",
   // src/pages/tool/optimize/ConfigSection.tsx
-  pages_tool_optimize_ConfigSection_010: "当前配置与上次排班对比",
   // src/pages/tool/optimize/ConfigSection.tsx
-  pages_tool_optimize_ConfigSection_011: "只有会影响结果的差异才需要重新计算。",
   // src/pages/tool/optimize/ConfigSection.tsx
   pages_tool_optimize_ConfigSection_012: "上次：",
   // src/pages/tool/optimize/ConfigSection.tsx
@@ -226,7 +218,6 @@ export const optimizeCopy = {
   // src/pages/tool/optimize/ConfigSection.tsx
   pages_tool_optimize_ConfigSection_014: "当前配置与上次生成配置一致。",
   // src/pages/tool/optimize/ConfigSection.tsx
-  pages_tool_optimize_ConfigSection_015: "暂无上次方案可对比。生成一次后，系统会记录影响结果的配置变化。",
   // src/pages/tool/optimize/GenerateControlBar.tsx
   pages_tool_optimize_GenerateControlBar_001: "方案已是最新",
   // src/pages/tool/optimize/GenerateControlBar.tsx
@@ -242,19 +233,13 @@ export const optimizeCopy = {
   // src/pages/tool/optimize/GenerateControlBar.tsx
   pages_tool_optimize_GenerateControlBar_007: "正在计算…",
   // src/pages/tool/optimize/GenerateControlBar.tsx
-  pages_tool_optimize_GenerateControlBar_008: "排班计算",
   // src/pages/tool/optimize/GenerateControlBar.tsx
   pages_tool_optimize_GenerateControlBar_009: "配置已调整",
   // src/pages/tool/optimize/GenerateControlBar.tsx
-  pages_tool_optimize_GenerateControlBar_010: "当前结果与干员和配置一致",
   // src/pages/tool/optimize/GenerateControlBar.tsx
-  pages_tool_optimize_GenerateControlBar_011: "准备生成排班方案",
   // src/pages/tool/optimize/GenerateControlBar.tsx
-  pages_tool_optimize_GenerateControlBar_012: "查看排班计算说明",
   // src/pages/tool/optimize/GenerateControlBar.tsx
-  pages_tool_optimize_GenerateControlBar_013: "按当前干员和基建配置生成排班，在“收益分析”查看产量。具备导出权益时，可下载 MAA 文件用于自动换班。",
   // src/pages/tool/optimize/GenerateControlBar.tsx
-  pages_tool_optimize_GenerateControlBar_014: "本次计算使用的数据",
   // src/pages/tool/optimize/GenerateControlBar.tsx
   pages_tool_optimize_GenerateControlBar_015: "干员数据",
   // src/pages/tool/optimize/GenerateControlBar.tsx
@@ -262,171 +247,102 @@ export const optimizeCopy = {
   // src/pages/tool/optimize/GenerateControlBar.tsx
   pages_tool_optimize_GenerateControlBar_017: "当前配置",
   // src/pages/tool/optimize/GenerateControlBar.tsx
-  pages_tool_optimize_GenerateControlBar_018: "配置状态",
   // src/pages/tool/optimize/GenerateControlBar.tsx
-  pages_tool_optimize_GenerateControlBar_019: "已调整",
   // src/pages/tool/optimize/GenerateControlBar.tsx
-  pages_tool_optimize_GenerateControlBar_020: "未改动",
   // src/pages/tool/optimize/GenerateControlBar.tsx
   pages_tool_optimize_GenerateControlBar_021: "使用 1 张优先计算券",
   // src/pages/tool/optimize/GenerateControlBar.tsx
-  pages_tool_optimize_GenerateControlBar_022: "查看优先计算券说明",
   // src/pages/tool/optimize/GenerateControlBar.tsx
   pages_tool_optimize_GenerateControlBar_023: "本次排班会排在普通付费和免费任务之前处理，繁忙时仍需等待。道具只改变等待顺序，提交失败、计算失败或最终超时时会自动退回。",
   // src/pages/tool/optimize/GenerateControlBar.tsx
-  pages_tool_optimize_GenerateControlBar_024: "\n                当前可用 ",
   // src/pages/tool/optimize/GenerateControlBar.tsx
-  pages_tool_optimize_GenerateControlBar_025: " 张",
   // src/pages/tool/optimize/GenerateControlBar.tsx
-  pages_tool_optimize_GenerateControlBar_026: " · 最近 ",
   // src/pages/tool/optimize/GenerateControlBar.tsx
-  pages_tool_optimize_GenerateControlBar_027: " 到期",
   // src/pages/tool/optimize/GenerateControlBar.tsx
   pages_tool_optimize_GenerateControlBar_028: "方案已是最新",
   // src/pages/tool/optimize/GenerateControlBar.tsx
-  pages_tool_optimize_GenerateControlBar_029: "重新计算排班",
   // src/pages/tool/optimize/GenerateControlBar.tsx
-  pages_tool_optimize_GenerateControlBar_030: "生成排班方案",
   // src/pages/tool/optimize/GenerateControlBar.tsx
   pages_tool_optimize_GenerateControlBar_031: "修改配置或干员数据后，才需要重新计算。",
   // src/pages/tool/optimize/GenerateControlBar.tsx
   pages_tool_optimize_GenerateControlBar_032: "编辑当前配置",
   // src/pages/tool/optimize/OptimizeShell.tsx
-  pages_tool_optimize_OptimizeShell_001: "排班工作台",
   // src/pages/tool/optimize/OptimizeShell.tsx
-  pages_tool_optimize_OptimizeShell_002: "排班工作台分区",
   // src/pages/tool/optimize/OptimizeShell.tsx
-  pages_tool_optimize_OptimizeShell_003: "返回工作区",
   // src/pages/tool/optimize/OptimizeShell.tsx
-  pages_tool_optimize_OptimizeShell_005: "返回工作区",
   // src/pages/tool/optimize/OptimizeShell.tsx
-  pages_tool_optimize_OptimizeShell_006: "移动端排班工作台分区",
   // src/pages/tool/optimize/OptimizeWorkflowPage.tsx
-  pages_tool_optimize_OptimizeWorkflowPage_001: "有结果",
   // src/pages/tool/optimize/OptimizeWorkflowPage.tsx
   pages_tool_optimize_OptimizeWorkflowPage_002: (submittedAt: string) => `排班结果 ${submittedAt}`,
   // src/pages/tool/optimize/OptimizeWorkflowPage.tsx
-  pages_tool_optimize_OptimizeWorkflowPage_003: "库存数据：",
   // src/pages/tool/optimize/OptimizeWorkflowPage.tsx
-  pages_tool_optimize_OptimizeWorkflowPage_005: "正在重试…",
   // src/pages/tool/optimize/OptimizeWorkflowPage.tsx
   pages_tool_optimize_OptimizeWorkflowPage_006: "重试库存",
   // src/pages/tool/optimize/OverviewSection.tsx
-  pages_tool_optimize_OverviewSection_001: "方案与历史",
   // src/pages/tool/optimize/OverviewSection.tsx
-  pages_tool_optimize_OverviewSection_002: "管理常用配置和最近结果",
   // src/pages/tool/optimize/OverviewSection.tsx
-  pages_tool_optimize_OverviewSection_003: "已保存方案",
   // src/pages/tool/optimize/OverviewSection.tsx
-  pages_tool_optimize_OverviewSection_004: "历史结果",
   // src/pages/tool/optimize/OverviewSection.tsx
-  pages_tool_optimize_OverviewSection_005: "已保存配置用于下一次计算；历史结果用于回看、下载或恢复当时配置。",
   // src/pages/tool/optimize/OverviewSection.tsx
-  pages_tool_optimize_OverviewSection_006: "最新",
   // src/pages/tool/optimize/OverviewSection.tsx
-  pages_tool_optimize_OverviewSection_007: "需检查",
   // src/pages/tool/optimize/OverviewSection.tsx
-  pages_tool_optimize_OverviewSection_008: "待生成",
   // src/pages/tool/optimize/OverviewSection.tsx
-  pages_tool_optimize_OverviewSection_009: "\r\n              调整配置\r\n            ",
   // src/pages/tool/optimize/OverviewSection.tsx
-  pages_tool_optimize_OverviewSection_010: "打开方案与历史",
   // src/pages/tool/optimize/OverviewSection.tsx
-  pages_tool_optimize_OverviewSection_011: "\r\n              查看结果\r\n            ",
   // src/pages/tool/optimize/OverviewSection.tsx
   pages_tool_optimize_OverviewSection_012: "最近一次排班",
   // src/pages/tool/optimize/OverviewSection.tsx
-  pages_tool_optimize_OverviewSection_013: "还没有生成过排班结果",
   // src/pages/tool/optimize/OverviewSection.tsx
-  pages_tool_optimize_OverviewSection_014: "生成后会自动保存最近 5 次排班结果，可继续查看、下载和调整。",
   // src/pages/tool/optimize/OverviewSection.tsx
-  pages_tool_optimize_OverviewSection_015: "建议后",
   // src/pages/tool/optimize/OverviewSection.tsx
-  pages_tool_optimize_OverviewSection_016: "历史结果",
   // src/pages/tool/optimize/OverviewSection.tsx
-  pages_tool_optimize_OverviewSection_017: "生成",
   // src/pages/tool/optimize/OverviewSection.tsx
   pages_tool_optimize_OverviewSection_018: "查看排班结果",
   // src/pages/tool/optimize/OverviewSection.tsx
   pages_tool_optimize_OverviewSection_019: "下载 MAA JSON",
   // src/pages/tool/optimize/OverviewSection.tsx
-  pages_tool_optimize_OverviewSection_020: "用此配置继续调整",
   // src/pages/tool/optimize/OverviewSection.tsx
-  pages_tool_optimize_OverviewSection_021: "免费个人排班",
   // src/pages/tool/optimize/OverviewSection.tsx
-  pages_tool_optimize_OverviewSection_022: "了解免费排班的等待方式",
   // src/pages/tool/optimize/OverviewSection.tsx
-  pages_tool_optimize_OverviewSection_023: "可按需再次生成。系统有空闲资源时会自动开始；繁忙时会先处理付费排班，你的排班会自动等待，无需再次提交。",
   // src/pages/tool/optimize/OverviewSection.tsx
-  pages_tool_optimize_OverviewSection_024: "需要时可再次生成",
   // src/pages/tool/optimize/OverviewSection.tsx
-  pages_tool_optimize_OverviewSection_026: "生成次数",
   // src/pages/tool/optimize/OverviewSection.tsx
-  pages_tool_optimize_OverviewSection_027: "可按需再次生成",
   // src/pages/tool/optimize/OverviewSection.tsx
-  pages_tool_optimize_OverviewSection_028: "开始计算",
   // src/pages/tool/optimize/OverviewSection.tsx
-  pages_tool_optimize_OverviewSection_029: "有空闲资源时",
   // src/pages/tool/optimize/OverviewSection.tsx
-  pages_tool_optimize_OverviewSection_030: "繁忙时",
   // src/pages/tool/optimize/OverviewSection.tsx
-  pages_tool_optimize_OverviewSection_031: "自动排队等待",
   // src/pages/tool/optimize/OverviewSection.tsx
-  pages_tool_optimize_OverviewSection_036: "免费个人排班",
   // src/pages/tool/optimize/PlansSection.tsx
-  pages_tool_optimize_PlansSection_001: "配置库",
   // src/pages/tool/optimize/PlansSection.tsx
   pages_tool_optimize_PlansSection_002: "保存并复用配置",
   // src/pages/tool/optimize/PlansSection.tsx
-  pages_tool_optimize_PlansSection_003: "保存常用配置，下次载入后点击生成即可排班。",
   // src/pages/tool/optimize/PlansSection.tsx
-  pages_tool_optimize_PlansSection_004: "方案名称",
   // src/pages/tool/optimize/PlansSection.tsx
-  pages_tool_optimize_PlansSection_005: "例如：243 刷钱",
   // src/pages/tool/optimize/PlansSection.tsx
   pages_tool_optimize_PlansSection_006: "保存中...",
   // src/pages/tool/optimize/PlansSection.tsx
   pages_tool_optimize_PlansSection_007: "保存当前配置",
   // src/pages/tool/optimize/PlansSection.tsx
-  pages_tool_optimize_PlansSection_008: "上次结果",
   // src/pages/tool/optimize/PlansSection.tsx
-  pages_tool_optimize_PlansSection_009: "载入已保存的配置后，可在编辑器中继续修改。",
   // src/pages/tool/optimize/PlansSection.tsx
-  pages_tool_optimize_PlansSection_010: "已达到保存上限，请先删除不再需要的方案。",
   // src/pages/tool/optimize/PlansSection.tsx
-  pages_tool_optimize_PlansSection_012: "生成",
   // src/pages/tool/optimize/PlansSection.tsx
-  pages_tool_optimize_PlansSection_013: "查看",
   // src/pages/tool/optimize/PlansSection.tsx
-  pages_tool_optimize_PlansSection_014: "下载 JSON",
   // src/pages/tool/optimize/PlansSection.tsx
-  pages_tool_optimize_PlansSection_015: "继续调整配置",
   // src/pages/tool/optimize/PlansSection.tsx
-  pages_tool_optimize_PlansSection_016: "生成一次排班后，系统会保留上次结果供回看。",
   // src/pages/tool/optimize/PlansSection.tsx
-  pages_tool_optimize_PlansSection_017: "当前方案与上次方案对比",
   // src/pages/tool/optimize/PlansSection.tsx
-  pages_tool_optimize_PlansSection_018: "上次：",
   // src/pages/tool/optimize/PlansSection.tsx
-  pages_tool_optimize_PlansSection_019: "当前：",
   // src/pages/tool/optimize/PlansSection.tsx
-  pages_tool_optimize_PlansSection_020: "当前配置与上次生成配置一致。",
   // src/pages/tool/optimize/PlansSection.tsx
-  pages_tool_optimize_PlansSection_021: "暂无上次方案可对比。",
   // src/pages/tool/optimize/PlansSection.tsx
-  pages_tool_optimize_PlansSection_022: "已保存配置",
   // src/pages/tool/optimize/PlansSection.tsx
   pages_tool_optimize_PlansSection_023: "还没有保存配置。",
   // src/pages/tool/optimize/PlansSection.tsx
-  pages_tool_optimize_PlansSection_024: " · 更新 ",
   // src/pages/tool/optimize/PlansSection.tsx
-  pages_tool_optimize_PlansSection_025: "载入到配置编辑器",
   // src/pages/tool/optimize/PlansSection.tsx
-  pages_tool_optimize_PlansSection_026: "重命名方案",
   // src/pages/tool/optimize/PlansSection.tsx
-  pages_tool_optimize_PlansSection_027: "删除方案",
   // src/pages/tool/optimize/PlansSection.tsx
-  pages_tool_optimize_PlansSection_028: "历史结果",
   // src/pages/tool/optimize/PlansSection.tsx
   pages_tool_optimize_PlansSection_029: "暂无历史结果。",
   // src/pages/tool/optimize/PlansSection.tsx
@@ -434,25 +350,15 @@ export const optimizeCopy = {
   // src/pages/tool/optimize/PlansSection.tsx
   pages_tool_optimize_PlansSection_031: "下载 MAA JSON",
   // src/pages/tool/optimize/PlansSection.tsx
-  pages_tool_optimize_PlansSection_032: "用此配置继续调整",
   // src/pages/tool/optimize/PlansSection.tsx
-  pages_tool_optimize_PlansSection_033: "自动保留最新 5 次排班结果；超过数量后会删除最早记录。",
   // src/pages/tool/optimize/PlansSection.tsx
-  pages_tool_optimize_PlansSection_034: "结果记录",
   // src/pages/tool/optimize/ResultSection.tsx
-  pages_tool_optimize_ResultSection_001: "生成后即可查看排班结果",
   // src/pages/tool/optimize/ResultSection.tsx
-  pages_tool_optimize_ResultSection_002: "确认干员和基建配置后，点击“生成排班”。完成后可查看安排、收益和使用指南；培养建议按当前权益提供。",
   // src/pages/tool/optimize/ResultSection.tsx
-  pages_tool_optimize_ResultSection_003: "解锁这个账号",
   // src/pages/tool/optimize/ResultSection.tsx
-  pages_tool_optimize_ResultSection_004: "输入未使用的 CDK 后，当前预览档案会保留干员数据、森空岛绑定、基建配置和历史记录，并解锁完整结果。",
   // src/pages/tool/optimize/ResultSection.tsx
-  pages_tool_optimize_ResultSection_005: "用于解锁的 CDK",
   // src/pages/tool/optimize/ResultSection.tsx
-  pages_tool_optimize_ResultSection_006: "解锁中...",
   // src/pages/tool/optimize/ResultSection.tsx
-  pages_tool_optimize_ResultSection_007: "使用 CDK 解锁",
   // src/pages/tool/optimize/ResultSection.tsx
   pages_tool_optimize_ResultSection_008: "排班和优化建议均已完成。",
   // src/pages/tool/optimize/ResultSection.tsx
@@ -478,69 +384,37 @@ export const optimizeCopy = {
   // src/pages/tool/optimize/ResultSection.tsx
   pages_tool_optimize_ResultSection_019: "兑换 CDK",
   // src/pages/tool/optimize/ScenarioLabSection.tsx
-  pages_tool_optimize_ScenarioLabSection_001: "组合网格",
   // src/pages/tool/optimize/ScenarioLabSection.tsx
-  pages_tool_optimize_ScenarioLabSection_002: "定义比较场景",
   // src/pages/tool/optimize/ScenarioLabSection.tsx
-  pages_tool_optimize_ScenarioLabSection_003: "使用当前账号干员、搓玉预算和库存；结果不会写入排班历史。",
   // src/pages/tool/optimize/ScenarioLabSection.tsx
-  pages_tool_optimize_ScenarioLabSection_004: "\r\n                原始 ",
   // src/pages/tool/optimize/ScenarioLabSection.tsx
-  pages_tool_optimize_ScenarioLabSection_005: " 组 · 跳过 ",
   // src/pages/tool/optimize/ScenarioLabSection.tsx
-  pages_tool_optimize_ScenarioLabSection_006: " 组\r\n              ",
   // src/pages/tool/optimize/ScenarioLabSection.tsx
-  pages_tool_optimize_ScenarioLabSection_007: "有效 ",
   // src/pages/tool/optimize/ScenarioLabSection.tsx
-  pages_tool_optimize_ScenarioLabSection_008: "/24 组",
   // src/pages/tool/optimize/ScenarioLabSection.tsx
-  pages_tool_optimize_ScenarioLabSection_009: " 组）",
   // src/pages/tool/optimize/ScenarioLabSection.tsx
-  pages_tool_optimize_ScenarioLabSection_010: "正在对比场景…",
   // src/pages/tool/optimize/ScenarioLabSection.tsx
-  pages_tool_optimize_ScenarioLabSection_011: "运行 ",
   // src/pages/tool/optimize/ScenarioLabSection.tsx
-  pages_tool_optimize_ScenarioLabSection_012: " 个场景",
   // src/pages/tool/optimize/ScenarioLabSection.tsx
-  pages_tool_optimize_ScenarioLabSection_013: "配置组合后运行实验",
   // src/pages/tool/optimize/ScenarioLabSection.tsx
-  pages_tool_optimize_ScenarioLabSection_014: "按预计收益和每日换班次数比较方案。243/333 使用精确计算，其他布局使用快速计算。",
   // src/pages/tool/optimize/ScenarioLabSection.tsx
-  pages_tool_optimize_ScenarioLabSection_015: "有效场景",
   // src/pages/tool/optimize/ScenarioLabSection.tsx
-  pages_tool_optimize_ScenarioLabSection_016: "快速成功 ",
   // src/pages/tool/optimize/ScenarioLabSection.tsx
-  pages_tool_optimize_ScenarioLabSection_017: "场景复核",
   // src/pages/tool/optimize/ScenarioLabSection.tsx
-  pages_tool_optimize_ScenarioLabSection_018: "每档最多 3 个",
   // src/pages/tool/optimize/ScenarioLabSection.tsx
-  pages_tool_optimize_ScenarioLabSection_019: "推荐方案",
   // src/pages/tool/optimize/ScenarioLabSection.tsx
-  pages_tool_optimize_ScenarioLabSection_020: "失败 ",
   // src/pages/tool/optimize/ScenarioLabSection.tsx
-  pages_tool_optimize_ScenarioLabSection_021: " 个",
   // src/pages/tool/optimize/ScenarioLabSection.tsx
-  pages_tool_optimize_ScenarioLabSection_022: "无整体失败",
   // src/pages/tool/optimize/ScenarioLabSection.tsx
-  pages_tool_optimize_ScenarioLabSection_023: "产量与操作成本",
   // src/pages/tool/optimize/ScenarioLabSection.tsx
-  pages_tool_optimize_ScenarioLabSection_024: "横轴是每日换班次数，纵轴是预计收益。推荐方案均已复核，可结合换班习惯选择。",
   // src/pages/tool/optimize/ScenarioLabSection.tsx
-  pages_tool_optimize_ScenarioLabSection_025: "全部场景",
   // src/pages/tool/optimize/ScenarioLabSection.tsx
-  pages_tool_optimize_ScenarioLabSection_026: "优先显示已复核的推荐方案。点击列头排序，点击方案查看安排。",
   // src/pages/tool/optimize/ScenarioLabSection.tsx
-  pages_tool_optimize_ScenarioLabSection_027: "已选择场景",
   // src/pages/tool/optimize/ScenarioLabSection.tsx
-  pages_tool_optimize_ScenarioLabSection_028: " 理智/日 · ",
   // src/pages/tool/optimize/ScenarioLabSection.tsx
-  pages_tool_optimize_ScenarioLabSection_029: " 小时 · ",
   // src/pages/tool/optimize/ScenarioLabSection.tsx
-  pages_tool_optimize_ScenarioLabSection_030: " 次换班/日 · ",
   // src/pages/tool/optimize/ScenarioLabSection.tsx
-  pages_tool_optimize_ScenarioLabSection_031: "复核结果",
   // src/pages/tool/optimize/ScenarioLabSection.tsx
-  pages_tool_optimize_ScenarioLabSection_032: "快速结果",
   // src/pages/tool/optimize/ScenarioLabSection.tsx
   pages_tool_optimize_ScenarioLabSection_033: "自动搜索未发现可靠提升，已回退到 8-8-8。",
   // src/pages/tool/optimize/ScenarioLabSection.tsx
@@ -562,7 +436,6 @@ export const optimizeCopy = {
   // src/pages/tool/optimize/ScenarioLabSection.tsx
   pages_tool_optimize_ScenarioLabSection_042: " + 月卡",
   // src/pages/tool/optimize/ScenarioLabSection.tsx
-  pages_tool_optimize_ScenarioLabSection_043: "应用到当前配置",
   // src/pages/tool/optimize/ScenarioLabSection.tsx
   pages_tool_optimize_ScenarioLabSection_044: "产能受限",
   // src/pages/tool/optimize/ScenarioLabSection.tsx
@@ -584,21 +457,13 @@ export const optimizeCopy = {
   // src/pages/tool/optimize/ScenarioLabSection.tsx
   pages_tool_optimize_ScenarioLabSection_050: "库存",
   // src/pages/tool/optimize/feedback.tsx
-  pages_tool_optimize_feedback_001: "正在同步授权状态",
   // src/pages/tool/optimize/feedback.tsx
-  pages_tool_optimize_feedback_002: "正在检查 CDK 状态与权益变化，同步完成后即可生成排班。",
   // src/pages/tool/optimize/feedback.tsx
-  pages_tool_optimize_feedback_003: "请等待确认完成",
   // src/pages/tool/optimize/feedback.tsx
-  pages_tool_optimize_feedback_004: "正在载入...",
   // src/pages/tool/optimize/feedback.tsx
-  pages_tool_optimize_feedback_005: "处理失败，请稍后重试",
   // src/pages/tool/optimize/feedback.tsx
-  pages_tool_optimize_feedback_006: "处理失败，请稍后重试",
   // src/pages/tool/optimize/feedback.tsx
-  pages_tool_optimize_feedback_007: "重试",
   // src/pages/tool/optimize/feedback.tsx
-  pages_tool_optimize_feedback_008: "重新选择文件",
   // src/pages/tool/optimize/job-progress.ts
   pages_tool_optimize_job_progress_001: "已超过预估，后台仍在计算",
   // src/pages/tool/optimize/job-progress.ts
@@ -610,15 +475,12 @@ export const optimizeCopy = {
   // src/pages/tool/optimize/job-progress.ts
   pages_tool_optimize_job_progress_005: "等待任务减少，预计时间已缩短",
   // src/pages/tool/optimize/job-progress.ts
-  pages_tool_optimize_job_progress_006: "排班已完成，已进入练度建议阶段",
   // src/pages/tool/optimize/scenario-lab/ScenarioFactors.tsx
   pages_tool_optimize_scenario_lab_ScenarioFactors_001: "MAA 自动非固定间隔（3 到 4 班）",
   // src/pages/tool/optimize/scenario-lab/ScenarioFactors.tsx
   pages_tool_optimize_scenario_lab_ScenarioFactors_002: "MAA 固定 8/12 小时",
   // src/pages/tool/optimize/scenario-lab/ScenarioFactors.tsx
-  pages_tool_optimize_scenario_lab_ScenarioFactors_003: "MAA 12 小时 × 2",
   // src/pages/tool/optimize/scenario-lab/ScenarioFactors.tsx
-  pages_tool_optimize_scenario_lab_ScenarioFactors_005: "自动选择",
   // src/pages/tool/optimize/scenario-lab/ScenarioFactors.tsx
   pages_tool_optimize_scenario_lab_ScenarioFactors_006: "龙门币",
   // src/pages/tool/optimize/scenario-lab/ScenarioFactors.tsx
@@ -630,39 +492,23 @@ export const optimizeCopy = {
   // src/pages/tool/optimize/scenario-lab/ScenarioFactors.tsx
   pages_tool_optimize_scenario_lab_ScenarioFactors_010: "源石碎片",
   // src/pages/tool/optimize/scenario-lab/ScenarioFactors.tsx
-  pages_tool_optimize_scenario_lab_ScenarioFactors_011: "选择对比条件",
   // src/pages/tool/optimize/scenario-lab/ScenarioFactors.tsx
-  pages_tool_optimize_scenario_lab_ScenarioFactors_012: "布局与精确生产方案",
   // src/pages/tool/optimize/scenario-lab/ScenarioFactors.tsx
-  pages_tool_optimize_scenario_lab_ScenarioFactors_013: "选择合成玉、源石碎片和赤金线数，其余龙门币与经验线自动补足。",
   // src/pages/tool/optimize/scenario-lab/ScenarioFactors.tsx
-  pages_tool_optimize_scenario_lab_ScenarioFactors_014: "排班模式",
   // src/pages/tool/optimize/scenario-lab/ScenarioFactors.tsx
-  pages_tool_optimize_scenario_lab_ScenarioFactors_015: "游戏内轮换 12 小时 × 2",
   // src/pages/tool/optimize/scenario-lab/ScenarioFactors.tsx
-  pages_tool_optimize_scenario_lab_ScenarioFactors_016: "自动模式会比较不同换班间隔。游戏内轮换不使用无人机，同一生产方案和换班方式只比较一次。",
   // src/pages/tool/optimize/scenario-lab/ScenarioFactors.tsx
-  pages_tool_optimize_scenario_lab_ScenarioFactors_017: "MAA 无人机策略",
   // src/pages/tool/optimize/scenario-lab/ScenarioFactors.tsx
-  pages_tool_optimize_scenario_lab_ScenarioFactors_018: "指定目标不存在时自动跳过；启用策略统一在换班前执行。",
   // src/pages/tool/optimize/scenario-lab/ScenarioFactors.tsx
-  pages_tool_optimize_scenario_lab_ScenarioFactors_019: "已选 ",
   // src/pages/tool/optimize/scenario-lab/ScenarioFactors.tsx
-  pages_tool_optimize_scenario_lab_ScenarioFactors_020: "合成玉贸易线",
   // src/pages/tool/optimize/scenario-lab/ScenarioFactors.tsx
-  pages_tool_optimize_scenario_lab_ScenarioFactors_021: "源石碎片制造线",
   // src/pages/tool/optimize/scenario-lab/ScenarioFactors.tsx
-  pages_tool_optimize_scenario_lab_ScenarioFactors_022: "赤金制造线",
   // src/pages/tool/optimize/scenario-lab/ScenarioFactors.tsx
-  pages_tool_optimize_scenario_lab_ScenarioFactors_023: "方案已添加",
   // src/pages/tool/optimize/scenario-lab/ScenarioFactors.tsx
-  pages_tool_optimize_scenario_lab_ScenarioFactors_024: "添加生产方案",
   // src/pages/tool/optimize/scenario-lab/ScenarioFactors.tsx
-  pages_tool_optimize_scenario_lab_ScenarioFactors_025: " 已选生产方案",
   // src/pages/tool/optimize/scenario-lab/ScenarioFactors.tsx
   pages_tool_optimize_scenario_lab_ScenarioFactors_026: "删除 ",
   // src/pages/tool/optimize/scenario-lab/ScenarioFactors.tsx
-  pages_tool_optimize_scenario_lab_ScenarioFactors_027: "删除",
   // src/pages/tool/optimize/scenario-lab/ScenarioFactors.tsx
   pages_tool_optimize_scenario_lab_ScenarioFactors_028: "贸：币",
   // src/pages/tool/optimize/scenario-lab/ScenarioFactors.tsx
@@ -714,99 +560,52 @@ export const optimizeCopy = {
 
   pages_tool_optimize_scenario_lab_ScenarioParetoChart_020: "有 {count} 个方案的数据异常，未显示在图中。可重新运行对比。",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_001: "场景",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_002: "换班",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_003: "等效理智",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_004: "龙门币",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_005: "作战记录",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_006: "合成玉 长期/短期",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_007: "赤金 产/耗/净",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_008: "碎片 产/耗/净",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_009: "搓玉成本 理智/龙门币",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_010: "库存耗尽",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_011: "无人机 使用/丢弃",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_012: "状态",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_013: " 次",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_014: " 天",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_015: "等效理智/日",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_016: "换班",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_017: " 次/日",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_018: "龙门币",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_019: "作战记录",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_020: "合成玉 长期/短期",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_021: "碎片 产/耗/净",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_022: "机会成本理智",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_023: "库存耗尽",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_024: " 天",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_025: "赤金净变动",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_026: "无人机使用",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_027: "场景计算失败",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_028: "推荐",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_029: "复核",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_030: "失败",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_031: "快速",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_032: " · 贸币",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_033: "/玉",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_034: " · 制赤",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_035: "/经",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_036: "/碎",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_037: "游戏内轮换 12h×2",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_038: "自动非固定",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_039: "（回退 8-8-8）",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_040: "无人机关闭",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_041: "无人机自动",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_042: "加速龙门币",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_043: "加速合成玉",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_044: "加速赤金",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_045: "加速经验",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_046: "加速源石碎片",
 
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_047: "越低越优",
   // src/pages/tool/optimize/scenario-lab/useScenarioComparison.ts
   pages_tool_optimize_scenario_lab_useScenarioComparison_001: "同步场景对比任务失败，请稍后重试",
   // src/pages/tool/optimize/scenario-lab/useScenarioComparison.ts
@@ -838,7 +637,6 @@ export const optimizeCopy = {
   // src/pages/tool/optimize/useLicenseSync.ts
   pages_tool_optimize_useLicenseSync_001: "账号授权状态同步失败，请稍后重试",
   // src/pages/tool/optimize/useOptimizationJob.ts
-  pages_tool_optimize_useOptimizationJob_001: "排班已完成，已进入练度建议阶段",
   // src/pages/tool/optimize/useOptimizationJob.ts
   pages_tool_optimize_useOptimizationJob_002: "优化任务缺少结果。",
   // src/pages/tool/optimize/useOptimizationJob.ts
@@ -852,9 +650,7 @@ export const optimizeCopy = {
   // src/pages/tool/optimize/useOptimizeWorkflow.tsx
   pages_tool_optimize_useOptimizeWorkflow_013: "优化请求失败，请稍后重试",
   // src/pages/tool/optimize/useOptimizeWorkflow.tsx
-  pages_tool_optimize_useOptimizeWorkflow_014: "练度建议请求失败。",
   // src/pages/tool/optimize/useOptimizeWorkflow.tsx
-  pages_tool_optimize_useOptimizeWorkflow_016: "确认免费排班失败，请稍后重试",
   // src/pages/tool/optimize/useOptimizeWorkflow.tsx
   pages_tool_optimize_useOptimizeWorkflow_017: ": 精",
   // src/pages/tool/optimize/useOptimizeWorkflow.tsx
@@ -887,7 +683,6 @@ export const optimizeCopy = {
   pages_tool_optimize_optimization_job_events_001: "另一个页面正在提交同一账号的优化任务，请稍后重试。",
   pages_tool_optimize_optimization_job_events_002: "排班优化已完成",
   pages_tool_optimize_optimization_job_events_003: "场景分析已完成",
-  pages_tool_optimize_optimization_job_events_004: "练度建议已完成",
   pages_tool_optimize_optimization_job_events_005: "后台计算未完成",
   pages_tool_optimize_optimization_job_events_006: "点击查看后台计算详情。",
   // src/pages/tool/optimize/OptimizationTaskCenter.tsx
@@ -909,7 +704,6 @@ export const optimizeCopy = {
   pages_tool_optimize_OptimizationTaskCenter_015: "已取消",
   pages_tool_optimize_OptimizationTaskCenter_016: "需要系统检查",
   pages_tool_optimize_OptimizationTaskCenter_017: "排班生成",
-  pages_tool_optimize_OptimizationTaskCenter_018: "练度建议",
   pages_tool_optimize_OptimizationTaskCenter_019: "场景分析",
   pages_tool_optimize_OptimizationTaskCenter_020: "取消计算",
   pages_tool_optimize_OptimizationTaskCenter_021: "取消请求已提交，请等待正在执行的计算停止。",
@@ -928,7 +722,6 @@ export const optimizeCopy = {
   pages_tool_optimize_OptimizationTaskCenter_034: "关闭",
   pages_tool_optimize_OptimizationTaskCenter_035: "个计算未完成",
   pages_tool_optimize_OptimizationTaskCenter_037: "查看结果",
-  pages_tool_optimize_OptimizationTaskCenter_038: "加载计算结果失败，请稍后重试。",
   pages_tool_optimize_OptimizationTaskCenter_039: "进行中",
   pages_tool_optimize_OptimizationTaskCenter_040: "最近 7 天",
   pages_tool_optimize_OptimizationTaskCenter_041: "结果已不可用，可能已被清理或删除。",
@@ -940,59 +733,14 @@ export const optimizeCopy = {
   pages_tool_optimize_result_history_loading: "正在加载…",
   pages_tool_optimize_result_history_load_failed: "加载更多结果失败，请稍后重试。",
   // src/pages/tool/optimize/OptimizeWorkflowPage.tsx
-  pages_tool_optimize_tour_001: "使用导览",
-  pages_tool_optimize_tour_002: "排班总览",
-  pages_tool_optimize_tour_003: "检查当前配置和干员状态，然后开始第一次排班或重新计算。",
-  pages_tool_optimize_tour_004: "方案与历史",
-  pages_tool_optimize_tour_005: "保存最多 3 套常用配置，回看最近 5 条排班结果，并可恢复当时的配置继续调整。",
-  pages_tool_optimize_tour_006: "调整配置",
-  pages_tool_optimize_tour_007: "修改下一次计算使用的基建与排班参数；修改后需要回到总览重新计算。",
-  pages_tool_optimize_tour_008: "查看结果",
-  pages_tool_optimize_tour_009: "查看当前或历史排班，按档案权益导出 MAA 文件、查看培养建议。",
-  pages_tool_optimize_tour_010: "情景实验室",
-  pages_tool_optimize_tour_011: "批量比较多组方案，从图表或表格中选好配置，再用于生成排班。",
-  pages_tool_optimize_tour_012: "确认输入并编辑配置",
-  pages_tool_optimize_tour_013: "总览汇总当前配置、干员数量和结果状态；需要调整参数时可直接进入配置编辑器。",
-  pages_tool_optimize_tour_014: "开始排班",
-  pages_tool_optimize_tour_015: "使用开始排班或重新计算按钮提交任务；禁用原因、优先券和计算进度会同步显示。",
-  pages_tool_optimize_tour_016: "使用最近一次排班结果",
-  pages_tool_optimize_tour_017: "查看结果、导出排班，或载入当时的配置继续调整。其他记录可在“历史方案”查看。",
-  pages_tool_optimize_tour_018: "保存当前配置",
-  pages_tool_optimize_tour_019: "为当前配置命名并保存；最多保存 3 套，保存不会立即开始新的计算。",
-  pages_tool_optimize_tour_020: "管理已保存配置",
-  pages_tool_optimize_tour_021: "已保存配置可载入到编辑器、重命名或删除；载入后会成为下一次计算的当前配置。",
-  pages_tool_optimize_tour_022: "回看历史排班结果",
-  pages_tool_optimize_tour_023: "在“历史方案”查看或导出已保存的排班，也可载入当时的配置继续调整。可保留数量以档案容量为准。",
-  pages_tool_optimize_tour_024: "编辑排班配置",
-  pages_tool_optimize_tour_025: "选择预设并调整具体参数，这些改动只影响下一次计算。",
-  pages_tool_optimize_tour_026: "留意校验与同步",
-  pages_tool_optimize_tour_027: "先解决校验问题并等待配置同步完成，再回到总览重新计算。导览不会修改或保存配置。",
-  pages_tool_optimize_tour_028: "阅读排班结果",
-  pages_tool_optimize_tour_029: "查看当前或选中的历史结果，包括房间安排、轮换与相关分析。",
-  pages_tool_optimize_tour_030: "继续使用结果",
-  pages_tool_optimize_tour_031: "在“导出”中按档案权益下载 MAA 文件、图片或完整计算数据；在“培养建议”中比较培养投入和收益。",
-  pages_tool_optimize_tour_032: "选择实验因素",
-  pages_tool_optimize_tour_033: "设置要比较的班次、策略等因素，并先检查页面计算出的有效组合数量。",
-  pages_tool_optimize_tour_034: "开始情景对比",
-  pages_tool_optimize_tour_035: "点击后创建实验任务；进度、失败原因和重试信息会同步显示。",
-  pages_tool_optimize_tour_036: "选择并应用方案",
-  pages_tool_optimize_tour_037: "通过收益与换班次数图或表格选择方案，再点击“应用此配置”用于生成排班。",
   // src/pages/tool/optimize/OverviewSection.tsx
-  pages_tool_optimize_OverviewSection_071: "数据变化后的快速更新",
   // src/pages/tool/optimize/OverviewSection.tsx
-  pages_tool_optimize_OverviewSection_072: "基于已有排班重算",
   // src/pages/tool/optimize/OverviewSection.tsx
-  pages_tool_optimize_OverviewSection_073: "使用最近一次成功结果，在练度提高或新增干员后重新计算排班。",
   // src/pages/tool/optimize/OverviewSection.tsx
-  pages_tool_optimize_OverviewSection_074: (charge: string) => `${charge} 积分/次 · 仅成功生成后扣除`,
   // src/pages/tool/optimize/OverviewSection.tsx
-  pages_tool_optimize_OverviewSection_075: "当前档案已包含此能力，可不限次数使用",
   // src/pages/tool/optimize/OverviewSection.tsx
-  pages_tool_optimize_OverviewSection_076: "正在提交重算…",
   // src/pages/tool/optimize/OverviewSection.tsx
-  pages_tool_optimize_OverviewSection_077: "重新优化排班",
   // src/pages/tool/optimize/ScenarioLabSection.tsx
-  pages_tool_optimize_ScenarioLabSection_054: "场景对比包：300 积分/次",
   // src/pages/tool/optimize/ScenarioLabSection.tsx
   pages_tool_optimize_ScenarioLabSection_055: "正在获取场景对比报价…",
   // src/pages/tool/optimize/ScenarioLabSection.tsx
@@ -1006,37 +754,20 @@ export const optimizeCopy = {
   // src/pages/tool/optimize/useOptimizeWorkflow.tsx
   pages_tool_optimize_useOptimizeWorkflow_025: "当前干员和配置没有变化，无需重新计算。",
   // src/pages/tool/optimize/scenario-lab/ScenarioFactors.tsx
-  pages_tool_optimize_scenario_lab_ScenarioFactors_033: (count: number, maximum: number) => `额外配置 ${count} / ${maximum}；每次场景对比最多比较 ${maximum} 个额外基建配置。`,
   // src/pages/tool/optimize/scenario-lab/ScenarioFactors.tsx
-  pages_tool_optimize_scenario_lab_ScenarioFactors_034: (maximum: number) => `已达 ${maximum} 个额外配置上限`,
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_048: "相对基准效率差",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_049: "适用条件",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_050: " / 日",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_051: "产能受限",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_052: "理智预算受限",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_053: "库存支撑的高产出期",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_054: "库存",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_055: "源石预算",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_056: "制造",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_057: "贸易",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_058: "适合需要轮换提醒",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_059: "自动变间隔",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_060: "固定 8/12 小时",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_061: "不使用无人机",
   // src/pages/tool/optimize/scenario-lab/ScenarioResultsTable.tsx
-  pages_tool_optimize_scenario_lab_ScenarioResultsTable_062: "使用无人机",
 } as const

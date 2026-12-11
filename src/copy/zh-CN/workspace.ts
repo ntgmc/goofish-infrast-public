@@ -24,7 +24,6 @@ export const workspaceCopy = {
   // src/components/SklandBindingDialog.tsx
   components_SklandBindingDialog_011: "关闭森空岛导入",
   // src/components/SklandBindingDialog.tsx
-  components_SklandBindingDialog_012: "关闭",
   // src/components/SklandBindingDialog.tsx
   components_SklandBindingDialog_013: "获取凭据",
   // src/components/SklandBindingDialog.tsx
@@ -224,105 +223,55 @@ export const workspaceCopy = {
   // src/hooks/useSklandBinding.ts
   hooks_useSklandBinding_046: "源石碎片",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_001: "干员数据",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_002: "基建配置",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_003: "档案与 CDK",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_004: "免费个人排班档案的干员数据只能通过森空岛导入。",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_005: "森空岛刷新失败",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_006: "森空岛刷新失败",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_007: "已刷新",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_008: "森空岛干员数据已刷新。",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_009: "请先上传干员识别文件。",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_010: "请先为免费档案绑定森空岛，再保存工作区。",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_013: "MAA 工作台",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_014: "工作区设置",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_015: "已就绪",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_016: "待完成",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_017: "返回账号列表",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_018: "退出登录",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_018_account_actions: "账号操作",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_019: "准备干员和基建数据",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_020: "上传干员识别文件并确认基建配置，保存后进入排班优化。",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_021: "返回账号列表",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_022: "退出登录",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_023: "移动端工作区设置",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_024: "干员数据",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_025: "上传 MAA 干员识别文件，或通过森空岛扫码导入，查看干员头像、精英阶段和等级。",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_026: "已就绪",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_027: "已选择：",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_028: "已载入 ",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_029: " 名已拥有的干员",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_030: "选择干员识别文件",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_031: "拥有干员 ",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_032: " 名",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_033: "搜索干员，支持拼音和首字母",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_034: "搜索干员名称",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_035: "准备情况",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_036: "套餐",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_037: "干员",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_038: " 名",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_039: "还未上传",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_040: "已拥有",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_041: " 名",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_042: "基建配置",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_044: "配置有效",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_045: "请检查",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_047: "进入排班",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_048: "免费档案升级失败，请稍后重试",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_049: "档案与 CDK",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_050: "用 CDK 升级当前免费档案，可保留现有工作区。也可以兑换一个新的独立档案。",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_051: "当前档案已开通正式权益。管理其他游戏账号时，可以兑换新的独立档案。",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_052: "升级当前免费档案",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_053: "保留干员、森空岛绑定、基建配置与历史记录，直接解锁 CDK 权益。",
   // src/pages/tool/WorkspaceSetupPage.tsx
   pages_tool_WorkspaceSetupPage_054: "升级 CDK",
   // src/pages/tool/WorkspaceSetupPage.tsx
@@ -330,87 +279,46 @@ export const workspaceCopy = {
   // src/pages/tool/WorkspaceSetupPage.tsx
   pages_tool_WorkspaceSetupPage_056: "升级当前免费档案",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_057: "兑换新的 CDK 档案",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_058: "前往“添加账号”输入未使用的 CDK，创建独立档案；当前工作区不会改变。",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_059: "前往兑换新档案",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_060: "还没有 CDK",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_061: "通过下方购买渠道获取 CDK，再返回这里升级或兑换。",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_062: "森空岛导入",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_063: "凭据已失效",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_064: "已绑定",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_065: "未绑定",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_066: "昵称",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_067: "服务器",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_068: "绑定时间",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_069: "最近刷新",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_070: "凭据状态",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_071: "可用",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_072: "扫码或粘贴凭据后，核对昵称和 UID，再确认绑定并导入数据。",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_073: "重新授权森空岛",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_074: "绑定森空岛",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_075: "正在刷新...",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_076: "刷新森空岛数据",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_077: "重新授权森空岛",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_078: "再次刷新",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_079: "精 ",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_080: "未拥有",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_081: "正在载入配置...",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_082: " 名干员：",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_083: "。已同步",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_084: "到基建配置。",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_085: "。干员已导入，库存同步失败，可稍后刷新。",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_086: "赤金",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_087: "源石碎片",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_088: "森空岛授权已失效，请重新授权后刷新数据。",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_089: "当前账号尚未绑定森空岛。请先完成绑定。",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_090: "仓库分析档案不能刷新工作区，请到仓库价值分析页重新分析。",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_091: "森空岛刷新失败: ",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_092: "。请稍后重试。",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_093: "授权信息无效，请重新授权",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_094: "授权已失效，请重新授权",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_095: "授权不可用，请重新授权",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_096: "导入干员数据失败，请稍后重试",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_097: "干员数据已导入。",
   // src/pages/tool/optimize/useOptimizeWorkspace.ts
   pages_tool_optimize_useOptimizeWorkspace_001: "请填写配置名称。",
   // src/pages/tool/optimize/useOptimizeWorkspace.ts
@@ -442,15 +350,10 @@ export const workspaceCopy = {
   // src/pages/tool/tool-utils.ts
   pages_tool_tool_utils_002: "免费预览",
   // src/pages/tool/tool-utils.ts
-  pages_tool_tool_utils_003: "单次重置卡",
   // src/pages/tool/tool-utils.ts
-  pages_tool_tool_utils_004: "练度提升卡",
   // src/pages/tool/tool-utils.ts
-  pages_tool_tool_utils_005: "单账号高级版",
   // src/pages/tool/tool-utils.ts
-  pages_tool_tool_utils_006: "Admin卡",
   // src/pages/tool/tool-utils.ts
-  pages_tool_tool_utils_007: "练度提升卡",
   // src/pages/tool/tool-utils.ts
   pages_tool_tool_utils_008: "干员数据不能为空。",
   // src/pages/tool/tool-utils.ts
@@ -464,9 +367,7 @@ export const workspaceCopy = {
   // src/pages/tool/tool-utils.ts
   pages_tool_tool_utils_013: " 字段。",
   // src/pages/tool/tool-utils.ts
-  pages_tool_tool_utils_014: "请输入邮箱",
   // src/pages/tool/tool-utils.ts
-  pages_tool_tool_utils_015: "请输入正确的邮箱地址",
   // src/pages/tool/tool-utils.ts
   pages_tool_tool_utils_016: "请输入密码",
   // src/pages/tool/tool-utils.ts
@@ -474,7 +375,6 @@ export const workspaceCopy = {
   // src/pages/tool/tool-utils.ts
   pages_tool_tool_utils_018: "密码不能超过 128 位",
   // src/pages/tool/workspace/WorkspaceConfigSection.tsx
-  pages_tool_workspace_WorkspaceConfigSection_001: "配置修改会自动保存，重新排班后生效。",
   // src/pages/tool/workspace/ConfigSaveStatus.tsx
   config_not_saved: "配置尚未保存",
   config_save_pending: "更改待保存",
@@ -489,13 +389,4 @@ export const workspaceCopy = {
   // src/pages/tool/WorkspaceSetupPage.tsx
   workspace_proceed_note: "进入排班页后，点击「生成排班」开始计算。",
   // src/pages/tool/WorkspaceSetupPage.tsx
-  pages_tool_WorkspaceSetupPage_tour_001: "使用导览",
-  pages_tool_WorkspaceSetupPage_tour_002: "完成排班准备",
-  pages_tool_WorkspaceSetupPage_tour_003: "先准备干员数据，再选择基建配置；CDK 页面用于升级当前免费档案或添加新档案。",
-  pages_tool_WorkspaceSetupPage_tour_004: "先选择基建配置",
-  pages_tool_WorkspaceSetupPage_tour_005: "请选择与你游戏内基建布局一致的预设，再开始排班。导览只会切换到本页，不会替你更改配置。",
-  pages_tool_WorkspaceSetupPage_tour_006: "检查并调整配置",
-  pages_tool_WorkspaceSetupPage_tour_007: "按当前档案权益调整房间、产物和库存，修改会自动保存。配置有误时，请先按页面提示修正。",
-  pages_tool_WorkspaceSetupPage_tour_008: "进入排班",
-  pages_tool_WorkspaceSetupPage_tour_009: "导入干员、确认并保存配置后，点击「进入排班」前往总览，再点击「生成排班」开始计算。",
 } as const

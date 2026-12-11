@@ -8,7 +8,7 @@ import type { AuthSuccessResponse } from './types'
 import type { InventoryResponse } from './inventory-contracts'
 import { useToolSession } from '../pages/tool/useToolSession'
 
-vi.mock('./api-client', () => ({ apiJson: vi.fn(), apiJsonOrNull: vi.fn(), apiVoid: vi.fn() }))
+vi.mock('./api-client', () => ({ apiJson: vi.fn(), apiVoid: vi.fn() }))
 
 afterEach(() => { cleanup(); vi.resetAllMocks() })
 

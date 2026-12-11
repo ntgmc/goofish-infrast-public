@@ -3,10 +3,18 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '../../
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { InventoryResponse, ItemUseRequest } from '../../../lib/inventory-contracts'
-import InventorySectionView from './InventorySection'
+import { MemoryRouter } from 'react-router'
+import Inventory from '../../v2/pages/Inventory'
+import type { V2Session } from '../../v2/OptionsDrawer'
+import type { AuthSuccessResponse } from '../../../lib/types'
 
-function InventorySection(props: Omit<Parameters<typeof InventorySectionView>[0], 'userId' | 'activeProfileId'>) {
-  return <InventorySectionView userId="user" activeProfileId="profile-1" {...props} />
+function InventorySection({ onPayload, onLifetimeProfileCreated, onViewProfiles }: {
+  onPayload: (payload: AuthSuccessResponse) => void
+  onLifetimeProfileCreated?: () => void
+  onViewProfiles?: () => void
+}) {
+  const session = { user: { id: 'user' }, activeProfile: { id: 'profile-1' }, applyAuthPayload: onPayload } as unknown as V2Session
+  return <MemoryRouter><Inventory session={session} onProfiles={onLifetimeProfileCreated ?? onViewProfiles ?? (() => {})} /></MemoryRouter>
 }
 
 const mocks = vi.hoisted(() => ({
@@ -135,8 +143,7 @@ describe('InventorySection idempotent item use', () => {
     const user = userEvent.setup()
     render(<InventorySection onPayload={vi.fn()} />)
     await user.click(await screen.findByRole('button', { name: /随机宝箱/ }))
-    await user.hover(screen.getByText('优先计算券 × 1'))
-    expect(await screen.findByRole('tooltip')).toHaveTextContent('排班优先处理。')
+    expect(screen.getByText('排班优先处理。')).toBeVisible()
     const quantity = screen.getByRole('spinbutton', { name: '使用数量' })
     await user.clear(quantity)
     await user.type(quantity, '2')
@@ -233,7 +240,7 @@ describe('InventorySection idempotent item use', () => {
     expect(screen.getByRole('dialog', { name: '自选宝箱' })).toBeVisible()
     expect(screen.getByRole('checkbox', { name: /培养诊断券/ })).toBeChecked()
     await user.click(open)
-    await screen.findByText('response lost')
+    await within(screen.getByRole('dialog')).findByText('response lost')
     await user.click(open)
     await waitFor(() => expect(requests).toHaveLength(2))
     expect(requests[0]).toEqual(requests[1])
@@ -289,7 +296,7 @@ describe('InventorySection idempotent item use', () => {
     await user.clear(quantity)
     await user.type(quantity, '2')
     await user.click(open)
-    await screen.findByText('response lost')
+    await within(screen.getByRole('dialog')).findByText('response lost')
     await user.click(open)
     const rewards = await screen.findByRole('dialog', { name: '获得的道具' })
     expect(within(rewards).getByText('优先计算券 × 30')).toBeInTheDocument()
@@ -317,7 +324,6 @@ describe('InventorySection idempotent item use', () => {
     const dialog = await screen.findByRole('dialog', { name: '限时 CDK' })
     expect(dialog).toHaveAttribute('aria-modal', 'true')
     expect(dialog).toHaveAttribute('data-slot', 'dialog-content')
-    expect(dialog).toHaveClass('block')
     expect(document.querySelector('[data-slot="dialog-overlay"]')).toBeInTheDocument()
 
     await user.keyboard('{Escape}')
@@ -365,16 +371,14 @@ describe('InventorySection idempotent item use', () => {
 
     render(<InventorySection onPayload={vi.fn()} />)
 
-    expect(await screen.findByRole('list', { name: '认识网站奖励' })).toHaveTextContent('优先计算券 × 2 · 永久')
     const user = userEvent.setup()
-    const historyToggle = screen.getByText('最近道具记录').closest('summary')!
-    const history = historyToggle.closest('details')!
-    expect(history).not.toHaveAttribute('open')
-    await user.click(historyToggle)
-    expect(history).toHaveAttribute('open')
-    expect(screen.getByText('已获得 × 2')).toBeInTheDocument()
-    await user.click(historyToggle)
-    expect(history).not.toHaveAttribute('open')
+    await user.click(await screen.findByRole('button', { name: /新人任务/ }))
+    expect(screen.getByRole('list', { name: '认识网站奖励' })).toHaveTextContent('优先计算券 × 2永久')
+    await user.click(screen.getByRole('button', { name: '获取与使用记录' }))
+    const history = screen.getByRole('list')
+    expect(history).toHaveTextContent('优先计算券已获得× 2')
+    await user.click(screen.getByRole('button', { name: /^道具$/ }))
+    expect(history).not.toBeVisible()
   })
 
   it('loads inventory without requesting onboarding tasks when the feature is disabled', async () => {
@@ -423,7 +427,7 @@ describe('InventorySection idempotent item use', () => {
 
     await user.click(await screen.findByRole('button', { name: /限时 CDK/ }))
     await user.click(screen.getByRole('button', { name: '使用道具' }))
-    expect(await screen.findByText('network result unknown')).toBeInTheDocument()
+    expect(await within(screen.getByRole('dialog')).findByText('network result unknown')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: '使用道具' }))
     await waitFor(() => expect(itemRequests).toHaveLength(2))

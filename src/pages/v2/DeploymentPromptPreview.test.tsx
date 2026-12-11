@@ -57,7 +57,7 @@ it('repeats the update-to-welcome flow with local notes and preserves visit hist
   for (let run = 0; run < 2; run++) {
     await user.click(opener)
     expect(screen.getByRole('dialog', { name: '新版本已发布' })).toBeInTheDocument()
-    expect(screen.getByText('本地更新 4')).toBeInTheDocument()
+    expect(await screen.findByText('本地更新 4')).toBeInTheDocument()
     expect(screen.queryByText('本地更新 3')).not.toBeInTheDocument()
     expect(screen.getByText('2.1.0')).toBeInTheDocument()
     expect(screen.getByText('2.4.0')).toBeInTheDocument()

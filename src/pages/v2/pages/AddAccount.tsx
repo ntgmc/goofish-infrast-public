@@ -13,7 +13,7 @@ const ui = copy.v2.accountCreation
 
 export default function AddAccount({ userId, onAdded, onInventory, guided = false }: { userId: string; onAdded: (payload: AuthSuccessResponse) => Promise<void>; onInventory: () => void; guided?: boolean }) {
   const [params] = useSearchParams()
-  const model = useAccountRedemption({ onRedeemed: (payload) => void onAdded(payload), onInventoryRedeemed: onInventory, preferPreview: params.get('mode') !== 'cdk', autoStartTour: false, draftScope: `add-account:${userId}` })
+  const model = useAccountRedemption({ onRedeemed: (payload) => void onAdded(payload), onInventoryRedeemed: onInventory, preferPreview: params.get('mode') !== 'cdk', draftScope: `add-account:${userId}` })
   const location = useLocation()
   const requestedMode = params.get('mode')
   useEffect(() => {

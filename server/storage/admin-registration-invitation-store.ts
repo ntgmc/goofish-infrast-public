@@ -1,7 +1,7 @@
 import type { QueryClient } from './postgres'
 import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from 'node:crypto'
 import type { AdminRegistrationInvitation, AdminRegistrationInvitationStatus } from '../../src/lib/types'
-import { ensureDatabaseSchema } from './schema'
+import { ensureDatabaseSchema as ensureSchema } from './schema'
 import { query, withTransaction } from './postgres'
 import { claimWelcomeOnboardingTaskForRegistrationInTransaction } from './inventory-store'
 
@@ -81,7 +81,6 @@ export class AdminRegistrationInvitationOperationError extends Error {
   }
 }
 
-let schemaReady: Promise<void> | null = null
 
 export function normalizeAdminRegistrationInviteCode(value: unknown): string | null {
   if (typeof value !== 'string') return null
@@ -810,12 +809,4 @@ async function insertAudit(client: QueryClient, input: {
       input.after === null ? null : JSON.stringify(input.after), input.now,
     ],
   )
-}
-
-async function ensureSchema(): Promise<void> {
-  schemaReady ??= ensureDatabaseSchema().catch((error) => {
-    schemaReady = null
-    throw error
-  })
-  await schemaReady
 }

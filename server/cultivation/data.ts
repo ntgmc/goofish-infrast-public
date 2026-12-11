@@ -1,4 +1,4 @@
-import { matchesSearch } from '../../src/lib/search'
+import { filterSearch } from '../../src/lib/search'
 import { matchesCultivationRarity, type CultivationCandidate, type CultivationData, type CultivationQuery } from '../../src/lib/cultivation-contract'
 import { getExpSanity, getNetLmdSanity, type PricingState } from '../handlers/material-value'
 import type { PrtsSnapshot } from './catalog'
@@ -23,6 +23,7 @@ export function cultivationResources(snapshot: PrtsSnapshot, player: ReturnType<
 
 export function buildCultivationData(snapshot: PrtsSnapshot, playerInfo: unknown, cultivatePlayer: unknown, pricing: PricingState, community: CultivationData['community'] | undefined, specialCatalog: SpecialItemCatalog | undefined, query: CultivationQuery, recommendation: PublicRecommendations, thanksRecruitmentEnabled = true): CultivationData {
   const player = readCultivationPlayer(playerInfo, cultivatePlayer, snapshot)
+  const matchedNames = query.search.trim() ? new Set(filterSearch(Object.values(snapshot.operators), query.search, (operator) => operator.name).map((operator) => operator.name)) : null
   const candidates = new Map<string, CultivationCandidate & { stages: Set<string> }>()
   const missingOperators = new Set<string>()
   const groups = new Map<string, NonNullable<CultivationData['groups']>[number]>()
@@ -30,7 +31,7 @@ export function buildCultivationData(snapshot: PrtsSnapshot, playerInfo: unknown
   const countedDemands = new Set<string>()
   for (const branch of recommendation.recommendations) {
     const operator = snapshot.operators[branch.operatorId]
-    if (!matchesCultivationRarity(operator.rarity, query) || query.profession && operator.profession !== query.profession || !matchesSearch(operator.name, query.search)) continue
+    if (!matchesCultivationRarity(operator.rarity, query) || query.profession && operator.profession !== query.profession || matchedNames && !matchedNames.has(operator.name)) continue
     const current = player.characters.get(branch.operatorId)
     const skillId = operator.skills[branch.target.skill - 1] ?? ''
     const key = `${branch.operatorId}:${JSON.stringify(branch.target)}`
@@ -61,7 +62,7 @@ export function buildCultivationData(snapshot: PrtsSnapshot, playerInfo: unknown
         demands.set(branch.operatorId, count)
       }
       if (!entry) { missingOperators.add(operator.name); continue }
-      if (!entry.demandKeys.includes(demandKey)) {
+      if (!Object.hasOwn(entry.demandWeights, demandKey)) {
         entry.demandKeys.push(demandKey); entry.frequency++
         if (!group) entry.fixedFrequency++
         if (entry.examples.length < 3) entry.examples.push(homeworkId)
@@ -77,7 +78,7 @@ export function buildCultivationData(snapshot: PrtsSnapshot, playerInfo: unknown
     const statistics = community?.operators[id]
     const operator = snapshot.operators[id]
     if (!statistics || statistics.owned < 100 || operator.rarity < 4) continue
-    if (!matchesCultivationRarity(operator.rarity, query) || query.profession && operator.profession !== query.profession || !matchesSearch(operator.name, query.search)) continue
+    if (!matchesCultivationRarity(operator.rarity, query) || query.profession && operator.profession !== query.profession || matchedNames && !matchedNames.has(operator.name)) continue
     const communityScore = cultivationCommunityScore(snapshot, id, statistics)
     const addCommunity = (target: CultivationCandidate['target'], rate: number) => {
       if (rate <= 0) return

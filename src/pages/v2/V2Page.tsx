@@ -164,13 +164,13 @@ function ConnectedDashboard({ session }: { session: V2Session }) {
   useEffect(() => { if (current) setRetained(current) }, [current])
   useEffect(() => { if (workflow.currentResult || workflow.finalResult) setOperatorsChanged(false) }, [workflow.currentResult, workflow.finalResult])
   useEffect(() => {
-    if (!latest || loadedId.current === latest.id || workflow.loading) return
+    if ((section !== 'overview' && section !== 'generation') || !latest || loadedId.current === latest.id || workflow.loading) return
     if (workflow.currentResult || workflow.finalResult) { loadedId.current = latest.id; return }
     let cancelled = false
     // Let mount effects settle before starting a request that StrictMode cleanup would abort.
     queueMicrotask(() => { if (!cancelled) void readLatestResult() })
     return () => { cancelled = true }
-  }, [latest, readLatestResult, workflow.loading, workflow.currentResult, workflow.finalResult])
+  }, [section, latest, readLatestResult, workflow.loading, workflow.currentResult, workflow.finalResult])
 
   async function generate() {
     if (!confirmResultChange()) return

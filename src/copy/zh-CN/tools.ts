@@ -178,15 +178,10 @@ export const toolsCopy = {
   // src/pages/DepotValuePage.tsx
   pages_DepotValuePage_008: "森空岛绑定已完成，但未找到可分析的绑定档案，请刷新后重试。",
   // src/pages/DepotValuePage.tsx
-  pages_DepotValuePage_009: "MAA 小工具",
   // src/pages/DepotValuePage.tsx
-  pages_DepotValuePage_010: "仓库价值分析器",
   // src/pages/DepotValuePage.tsx
-  pages_DepotValuePage_011: "导入 MAA 仓库文件或森空岛库存，估算材料价值并保存分享图。",
   // src/pages/DepotValuePage.tsx
-  pages_DepotValuePage_012: "返回首页",
   // src/pages/DepotValuePage.tsx
-  pages_DepotValuePage_013: "进入工作区",
   // src/pages/DepotValuePage.tsx
   pages_DepotValuePage_014: "导入仓库",
   // src/pages/DepotValuePage.tsx
@@ -200,9 +195,7 @@ export const toolsCopy = {
   // src/pages/DepotValuePage.tsx
   pages_DepotValuePage_019: "粘贴 JSON，例如 {\"2001\":16000,\"30011\":982}",
   // src/pages/DepotValuePage.tsx
-  pages_DepotValuePage_020: "\n                    已粘贴 ",
   // src/pages/DepotValuePage.tsx
-  pages_DepotValuePage_021: " 个字符\r\n                  ",
   // src/pages/DepotValuePage.tsx
   pages_DepotValuePage_022: "正在估算...",
   // src/pages/DepotValuePage.tsx
@@ -210,9 +203,7 @@ export const toolsCopy = {
   // src/pages/DepotValuePage.tsx
   pages_DepotValuePage_024: "森空岛快捷导入",
   // src/pages/DepotValuePage.tsx
-  pages_DepotValuePage_025: "导入森空岛养成库存，估算仓库价值。你同意贡献样本且物品价格覆盖达标时，才会保存统计样本。",
   // src/pages/DepotValuePage.tsx
-  pages_DepotValuePage_026: "已登录",
   // src/pages/DepotValuePage.tsx
   pages_DepotValuePage_027: "正在确认登录状态...",
   // src/pages/DepotValuePage.tsx
@@ -220,11 +211,8 @@ export const toolsCopy = {
   // src/pages/DepotValuePage.tsx
   pages_DepotValuePage_029: "正在读取...",
   // src/pages/DepotValuePage.tsx
-  pages_DepotValuePage_030: "重新授权并分析",
   // src/pages/DepotValuePage.tsx
-  pages_DepotValuePage_031: "使用森空岛库存",
   // src/pages/DepotValuePage.tsx
-  pages_DepotValuePage_032: "森空岛授权已失效，请重新授权后读取仓库库存。",
   // src/pages/DepotValuePage.tsx
   pages_DepotValuePage_033: "正在准备账号...",
   // src/pages/DepotValuePage.tsx

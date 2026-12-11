@@ -6,7 +6,7 @@ import { MemoryRouter, Route, Routes } from 'react-router'
 import AuthPage from './AuthPage'
 import { TaskDraftProvider } from '../../lib/task-drafts'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { apiJson, apiJsonOrNull } from '../../lib/api-client'
+import { apiJson } from '../../lib/api-client'
 import { copy } from '../../copy'
 import { FIRST_SCHEDULE_INTENT_KEY } from '../../lib/first-schedule'
 import { MotionPreferenceProvider } from '../../lib/motion-preference'
@@ -26,7 +26,6 @@ vi.mock('../../lib/skland-region-query', () => ({ sklandRegionsQueryOptions: {
 vi.mock('../../lib/api-client', async (original) => ({
   ...await original<typeof import('../../lib/api-client')>(),
   apiJson: vi.fn(),
-  apiJsonOrNull: vi.fn(),
 }))
 
 const profile: UserGameAccount = {
@@ -80,7 +79,6 @@ beforeEach(() => {
   window.localStorage.setItem('maatool-reduce-motion', 'true')
   vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
   vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined)
-  vi.mocked(apiJsonOrNull).mockResolvedValue(null)
 })
 
 afterEach(() => {
@@ -147,7 +145,7 @@ it.each([false, true])('continues from login and Skland import through saved con
   expect(screen.getByRole('progressbar', { name: copy.v2.firstSchedule.title })).toHaveAttribute('value', '2')
   await user.click(configAction)
   const dialog = within(await screen.findByRole('dialog'))
-  await user.click(dialog.getByRole('button', { name: copy.common.components_ConfigEditor_035 }))
+  await user.click(await dialog.findByRole('button', { name: copy.common.components_ConfigEditor_035 }))
   await confirmLayout()
   await user.click(dialog.getByRole('button', { name: copy.v2.firstSchedule.confirmConfig }))
   expect(screen.getByRole('button', { name: copy.v2.firstSchedule.confirming })).toBeDisabled()
@@ -258,9 +256,9 @@ it.each(['generation', 'overview'])('shows a failed configuration save beside th
   })
   const submissions = () => vi.mocked(apiJson).mock.calls.filter(([url, options]) => url === '/api/optimization/jobs' && options?.method === 'POST')
   render(<MemoryRouter initialEntries={[`/v2?section=${section}`]}><MotionPreferenceProvider><V2Page /></MotionPreferenceProvider></MemoryRouter>)
-  await screen.findByText(copy.v2.ownSource)
+  await screen.findByRole('button', { name: copy.v2.regenerate })
   await user.click(screen.getByRole('button', { name: copy.v2.sidebar.editConfig }))
-  await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: copy.common.components_ConfigEditor_030 }))
+  await user.click(await within(await screen.findByRole('dialog')).findByRole('button', { name: copy.common.components_ConfigEditor_030 }))
   await confirmLayout()
   await user.click(screen.getByRole('button', { name: copy.v2.done }))
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
@@ -321,7 +319,7 @@ it.each(['succeeded', 'failed'] as const)('updates the configuration reminder th
   const view = render(page())
   await screen.findByText(copy.v2.ownSource)
   await user.click(screen.getByRole('button', { name: copy.v2.sidebar.editConfig }))
-  await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: copy.common.components_ConfigEditor_030 }))
+  await user.click(await within(await screen.findByRole('dialog')).findByRole('button', { name: copy.common.components_ConfigEditor_030 }))
   await confirmLayout()
   await user.click(screen.getByRole('button', { name: copy.v2.done }))
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
@@ -373,7 +371,7 @@ it('recovers a job authorization failure in place and offers an explicit retry a
     throw new Error(`Unexpected API request: ${url}`)
   })
   render(<MemoryRouter initialEntries={['/v2?section=generation']}><MotionPreferenceProvider><V2Page /></MotionPreferenceProvider></MemoryRouter>)
-  await screen.findByText(copy.v2.ownSource)
+  await screen.findByRole('button', { name: copy.v2.regenerate })
   await userEvent.click(await screen.findByRole('button', { name: copy.v2.regenerate }))
   const recover = await screen.findByRole('button', { name: copy.skland.reauthorize })
   await userEvent.click(recover)

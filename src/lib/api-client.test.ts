@@ -2,11 +2,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   ApiError,
+  apiBlob,
   apiJson,
-  apiJsonOrNull,
   apiStream,
+  apiVoid,
   getApiErrorCode,
-  getApiRequestId,
   getApiRetryAfterSeconds,
 } from './api-client'
 import { enableDebugMode, getDebugDiagnosticsSnapshot } from './debug-diagnostics'
@@ -68,16 +68,41 @@ describe('API client boundary', () => {
       .mockResolvedValueOnce(new Response('', { headers: { 'Content-Type': 'application/json' } }))
       .mockResolvedValueOnce(new Response('ok', { headers: { 'Content-Type': 'text/plain' } }))
       .mockResolvedValueOnce(new Response(null, { status: 204 }))
-      .mockResolvedValueOnce(new Response(null, { status: 204 }))
     vi.stubGlobal('fetch', fetchMock)
 
     await expect(apiJson('/api/empty')).rejects.toMatchObject({ code: 'invalid_response' })
     await expect(apiJson('/api/text')).rejects.toMatchObject({ code: 'invalid_response' })
     await expect(apiJson('/api/no-content')).rejects.toMatchObject({ code: 'invalid_response' })
-    await expect(apiJsonOrNull('/api/no-content')).resolves.toBeNull()
     expect(apiEvents().map((event) => event.outcome)).toEqual([
-      'invalid_response', 'invalid_response', 'invalid_response', 'success',
+      'invalid_response', 'invalid_response', 'invalid_response',
     ])
+  })
+
+  it('preserves downloaded bytes and cancels unread bodies for requests without a response value', async () => {
+    const bytes = Uint8Array.from([137, 80, 78, 71])
+    const cancel = vi.fn()
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(new Response(bytes))
+      .mockResolvedValueOnce(new Response(new ReadableStream({ cancel }))))
+    const blob = await apiBlob('/api/download')
+    expect(new Uint8Array(await blob.arrayBuffer())).toEqual(bytes)
+    await expect(apiVoid('/api/usage-stats', { method: 'POST' })).resolves.toBeUndefined()
+    expect(cancel).toHaveBeenCalledOnce()
+    expect(apiEvents().map((event) => event.outcome)).toEqual(['success', 'success'])
+  })
+
+  it.each([apiJson, apiBlob, apiVoid])('cleans up the deadline and caller listener when %s cannot consume the response', async (consume) => {
+    vi.useFakeTimers()
+    const controller = new AbortController()
+    const removeListener = vi.spyOn(controller.signal, 'removeEventListener')
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(new ReadableStream({
+      start(body) { body.error(new TypeError('response stream failed')) },
+    }), { headers: { 'Content-Type': 'application/json' } })))
+    await expect(consume('/api/test', { signal: controller.signal })).rejects.toBeInstanceOf(ApiError)
+    expect(removeListener).toHaveBeenCalledWith('abort', expect.any(Function))
+    expect(vi.getTimerCount()).toBe(0)
+    expect(apiEvents()).toHaveLength(1)
+    expect(apiEvents()[0].outcome).not.toBe('success')
   })
 
   it.each([200, 503])('cancels an unread non-JSON response stream with HTTP status %s', async (status) => {
@@ -152,7 +177,6 @@ describe('API client boundary', () => {
       retryAfterSeconds: 7,
     })
     expect(getApiErrorCode(error)).toBe('invalid_request')
-    expect(getApiRequestId(error)).toBe('request-123')
     expect(getApiRetryAfterSeconds(error)).toBe(7)
     expect(apiEvents()).toEqual([expect.objectContaining({
       outcome: 'http_error', status: 429, request_id: 'request-123', error_code: 'invalid_request',

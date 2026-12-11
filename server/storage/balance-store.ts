@@ -11,7 +11,7 @@ import {
   normalizeStoredPoints,
 } from '../../src/lib/balance-contracts'
 import { getCommercialTierSummary, type MeteredBillingKind, type MeteredBillingOperation, type MeteredScheduleQuote } from '../../src/lib/metered-billing'
-import { ensureDatabaseSchema } from './schema'
+import { ensureDatabaseSchema as ensureSchema } from './schema'
 import { query, withTransaction } from './postgres'
 
 const DEFAULT_PAGE_SIZE = 20
@@ -99,7 +99,6 @@ type StoredBalanceTransactionRow = Omit<StoredBalanceTransaction, 'created_at'> 
   created_at: string | Date
 }
 
-let schemaReady: Promise<void> | null = null
 
 export function createBalanceRequestHash(value: unknown): string {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex')
@@ -663,12 +662,4 @@ function decodeCursor(value: string | null | undefined): { createdAt: string; id
   } catch {
     throw new BalanceError('invalid_cursor', '积分明细加载位置已失效，请重新打开列表。', 400)
   }
-}
-
-function ensureSchema(): Promise<void> {
-  schemaReady ??= ensureDatabaseSchema().catch((error) => {
-    schemaReady = null
-    throw error
-  })
-  return schemaReady
 }

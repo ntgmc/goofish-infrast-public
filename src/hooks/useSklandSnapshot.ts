@@ -2,7 +2,7 @@ import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import { invalidateSklandSnapshot, loadSklandSnapshot, readSklandSnapshotState, sklandSnapshotKey, subscribeSklandSnapshot } from '../lib/skland-snapshot-client'
 import type { UserGameAccount } from '../lib/types'
 import { useSiteFeatures } from '../lib/site-feature-context'
-import { sklandResourceState } from '../lib/skland-snapshot'
+import { SKLAND_FRESH_MS, sklandResourceState } from '../lib/skland-snapshot'
 import { copy } from '../copy'
 
 export function useSklandSnapshot(userId: string | undefined, profile: UserGameAccount | null | undefined, enabled = true, resource: 'inventory' | 'live' = 'inventory') {
@@ -20,12 +20,12 @@ export function useSklandSnapshot(userId: string | undefined, profile: UserGameA
     const check = () => {
       if (document.visibilityState !== 'visible') return
       const current = readSklandSnapshotState(key)
-      if (resource === 'live' && current.data && current.checkedAt && Date.now() - current.checkedAt < 10 * 60_000) return
+      if (current.data && current.checkedAt && Date.now() - current.checkedAt < SKLAND_FRESH_MS) return
       void loadSklandSnapshot(userId!, profile!, { reload: true, force: resource === 'live' }).catch(() => undefined)
     }
     check()
     window.addEventListener('focus', check)
-    const timer = resource === 'live' ? window.setInterval(check, 10 * 60_000) : undefined
+    const timer = window.setInterval(check, SKLAND_FRESH_MS)
     return () => { window.removeEventListener('focus', check); window.clearInterval(timer) }
   }, [canLoad, key, state.revision, userId, profile?.id, resource]) // eslint-disable-line react-hooks/exhaustive-deps
   const refresh = useCallback(async () => {

@@ -171,7 +171,6 @@ export const authCopy = {
   // src/pages/VerifyEmailPage.tsx
   pages_VerifyEmailPage_003: "邮箱验证成功，账号已登录。",
   // src/pages/VerifyEmailPage.tsx
-  pages_VerifyEmailPage_004: "账号安全",
   // src/pages/VerifyEmailPage.tsx
   pages_VerifyEmailPage_005: "验证邮箱",
   // src/pages/VerifyEmailPage.tsx
@@ -185,7 +184,6 @@ export const authCopy = {
   // src/pages/CancelAccountDeletionPage.tsx
   pages_CancelAccountDeletionPage_002: "注销请求已撤销。你现在可以正常登录。",
   // src/pages/CancelAccountDeletionPage.tsx
-  pages_CancelAccountDeletionPage_003: "账号安全",
   // src/pages/CancelAccountDeletionPage.tsx
   pages_CancelAccountDeletionPage_004: "撤销账号注销",
   // src/pages/CancelAccountDeletionPage.tsx
@@ -227,29 +225,16 @@ export const authCopy = {
   // src/pages/ResetPasswordPage.tsx
   pages_ResetPasswordPage_016: "密码不能超过 128 位",
   // src/pages/tool/AuthPage.tsx
-  pages_tool_AuthPage_001: "账号登录",
   // src/pages/tool/AuthPage.tsx
-  pages_tool_AuthPage_002: "MAA 基建排班工作台",
   // src/pages/tool/AuthPage.tsx
-  pages_tool_AuthPage_003: "登录后添加游戏账号，开始基建排班。",
   // src/pages/tool/AuthPage.tsx
-  pages_tool_AuthPage_004: "添加游戏账号，导入森空岛或 MAA 干员数据，按实际基建配置生成排班。支持导出的档案可下载 MAA JSON。",
   // src/pages/tool/AuthPage.tsx
-  pages_tool_AuthPage_005: "账号确认",
   // src/pages/tool/AuthPage.tsx
-  pages_tool_AuthPage_006: "游戏昵称与 UID",
   // src/pages/tool/AuthPage.tsx
-  pages_tool_AuthPage_007: "森空岛授权",
   // src/pages/tool/AuthPage.tsx
-  pages_tool_AuthPage_008: "无需提供游戏密码",
   // src/pages/tool/AuthPage.tsx
-  pages_tool_AuthPage_009: "排班导出",
   // src/pages/tool/AuthPage.tsx
-  pages_tool_AuthPage_010: "账号登录与注册",
   // src/pages/tool/AuthPage.tsx
-  pages_tool_AuthPage_011: "进入工作台",
   // src/pages/tool/AuthPage.tsx
-  pages_tool_AuthPage_012: "登录或创建账号",
   // src/pages/tool/AuthPage.tsx
-  pages_tool_AuthPage_013: "CDK 可用于开通正式档案，也可以注册后再兑换。",
 } as const

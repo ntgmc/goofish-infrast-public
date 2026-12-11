@@ -10,11 +10,10 @@ import { getDrizzle } from './drizzle'
 import { featureSettings } from './drizzle-schema'
 import { retryPostgresQuery, withTransaction } from './postgres'
 import { recordAdminOperationAuditInTransaction, type AdminOperationAuditInput } from './admin-operation-audit-store'
-import { ensureDatabaseSchema } from './schema'
+import { ensureDatabaseSchema as ensureSchema } from './schema'
 import { SettingsConflictError } from './settings-conflict'
 
 const FEATURE_SETTINGS_KEY = 'global'
-let schemaReady: Promise<void> | null = null
 
 export { DEFAULT_SITE_FEATURE_SETTINGS, normalizeSiteFeatureSettings }
 
@@ -73,12 +72,4 @@ async function saveSettings(patch: Partial<Pick<AdminSiteFeatureSettingsV1, 'fea
       targetType: 'feature_settings', targetId: FEATURE_SETTINGS_KEY, before, after: saved })
     return { ...saved, revision }
   })
-}
-
-async function ensureSchema(): Promise<void> {
-  schemaReady ??= ensureDatabaseSchema().catch((error) => {
-    schemaReady = null
-    throw error
-  })
-  await schemaReady
 }

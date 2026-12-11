@@ -1,6 +1,6 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { SearchIcon } from './icons'
-import { matchesSearch } from '../lib/search'
+import { filterSearch } from '../lib/search'
 import { useListReveal } from '../lib/use-list-reveal'
 import { copy } from '../copy'
 import { OperatorAvatarTile } from './result-panel/OperatorAvatarStrip'
@@ -30,7 +30,7 @@ export default function OperatorPicker<T extends { id: string; name: string }>({
     setVisibleCount(30)
     if (grid.current) grid.current.scrollTop = 0
   }, [operators, query])
-  const matches = useMemo(() => operators.filter((operator) => matchesSearch(operator.name, query)), [operators, query])
+  const matches = useMemo(() => filterSearch(operators, query, (operator) => operator.name), [operators, query])
   const candidates = useDeferredValue(matches, [])
   // shortcut: keep scrolled batches mounted; window rows if inventories grow to thousands.
   const showMore = useCallback(() => setVisibleCount((count) => Math.min(count + 30, matches.length)), [matches.length])

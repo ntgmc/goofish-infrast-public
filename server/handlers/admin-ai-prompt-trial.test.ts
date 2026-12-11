@@ -6,12 +6,13 @@ import { CONFIG_PRESETS } from '../../src/lib/config'
 import { workspaceAssistantContent } from '../../src/lib/workspace-assistant'
 
 const mocks = vi.hoisted(() => ({ admin: vi.fn(), auth: vi.fn(), gate: vi.fn(), profile: vi.fn(), profiles: vi.fn(), authorize: vi.fn(),
-  result: vi.fn(), list: vi.fn(), config: vi.fn(), read: vi.fn(), reserve: vi.fn(), settle: vi.fn(), generate: vi.fn(), find: vi.fn(), trial: vi.fn() }))
+  result: vi.fn(), list: vi.fn(), config: vi.fn(), read: vi.fn(), reserve: vi.fn(), settle: vi.fn(), generate: vi.fn(), find: vi.fn(), trial: vi.fn(), workspace: vi.fn(), costs: vi.fn() }))
 vi.mock('./admin-auth', () => ({ authenticateAdminRequest: mocks.admin }))
 vi.mock('./user-auth', () => ({ requireUserSession: mocks.auth, jsonResponse: (data: unknown, status = 200) => Response.json(data, { status }) }))
 vi.mock('../feature-gate', () => ({ requireFeatureAccess: mocks.gate, requireSiteFeatures: mocks.gate }))
 vi.mock('./profile-authorization', () => ({ resolveProfileAuthorization: mocks.authorize }))
-vi.mock('../storage/user-store', () => ({ getProfileForUser: mocks.profile, listProfilesForUser: mocks.profiles }))
+vi.mock('../storage/user-store', () => ({ getProfileForUser: mocks.profile, listProfilesForUser: mocks.profiles, getProfileWorkspace: mocks.workspace }))
+vi.mock('./training-cost', () => ({ attachTrainingCostsToUpgradeSuggestions: mocks.costs }))
 vi.mock('../storage/optimization-result-store', () => ({ getProfileOptimizationResult: mocks.result, listProfileOptimizationResults: mocks.list }))
 vi.mock('../storage/ai-settings-store', () => ({ getScheduleExplanationConfig: mocks.config }))
 vi.mock('../storage/schedule-explanation-store', async (original) => ({ ...await original<object>(), readScheduleExplanation: mocks.read, reserveScheduleExplanation: mocks.reserve, settleScheduleExplanation: mocks.settle }))
@@ -76,6 +77,32 @@ it('prepares an existing saved schedule independently of its formal cached answe
   mocks.gate.mockImplementation(async (keys) => keys.includes('manual_schedule') ? Response.json({ code: 'feature_access_denied' }, { status: 403 }) : null)
   expect((await call({ action: 'prepare', sample: { task: 'schedule_explanation', profile_id: 'p1', result_id: 'r1' } })).status).toBe(403)
   expect(mocks.reserve).not.toHaveBeenCalled()
+})
+
+it('prepares and sends the same current inventory costs used by normal schedule explanations', async () => {
+  const profile = { id: 'p1', kind: 'cdk', permission: 'ultimate' }
+  mocks.profile.mockResolvedValue(profile)
+  mocks.authorize.mockResolvedValue({ ok: true, subject: profile })
+  mocks.workspace.mockResolvedValue({ operators: [] })
+  const suggestion = { type: 'single', name: '测试干员', current: 0, target: 2, gain: 2,
+    roi: { efficiency_gain: 2, daily_sanity_gain: 10, payback_days: null, payback_basis: 'missing_sanity' } }
+  mocks.result.mockResolvedValue({ id: 'r1', result: { author: 'test', title: '', description: '', buildingType: 243,
+    planTimes: '', plans: [], raw_results: [], upgrade_suggestions: [suggestion] } })
+  const bucket = { cash: 0, exp: 0, materials: [], equivalent_sanity: 0 }
+  mocks.costs.mockResolvedValue([{ ...suggestion, training_cost: { status: 'available',
+    totals: { ...bucket, equivalent_sanity: 100 }, missing: bucket } }])
+  const sample = { task: 'schedule_explanation', profile_id: 'p1', result_id: 'r1' }
+  const response = await call({ action: 'prepare', sample })
+  expect(response.status).toBe(200)
+  const prepared = await response.json()
+  expect(JSON.parse(prepared.content).training[0]).toMatchObject({ costStatus: 'available', stockCoversTraining: true,
+    missingSanity: 0, totalCostPaybackDays: 10 })
+  expect(mocks.costs).toHaveBeenCalledWith({ suggestions: [suggestion], operators: [], profile })
+  expect(mocks.generate).not.toHaveBeenCalled()
+  mocks.generate.mockResolvedValueOnce({ text: '材料已齐，可比较培养投入。', cost: 600, costBasis: 'usage' })
+  mocks.find.mockResolvedValue({ attempt_id: 'a1', profile_id: 'p1', result_id: 'r1', task: 'schedule_explanation' })
+  expect((await call({ ...run, sample, input_hash: prepared.input_hash })).status).toBe(200)
+  expect(mocks.generate).toHaveBeenCalledWith(prepared.content, expect.anything(), run.prompt)
 })
 
 it('uses the draft with normal reservation and accounting, validates candidate keys and stores an independent trial response', async () => {

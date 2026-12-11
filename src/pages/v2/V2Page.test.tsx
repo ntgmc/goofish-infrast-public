@@ -213,7 +213,7 @@ it.each([null, '2099-01-01T00:00:00Z'])('lets a first-time guest choose when to 
   }]
   const user = userEvent.setup()
   mount('/')
-  const notice = screen.getByRole('region', { name: copy.public.components_AnnouncementBanner_001 })
+  const notice = await screen.findByRole('region', { name: copy.public.components_AnnouncementBanner_001 })
   expect(within(notice).getByText('排班实测报告')).toBeVisible()
   expect(screen.getByRole('heading', { name: copy.v2.exampleSchedule })).toBeVisible()
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -226,11 +226,11 @@ it.each([null, '2099-01-01T00:00:00Z'])('lets a first-time guest choose when to 
   expect(window.localStorage.getItem('maa-announcement-read:guest-report')).toBeNull()
 })
 
-it('keeps the global banner first and respects the announcements feature switch', () => {
+it('keeps the global banner first and respects the announcements feature switch', async () => {
   session.popups = [{ id: 'ordinary-report', kind: 'popup', active: true, title: '普通报告', body: '正文', created_at: '', updated_at: '' }]
   session.banner = { id: 'service-banner', kind: 'banner', active: true, title: '服务通知', body: '通知内容', created_at: '', updated_at: '' }
   const view = mount()
-  expect(screen.getByRole('region', { name: copy.public.components_AnnouncementBanner_001 })).toHaveTextContent('服务通知')
+  expect(await screen.findByRole('region', { name: copy.public.components_AnnouncementBanner_001 })).toHaveTextContent('服务通知')
   expect(screen.queryByText('普通报告')).not.toBeInTheDocument()
   session.banner = null
   mocks.features.mockReturnValue({ status: 'ready', features: { ...DEFAULT_SITE_FEATURES, announcements: false }, retry: vi.fn() })
@@ -484,7 +484,7 @@ describe('V2 results-first workspace', () => {
     page.rerender(<MemoryRouter initialEntries={['/']}><V2Page /><RouteLocation /></MemoryRouter>)
     await screen.findByText(copy.v2.generationImport)
     await user.click(screen.getByRole('button', { name: copy.public.pages_LandingPage_001 }))
-    await user.upload(screen.getByLabelText(copy.v2.uploadMaa, { selector: 'input' }), new File([JSON.stringify(SAMPLE_OPERATORS)], 'operators.json', { type: 'application/json' }))
+    await user.upload(await screen.findByLabelText(copy.v2.uploadMaa, { selector: 'input' }), new File([JSON.stringify(SAMPLE_OPERATORS)], 'operators.json', { type: 'application/json' }))
     await waitFor(() => expect(session.persistWorkspacePatch).toHaveBeenCalledWith(expect.objectContaining({ operators: SAMPLE_OPERATORS, config: expect.objectContaining({ layout: DEMO_CONFIG.layout }) })))
     page.rerender(<MemoryRouter initialEntries={['/']}><V2Page /><RouteLocation /></MemoryRouter>)
     await screen.findByText(copy.v2.firstSchedule.configTitle, {}, { timeout: 5_000 })
@@ -640,7 +640,7 @@ describe('V2 results-first workspace', () => {
     const dialog = within(await screen.findByRole('dialog'))
     expect(dialog.getByText(copy.workspace.config_sample, { exact: true })).toBeInTheDocument()
     expect(dialog.queryByText(copy.common.components_ConfigEditor_023)).not.toBeInTheDocument()
-    expect(dialog.getByRole('tab', { name: copy.v2.configEditor.common })).toHaveAttribute('aria-selected', 'true')
+    expect(await dialog.findByRole('tab', { name: copy.v2.configEditor.common })).toHaveAttribute('aria-selected', 'true')
     expect(dialog.getByRole('button', { name: '243 均衡' })).toBeInTheDocument()
     expect(dialog.queryByRole('switch', { name: '无人机' })).not.toBeInTheDocument()
     await user.click(dialog.getByRole('tab', { name: copy.v2.configEditor.strategy }))
@@ -1649,6 +1649,19 @@ describe('V2 results-first workspace', () => {
     expect(screen.getByTestId('route-location')).toHaveTextContent('?section=generation')
     expect(screen.queryByRole('heading', { name: copy.auth.pageTitle })).not.toBeInTheDocument()
     expect(mocks.workflow).not.toHaveBeenCalled()
+  })
+
+  it('loads the result only after leaving help for the overview', async () => {
+    const workflow = connect()
+    const user = userEvent.setup()
+    mount('/v2?section=help')
+    await screen.findByRole('searchbox', { name: copy.public.faq_search_label })
+    expect(workflow.handleViewHistory).not.toHaveBeenCalled()
+    expect(screen.queryByText(copy.v2.ownSource)).not.toBeInTheDocument()
+    const navigation = screen.getByRole('navigation', { name: copy.v2.navigation })
+    await user.click(within(navigation).getByRole('link', { name: sectionLabels.overview }))
+    await waitFor(() => expect(workflow.handleViewHistory).toHaveBeenCalledOnce())
+    expect(screen.getByText(copy.v2.ownSource)).toBeInTheDocument()
   })
 
   it('opens an existing personal result automatically but submits no new calculation on entry', async () => {

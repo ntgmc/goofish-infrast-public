@@ -6,7 +6,7 @@ import { projectOptimizeResultForCapabilities } from '../../src/lib/optimize-res
 import { WORKSPACE_ASSISTANT_FEATURES, type ModelFeature } from '../../src/lib/site-features'
 import { aiGenerationContext, hashAiInput } from '../ai-prompts'
 import { requireFeatureAccess, requireSiteFeatures } from '../feature-gate'
-import { buildScheduleExplanationSummary, generateAiText } from '../schedule-explanation'
+import { buildCurrentScheduleExplanationSummary, generateAiText } from '../schedule-explanation'
 import { getScheduleExplanationConfig } from '../storage/ai-settings-store'
 import { readScheduleExplanation, reserveScheduleExplanation, settleScheduleExplanation, AiPromptTrialConflictError } from '../storage/schedule-explanation-store'
 import { findAiPromptTrial, readAiPromptTrial } from '../storage/ai-prompt-trial-store'
@@ -114,7 +114,7 @@ async function prepareSample(userId: string, sample: AiPromptSample) {
   }
   const result = projectOptimizeResultForCapabilities(parseOptimizeResult(stored.result), authorization.subject,
     Boolean(stored.job_id) && await hasTrainingDiagnosisEntitlement(stored.job_id!))
-  return { config, resultId: stored.id, content: JSON.stringify(buildScheduleExplanationSummary(result)) }
+  return { config, resultId: stored.id, content: JSON.stringify(await buildCurrentScheduleExplanationSummary(result, profile)) }
 }
 
 async function readTrial(userId: string, requestId: string): Promise<Response> {

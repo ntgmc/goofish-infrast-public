@@ -6,13 +6,25 @@ import type { ResponseUsage } from 'openai/resources/responses/responses'
 import { readServerSentEvents } from '../src/lib/server-sent-events'
 import { calculateProductionSanity } from '../src/lib/production-sanity'
 import { getUpgradePaybackDays } from '../src/lib/upgrade-suggestion-roi'
+import { isUpgradeSuggestionCompleted } from '../src/lib/upgrade-suggestion-completion'
 import type { OptimizeResult } from '../src/lib/types'
 import type { ScheduleExplanationConfig } from './storage/ai-settings-store'
 import { accountAiUsage, normalizeAiUsage } from './ai-usage-accounting'
 import { getAiPrompt } from './ai-prompts'
 import type { AiGenerationResult } from '../src/lib/ai-usage'
+import { getProfileWorkspace, type UserGameAccountRecord } from './storage/user-store'
+import { attachTrainingCostsToUpgradeSuggestions } from './handlers/training-cost'
 
-export const SCHEDULE_EXPLANATION_VERSION = 'schedule-explanation-v2'
+export const SCHEDULE_EXPLANATION_VERSION = 'schedule-explanation-v3'
+
+export async function buildCurrentScheduleExplanationSummary(result: OptimizeResult, profile: UserGameAccountRecord) {
+  if (!result.upgrade_suggestions?.length) return buildScheduleExplanationSummary(result)
+  const workspace = await getProfileWorkspace(profile.id)
+  const suggestions = await attachTrainingCostsToUpgradeSuggestions({
+    suggestions: result.upgrade_suggestions.slice(0, 3), operators: workspace?.operators ?? [], profile,
+  })
+  return buildScheduleExplanationSummary({ ...result, upgrade_suggestions: suggestions.filter((suggestion) => !isUpgradeSuggestionCompleted(suggestion)) })
+}
 
 export function buildScheduleExplanationSummary(result: OptimizeResult) {
   const daily = result.daily_production

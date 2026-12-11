@@ -5,7 +5,7 @@ import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { OptimizeResult } from '../../../lib/types'
 import { ResultErrorBoundary, UpgradeSuggestionStatusNotice } from './ResultSection'
-import ResultPanel from '../../../components/ResultPanel'
+import ManualScheduleEditor from '../../../components/result-panel/ManualScheduleEditor'
 import { copy } from '../../../copy'
 import { disableDebugMode, enableDebugMode, getDebugDiagnosticsSnapshot } from '../../../lib/debug-diagnostics'
 
@@ -59,9 +59,9 @@ describe('UpgradeSuggestionStatusNotice', () => {
 
 describe('ResultSection compatibility fallback', () => {
   it.each([
-    'Failed to fetch dynamically imported module: /assets/ResultPanel.js',
+    'Failed to fetch dynamically imported module: /assets/ManualScheduleEditor.js',
     'Importing a module script failed.',
-    'Unable to preload CSS for /assets/ResultPanel.css',
+    'Unable to preload CSS for /assets/ManualScheduleEditor.css',
   ])('offers reload instead of blaming result data when lazy loading fails: %s', async (message) => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined)
     const FailedPanel = lazy(() => Promise.reject(new TypeError(message)))
@@ -102,7 +102,7 @@ describe('ResultSection compatibility fallback', () => {
 
     render(
       <ResultErrorBoundary resetKey="history-invalid" diagnosticDownloadBusy={false} onDownloadDiagnostic={onDownloadFullResult}>
-        <ResultPanel result={invalidResult} operators={[]} />
+        <ManualScheduleEditor source={invalidResult} profileId="history-invalid" operators={[]} />
       </ResultErrorBoundary>,
     )
 

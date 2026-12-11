@@ -1,12 +1,12 @@
 import { copy } from '../../copy/index'
-import { buildBoardRoomGroups, buildBoardSlots } from './ResultBoard'
+import { buildBoardRoomGroups, buildBoardSlots } from './board-layout'
 import { buildBoardV2Rooms } from './ResultBoardV2'
 import { formatCompactNumber, type PreparedResult } from './formatters'
-import { ROOM_LABELS } from './labels'
+import { ROOM_LABELS, RECOVERY_SUPPORT_ICON_SRC } from './labels'
 import type { PreparedPlan, RoomRow } from './types'
 import { isDroneTarget } from './DroneMarker'
 import { getProductIconSrc } from '../ProductIcon'
-import { operatorProfession, RECOVERY_SUPPORT_ICON_SRC } from './building-skills'
+import { operatorProfession } from './building-skills'
 
 type ImageOptions = {
   prepared: PreparedResult;

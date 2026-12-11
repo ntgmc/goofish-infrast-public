@@ -71,116 +71,41 @@ export const dashboardCopy = {
   // src/pages/tool/dashboard/AnnouncementsSection.tsx
   pages_tool_dashboard_AnnouncementsSection_002: "暂时无法更新阅读状态，请稍后重试。",
   // src/pages/tool/dashboard/AnnouncementsSection.tsx
-  pages_tool_dashboard_AnnouncementsSection_003: "可以在公告列表中回看近期通知。",
   // src/pages/tool/dashboard/AnnouncementsSection.tsx
   pages_tool_dashboard_AnnouncementsSection_004: "正在标记...",
   // src/pages/tool/dashboard/AnnouncementsSection.tsx
   pages_tool_dashboard_AnnouncementsSection_005: "全部设为已读",
   // src/pages/tool/dashboard/AnnouncementsSection.tsx
-  pages_tool_dashboard_AnnouncementsSection_006: "正在加载公告...",
   // src/pages/tool/dashboard/AnnouncementsSection.tsx
   pages_tool_dashboard_AnnouncementsSection_007: "暂时没有新的公告。",
   // src/pages/tool/dashboard/AnnouncementsSection.tsx
   pages_tool_dashboard_AnnouncementsSection_008: "未读",
   // src/pages/tool/dashboard/AnnouncementsSection.tsx
-  pages_tool_dashboard_AnnouncementsSection_009: "更新 ",
   // src/pages/tool/dashboard/AnnouncementsSection.tsx
   pages_tool_dashboard_AnnouncementsSection_010: "标记中...",
   // src/pages/tool/dashboard/AnnouncementsSection.tsx
   pages_tool_dashboard_AnnouncementsSection_011: "标为已读",
   // src/pages/tool/dashboard/InvitationsSection.tsx
-  pages_tool_dashboard_InvitationsSection_001: "暂时无法生成邀请链接，请稍后重试。",
   // src/pages/tool/dashboard/InvitationsSection.tsx
-  pages_tool_dashboard_InvitationsSection_002: "邀请链接已生成，可以分享给好友了。",
   // src/pages/tool/dashboard/InvitationsSection.tsx
-  pages_tool_dashboard_InvitationsSection_003: "已复制。",
   // src/pages/tool/dashboard/InvitationsSection.tsx
-  pages_tool_dashboard_InvitationsSection_004: "复制失败，请手动选中内容后复制。",
   // src/pages/tool/dashboard/InvitationsSection.tsx
-  pages_tool_dashboard_InvitationsSection_005: "正在加载邀请信息...",
   // src/pages/tool/dashboard/InvitationsSection.tsx
-  pages_tool_dashboard_InvitationsSection_006: "邀请有礼",
   // src/pages/tool/dashboard/InvitationsSection.tsx
-  pages_tool_dashboard_InvitationsSection_007: "邀请好友绑定森空岛，领取活动奖励",
   // src/pages/tool/dashboard/InvitationsSection.tsx
-  pages_tool_dashboard_InvitationsSection_013: "先兑换 CDK，或绑定森空岛并激活免费档案，即可生成邀请链接。",
   // src/pages/tool/dashboard/InvitationsSection.tsx
-  pages_tool_dashboard_InvitationsSection_014: "邀请码",
   // src/pages/tool/dashboard/InvitationsSection.tsx
-  pages_tool_dashboard_InvitationsSection_015: "邀请码",
   // src/pages/tool/dashboard/InvitationsSection.tsx
-  pages_tool_dashboard_InvitationsSection_016: "邀请链接",
   // src/pages/tool/dashboard/InvitationsSection.tsx
-  pages_tool_dashboard_InvitationsSection_017: "邀请链接",
   // src/pages/tool/dashboard/InvitationsSection.tsx
-  pages_tool_dashboard_InvitationsSection_018: "正在生成...",
   // src/pages/tool/dashboard/InvitationsSection.tsx
-  pages_tool_dashboard_InvitationsSection_019: "生成邀请链接",
   // src/pages/tool/dashboard/InvitationsSection.tsx
-  pages_tool_dashboard_InvitationsSection_020: "邀请概况",
   // src/pages/tool/dashboard/InvitationsSection.tsx
-  pages_tool_dashboard_InvitationsSection_021: "已注册好友",
   // src/pages/tool/dashboard/InvitationsSection.tsx
-  pages_tool_dashboard_InvitationsSection_022: "已完成邀请",
   // src/pages/tool/dashboard/InvitationsSection.tsx
-  pages_tool_dashboard_InvitationsSection_035: "复制",
-  pages_tool_dashboard_InvitationsSection_039: "双方可获得的奖励",
-  pages_tool_dashboard_InvitationsSection_040: "好友注册时填写你的邀请码，并绑定森空岛成功激活有效档案后，邀请即完成，双方奖励会自动发放。你的奖励受每日名额限制。",
-  pages_tool_dashboard_InvitationsSection_041: "邀请活动暂时暂停。已经完成的邀请会在活动恢复后自动发放奖励。",
-  pages_tool_dashboard_InvitationsSection_042: "邀请成功后，你可获得",
-  pages_tool_dashboard_InvitationsSection_043: "邀请成功后，好友可获得",
-  pages_tool_dashboard_InvitationsSection_044: "本次活动暂无奖励。",
-  pages_tool_dashboard_InvitationsSection_045: "永久有效",
-  pages_tool_dashboard_InvitationsSection_046: "领取后 ",
-  pages_tool_dashboard_InvitationsSection_047: " 天内有效",
-  pages_tool_dashboard_InvitationsSection_048: "该奖励暂时无法发放",
-  pages_tool_dashboard_InvitationsSection_049: "已发奖邀请",
-  pages_tool_dashboard_InvitationsSection_050: "今日奖励名额",
-  pages_tool_dashboard_InvitationsSection_051: "今天还可获得 ",
-  pages_tool_dashboard_InvitationsSection_052: " 次邀请奖励，名额重置时间：",
-  pages_tool_dashboard_InvitationsSection_053: "今天你的奖励名额已用完。好友仍可正常获得奖励，但今天后续完成的邀请不会再为你发放奖励。",
-  pages_tool_dashboard_InvitationsSection_054: "好友邀请记录",
-  pages_tool_dashboard_InvitationsSection_055: "暂无邀请记录。分享链接后，可查看好友注册、绑定和奖励进度。",
-  pages_tool_dashboard_InvitationsSection_056: "受邀好友",
-  pages_tool_dashboard_InvitationsSection_057: "注册时间",
-  pages_tool_dashboard_InvitationsSection_058: "邀请完成时间",
-  pages_tool_dashboard_InvitationsSection_059: "邀请状态",
-  pages_tool_dashboard_InvitationsSection_060: "我的奖励",
-  pages_tool_dashboard_InvitationsSection_061: "等待好友绑定森空岛",
-  pages_tool_dashboard_InvitationsSection_062: "等待发放奖励",
-  pages_tool_dashboard_InvitationsSection_063: "邀请已完成",
-  pages_tool_dashboard_InvitationsSection_064: "等待好友绑定森空岛",
-  pages_tool_dashboard_InvitationsSection_065: "活动恢复后自动发放",
-  pages_tool_dashboard_InvitationsSection_066: "正在发放",
-  pages_tool_dashboard_InvitationsSection_067: "奖励已发放",
-  pages_tool_dashboard_InvitationsSection_068: "今日奖励名额已满",
-  pages_tool_dashboard_InvitationsSection_069: "你当前无法获得奖励",
-  pages_tool_dashboard_InvitationsSection_070: "本次活动未设置你的奖励",
-  pages_tool_dashboard_InvitationsSection_072: "查看更多邀请",
-  pages_tool_dashboard_InvitationsSection_073: "正在加载...",
-  pages_tool_dashboard_InvitationsSection_074: "暂时无法加载邀请记录，请稍后重试。",
-  pages_tool_dashboard_InvitationsSection_075: "尚未完成",
-  pages_tool_dashboard_InvitationsSection_076: "礼包版本 ",
-  pages_tool_dashboard_InvitationsSection_077: "奖励发放后，可前往背包查看数量、有效期和使用方式。",
-  pages_tool_dashboard_InvitationsSection_078: "更换邀请码后，当前邀请码和邀请链接会立即失效，历史邀请记录不受影响。确定更换吗？",
-  pages_tool_dashboard_InvitationsSection_079: "暂时无法更新邀请码，请稍后重试。",
-  pages_tool_dashboard_InvitationsSection_080: "邀请码已暂停，当前邀请链接暂时无法使用。",
-  pages_tool_dashboard_InvitationsSection_081: "邀请码已恢复，可以继续分享。",
-  pages_tool_dashboard_InvitationsSection_082: "邀请码已更换，请分享新的邀请链接。",
-  pages_tool_dashboard_InvitationsSection_083: "正在刷新...",
-  pages_tool_dashboard_InvitationsSection_084: "刷新邀请信息",
-  pages_tool_dashboard_InvitationsSection_085: "邀请码已暂停，当前邀请链接暂时无法注册。",
-  pages_tool_dashboard_InvitationsSection_086: "恢复邀请码",
-  pages_tool_dashboard_InvitationsSection_087: "暂停邀请码",
-  pages_tool_dashboard_InvitationsSection_088: "更换邀请码",
-  pages_tool_dashboard_InvitationsSection_089: "奖励发放遇到问题",
-  pages_tool_dashboard_InvitationsSection_090: "发放失败，系统将自动重试",
-  pages_tool_dashboard_InvitationsSection_091: "多次发放失败，请联系客服",
-  pages_tool_dashboard_InvitationsSection_092: "（上海时间）",
   // src/pages/tool/dashboard/ProfilesSection.tsx
   pages_tool_dashboard_ProfilesSection_001: "还没有添加游戏账号",
   // src/pages/tool/dashboard/ProfilesSection.tsx
-  pages_tool_dashboard_ProfilesSection_002: "点击“添加账号”，通过森空岛领取免费档案，或使用 CDK 创建正式档案。",
   // src/pages/tool/dashboard/ProfilesSection.tsx
   pages_tool_dashboard_ProfilesSection_003: "账号 ",
   // src/pages/tool/dashboard/ProfilesSection.tsx
@@ -192,11 +117,8 @@ export const dashboardCopy = {
   // src/pages/tool/dashboard/ProfilesSection.tsx
   pages_tool_dashboard_ProfilesSection_007: "暂无备注",
   // src/pages/tool/dashboard/ProfilesSection.tsx
-  pages_tool_dashboard_ProfilesSection_008: " 名干员 · 数据更新于 ",
   // src/pages/tool/dashboard/ProfilesSection.tsx
-  pages_tool_dashboard_ProfilesSection_009: "正在准备...",
   // src/pages/tool/dashboard/ProfilesSection.tsx
-  pages_tool_dashboard_ProfilesSection_010: "打开账号并准备数据",
   // src/pages/tool/dashboard/ProfilesSection.tsx
   pages_tool_dashboard_ProfilesSection_011: "修改名称和备注",
   // src/pages/tool/dashboard/ProfilesSection.tsx
@@ -204,41 +126,29 @@ export const dashboardCopy = {
   // src/pages/tool/dashboard/ProfilesSection.tsx
   pages_tool_dashboard_ProfilesSection_013: "档案备注",
   // src/pages/tool/dashboard/ProfilesSection.tsx
-  pages_tool_dashboard_ProfilesSection_014: "给这个账号写点备注",
   // src/pages/tool/dashboard/ProfilesSection.tsx
   pages_tool_dashboard_ProfilesSection_015: "保存",
   // src/pages/tool/dashboard/ProfilesSection.tsx
-  pages_tool_dashboard_ProfilesSection_016: (endsAt: string) => `高级版体验已生效，有效至 ${endsAt}；到期后恢复免费预览权限。`,
   // src/pages/tool/dashboard/ProfilesSection.tsx
-  pages_tool_dashboard_ProfilesSection_017: (expiresAt: string) => `档案有效期至 ${expiresAt}`,
   // src/pages/tool/dashboard/RedeemSection.tsx
   pages_tool_dashboard_RedeemSection_001: "暂时无法兑换 CDK，请检查输入或稍后重试。",
   // src/pages/tool/dashboard/RedeemSection.tsx
   pages_tool_dashboard_RedeemSection_002: "添加游戏账号",
   // src/pages/tool/dashboard/RedeemSection.tsx
-  pages_tool_dashboard_RedeemSection_003: "使用 CDK 可创建正式档案；没有 CDK 时，也可以通过森空岛确认游戏 UID 后领取免费档案。",
   // src/pages/tool/dashboard/RedeemSection.tsx
-  pages_tool_dashboard_RedeemSection_004: "添加账号方式",
   // src/pages/tool/dashboard/RedeemSection.tsx
-  pages_tool_dashboard_RedeemSection_005: "使用 CDK",
   // src/pages/tool/dashboard/RedeemSection.tsx
-  pages_tool_dashboard_RedeemSection_006: "免费个人排班",
   // src/pages/tool/dashboard/RedeemSection.tsx
-  pages_tool_dashboard_RedeemSection_007: "免费生成游戏内轮换排班并保存图片。MAA 导出、完整计算数据和高级分析需要高级版权益。",
   // src/pages/tool/dashboard/RedeemSection.tsx
   pages_tool_dashboard_RedeemSection_008: "档案名称",
   // src/pages/tool/dashboard/RedeemSection.tsx
-  pages_tool_dashboard_RedeemSection_009: "例如：免费排班",
   // src/pages/tool/dashboard/RedeemSection.tsx
-  pages_tool_dashboard_RedeemSection_010: "例如：主账号",
   // src/pages/tool/dashboard/RedeemSection.tsx
   pages_tool_dashboard_RedeemSection_011: "备注",
   // src/pages/tool/dashboard/RedeemSection.tsx
   pages_tool_dashboard_RedeemSection_012: "可填写账号用途、区服或其他备注",
   // src/pages/tool/dashboard/RedeemSection.tsx
-  pages_tool_dashboard_RedeemSection_013: "正在添加账号...",
   // src/pages/tool/dashboard/RedeemSection.tsx
-  pages_tool_dashboard_RedeemSection_014: "通过森空岛领取免费个人排班",
   // src/pages/tool/dashboard/RedeemSection.tsx
   pages_tool_dashboard_RedeemSection_015: "兑换 CDK",
   // src/pages/tool/dashboard/SettingsSection.tsx
@@ -297,40 +207,6 @@ export const dashboardCopy = {
   // src/pages/tool/dashboard/ToolsSection.tsx
   pages_tool_dashboard_ToolsSection_001: "仓库价值分析",
   // src/pages/tool/dashboard/ToolsSection.tsx
-  pages_tool_dashboard_ToolsSection_002: "导入 MAA 仓库 JSON 或森空岛库存，估算材料的等效理智价值并下载结果图片。",
   // src/pages/tool/AccountDashboard.tsx
-  pages_tool_AccountDashboard_tour_001: "查看使用引导",
-  pages_tool_AccountDashboard_tour_002: "管理游戏账号",
-  pages_tool_AccountDashboard_tour_003: "查看正式档案和免费档案，选择账号后即可准备干员与基建数据。",
-  pages_tool_AccountDashboard_tour_004: "使用工具",
-  pages_tool_AccountDashboard_tour_005: "手动安排基建、规划干员培养，或分析仓库价值。",
-  pages_tool_AccountDashboard_tour_006: "添加游戏账号",
-  pages_tool_AccountDashboard_tour_007: "使用 CDK 创建正式档案；没有 CDK 时，也可以通过森空岛领取免费个人排班。",
-  pages_tool_AccountDashboard_tour_008: "邀请奖励",
-  pages_tool_AccountDashboard_tour_009: "查看邀请链接、好友绑定森空岛后的邀请进度，以及双方可获得的道具奖励。",
-  pages_tool_AccountDashboard_tour_010: "公告与设置",
-  pages_tool_AccountDashboard_tour_011: "在公告中查看服务变化，在设置中管理密码、森空岛授权和个人数据。",
   // src/pages/tool/dashboard/RedeemSection.tsx
-  pages_tool_dashboard_RedeemSection_tour_001: "选择添加账号的方式",
-  pages_tool_dashboard_RedeemSection_tour_002: "用 CDK 创建正式档案，或通过森空岛确认游戏 UID 后领取免费个人排班。各类档案的导出和高级功能请查看价格与权益。",
-  pages_tool_dashboard_RedeemSection_tour_003: "兑换 CDK",
-  pages_tool_dashboard_RedeemSection_tour_004: "输入未使用的 CDK，可以同时填写档案名称和备注。兑换成功后会创建正式游戏档案。",
-  pages_tool_dashboard_RedeemSection_tour_005: "领取免费个人排班",
-  pages_tool_dashboard_RedeemSection_tour_006: "点击领取，完成森空岛授权并确认游戏 UID 后，即可创建免费档案。",
-  // src/pages/tool/ProfileUpgradePrompt.tsx
-  pages_tool_ProfileUpgradePrompt_001: "背包中有档案升级道具",
-  // src/pages/tool/ProfileUpgradePrompt.tsx
-  pages_tool_ProfileUpgradePrompt_002: "背包中有一张限时 CDK，请前往背包查看有效期和当前可用状态。",
-  // src/pages/tool/ProfileUpgradePrompt.tsx
-  pages_tool_ProfileUpgradePrompt_003: "背包中有多种档案升级道具，请前往背包查看用途和有效期。",
-  // src/pages/tool/ProfileUpgradePrompt.tsx
-  pages_tool_ProfileUpgradePrompt_004: "当前免费档案可以使用终身版兑换 CDK，升级为长期高级档案。",
-  // src/pages/tool/ProfileUpgradePrompt.tsx
-  pages_tool_ProfileUpgradePrompt_005: "到背包查看可用道具。档案升级成功后才会消耗道具。",
-  // src/pages/tool/ProfileUpgradePrompt.tsx
-  pages_tool_ProfileUpgradePrompt_006: "不再提示",
-  // src/pages/tool/ProfileUpgradePrompt.tsx
-  pages_tool_ProfileUpgradePrompt_007: "暂时关闭",
-  // src/pages/tool/ProfileUpgradePrompt.tsx
-  pages_tool_ProfileUpgradePrompt_008: "前往背包查看",
 } as const

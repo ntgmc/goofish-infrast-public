@@ -324,45 +324,6 @@ body {
     background: var(--theme-surface-0);
   }
 
-  .tool-nav-link {
-    position: relative;
-    min-height: 44px;
-    border: 1px solid transparent;
-    border-radius: 0.5rem;
-    color: var(--theme-ink-secondary);
-    isolation: isolate;
-    overflow: hidden;
-    white-space: nowrap;
-    transition: background-color var(--motion-instant) ease-out, border-color var(--motion-instant) ease-out, color var(--motion-instant) ease-out;
-  }
-
-  .tool-nav-link:hover {
-    background: var(--theme-surface-2);
-    color: var(--theme-ink-primary);
-  }
-
-  .tool-nav-link:active {
-    background: var(--theme-surface-3);
-    color: var(--theme-ink-primary);
-  }
-
-  .tool-nav-link[aria-current="page"] {
-    border-color: var(--color-selected-border);
-    background: var(--color-selected-bg);
-    color: var(--color-selected-ink);
-  }
-
-  .tool-nav-link[aria-current="page"]::before {
-    position: absolute;
-    top: 10px;
-    bottom: 10px;
-    left: -1px;
-    width: 2px;
-    border-radius: 999px;
-    background: var(--color-selected-ink);
-    content: "";
-  }
-
   .tool-panel {
     border: 1px solid var(--border);
     border-radius: var(--radius-card);
@@ -828,11 +789,6 @@ dialog[open] > * {
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
-
-.config-validation-toast {
-  animation: config-validation-toast 180ms ease-out both;
-  transform-origin: top right;
-}
 
 .admin-toast {
   animation: config-validation-toast 180ms ease-out both;

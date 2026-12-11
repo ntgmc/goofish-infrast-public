@@ -1,5 +1,5 @@
 import { hasDatabaseUrl, query } from './postgres'
-import { ensureDatabaseSchema } from './schema'
+import { ensureDatabaseSchema as ensureSchema } from './schema'
 
 const MIGRATED_V1_VALUATION_VERSION = 'depot-v2:migrated:v1'
 
@@ -41,7 +41,6 @@ export interface DepotValueSampleStore {
   getDistribution: (totalEquivalentSanity: number, valuationVersion: string) => Promise<DepotValueSampleDistribution>
 }
 
-let schemaReady: Promise<void> | null = null
 
 export function getDepotValueSampleStore(): DepotValueSampleStore | null {
   const testingStore = getTestingDepotValueSampleStore()
@@ -158,12 +157,4 @@ function getTestingDepotValueSampleStore(): DepotValueSampleStore | null {
     (globalThis as unknown as { __maaDepotValueSampleStoreForTesting?: DepotValueSampleStore })
       .__maaDepotValueSampleStoreForTesting ?? null
   )
-}
-
-function ensureSchema(): Promise<void> {
-  schemaReady ??= ensureDatabaseSchema().catch((error) => {
-    schemaReady = null
-    throw error
-  })
-  return schemaReady
 }

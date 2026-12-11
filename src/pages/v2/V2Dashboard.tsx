@@ -18,7 +18,6 @@ import { hasCapability, isProfileExpired } from '../../lib/product-catalog'
 import { FIRST_SCHEDULE_INTENT_KEY } from '../../lib/first-schedule'
 import { canonicalJson } from '../../lib/crypto'
 import { NotificationBell } from '../../components/NotificationCenter'
-import AnnouncementBanner from '../../components/AnnouncementBanner'
 import AnnouncementPopup from '../../components/AnnouncementPopup'
 import { LockedCapabilityPreview, UpgradeSuggestionStatusNotice } from '../tool/optimize/ResultSection'
 import WorkspaceSections, { type V2Workflow } from './WorkspaceSections'
@@ -50,6 +49,7 @@ import { SAMPLE_OPERATORS } from './sample-result'
 
 const text = copy.v2
 type View = 'schedule' | 'analysis' | 'manual' | 'training'
+const AnnouncementBanner = lazy(() => import('../../components/AnnouncementBanner'))
 const ManualScheduleEditor = lazy(() => import('../../components/result-panel/ManualScheduleEditor'))
 const ReadOnlyScheduleBoard = lazy(() => import('../../components/result-panel/ResultBoardV2'))
 const UpgradeSuggestions = lazy(() => import('../../components/UpgradeSuggestions'))
@@ -90,6 +90,9 @@ export default function V2Dashboard({ session, workflow, taskCenterAction, gener
   const { hash, pathname } = useLocation()
   const navigate = useNavigate()
   const section = v2Section(params, hash, pathname)
+  const banner = session.banner ?? (features.announcements && section !== 'announcements' ? session.popups?.find((item) => item.active) ?? null : null)
+  const [overviewOpened, setOverviewOpened] = useState(section === 'overview')
+  if (section === 'overview' && !overviewOpened) setOverviewOpened(true)
   const reportedPage = useRef<string | null>(null)
   useEffect(() => {
     const report = () => {
@@ -353,11 +356,11 @@ export default function V2Dashboard({ session, workflow, taskCenterAction, gener
           {navigationError && <p className="v2-feedback v2-feedback-error" role="alert">{navigationError}<button type="button" onClick={() => { session.retryConfigSave(); setNavigationError(null) }}>{text.loginRetry}</button></p>}
           {session.user && session.activeProfile && features.profiles && <ProfileExpiryBanner userId={session.user.id} profile={session.activeProfile}
             onRenew={() => void openProfile(session.activeProfile!, 'add-account', session.activeProfile!.kind === 'cdk' ? 'renew' : 'upgrade')} />}
-          <AnnouncementBanner announcement={session.banner ?? (features.announcements && section !== 'announcements' ? session.popups?.find((item) => item.active) ?? null : null)} />
+          {banner?.active && <Suspense fallback={null}><AnnouncementBanner announcement={banner} /></Suspense>}
           <V2PageTransition motionKey={section} className="v2-page-transition">{(displayedSection) => <>
           <WorkspaceSections section={displayedSection} session={guardedSession} workflow={workflow} generationProgress={generationProgress} onAccountAdded={accountAdded} onToolDirtyChange={setToolDirty} onOpenProfile={(profile) => openProfile(profile, section === 'skland' ? 'skland' : section === 'manual-tool' ? 'manual-tool' : 'overview')} onUpgradeProfile={(profile) => openProfile(profile, 'add-account')} onNavigate={navigateSection} onConfig={() => openPanel('config')} onOperators={() => openPanel('operators')} generationDisabledReason={generationDisabledReason}
             firstSchedule={firstSchedule} configConfirmed={configConfirmed} />
-          <div hidden={displayedSection !== 'overview'}>
+          {overviewOpened && <div hidden={displayedSection !== 'overview'}>
           <div className="v2-page-title v2-overview-heading">
             <div className="v2-overview-title"><h1>{sample ? text.exampleSchedule : text.title}</h1><span className="v2-ready-tag">{sample ? text.sampleSource : SCHEDULE_MODE_LABELS[resultMode]}</span>
               {!sample && <span className="sr-only">{text.ownSource}</span>}
@@ -440,7 +443,7 @@ export default function V2Dashboard({ session, workflow, taskCenterAction, gener
           {!sample && session.user && session.activeProfile && previousResult && <ResultChanges key={`${arrivalKey}:${previousResult.id}`} userId={session.user.id} profileId={session.activeProfile.id} result={result} previous={previousResult} />}
           </div>
           <div className="v2-sample-notice"><span className="v2-notice-icon"><Sparkles size={16} /></span><p>{text.estimateNotice}</p>{sample && signedIn && <button type="button" onClick={() => openPanel('account')}>{text.account}<ArrowRight size={14} /></button>}</div>
-          </div>
+          </div>}
           </>}</V2PageTransition>
           <footer className="v2-footer"><span>{text.brand}</span><nav>{(['pricing', 'status', 'support', 'terms', 'privacy', 'disclaimer'] as const).filter((entry) => v2SectionAvailable(entry, features)).map((entry) => <Link key={entry} to={v2Path(entry, session.activeProfile?.id)}>{sectionLabels[entry]}</Link>)}</nav></footer>
         </main>

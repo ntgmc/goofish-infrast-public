@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode, type CSSProperties } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { z } from 'zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -13,8 +13,9 @@ import { readScheduleExplanationResponse, scheduleExplanationStateSchema } from 
 import type { OptimizeResult } from '../../lib/types'
 import { useSiteFeatures } from '../../lib/site-feature-context'
 import { useAppReducedMotion } from '../../lib/motion-preference'
-import ExplanationMarkdown from './ExplanationMarkdown'
 import './schedule-explanation.css'
+
+const ExplanationMarkdown = lazy(() => import('./ExplanationMarkdown'))
 
 const text = copy.scheduleExplanation
 const TOOLBAR_MEDIA = '(max-width: 39.999rem)'
@@ -78,13 +79,13 @@ function PersonalExplanation({ userId, profileId, resultId, generationEnabled, p
     {grayFeatures?.includes('ai_schedule_explanation') && <p className="v2-explanation-note">{copy.features.rollout.badge}</p>}
     {pause && <p role="status" className="v2-explanation-status">{pause}</p>}
     {state?.explanation ? <>
-      <ExplanationMarkdown>{state.explanation.text}</ExplanationMarkdown>
+      <Suspense fallback={<p role="status" className="v2-explanation-status">{text.loading}</p>}><ExplanationMarkdown>{state.explanation.text}</ExplanationMarkdown></Suspense>
       <div className="v2-explanation-notes"><p>{text.saved} <time dateTime={state.explanation.created_at}>{new Date(state.explanation.created_at).toLocaleString('zh-CN')}</time></p><p>{text.savedBasis}</p><p>{text.estimate}</p></div>
     </> : <>
       {(query.isPending || pending || (reason && !pause)) && <p role="status" className="v2-explanation-status" data-writing={Boolean(pending) || undefined}>
         {pending && <span className="v2-explanation-ink-dots" aria-hidden="true"><i /><i /><i /></span>}
         {query.isPending ? text.loading : pending ? draft ? text.streaming : text.pending : reason ? text.reason[reason] : ''}</p>}
-      {draft && <ExplanationMarkdown revealed={revealed}>{draft}</ExplanationMarkdown>}
+      {draft && <Suspense fallback={<p role="status" className="v2-explanation-status">{text.loading}</p>}><ExplanationMarkdown revealed={revealed}>{draft}</ExplanationMarkdown></Suspense>}
       {!pending && <>
         <p className="v2-explanation-intro">{text.description}</p>
         {state && <div className="v2-explanation-controls">

@@ -1,9 +1,12 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { UserGameAccountRecord } from '../storage/user-store'
+import type { OptimizeResult } from '../../src/lib/types'
+import { buildCurrentScheduleExplanationSummary } from '../schedule-explanation'
 import { attachTrainingCostsToUpgradeSuggestions } from './training-cost'
 import { isUpgradeSuggestionCompleted } from '../../src/lib/upgrade-suggestion-completion'
 
-const mocks = vi.hoisted(() => ({ snapshot: vi.fn(), info: vi.fn(), character: vi.fn() }))
+const mocks = vi.hoisted(() => ({ snapshot: vi.fn(), info: vi.fn(), character: vi.fn(), workspace: vi.fn() }))
+vi.mock('../storage/user-store', () => ({ getProfileWorkspace: mocks.workspace }))
 vi.mock('../skland-snapshot', async (load) => ({ ...await load<typeof import('../skland-snapshot')>(), getSklandSnapshot: mocks.snapshot }))
 vi.mock('./skland-client', () => ({
   decryptSklandCredential: () => 'test',
@@ -22,6 +25,7 @@ const params = { profile, operators: [{ id: 'char_test', name: '测试干员', r
 
 beforeEach(() => {
   vi.clearAllMocks()
+  mocks.workspace.mockResolvedValue({ operators: params.operators })
   mocks.info.mockResolvedValue({ items: {} })
   mocks.character.mockResolvedValue({ evolvePhaseCost: [{ items: [] }] })
 })
@@ -39,6 +43,33 @@ it('reuses the current shared inventory and normalizes counts exactly as the bac
   expect(after.training_cost).toMatchObject({ status: 'available', missing: { cash: 0, exp: 0, materials: [], equivalent_sanity: 0 } })
   expect(mocks.snapshot).toHaveBeenLastCalledWith(profile, ['inventory'])
   expect(params.suggestions[0]).not.toHaveProperty('training_cost')
+})
+
+it('includes current cached inventory and payback in AI input when the saved report has no training costs', async () => {
+  const report = { author: 'test', title: '', description: '', buildingType: 243, plans: [], upgrade_suggestions: [{
+    ...params.suggestions[0], roi: { efficiency_gain: 1, daily_sanity_gain: 10, payback_days: null, payback_basis: 'missing_sanity' },
+  }] } as OptimizeResult
+  const previous = structuredClone(report)
+  mocks.snapshot.mockResolvedValue({ inventory: { data: { items: [
+    { id: '4001', count: 1_000_000 }, { id: '2004', count: 1_000_000 },
+  ], characters: [] } } })
+  const summary = await buildCurrentScheduleExplanationSummary(report, profile)
+  expect(summary.training[0]).toMatchObject({ costStatus: 'available', stockCoversTraining: true,
+    missingSanity: 0, materialGatheringPaybackDays: 0 })
+  expect(summary.training[0].totalCostSanity).toBeGreaterThan(0)
+  expect(summary.training[0].totalCostPaybackDays).toBeCloseTo(summary.training[0].totalCostSanity! / 10, 2)
+  expect(mocks.workspace).toHaveBeenCalledWith(profile.id)
+  expect(mocks.snapshot).toHaveBeenLastCalledWith(profile, ['inventory'])
+  expect(report).toEqual(previous)
+  expect(JSON.stringify(summary)).not.toMatch(/encrypted_cred|user_id|char_test/)
+  mocks.snapshot.mockResolvedValueOnce({ inventory: { data: { items: [],
+    characters: [{ id: 'char_test', evolvePhase: 1, level: 1 }],
+  } } })
+  expect((await buildCurrentScheduleExplanationSummary(report, profile)).training).toEqual([])
+  mocks.snapshot.mockRejectedValueOnce(new Error('库存过期'))
+  const unavailable = await buildCurrentScheduleExplanationSummary(report, profile)
+  expect(unavailable.training[0]).toMatchObject({ costStatus: 'unavailable', stockCoversTraining: null,
+    missingSanity: null, materialGatheringPaybackDays: null, totalCostPaybackDays: null })
 })
 
 it.each([1, 2])('recognizes refreshed elite %s as completing an old elite-one suggestion', async (elite) => {

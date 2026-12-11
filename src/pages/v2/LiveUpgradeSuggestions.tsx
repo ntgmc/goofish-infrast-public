@@ -5,6 +5,7 @@ import { copy } from '../../copy'
 import { useSklandSnapshot } from '../../hooks/useSklandSnapshot'
 import { apiJson } from '../../lib/api-client'
 import { projectsFromUpgradeSuggestion } from '../../lib/cultivation-project-import'
+import { SKLAND_FRESH_MS } from '../../lib/skland-snapshot'
 import { isUpgradeSuggestionCompleted } from '../../lib/upgrade-suggestion-completion'
 import type { UpgradeSuggestion, WorkspaceResultHistoryItem } from '../../lib/types'
 import { normalizeUpgradeSuggestions } from '../tool/optimize/workflow-utils'
@@ -25,6 +26,8 @@ export default function LiveUpgradeSuggestions({ suggestions, session, resultId 
   const query = useQuery({
     queryKey: ['user', session.user?.id, profile?.id ?? null, 'upgrade-training-costs', resultId, snapshot.data?.version],
     enabled,
+    staleTime: SKLAND_FRESH_MS,
+    gcTime: SKLAND_FRESH_MS,
     queryFn: ({ signal }) => apiJson<{ item: WorkspaceResultHistoryItem }>(
       `/api/user/results/${encodeURIComponent(resultId!)}?${new URLSearchParams({ profile_id: profile!.id, training_costs: 'latest' })}`,
       { signal, timeoutMs: 90_000, fallbackMessage: copy.optimize.upgradeInventoryFailed },

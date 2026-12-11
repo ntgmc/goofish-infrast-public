@@ -1,13 +1,14 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type SyntheticEvent } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type KeyboardEvent, type SyntheticEvent } from 'react'
 import { Link } from 'react-router'
-import ReactMarkdown from 'react-markdown'
 import { useQueryClient } from '@tanstack/react-query'
 import { updateUserAnnouncementQueries, useUserAnnouncementsQuery, type UserAnnouncementsResponse } from '../lib/announcement-query'
 import type { Announcement } from '../lib/types'
 import { apiJson, apiVoid, getApiErrorMessage } from '../lib/api-client'
 import { getAnnouncementReminderState, isAnnouncementRead, markAnnouncementRead } from '../lib/announcement-reminders'
-import AnnouncementMarkdown from './AnnouncementMarkdown'
 import { copy } from '../copy/index'
+
+const ReactMarkdown = lazy(() => import('react-markdown'))
+const AnnouncementMarkdown = lazy(() => import('./AnnouncementMarkdown'))
 
 const VISIT_SHOWN_KEY = 'maa-announcement-popup-shown'
 let visitShownWithoutStorage = false
@@ -162,10 +163,10 @@ export default function AnnouncementPopup({ announcements, userId, onUnreadCount
           </Link>
           <h2 ref={initialFocusRef} id="announcement-popup-title" tabIndex={-1} className="mt-2 break-words text-lg font-semibold text-ink-primary outline-none">{current.title}</h2>
         </div>
-        {summary && <p id="announcement-popup-summary" className="mt-3 line-clamp-2 shrink-0 text-sm leading-6 text-ink-secondary"><ReactMarkdown allowedElements={[]} unwrapDisallowed skipHtml>{summary}</ReactMarkdown></p>}
+        {summary && <p id="announcement-popup-summary" className="mt-3 line-clamp-2 shrink-0 text-sm leading-6 text-ink-secondary"><Suspense fallback={null}><ReactMarkdown allowedElements={[]} unwrapDisallowed skipHtml>{summary}</ReactMarkdown></Suspense></p>}
         <div ref={bodyRef} role="region" aria-labelledby="announcement-popup-title" tabIndex={0} className="mt-4 min-h-0 overflow-y-auto overscroll-contain border-y border-surface-3 py-3 focus-visible:outline-2 focus-visible:outline-brand-500">
           {error && <p className="tool-alert tool-alert--error mb-4" role="alert">{error}</p>}
-          <AnnouncementMarkdown id="announcement-popup-body" onInternalNavigate={dismiss}>{current.body}</AnnouncementMarkdown>
+          <Suspense fallback={<p role="status">{copy.features.loading}</p>}><AnnouncementMarkdown id="announcement-popup-body" onInternalNavigate={dismiss}>{current.body}</AnnouncementMarkdown></Suspense>
         </div>
         <div className="mt-4 grid shrink-0 grid-cols-2 gap-2">
           <button type="button" onClick={dismiss} className="tool-secondary-action whitespace-normal px-3">{copy.public.announcement_popup_later}</button>
