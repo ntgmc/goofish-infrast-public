@@ -136,7 +136,7 @@ describe('atomic password lifecycle', () => {
         license_order_hash: `pinyin-order-${index}`, operator_count: null, config_desc: null,
       })
       await saveUserProfile({
-        version: 1, id: randomUUID(), user_id: user.id, kind: 'cdk', cdk_key: null,
+        version: 1, id: `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`, user_id: user.id, kind: 'cdk', cdk_key: null,
         cdk_code_hash: null, cdk_order_hash: null, permission: 'advanced', status: 'active',
         display_name: name, note: '', created_at: user.created_at, updated_at: user.updated_at,
       })
@@ -146,7 +146,7 @@ describe('atomic password lifecycle', () => {
     expect(page.users.map((user) => user.id)).toEqual([users[0].id])
     expect((await listAdminUserAccountsPage({ page: 1, pageSize: 25, search: 'yinhuiyihao' })).users.map((user) => user.id)).toEqual([users[0].id])
     expect((await listAdminUserAccountsPage({ page: 1, pageSize: 25, search: '%' })).total).toBe(0)
-    expect(await listAdminUserAccountsPage({ page: 99, pageSize: 1, search: 'YH pinyin-0' })).toMatchObject({ total: 1, totalPages: 1, page: 1, users: [{ id: users[0].id }] })
+    expect(await listAdminUserAccountsPage({ page: 99, pageSize: 1, search: 'YH pinyin-0@example.test' })).toMatchObject({ total: 1, totalPages: 1, page: 1, users: [{ id: users[0].id }] })
     const cdkOptions = { page: 2, pageSize: 1, search: 'YH', status: 'all', permission: 'all', cdkType: 'all', risk: 'all', generated: 'all' } as const
     expect(await store.listAdminPage!(cdkOptions)).toMatchObject({ total: 2, totalPages: 2, page: 2, records: [{ order_note: '银灰一号' }] })
     expect(await store.listAdminPage!({ ...cdkOptions, search: 'yinhuiyihao' })).toMatchObject({ total: 1, records: [{ order_note: '银灰一号' }] })
