@@ -9,7 +9,6 @@ import { OPERATIONS_MEMBERS_SQL } from './operations-members-sql'
 import { USAGE_RETENTION_DAYS } from './usage-store'
 import { query, withTransaction } from './postgres'
 import { ensureDatabaseSchema as ensureSchema } from './schema'
-import { mergeDuplicateSklandProfiles } from './profile-merge-store'
 import {
   recordAdminOperationAuditInTransaction,
   type AdminOperationAuditInput,
@@ -789,7 +788,7 @@ export async function updateUserPasswordAtomically(
 }
 
 export async function listProfilesForUser(userId: string): Promise<UserGameAccountRecord[]> {
-  return mergeDuplicateSklandProfiles(userId, await listStoredProfilesForUser(userId))
+  return (await listStoredProfilesForUser(userId)).filter((profile) => !profile.merged_into_profile_id)
 }
 
 export async function listStoredProfilesForUser(userId: string): Promise<UserGameAccountRecord[]> {

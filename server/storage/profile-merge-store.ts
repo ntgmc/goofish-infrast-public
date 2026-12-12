@@ -34,7 +34,7 @@ export async function mergeDuplicateSklandProfiles(
   profiles: UserGameAccountRecord[],
 ): Promise<UserGameAccountRecord[]> {
   const pairs = mergePairs(profiles)
-  if (!pairs.length) return profiles.filter((profile) => !profile.merged_into_profile_id)
+  if (!pairs.length) return profiles
   return withTransaction(async (client) => {
     await client.query("select pg_advisory_xact_lock(hashtextextended('profile-merge-user:' || $1, 0))", [userId])
     const ids = [...new Set(pairs.flatMap(([source, target]) => [source.id, target.id]))].sort()

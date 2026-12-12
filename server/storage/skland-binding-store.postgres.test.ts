@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { mergeDuplicateSklandProfiles } from './profile-merge-store'
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { LicenseConfig } from '../../src/lib/types'
@@ -46,6 +47,10 @@ afterAll(async () => {
   if (container) await container.stop()
 })
 
+async function reconcile(userId: string) {
+  return mergeDuplicateSklandProfiles(userId, await listProfilesForUser(userId))
+}
+
 describe('Skland binding PostgreSQL invariants', () => {
   it('merges a preview into the CDK profile without losing data, capacity, claims or authorization', async () => {
     const user = await seedUser('profile-merge@example.test')
@@ -67,7 +72,10 @@ describe('Skland binding PostgreSQL invariants', () => {
         values ('merge-uid-hash', $1, $2, now(), $3::jsonb)`, [user.id, preview.id, JSON.stringify({ profile_id: preview.id })])
     })
 
-    const merged = await listProfilesForUser(user.id)
+    expect(await listProfilesForUser(user.id)).toHaveLength(2)
+    expect((await getProfileById(preview.id))?.merged_into_profile_id).toBeFalsy()
+    expect((await query('select 1 from optimization_result_history where profile_id = $1', [preview.id])).rowCount).toBe(2)
+    const merged = await reconcile(user.id)
     expect(merged.map((profile) => profile.id)).toEqual([cdk.id])
     expect(merged[0]).toMatchObject({ kind: 'cdk', permission: cdk.permission, cdk_key: cdk.cdk_key,
       cdk_code_hash: cdk.cdk_code_hash, expires_at: cdk.expires_at, merged_profile_ids: [preview.id] })
@@ -86,7 +94,7 @@ describe('Skland binding PostgreSQL invariants', () => {
     const balances = await query<{ entitlement_type: string; units: number }>('select entitlement_type, units from profile_entitlement_balances where profile_id = $1', [cdk.id])
     expect(balances.rows).toEqual(expect.arrayContaining([{ entitlement_type: 'plan_slots', units: 2 }, { entitlement_type: 'archive_slots', units: 3 }]))
 
-    await Promise.all([listProfilesForUser(user.id), listProfilesForUser(user.id)])
+    await Promise.all([reconcile(user.id), reconcile(user.id)])
     expect((await query('select 1 from optimization_result_history where profile_id = $1', [cdk.id])).rowCount).toBe(2)
     expect((await query("select 1 from entitlement_ledger where profile_id = $1 and reference_type = 'profile_merge'", [cdk.id])).rowCount).toBe(1)
     await grantItem({ userId: user.id, itemCode: 'plan_capacity_certificate', quantity: 1, expiry: { mode: 'never' },
@@ -114,7 +122,7 @@ describe('Skland binding PostgreSQL invariants', () => {
           values ($1, 'same-result-id', $1, $2, '{}', 1, 'generated')`, [profile.id, profile.created_at])
       }
     })
-    const profiles = await listProfilesForUser(user.id)
+    const profiles = await reconcile(user.id)
     expect(profiles).toHaveLength(1)
     expect(profiles[0].merged_profile_ids).toEqual(expect.arrayContaining([preview.id, another.id]))
     const workspace = await getProfileWorkspace(cdk.id)
@@ -138,7 +146,7 @@ describe('Skland binding PostgreSQL invariants', () => {
         })),
       }))
     })
-    expect(await listProfilesForUser(user.id)).toHaveLength(2)
+    expect(await reconcile(user.id)).toHaveLength(2)
     expect((await getProfileWorkspace(preview.id))?.saved_configs).toHaveLength(20)
     expect((await getProfileWorkspace(cdk.id))?.saved_configs).toHaveLength(1)
   })
@@ -150,9 +158,9 @@ describe('Skland binding PostgreSQL invariants', () => {
     const input = { id: randomUUID(), owner_key: `profile:${preview.id}`, profile_id: preview.id,
       priority: 60, source: 'free_preview', permission: 'growth', payload_json: {} }
     await store.createJob(input)
-    expect(await listProfilesForUser(user.id)).toHaveLength(2)
+    expect(await reconcile(user.id)).toHaveLength(2)
     await query("update optimize_jobs set status = 'succeeded' where id = $1", [input.id])
-    const results = await Promise.all([listProfilesForUser(user.id), listProfilesForUser(user.id)])
+    const results = await Promise.all([reconcile(user.id), reconcile(user.id)])
     expect(results.map((profiles) => profiles.map((profile) => profile.id))).toEqual([[cdk.id], [cdk.id]])
     await expect(store.admitJob({ ...input, id: randomUUID(), idempotency_key: randomUUID(), request_hash: 'stale' }))
       .rejects.toMatchObject({ code: 'profile_merged', status: 409 })
@@ -176,7 +184,7 @@ describe('Skland binding PostgreSQL invariants', () => {
       await saveProfileInTransaction(client, preview)
       await saveProfileInTransaction(client, cdk)
     })
-    expect(await listProfilesForUser(user.id)).toHaveLength(scenario === 'different_user' ? 1 : 2)
+    expect(await reconcile(user.id)).toHaveLength(scenario === 'different_user' ? 1 : 2)
     expect((await getProfileForUser(user.id, preview.id))?.merged_into_profile_id).toBeUndefined()
   })
 
@@ -191,10 +199,10 @@ describe('Skland binding PostgreSQL invariants', () => {
       await saveProfileInTransaction(client, cdk)
       await client.query("update cdk_records set permission = 'growth', record_json = record_json || '{\"permission\":\"growth\"}'::jsonb where key = $1", [cdk.cdk_key])
     })
-    expect(await listProfilesForUser(user.id)).toHaveLength(2)
+    expect(await reconcile(user.id)).toHaveLength(2)
     preview.temporary_permission.ends_at = '2020-01-01T00:00:00.000Z'
     await withTransaction((client) => saveProfileInTransaction(client, preview))
-    expect((await listProfilesForUser(user.id)).map((profile) => profile.id)).toEqual([cdk.id])
+    expect((await reconcile(user.id)).map((profile) => profile.id)).toEqual([cdk.id])
   })
 
   it('rolls back all merge writes if the final source archival fails', async () => {
@@ -210,7 +218,7 @@ describe('Skland binding PostgreSQL invariants', () => {
       end $$`)
     await query('create trigger reject_profile_merge before update on user_game_accounts for each row execute function reject_profile_merge()')
     try {
-      await expect(listProfilesForUser(user.id)).rejects.toThrow('injected merge failure')
+      await expect(reconcile(user.id)).rejects.toThrow('injected merge failure')
     } finally {
       await query('drop trigger reject_profile_merge on user_game_accounts')
       await query('drop function reject_profile_merge()')
