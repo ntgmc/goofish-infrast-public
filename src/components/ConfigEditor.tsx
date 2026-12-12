@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { DormitoryIcon as BedDouble, ManufactureIcon as Factory, FiammettaIcon as Flame, TradingStationIcon as Store, PowerPlantIcon as Zap, DroneIcon, SelectedIcon as Check, ConfigIcon, NextIcon as ArrowRight, ExpandIcon as ChevronDown, ErrorIcon, ServiceOverloadedIcon, SuccessIcon, FacilitiesIcon, InventoryIcon, RecyclingStationIcon } from './icons'
 import { Tabs } from './ui/tabs'
+import { useOptionalTheme } from '../lib/theme'
 import {
   CONFIG_PRESETS,
   allowsInventoryProductRebalance,
@@ -147,6 +148,7 @@ export default function ConfigEditor({
   validation, onUpdate, note, embedded = false, hideHeader = false,
   hidePresetActions = false, hideValidation = false, guideSklandImport = false,
 }: ConfigEditorProps) {
+  const modern = useOptionalTheme()?.version === '3'
   const [section, setSection] = useState('common')
   const [reviewedOrundumKey, setReviewedOrundumKey] = useState('')
   const [importing, setImporting] = useState(false)
@@ -311,6 +313,7 @@ export default function ConfigEditor({
   return (
     <Tabs.Root value={activeSection} onValueChange={(value) => {
       setSection(value)
+      if (modern) roomsTabRef.current?.closest('.v2-drawer-body')?.scrollTo?.({ top: 0 })
       if (value === 'orundum') setReviewedOrundumKey(orundumKey)
     }} className={`config-editor min-w-0 ${embedded ? '' : 'tool-panel p-5 sm:p-6'}`}>
       {!hideHeader && <header className="config-editor-header">
@@ -326,11 +329,11 @@ export default function ConfigEditor({
       {hideHeader && note && <p className="config-help">{note}</p>}
       {readOnly && <p className="tool-alert tool-alert--info" role="status">{readOnlyMessage}</p>}
       <Tabs.List className="config-task-tabs" aria-label={text.navigation}>
-        <Tabs.Trigger value="common">{text.common}</Tabs.Trigger>
-        <Tabs.Trigger ref={roomsTabRef} value="rooms">{text.rooms}{needsLayout && <span className="config-task-pending" aria-label={text.needsLayout} />}</Tabs.Trigger>
-        <Tabs.Trigger value="inventory">{text.inventory}</Tabs.Trigger>
-        {showOrundum && <Tabs.Trigger ref={orundumTabRef} value="orundum">{text.orundum}{reviewedOrundumKey !== orundumKey && <span className="config-task-pending config-task-pending--orundum" aria-label={text.needsOrundumReview} />}</Tabs.Trigger>}
-        <Tabs.Trigger value="strategy">{text.strategy}</Tabs.Trigger>
+        <Tabs.Trigger value="common">{modern && <ConfigIcon size={17} aria-hidden="true" />}{text.common}</Tabs.Trigger>
+        <Tabs.Trigger ref={roomsTabRef} value="rooms">{modern && <FacilitiesIcon size={17} aria-hidden="true" />}{text.rooms}{needsLayout && <span className="config-task-pending" aria-label={text.needsLayout} />}</Tabs.Trigger>
+        <Tabs.Trigger value="inventory">{modern && <InventoryIcon size={17} aria-hidden="true" />}{text.inventory}</Tabs.Trigger>
+        {showOrundum && <Tabs.Trigger ref={orundumTabRef} value="orundum">{modern && <ProductIcon product="Orundum" size={17} />}{text.orundum}{reviewedOrundumKey !== orundumKey && <span className="config-task-pending config-task-pending--orundum" aria-label={text.needsOrundumReview} />}</Tabs.Trigger>}
+        <Tabs.Trigger value="strategy">{modern && <DroneIcon size={17} aria-hidden="true" />}{text.strategy}</Tabs.Trigger>
       </Tabs.List>
       {profileId && <div className={guideSklandImport ? 'config-skland-import' : 'config-field mt-4'} data-imported={guideSklandImport && imported ? true : undefined}>
         {!sklandAuthorizationMessage && <button type="button" className="tool-secondary-action min-h-11 px-4 config-skland-trigger" disabled={readOnly || (!guideSklandImport && importing)}

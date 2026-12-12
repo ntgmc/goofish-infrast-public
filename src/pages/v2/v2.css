@@ -2015,11 +2015,6 @@ html:has(.v2-page-transition[data-page-entering="native"]) {
   transition: background-color var(--dur-fast) var(--ease-out);
 }
 
-.v2-search-label {
-  display: grid;
-  gap: var(--space-2xs);
-  color: var(--v2-secondary);
-}
 .v2-search:focus-within,
 :is(.v2-app, .v2-drawer, .v2-dialog) .operator-picker-search:focus-within {
   border-color: var(--color-v2-focus);

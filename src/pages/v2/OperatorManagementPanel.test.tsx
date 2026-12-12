@@ -113,6 +113,14 @@ it('keeps search results and counts in sync with imported operators and restores
   expect(within(list).getByText(text.ownedCount(2))).toBeInTheDocument()
 
   const search = screen.getByRole('textbox', { name: copy.v2.searchOperators })
+  const stage = screen.getByRole('combobox', { name: text.filterStage })
+  await user.selectOptions(stage, '2')
+  expect(names()).toEqual([operators[2].name])
+  await user.type(search, operators[0].name)
+  await waitFor(() => expect(names()).toEqual([]))
+  await user.click(within(list).getByRole('button', { name: text.resetFilters }))
+  expect(search).toHaveFocus()
+  expect(stage).toHaveValue('')
   await user.type(search, operators[0].name)
   await waitFor(() => expect(names()).toEqual([operators[0].name]))
   expect(within(list).getByText(text.matchingCount(1))).toBeInTheDocument()
@@ -123,7 +131,7 @@ it('keeps search results and counts in sync with imported operators and restores
   ]
   page.rerender(panel(imported))
   await waitFor(() => expect(names()).toEqual([imported[0].name]))
-  expect(within(list).getByText(copy.v2.notOwnedLabel)).toBeInTheDocument()
+  expect(within(within(list).getByRole('list')).getByText(copy.v2.notOwnedLabel)).toBeInTheDocument()
   expect(within(list).getByText(copy.v2.operatorLevel(90))).toBeInTheDocument()
 
   await user.clear(search)
