@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
-import type { OptimizationJobListItem } from '../../../lib/optimization-contracts'
+import { type InfiniteData, useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
+import type { OptimizationJobListItem, OptimizationJobListResponse } from '../../../lib/optimization-contracts'
 import { copy } from '../../../copy/index'
 import { cancelOptimizationJob, listOptimizationJobs } from './optimization-api'
 import {
@@ -40,8 +40,9 @@ export function useOptimizationTaskCenter(
   const [notice, setNotice] = useState<string | null>(null)
   const [notificationsEnabled, setNotificationsEnabledState] = useState(optimizationNotificationsEnabled)
   const refreshTimerRef = useRef<number | null>(null)
+  const queryKey = useMemo(() => ['user', userId, profileId, 'optimization-jobs'], [userId, profileId])
   const query = useInfiniteQuery({
-    queryKey: ['user', userId, profileId, 'optimization-jobs'],
+    queryKey,
     queryFn: ({ pageParam, signal }) => listOptimizationJobs(profileId, pageParam, signal),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page) => page.nextCursor ?? undefined,
@@ -73,13 +74,35 @@ export function useOptimizationTaskCenter(
     setError(null)
     setBusyJobId(null)
     return subscribeOptimizationJobUpdates((event) => {
-      if (event.profileId !== profileId || document.visibilityState === 'hidden' || refreshTimerRef.current !== null) return
+      if (event.profileId !== profileId || document.visibilityState === 'hidden') return
+      const job = queryClient.getQueryData<InfiniteData<OptimizationJobListResponse>>(queryKey)?.pages
+        .flatMap((page) => page.jobs).find((item) => item.id === event.jobId)
+      const { status, progress } = event
+      if (job && (status === 'running' || status === 'queued')) {
+        if (job.status !== 'running' && job.status !== 'queued') return
+        if (progress) {
+          const next: OptimizationJobListItem = {
+            ...job, status, queuePosition: progress.queuePosition, calculationStage: progress.calculationStage,
+            executionPhase: progress.executionPhase ?? job.executionPhase,
+            cancellationRequested: progress.cancellationRequested ?? job.cancellationRequested,
+          }
+          if (job.status === status && job.queuePosition === next.queuePosition && job.calculationStage === next.calculationStage
+            && job.executionPhase === next.executionPhase && job.cancellationRequested === next.cancellationRequested) return
+          queryClient.setQueryData<InfiniteData<OptimizationJobListResponse>>(queryKey, (data) => data && ({
+            ...data, pages: data.pages.map((page) => ({
+              ...page, jobs: page.jobs.map((item) => item.id === next.id ? next : item),
+            })),
+          }))
+          return
+        }
+      }
+      if (job?.status === status || refreshTimerRef.current !== null) return
       refreshTimerRef.current = window.setTimeout(() => {
         refreshTimerRef.current = null
         if (document.visibilityState !== 'hidden') void refresh()
       }, 250)
     })
-  }, [profileId, refresh, userId])
+  }, [profileId, queryClient, queryKey, refresh])
 
   useEffect(() => () => {
     if (refreshTimerRef.current !== null) window.clearTimeout(refreshTimerRef.current)
@@ -97,15 +120,15 @@ export function useOptimizationTaskCenter(
     setNotice(null)
     try {
       const snapshot = await cancelOptimizationJob(job.id)
-      publishOptimizationJobUpdate(profileId, snapshot)
       setNotice(copy.optimize.pages_tool_optimize_OptimizationTaskCenter_021)
-      await queryClient.invalidateQueries({ queryKey: ['user', userId, profileId, 'optimization-jobs'] })
+      await queryClient.invalidateQueries({ queryKey })
+      publishOptimizationJobUpdate(profileId, snapshot)
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : copy.optimize.pages_tool_optimize_OptimizationTaskCenter_029)
     } finally {
       setBusyJobId(null)
     }
-  }, [profileId, queryClient, userId])
+  }, [profileId, queryClient, queryKey])
 
   const toggleNotifications = useCallback(async () => {
     const enabled = await setOptimizationNotificationsEnabled(!notificationsEnabled)

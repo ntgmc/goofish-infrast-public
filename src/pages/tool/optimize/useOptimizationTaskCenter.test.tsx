@@ -71,6 +71,33 @@ describe('useOptimizationTaskCenter', () => {
     expect(listOptimizationJobs).toHaveBeenCalledTimes(3)
   })
 
+  it('patches known progress without fetching older pages and reconciles once on completion', async () => {
+    const job = { id: 'first', status: 'queued', queuePosition: 3 } as OptimizationJobListItem
+    vi.mocked(listOptimizationJobs)
+      .mockResolvedValueOnce({ jobs: [job], nextCursor: 'second' })
+      .mockResolvedValueOnce({ jobs: [], nextCursor: 'third' })
+      .mockResolvedValue({ jobs: [], nextCursor: null })
+    const { result } = renderHook(() => useOptimizationTaskCenter('profile-1', true))
+    await flushPromises()
+    for (let i = 0; i < 2; i++) {
+      await act(async () => { await result.current.loadMore() })
+      await flushPromises()
+    }
+    const event: OptimizationJobBroadcast = {
+      type: 'job-updated', profileId: 'profile-1', jobId: job.id, status: 'running', kind: 'schedule', at: Date.now(),
+      progress: { queuePosition: null, calculationStage: 'starting', executionPhase: 'executing' },
+    }
+    for (let i = 0; i < 3; i++) {
+      act(() => broadcastListener?.(event))
+      await act(async () => { await vi.advanceTimersByTimeAsync(1500) })
+    }
+    expect(result.current.jobs[0]).toMatchObject({ status: 'running', queuePosition: null, calculationStage: 'starting' })
+    expect(listOptimizationJobs).toHaveBeenCalledTimes(3)
+    act(() => broadcastListener?.({ ...event, status: 'succeeded' }))
+    await act(async () => { await vi.advanceTimersByTimeAsync(250) })
+    expect(listOptimizationJobs).toHaveBeenCalledTimes(4)
+  })
+
   it('drops a queued refresh when the active profile changes', async () => {
     const { rerender } = renderHook(
       ({ profileId }) => useOptimizationTaskCenter(profileId, false),

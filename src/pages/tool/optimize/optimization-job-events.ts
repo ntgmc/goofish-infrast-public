@@ -19,6 +19,8 @@ export interface OptimizationJobBroadcast {
   status: OptimizationJobSnapshot<unknown>['status'];
   kind: OptimizationJobKind;
   at: number;
+  progress?: Pick<OptimizationJobSnapshot, 'queuePosition' | 'calculationStage'>
+    & Partial<Pick<OptimizationJobSnapshot, 'executionPhase' | 'cancellationRequested'>>;
 }
 
 class OptimizationSubmissionLockedError extends Error {
@@ -29,7 +31,8 @@ class OptimizationSubmissionLockedError extends Error {
 }
 
 export function publishOptimizationJobUpdate(profileId: string, job: OptimizationJobSnapshot<unknown>): void {
-  publishJobEvent(profileId, job.id, job.status, job.kind)
+  const { queuePosition, calculationStage, executionPhase, cancellationRequested } = job
+  publishJobEvent(profileId, job.id, job.status, job.kind, { queuePosition, calculationStage, executionPhase, cancellationRequested })
 }
 
 export function publishLegacyOptimizationJobUpdate(
@@ -37,7 +40,11 @@ export function publishLegacyOptimizationJobUpdate(
   job: OptimizeJobAccepted | OptimizeJobStatusResponse,
 ): void {
   const kind = 'job_kind' in job && job.job_kind ? job.job_kind : 'schedule'
-  publishJobEvent(profileId, job.job_id, job.status, kind)
+  publishJobEvent(profileId, job.job_id, job.status, kind, {
+    queuePosition: job.queue_position, calculationStage: job.calculation_stage,
+    executionPhase: 'execution_phase' in job ? job.execution_phase : undefined,
+    cancellationRequested: 'cancellation_requested' in job ? job.cancellation_requested : undefined,
+  })
 }
 
 function publishJobEvent(
@@ -45,6 +52,7 @@ function publishJobEvent(
   jobId: string,
   status: OptimizationJobSnapshot<unknown>['status'],
   kind: OptimizationJobKind,
+  progress: OptimizationJobBroadcast['progress'],
 ): void {
   const event: OptimizationJobBroadcast = {
     type: 'job-updated',
@@ -54,7 +62,7 @@ function publishJobEvent(
     kind,
     at: Date.now(),
   }
-  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(CHANNEL_NAME, { detail: event }))
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(CHANNEL_NAME, { detail: { ...event, progress } }))
   if (typeof BroadcastChannel !== 'undefined') {
     const channel = new BroadcastChannel(CHANNEL_NAME)
     channel.postMessage(event)
