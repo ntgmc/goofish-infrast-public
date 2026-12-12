@@ -13,6 +13,8 @@ import ProductIcon from '../../components/ProductIcon'
 import { AnimatedValue, MotionNavIndicator, motionTokens } from '../../components/MotionPrimitives'
 import { useAppReducedMotion } from '../../lib/motion-preference'
 import type { OptimizeResult } from '../../lib/types'
+import { useOptionalTheme } from '../../lib/theme'
+import '../v3/schedule.css'
 import TradingIcon from './TradingIcon'
 import SharedCardDialog from '../../components/ui/shared-card-dialog'
 import { DialogDescription, DialogTitle } from '../../components/ui/dialog'
@@ -71,18 +73,9 @@ export default memo(function ScheduleBoard({ result, prepared, expanded, onExpan
   const layoutKey = `${view}-${expanded}`
   const plan = prepared.plans[selected]
   const fiammettaTarget = result.schedule_mode !== 'rotation' && plan?.Fiammetta?.enable ? plan.Fiammetta.target?.trim() : ''
-  const allRooms = buildBoardV2Rooms(plan, result.schedule_mode === 'rotation')
-    .map((room) => ({ ...room, level: room.level ?? (String(result.buildingType).endsWith('3') ? MAXIMUM_LEVELS[room.roomType] : undefined) }))
-    .map((room) => ({ ...room, indexLabel: [plan?.rooms[room.roomType]?.length > 1 ? String(room.roomIndex + 1) : '', roomLevelLabel(room)].filter(Boolean).join(' · ') }))
-    .map((room) => room.roomType === 'training' ? { ...room, label: copy.domain.building_skills.training } : room)
-    .sort((a, b) => {
-      const aRank = ROOM_ORDER.indexOf(a.roomType)
-      const bRank = ROOM_ORDER.indexOf(b.roomType)
-      return (aRank < 0 ? ROOM_ORDER.length : aRank) - (bRank < 0 ? ROOM_ORDER.length : bRank)
-    })
-  const openedRoom = allRooms.find((room) => room.key === roomKey)
-  const rooms = query.trim() ? filterSearch(allRooms, query, (room) =>
-    `${room.label}${room.indexLabel} ${room.product} ${room.row?.operators.map((operator) => operator.name).join(' ') ?? ''}`) : allRooms
+  const acrossShifts = useOptionalTheme()?.version !== '2.5' && Boolean(query.trim())
+  const rooms = shiftRooms(plan, result, query)
+  const openedRoom = rooms.find((room) => room.key === roomKey)
   const roomGroups = [
     { label: text.productionRooms, compact: false, rooms: rooms.filter((room) => ['trading', 'manufacture'].includes(room.roomType)) },
     { label: text.controlAndPower, compact: !expanded, rooms: rooms.filter((room) => ['control', 'power'].includes(room.roomType)) },
@@ -108,6 +101,7 @@ export default memo(function ScheduleBoard({ result, prepared, expanded, onExpan
       <div className="v2-shifts" role="tablist" aria-label={text.shiftTabs}>
         {result.plans.map((plan, index) => {
           const start = hours.slice(0, index).reduce((sum, value) => sum + value, 0)
+          const matches = acrossShifts && (index === selected ? rooms : shiftRooms(prepared.plans[index], result, query))
           return (
             <button type="button" role="tab" key={index} id={`${id}-tab-${index}`}
               aria-selected={selected === index} aria-controls={`${id}-panel`} tabIndex={selected === index ? 0 : -1}
@@ -115,6 +109,7 @@ export default memo(function ScheduleBoard({ result, prepared, expanded, onExpan
               {selected === index && <MotionNavIndicator layoutId="shift" />}
               <span className="v2-shift-label">{plan.name || text.shift(index + 1)}{selected === index && <span className="v2-shift-dot" />}</span>
               <small>{shiftTime(start)}–{shiftTime(start + hours[index])}</small>
+              {matches && <span className="v3-shift-matches">{text.shiftMatches(matches.length)}</span>}
             </button>
           )
         })}
@@ -174,6 +169,20 @@ export default memo(function ScheduleBoard({ result, prepared, expanded, onExpan
     </LayoutGroup></OperatorSkillPreview>
   )
 })
+
+function shiftRooms(plan: PreparedResult['plans'][number], result: OptimizeResult, query: string) {
+  const rooms = buildBoardV2Rooms(plan, result.schedule_mode === 'rotation')
+    .map((room) => ({ ...room, level: room.level ?? (String(result.buildingType).endsWith('3') ? MAXIMUM_LEVELS[room.roomType] : undefined) }))
+    .map((room) => ({ ...room, indexLabel: [plan?.rooms[room.roomType]?.length > 1 ? String(room.roomIndex + 1) : '', roomLevelLabel(room)].filter(Boolean).join(' · ') }))
+    .map((room) => room.roomType === 'training' ? { ...room, label: copy.domain.building_skills.training } : room)
+    .sort((a, b) => {
+      const aRank = ROOM_ORDER.indexOf(a.roomType)
+      const bRank = ROOM_ORDER.indexOf(b.roomType)
+      return (aRank < 0 ? ROOM_ORDER.length : aRank) - (bRank < 0 ? ROOM_ORDER.length : bRank)
+    })
+  return query.trim() ? filterSearch(rooms, query, (room) =>
+    `${room.label}${room.indexLabel} ${room.product} ${room.row?.operators.map((operator) => operator.name).join(' ') ?? ''}`) : rooms
+}
 
 function shiftTime(hours: number) {
   const minutes = Math.round(hours * 60) % (24 * 60)

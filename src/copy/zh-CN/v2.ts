@@ -453,6 +453,8 @@ export const v2Copy = {
   result: '排班安排',
   shiftTabs: '选择班次',
   findInShift: '查找本班干员或设施',
+  shiftMatches: (count: number) => `${count} 间匹配`,
+  noMatchingRecords: '已加载的记录中没有匹配的排班',
   matchedRooms: (count: number) => count ? `本班找到 ${count} 间设施` : '本班未找到匹配的设施，可切换班次或修改关键词。',
   shift: (index: number) => `第 ${index} 班`,
   assigned: (count: number) => `${count} 位干员在岗`,

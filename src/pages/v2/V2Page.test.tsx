@@ -1278,6 +1278,8 @@ describe('V2 results-first workspace', () => {
     const board = within(screen.getByRole('tabpanel'))
     const search = board.getByRole('searchbox', { name: copy.v2.findInShift })
     await user.type(search, '贸易站 tjzw')
+    expect(screen.getByRole('tab', { name: /第1班.*1 间匹配/ })).toBeVisible()
+    expect(screen.getByRole('tab', { name: /第3班.*0 间匹配/ })).toBeVisible()
     expect(board.getByRole('button', { name: /贸易站.*推进之王/ })).toBeVisible()
     expect(board.queryByRole('button', { name: /制造站/ })).not.toBeInTheDocument()
     await user.click(screen.getByRole('tab', { name: /第3班/ }))
