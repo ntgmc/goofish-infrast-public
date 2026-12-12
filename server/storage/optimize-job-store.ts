@@ -377,7 +377,7 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
           }
         }
         const activeQueue = await client.query<OptimizeQueueCapacityJob>(OPTIMIZE_QUEUE_CAPACITY_SELECT)
-        assertOptimizeQueueWaitCapacity(activeQueue.rows, input.owner_key, now)
+        assertOptimizeQueueWaitCapacity(activeQueue.rows, input.owner_key)
         if (input.source === 'free_preview' && running + queued > 0) {
           throw new OptimizeJobAdmissionError('active_job_exists', 429, '当前已有一个免费优化任务正在排队或执行。')
         }
@@ -1354,11 +1354,7 @@ export function createMemoryOptimizeJobStore(
         || (input.source === 'scenario_comparison' && globallyQueued.filter((job) => job.source === 'scenario_comparison').length >= analysisQueueLimit())) {
         throw new OptimizeJobAdmissionError('global_queue_capacity_exceeded', 429, '优化服务全局队列已满，请稍后重试。')
       }
-      assertOptimizeQueueWaitCapacity(
-        activeQueue(),
-        input.owner_key,
-        input.created_at ?? new Date().toISOString(),
-      )
+      assertOptimizeQueueWaitCapacity(activeQueue(), input.owner_key)
       if (free && active.length) throw new OptimizeJobAdmissionError('active_job_exists', 429, '当前已有一个免费优化任务正在排队或执行。')
       if (!free && (active.filter((job) => job.status === 'running').length >= 1 || active.filter((job) => job.status === 'queued').length >= 3)) {
         throw new OptimizeJobAdmissionError('queue_capacity_exceeded', 429, '当前账号的优化队列已满，请稍后重试。')
@@ -1954,12 +1950,11 @@ function normalizeTimestamp(value: string | Date | null): string | null {
 function assertOptimizeQueueWaitCapacity(
   activeJobs: OptimizeQueueCapacityJob[],
   ownerKey: string,
-  nowIso: string,
 ): void {
   const maximumAgeMs = queueMaxAgeMs()
   const admissionHeadroomMs = Math.min(60_000, Math.floor(maximumAgeMs / 20))
   const maximumWaitMs = maximumAgeMs - admissionHeadroomMs
-  const { waitMs: estimatedWaitMs } = simulateQueue(activeJobs, Date.parse(nowIso), ownerKey)
+  const { waitMs: estimatedWaitMs } = simulateQueue(activeJobs, Date.now(), ownerKey)
   if (estimatedWaitMs >= maximumWaitMs) {
     throw new OptimizeJobAdmissionError(
       'queue_wait_capacity_exceeded',
