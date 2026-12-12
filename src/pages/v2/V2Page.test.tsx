@@ -2150,6 +2150,12 @@ describe('V2 feature continuity', () => {
       result_history_next_cursor: null, archived_results_next_cursor: null, free_schedule_entitlement: null, updated_at: null }
     const user = userEvent.setup()
     mount('/v2?section=tools&profile_id=profile-1')
+    const search = await screen.findByRole('searchbox', { name: copy.tools.directory.search })
+    await user.type(search, '找不到的用途')
+    expect(screen.getByText(copy.tools.directory.noMatch)).toBeVisible()
+    await user.clear(search)
+    await user.type(search, '两张')
+    expect(screen.queryByRole('link', { name: new RegExp(copy.tools.manualSchedule.title) })).not.toBeInTheDocument()
     const link = await screen.findByRole('link', { name: new RegExp(copy.tools.scheduleComparison.title) })
     expect(link).toHaveAttribute('href', '/v2?section=schedule-comparison&profile_id=profile-1')
     await user.click(link)
