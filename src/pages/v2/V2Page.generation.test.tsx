@@ -120,7 +120,8 @@ it.each([false, true])('continues from login and Skland import through saved con
     throw new Error(`Unexpected API request: ${url}`)
   })
   render(<MemoryRouter initialEntries={['/']}><TaskDraftProvider><MotionPreferenceProvider><Routes><Route path="/login" element={<AuthPage />} /><Route path="*" element={<V2Page />} /></Routes></MotionPreferenceProvider></TaskDraftProvider></MemoryRouter>, { wrapper: v3Wrapper('3') })
-  await user.click(await screen.findByRole('button', { name: copy.v2.generateMine }))
+  // The guest dashboard also loads on demand on a cold visit.
+  await user.click(await screen.findByRole('button', { name: copy.v2.generateMine }, { timeout: 5_000 }))
   const tutorial = await screen.findByRole('region', { name: copy.v2.firstSchedule.title })
   expect(within(tutorial).getByRole('progressbar')).toHaveAttribute('value', '0')
   expect(within(tutorial).getByRole('progressbar')).toBeVisible()
