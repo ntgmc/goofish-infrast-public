@@ -40,10 +40,10 @@ editors, binding dialogs, task progress and comparison charts.
 | V2 navigation | Fixed brand and bottom help/appearance controls; independently scrolling task links. Destinations are real links preserving the profile; editors open drawers. Tool details retain the tools selection. |
 | Top bar | Breadcrumb and current location beside notification/account utilities. Keep one compact row on phones, moving secondary actions into “更多操作”; preserve full accessible labels. |
 | Overview | Keep readings, tabs and shift times above the assignments. In V3 align facilities, people, products and efficiency in rows. Allow filtering by staffing changes from the preceding shift. V2.5 keeps its room grid. Both preserve the query across shifts. |
-| First schedule and authentication | Keep the current task and its action together. Show the four steps across the workspace and collapse them on phones. Use `shift-map.svg` to illustrate shifts and operator assignments on onboarding and sign-in surfaces. 基建 refers to the in-game base. |
+| First schedule and authentication | Keep the current task and its action together. V3 expands a four-step checklist on demand. Use `shift-map.svg` to illustrate shifts and operator assignments on onboarding and sign-in surfaces. 基建 refers to the in-game base. |
 | Generation | Preparation beside execution, with compact editable summaries and an explicit generate action. Keep the action and charge summary visible without covering content. |
-| Tools | Group by 基建、干员养成、材料与仓库. Use labeled icons and two columns per group, one on phones. An unpaired last tool spans both columns. Omit empty groups. |
-| Accounts, history, announcements | Searchable index and one selected detail region. Separate records from saved configurations and expose actions in context. |
+| Tools | Group by 基建、干员养成、材料与仓库. V3 aligns icons, titles and purposes in a directory with category filters and a switcher on tool pages. Omit empty groups. |
+| Accounts, history, announcements | Searchable index and one selected detail region. V3 shows record actions in the selected row. Keep saved configurations separate. |
 | Cultivation | Separate target queue from resource planning; keep add/edit actions available. Material acquisition, synthesis and calendar have independent views. |
 | Inventory | Item shelf with inspect/use dialogs; tasks and activity records have separate views. |
 | Settings and documents | One settings task at a time. Legal documents use a reading region with an adjacent index; FAQ uses search and disclosure. |

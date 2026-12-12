@@ -9,6 +9,8 @@ export const V2_PUBLIC_SECTIONS: V2Section[] = ['announcements', 'help', 'update
 export const V2_GUEST_SECTIONS: V2Section[] = ['overview', 'generation', 'tools', 'depot', 'manual-tool', 'schedule-comparison', 'cultivation', 'thanks-recruitment', 'cultivation-projects', 'training-ratio', 'material-demand', 'settings', ...V2_PUBLIC_SECTIONS]
 
 export const sectionLabels: Record<V2Section, string> = routesCopy.labels
+export const toolSections: V2Section[] = ['manual-tool', 'schedule-comparison', 'building-ratings', 'cultivation-projects', 'cultivation', 'training-ratio', 'thanks-recruitment', 'material-demand', 'depot']
+export const accountSections: V2Section[] = ['profiles', 'add-account', 'skland', 'inventory', 'messages', 'balance', 'commercial', 'settings']
 
 export function v2Section(params: URLSearchParams, hash = '', pathname = ''): V2Section {
   if (pathname.replace(/\/+$/, '') === '/v2/benchmarks') return 'benchmarks'

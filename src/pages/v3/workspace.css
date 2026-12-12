@@ -11,6 +11,11 @@
   }
   .v2-brand-mark { width: 40px; height: 40px; }
   .v2-nav-scroll { padding-block: var(--space-xs); }
+  .v3-nav-search { width: 100%; min-width: 0; min-height: 44px; padding: 0 var(--space-xs); border: 1px solid var(--v2-line); border-radius: var(--radius-v2-control); background: var(--v2-paper); color: var(--v2-ink); font-size: var(--text-sm); }
+  .v3-nav-search:focus-visible { outline: 2px solid var(--v2-accent); }
+  .v2-page-section .v2-section-heading:has(.v3-section-menu) { display: flex; flex-flow: row wrap; align-items: center; }
+  .v2-section-heading:has(.v3-section-menu) > div:first-child { flex: 1 1 min-content; min-width: min(100%, 10rem); }
+  .v2-section-heading .v3-section-menu { min-height: 44px; font-size: var(--text-sm); }
   .v2-nav-label { color: var(--v2-muted); padding-inline: var(--space-xs); margin-bottom: var(--space-2xs); }
   .v2-nav-label::after { content: none; }
   .v2-nav-item { min-height: 46px; font-weight: 500; }

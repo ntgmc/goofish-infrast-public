@@ -7,7 +7,8 @@ import { motionTokens } from '../../components/MotionPrimitives'
 import SharedCardDialog from '../../components/ui/shared-card-dialog'
 import { DialogDescription, DialogTitle } from '../../components/ui/dialog'
 import { useAppReducedMotion } from '../../lib/motion-preference'
-import { buildingRatingCharacter, comboBuildingRatingCore, comboBuildingRatingRange, ratingMemberStatus, ratingVariantStatus, type RatingCombo, type RatingRoster, type RatingVariant, type SingleBuildingRating } from '../../lib/building-skill-ratings'
+import { useOptionalTheme } from '../../lib/theme'
+import { buildingRatingCharacter, buildingRatingSkill, comboBuildingRatingCore, comboBuildingRatingRange, ratingMemberStatus, ratingVariantStatus, type RatingCombo, type RatingRoster, type RatingVariant, type SingleBuildingRating } from '../../lib/building-skill-ratings'
 import type { LicenseConfig } from '../../lib/types'
 import { Avatar } from './ScheduleBoard'
 import { RatingBadge, RatingStageDetails, RatingVariantDetails } from './BuildingRatingDetails'
@@ -42,6 +43,7 @@ function RatingIdentity({ entry, detail = false, variant }: { entry: BuildingRat
 }
 
 export function BuildingRatingGrid({ items, roster, activeId, onOpen }: { items: BuildingRatingEntry[]; roster: RatingRoster | null; activeId?: string; onOpen: (entry: BuildingRatingEntry, source: HTMLElement) => void }) {
+  const modern = useOptionalTheme()?.version === '3'
   const grid = useRef<HTMLDivElement>(null)
   const [columns, setColumns] = useState(1)
   const [scrollMargin, setScrollMargin] = useState(0)
@@ -58,14 +60,14 @@ export function BuildingRatingGrid({ items, roster, activeId, onOpen }: { items:
     if (retainedRow >= 0) for (let index = Math.max(0, retainedRow - 1); index <= Math.min(range.count - 1, retainedRow + 1); index++) indices.push(index)
     return [...new Set(indices)].sort((a, b) => a - b)
   }, [retainedRow])
-  const virtualizer = useWindowVirtualizer<HTMLDivElement>({ count, enabled: virtual, getItemKey, estimateSize: () => 240, overscan: 3, scrollMargin, rangeExtractor })
+  const virtualizer = useWindowVirtualizer<HTMLDivElement>({ count, enabled: virtual, getItemKey, estimateSize: () => modern ? 104 : 240, overscan: 3, scrollMargin, rangeExtractor })
   useLayoutEffect(() => {
     const element = grid.current
     if (!element) return
     const measure = () => {
       const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
       const gap = Number.parseFloat(getComputedStyle(element).columnGap) || 0
-      setColumns(Math.max(1, Math.floor((element.clientWidth + gap) / (6 * rem + gap))))
+      setColumns(modern ? 1 : Math.max(1, Math.floor((element.clientWidth + gap) / (6 * rem + gap))))
       setScrollMargin(element.getBoundingClientRect().top + window.scrollY)
     }
     measure()
@@ -77,8 +79,8 @@ export function BuildingRatingGrid({ items, roster, activeId, onOpen }: { items:
     const visibility = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(([entry]) => setNearViewport(entry.isIntersecting), { rootMargin: '720px' })
     visibility?.observe(element)
     return () => { observer.disconnect(); visibility?.disconnect() }
-  }, [])
-  useLayoutEffect(() => { virtualizer.measure() }, [columns, virtualizer])
+  }, [modern])
+  useLayoutEffect(() => { virtualizer.measure() }, [columns, virtualizer, modern])
   const rows = virtualizer.getVirtualItems().filter((row) => nearViewport || retainedRow >= 0 && Math.abs(row.index - retainedRow) <= 1)
   const renderCard = (entry: BuildingRatingEntry, index: number) => <BuildingRatingCard key={entry.id} entry={entry} roster={roster} active={activeId === entry.id} onOpen={onOpen} position={index + 1} total={items.length} />
   return <div ref={grid} role="list" className={`v2-rating-grid${virtual ? ' v2-rating-virtual-grid' : ''}`} style={{ height: virtual ? virtualizer.getTotalSize() : undefined }}
@@ -94,15 +96,19 @@ export function BuildingRatingGrid({ items, roster, activeId, onOpen }: { items:
 const BuildingRatingCard = memo(function BuildingRatingCard({ entry, roster, active, onOpen, position, total }: { entry: BuildingRatingEntry; roster: RatingRoster | null; active: boolean; onOpen: (entry: BuildingRatingEntry, source: HTMLElement) => void; position: number; total: number }) {
   const reduced = useAppReducedMotion()
   const combo = 'variants' in entry
+  const modern = useOptionalTheme()?.version === '3'
   const member = combo ? null : { id: entry.operatorId, room: entry.room, elite: entry.stage.elite, level: entry.stage.level, station: 'main' }
   const state = member ? ratingMemberStatus(member, roster) : null
   const owned = combo ? entry.variants.some((variant) => ratingVariantStatus(variant, roster, null).membersOwned) : state !== 'missing'
   // Share the dialog's ID namespace without measuring every other loaded card.
   return <LayoutGroup inherit="id"><motion.article id={`rating-${entry.id}`} className="v2-rating-card" data-owned={roster ? owned : undefined} role="listitem" aria-posinset={position} aria-setsize={total}
-    layoutId={reduced ? undefined : `rating-card-${entry.id}`} layoutDependency={active} style={{ borderRadius: 6 }} transition={motionTokens.morph}
+    layoutId={reduced ? undefined : `rating-card-${entry.id}`} layoutDependency={active} style={{ borderRadius: modern ? 0 : 6 }} transition={motionTokens.morph}
     onClick={(event) => onOpen(entry, event.currentTarget)}>
     <button type="button" className="v2-rating-card-trigger" aria-haspopup="dialog" aria-label={text.openDetails(combo ? entry.title : entry.name)} />
     <RatingIdentity entry={entry} />
+    {modern && <div className="v3-rating-skills">{combo
+      ? comboBuildingRatingCore(entry).map(member => buildingRatingCharacter(member.id).name).join('、')
+      : entry.stage.skills.map(id => buildingRatingSkill(id).name).join('、')}</div>}
     <div className="v2-rating-card-meta">
       {combo ? entry.partnerSlots ? <span>{text.flexiblePartners(entry.partnerSlots)}</span> : entry.variants.length > 1 && <span>{text.variants(entry.variants.length)}</span> : <span>{copy.domain.building_skills.stage(entry.stage.elite, entry.stage.level, buildingRatingCharacter(entry.operatorId).rarity <= 2)}</span>}
       {roster && <span className="v2-rating-state" data-state={state ?? (owned ? 'ready' : 'missing')}>{combo ? owned ? text.membersOwned : text.membersMissing : text.memberStates[state!]}</span>}

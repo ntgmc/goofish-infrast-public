@@ -308,6 +308,22 @@ it('closes mobile navigation with Escape and restores the menu trigger', async (
   expect(document.documentElement.style.overflow).not.toBe('hidden')
 })
 
+it('limits V3 jump links to available pages and changes tools from the detail header', async () => {
+  mocks.features.mockReturnValue({ status: 'ready', features: DEFAULT_SITE_FEATURES, access: { cultivation_plan: false }, retry: vi.fn() })
+  render(<ThemeProvider><MemoryRouter initialEntries={['/v2?section=tools']}><V2Page /><RouteLocation /></MemoryRouter></ThemeProvider>, { wrapper: MotionPreferenceProvider })
+  const nav = await screen.findByRole('navigation', { name: copy.v2.navigation })
+  const jump = within(nav).getByRole('searchbox', { name: copy.v2.jump })
+  fireEvent.change(jump, { target: { value: sectionLabels.cultivation } })
+  expect(within(nav).queryByRole('link', { name: sectionLabels.cultivation })).toBeNull()
+  fireEvent.change(jump, { target: { value: sectionLabels['material-demand'] } })
+  fireEvent.keyDown(jump, { key: 'Enter' })
+  const menu = await screen.findByRole('button', { name: copy.v2.switchTool })
+  await userEvent.click(menu)
+  expect(screen.queryByRole('menuitem', { name: sectionLabels.cultivation })).toBeNull()
+  await userEvent.click(screen.getByRole('menuitem', { name: sectionLabels['manual-tool'] }))
+  expect(screen.getByTestId('route-location')).toHaveTextContent('section=manual-tool')
+})
+
 it('opens material demand charts from the V2 tools directory without an account', async () => {
   mount('/v2?section=tools')
   await userEvent.click(await screen.findByRole('link', { name: /材料需求趋势/ }))
