@@ -49,7 +49,7 @@ function applyTheme(theme: ResolvedTheme, root: HTMLElement = document.documentE
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [version, setVersionState] = useState<InterfaceVersion>(() => readPreference(VERSION_STORAGE_KEY) === '2.5' ? '2.5' : '3')
+  const [version, setVersionState] = useState<InterfaceVersion>(() => readPreference(VERSION_STORAGE_KEY) === '3' ? '3' : '2.5')
   const [preference, setPreferenceState] = useState<ThemePreference>(() => {
     const value = readPreference(THEME_STORAGE_KEY)
     return isThemePreference(value) ? value : 'system'

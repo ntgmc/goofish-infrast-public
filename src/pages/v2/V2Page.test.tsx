@@ -309,6 +309,7 @@ it('closes mobile navigation with Escape and restores the menu trigger', async (
 })
 
 it('limits V3 jump links to available pages and changes tools from the detail header', async () => {
+  window.localStorage.setItem('maatool-ui-version', '3')
   mocks.features.mockReturnValue({ status: 'ready', features: DEFAULT_SITE_FEATURES, access: { cultivation_plan: false }, retry: vi.fn() })
   render(<ThemeProvider><MemoryRouter initialEntries={['/v2?section=tools']}><V2Page /><RouteLocation /></MemoryRouter></ThemeProvider>, { wrapper: MotionPreferenceProvider })
   const nav = await screen.findByRole('navigation', { name: copy.v2.navigation })
@@ -1378,7 +1379,11 @@ describe('V2 results-first workspace', () => {
     await user.click(screen.getByRole('menuitemradio', { name: copy.common.components_ThemeSwitcher_005 }))
     expect(document.documentElement).toHaveClass('dark')
     expect(window.localStorage.getItem('maatool-theme')).toBe('dark')
-    expect(dialog.getByRole('radio', { name: 'V3' })).toBeChecked()
+    expect(dialog.getByRole('radio', { name: 'V2.5' })).toBeChecked()
+    expect(window.localStorage.getItem('maatool-ui-version')).toBeNull()
+    await user.click(dialog.getByRole('radio', { name: 'V3' }))
+    expect(document.documentElement).toHaveAttribute('data-ui-version', '3')
+    expect(window.localStorage.getItem('maatool-ui-version')).toBe('3')
     await user.click(dialog.getByRole('radio', { name: 'V2.5' }))
     expect(document.documentElement).toHaveAttribute('data-ui-version', '2.5')
     expect(window.localStorage.getItem('maatool-ui-version')).toBe('2.5')

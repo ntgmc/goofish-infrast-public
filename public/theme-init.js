@@ -1,12 +1,12 @@
 (() => {
   const systemTheme = () => matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
   let theme
-  let version = '3'
+  let version = '2.5'
 
   try {
     const stored = localStorage.getItem('maatool-theme')
     theme = stored === 'light' || stored === 'dark' ? stored : systemTheme()
-    if (localStorage.getItem('maatool-ui-version') === '2.5') version = '2.5'
+    if (localStorage.getItem('maatool-ui-version') === '3') version = '3'
   } catch {
     theme = systemTheme()
   }
