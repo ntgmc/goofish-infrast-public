@@ -15,6 +15,7 @@ import type { V2Session } from '../OptionsDrawer'
 import { EmptyState, Facts, Field, Notice } from '../components/WorkspaceUI'
 import { V2SectionLoading } from '../V2LoadingScreen'
 import PageHelp from './PageHelp'
+import { useOptionalTheme } from '../../../lib/theme'
 
 const text = copy.inventory
 type InventoryModel = ReturnType<typeof useInventory>
@@ -24,6 +25,12 @@ export default function Inventory({ session, onProfiles }: { session: V2Session;
   const [params] = useSearchParams()
   const { features } = useSiteFeatures()
   const [view, setView] = useState(params.get('view') === 'qq-groups' && features.qqbot ? 'qq-groups' : 'items')
+  const modern = useOptionalTheme()?.version === '3'
+  const [expiring, setExpiring] = useState(false)
+  const stacks = modern ? model.filtered.filter(stack => !expiring || stack.next_expiry_at).sort((a, b) => {
+    if (!a.next_expiry_at || !b.next_expiry_at) return Number(Boolean(b.next_expiry_at)) - Number(Boolean(a.next_expiry_at))
+    return Date.parse(a.next_expiry_at) - Date.parse(b.next_expiry_at)
+  }) : model.filtered
   const tasks = model.tasks.filter((task) => task.enabled)
   const reveal = useListReveal(!model.loading && !model.search.trim())
   if (model.loading && !model.inventory) return <V2SectionLoading label={text.loading} />
@@ -37,7 +44,13 @@ export default function Inventory({ session, onProfiles }: { session: V2Session;
     {features.qqbot && view === 'qq-groups' && <QqBotActivities key={session.user?.id} userId={session.user?.id ?? ''} />}
     <section hidden={view !== 'items'}>
       <div className="v2-inventory-filters"><div className="v2-filter-group" role="group" aria-label={text.title}>{(['all', 'license_voucher', 'consumable', 'capacity_upgrade', 'gift_pack'] as const).map((category) => <button key={category} aria-pressed={model.category === category} onClick={() => model.setCategory(category)}>{categoryLabel(category)}</button>)}</div><label className="v2-search"><Search size={18} aria-hidden="true" /><input id="inventory-search" aria-label={text.search} placeholder={text.search} value={model.search} onChange={(event) => model.setSearch(event.target.value)} /></label></div>
-      {!model.filtered.length ? <EmptyState title={text.empty} /> : <div key={model.category} className="v2-item-shelf">{model.filtered.map((stack) => <button key={stack.stack_id} data-reveal-id={stack.stack_id} className="v2-item-tile" onClick={(event) => {
+      {modern && Boolean(model.inventory?.stacks.length) && <div className="v3-inventory-order">
+        <label><input type="checkbox" checked={expiring} onChange={event => setExpiring(event.target.checked)} />{copy.v2.expiringItems}</label>
+        <span className="v2-muted">{copy.v2.expiryOrder}</span>
+      </div>}
+      {!stacks.length ? modern && Boolean(model.inventory?.stacks.length) ? <EmptyState title={copy.v2.noMatches}
+        action={<button type="button" className="v2-text-button" onClick={() => { model.setSearch(''); model.setCategory('all'); setExpiring(false); document.getElementById('inventory-search')?.focus() }}>{copy.v2.resetItems}</button>} />
+        : <EmptyState title={text.empty} /> : <div key={model.category} className="v2-item-shelf">{stacks.map((stack) => <button key={stack.stack_id} data-reveal-id={stack.stack_id} className="v2-item-tile" onClick={(event) => {
         model.selectedTriggerRef.current = event.currentTarget; model.setSelected(stack); model.setQuantity(1); model.setSelectedRewardCodes([]); model.setProfileId(''); model.setLifetimeDisplayName(''); model.setLifetimeNote('')
       }}><span className="v2-item-art"><img src={itemIconPath(stack.item.icon_key)} onError={fallbackItemIcon} alt="" width={80} height={80} /><b>× {stack.quantity}</b></span><strong>{stack.item.name}</strong><span>{stack.next_expiry_at ? `${text.expires}${formatShanghaiDateTime(stack.next_expiry_at)}` : text.permanent}</span><small>{categoryLabel(stack.item.kind === 'cosmetic' || stack.item.kind === 'badge' ? 'all' : stack.item.kind)}</small></button>)}</div>}
     </section>

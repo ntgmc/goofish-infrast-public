@@ -1,59 +1,75 @@
 :root[data-ui-version="3"] {
   .v2-auth-header { padding-block: var(--space-sm); }
   .v2-auth-back { color: var(--v2-secondary); }
-  .v2-auth-panel { box-shadow: var(--shadow-v2-panel); }
+  .v2-auth-panel { overflow: visible; box-shadow: none; border: 0; background: none; }
+  .v2-auth-fields { padding: 0; }
+  .v2-auth-intro { padding: 0; margin-bottom: var(--space-md); background: none; color: var(--v2-ink); }
+  .v2-auth-intro p { color: var(--v2-muted); }
   .v2-auth-fields :is(.tool-field, .tool-primary-action, .tool-secondary-action) { min-height: 46px; border-radius: var(--radius-v2-control); }
   .v2-auth-fields .tool-inset[role="group"] button { min-height: 44px; }
   .v2-auth-legal { margin-top: var(--space-sm); }
   @media (min-width: 48rem) {
-    .v2-auth-content { width: min(100%, 56rem); }
-    .v2-auth-panel { grid-template-columns: minmax(0, 1fr) minmax(24rem, 1.2fr); }
-    .v2-auth-intro {
-      background: var(--v2-shift-map) center bottom / 100% auto no-repeat, linear-gradient(135deg, var(--color-v2-console), var(--color-v2-rail));
-      padding: clamp(1.5rem, 3vw, 2.5rem) clamp(1rem, 3vw, 2.5rem) 14rem;
-    }
-    .v2-auth-intro p { margin-top: var(--space-sm); }
-    .v2-auth-fields { padding: clamp(1.5rem, 3vw, 2.5rem); }
+    .v2-auth-content { width: min(100%, 59rem); }
+    .v2-auth-panel { grid-template-columns: minmax(0, 1fr) minmax(20rem, 25rem); align-items: center; gap: clamp(2rem, 5vw, 5rem); }
+    .v3-auth-map { aspect-ratio: 1.5; background: var(--v2-shift-map) center / contain no-repeat, linear-gradient(135deg, var(--color-v2-console), var(--color-v2-rail)); border-radius: var(--radius-v2-panel); }
+    .v2-auth-legal { max-width: 25rem; margin-inline-start: auto; }
   }
   .v2-accounts .v2-selection-workspace, .v2-settings-workspace, .v2-add-account { gap: var(--space-md); align-items: start; }
   .v2-account-detail:only-child, .v2-record-index:only-child { grid-column: 1 / -1; }
-  .v2-account-detail:only-child { max-width: 48rem; width: 100%; }
+  .v2-account-detail:only-child { width: 100%; }
+  .v3-profile-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; border-bottom: 1px solid var(--v2-line); }
+  .v3-profile-row .v2-account-choice { border: 0; border-radius: 0; background: none; padding: var(--space-xs); }
+  .v3-profile-row:has([aria-pressed=true]) { background: var(--v2-paper); box-shadow: inset 3px 0 var(--v3-marker); }
   .v2-account-detail .v2-facts { padding: var(--space-sm); border: 0; border-radius: var(--radius-v2-control); background: var(--color-v2-inset); }
   .v2-account-detail .v2-actions { align-items: center; }
   .v2-account-detail .v2-inline-editor { max-width: 34rem; }
   .v2-account-index .v2-search { position: sticky; top: 0; background: var(--v2-paper); }
   .v2-account-index .v2-selection-list { display: grid; gap: var(--space-2xs); }
-  .v2-account-choice, .v2-account-methods button { padding: var(--space-sm); border: 1px solid var(--v2-line); background: var(--v2-paper); }
-  .v2-account-choice[aria-pressed="true"], .v2-account-methods button[aria-pressed="true"] { background: var(--v2-accent-soft); border-color: var(--v2-accent); box-shadow: none; }
+  .v2-account-methods button { padding: var(--space-sm); border: 0; border-bottom: 1px solid var(--v2-line); background: none; border-radius: 0; }
+  .v2-account-methods button[aria-pressed="true"] { background: var(--v2-paper); box-shadow: inset 3px 0 var(--v3-marker); }
   .v2-account-methods button[aria-pressed="true"] span { color: var(--v2-secondary); }
   .v2-account-monogram { background: var(--color-v2-inset); border-radius: var(--radius-v2-control); }
   .v2-account-methods { gap: var(--space-xs); }
-  .v2-settings-index { padding: var(--space-2xs); background: var(--v2-paper); border: 1px solid var(--v2-line); border-radius: var(--radius-v2-panel); }
+  .v2-settings-index { padding: 0; border: 0; background: none; }
   .v2-settings-index button { min-height: 48px; padding: var(--space-xs); align-items: center; }
-  .v2-settings-index button[aria-pressed="true"] { background: var(--v2-accent-soft); color: var(--v2-accent); box-shadow: none; }
+  .v2-settings-index button[aria-pressed="true"] { background: var(--v2-paper); color: var(--v2-ink); box-shadow: inset 3px 0 var(--v3-marker); }
   .v2-settings-index svg { margin: 0; }
   .v2-settings-form { max-width: 30rem; }
   .v2-settings-form > button { margin-inline-start: 0; }
   .v2-settings-content .v2-preference-control { max-width: 38rem; }
   .v2-view-switch button, .v2-filter-group button { min-height: 44px; }
-  :is(.v2-account-registration,.v2-account-detail,.v2-settings-content,.v2-panel,.v2-item-tile,.skland-panel,.skland-resource) { box-shadow: var(--shadow-v2-panel); }
+  :is(.v2-account-registration,.v2-account-detail,.v2-settings-content,.v2-panel,.v2-item-tile,.skland-panel,.skland-resource) { box-shadow: none; border: 0; border-radius: 0; border-top: 1px solid var(--v2-line); }
+  :is(.v2-account-detail,.v2-settings-content,.skland-panel) { padding-inline: 0; background: transparent; }
   .skland-profile { border-radius: var(--radius-v2-panel); background: linear-gradient(110deg, var(--color-v2-rail), var(--color-v2-console)); }
   .skland-panel-heading { padding-bottom: var(--space-xs); border-bottom: 1px solid var(--v2-line); }
   .skland-panel-heading h2 { font-weight: 650; }
   .v2-inventory-overview, .v2-balance-summary, .v2-commercial-filter, .v2-commercial-list > article, .inbox-layout {
-    background: var(--v2-paper);
-    border: 1px solid var(--v2-line);
-    border-radius: var(--radius-v2-panel);
-    padding: var(--space-sm);
+    background: transparent;
+    border: 0;
+    border-block: 1px solid var(--v2-line);
+    border-radius: 0;
+    padding: var(--space-sm) 0;
   }
   .v2-inventory-overview { margin-bottom: var(--space-sm); }
   .v2-inventory-filters .v2-search { background: var(--v2-paper); min-width: 0; }
-  .v2-item-tile:hover { border-color: var(--v2-accent); }
+  .v3-inventory-order, .v3-inventory-order label { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2xs); min-height: 44px; font-size: var(--text-sm); justify-content: space-between; }
+  .v2-item-shelf { grid-template-columns: minmax(0,1fr); gap: 0; container: items / inline-size; }
+  .v2-item-tile { display: grid; grid-template-columns: 4rem minmax(0,1fr); gap: var(--space-3xs) var(--space-sm); align-items: center; padding: var(--space-xs); overflow-wrap: anywhere; }
+  .v2-item-tile .v2-item-art { grid-row: 1 / span 3; display: flex; flex-direction: column; background: none; padding: 0; }
+  .v2-item-art img { width: 44px; height: 44px; }
+  .v2-item-art b { position: static; font-variant-numeric: tabular-nums; }
+  .v2-item-tile:hover { background: var(--color-v2-inset); }
+  @container items (width > 40rem) {
+    .v2-item-tile { grid-template-columns: 7rem minmax(0,1fr) minmax(0,1fr) 6rem; }
+    .v2-item-tile .v2-item-art { grid-row: 1; flex-direction: row; align-items: center; gap: var(--space-xs); }
+  }
   .v2-balance-ledger li { font-variant-numeric: tabular-nums; }
   .v2-commercial-list > article { margin-top: var(--space-sm); }
   .inbox-center { gap: var(--space-xs); }
   .inbox-toolbar .v2-tabs button.is-active, .inbox-row[aria-current="true"] { background: var(--v2-accent-soft); color: var(--v2-accent); }
-  .inbox-layout { padding: var(--space-2xs); }
+  .inbox-layout { padding: var(--space-2xs); background: var(--v2-paper); }
+  .inbox-detail-actions { justify-content: space-between; }
+  .inbox-back { display: inline-flex; }
   .inbox-layout[data-empty] { grid-template-columns: minmax(0, 1fr); min-height: 0; }
   .inbox-layout[data-empty] .inbox-index { border: 0; }
   .inbox-layout[data-empty] .inbox-detail, .inbox-layout[data-empty]:has(.inbox-index:empty) { display: none; }
@@ -67,6 +83,9 @@
   }
   @media (max-width: 40rem) {
     .v2-auth-main { align-items: start; padding-block-start: var(--space-2xs); }
+    .v2-account-detail .v2-facts { gap: var(--space-xs); }
+    .v2-account-detail .v2-facts > div { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--space-2xs); }
+    .v2-page-section .v2-section-heading:has(.v3-section-menu) { align-items: flex-start; }
     .v2-account-methods button { padding: var(--space-xs); gap: var(--space-2xs) var(--space-xs); }
     .v2-account-detail .v2-facts { padding: var(--space-xs); }
     :is(.v2-account-detail,.v2-account-registration,.v2-settings-form) .v2-button-primary { width: 100%; justify-content: center; }

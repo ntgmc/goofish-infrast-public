@@ -18,7 +18,8 @@ export default function Accounts({ session, onOpen, onUpgrade }: { session: V2Se
   const model = useProfiles({ profiles: session.cdkProfiles, onEdit: session.applyAuthPayload, meteredEnabled: features.metered_billing })
   const [chosen, setChosen] = useState(session.activeProfile?.id ?? '')
   const [search, setSearch] = useState('')
-  const showIndex = useOptionalTheme()?.version === '2.5' || model.profiles.length > 1
+  const modern = useOptionalTheme()?.version !== '2.5'
+  const showIndex = !modern || model.profiles.length > 1
   const profiles = filterSearch(model.profiles, showIndex ? search : '', (profile) => `${profile.display_name} ${profile.note ?? ''}`)
   const selected = profiles.find((profile) => profile.id === chosen) ?? profiles[0]
   return <div className="v2-accounts">
@@ -28,9 +29,16 @@ export default function Accounts({ session, onOpen, onUpgrade }: { session: V2Se
       {showIndex && <aside className="v2-account-index">
         <label className="v2-search"><Search size={18} aria-hidden="true" /><input aria-label={copy.v2.profileSearch} placeholder={copy.v2.profileSearch} value={search} onChange={(event) => setSearch(event.target.value)} /></label>
         <div className="v2-selection-list" role="group" aria-label={copy.v2.account}>
-          {profiles.map((profile, index) => <button key={profile.id} type="button" className="v2-account-choice" aria-pressed={selected?.id === profile.id} onClick={() => setChosen(profile.id)}>
-            <span className="v2-account-monogram">{(profile.display_name || 'D').slice(0, 1)}</span><span><strong>{profile.display_name || `${text.pages_tool_dashboard_ProfilesSection_003}${index + 1}`}</strong><small>{getProfileAccessLabel(profile)}</small></span>{profile.id === session.activeProfile?.id && <Check size={16} aria-label={copy.v2.currentAccount} />}
-          </button>)}
+          {profiles.map((profile, index) => {
+            const name = profile.display_name || `${text.pages_tool_dashboard_ProfilesSection_003}${index + 1}`
+            const choice = <button key={profile.id} type="button" className="v2-account-choice" aria-pressed={selected?.id === profile.id} onClick={() => setChosen(profile.id)}>
+            <span className="v2-account-monogram">{(profile.display_name || 'D').slice(0, 1)}</span><span><strong>{name}</strong><small>{getProfileAccessLabel(profile)}</small></span>{profile.id === session.activeProfile?.id && <Check size={16} aria-label={copy.v2.currentAccount} />}
+            </button>
+            return modern ? <div className="v3-profile-row" key={profile.id}>{choice}
+              <button type="button" className="v2-icon-button" disabled={Boolean(session.openingProfileId)} aria-busy={session.openingProfileId === profile.id}
+                aria-label={copy.v2.openProfile(name)} title={copy.v2.accounts.open} onClick={() => void onOpen(profile)}><ArrowRight size={18} aria-hidden="true" /></button>
+            </div> : choice
+          })}
         </div>
         {!profiles.length && <p className="v2-muted">{copy.v2.noMatches}</p>}
       </aside>}

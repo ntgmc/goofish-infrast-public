@@ -45,7 +45,7 @@ editors, binding dialogs, task progress and comparison charts.
 | Tools | Group by 基建、干员养成、材料与仓库. V3 aligns icons, titles and purposes in a directory with category filters and a switcher on tool pages. Omit empty groups. |
 | Accounts, history, announcements | Searchable index and one selected detail region. V3 shows record actions in the selected row. Keep saved configurations separate. |
 | Cultivation | Separate target queue from resource planning; keep add/edit actions available. Material acquisition, synthesis and calendar have independent views. |
-| Inventory | Item shelf with inspect/use dialogs; tasks and activity records have separate views. |
+| Inventory | V3 lists expiring items first and offers an expiry filter. Keep quantity and dates next to the item name. Keep confirmation in the item dialog and separate tasks from activity. |
 | Settings and documents | One settings task at a time. Legal documents use a reading region with an adjacent index; FAQ uses search and disclosure. |
 | Admin records | Lead with search, common filters and records. Advanced filters expand on demand; batch actions appear after selection. User detail selects one profile. |
 | Admin monitoring | Separate queue, service history and dead letters. Risk uses a case index and one evidence region. Preserve visited drafts and stop inactive polling. |

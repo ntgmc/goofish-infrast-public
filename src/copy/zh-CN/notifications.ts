@@ -62,6 +62,7 @@ export const notificationsCopy = {
     open: '查看并领取',
   },
   inbox: {
+    previous: '上一封', next: '下一封',
     title: '消息', all: '全部', categories: { entitlement: '权益通知', system: '系统通知', marketing: '活动营销' },
     viewAll: '查看全部消息', detail: '消息详情', important: '重要', archived: '已归档', archive: '归档', restore: '恢复',
     unreadOnly: '只看未读', preferences: '消息偏好', preferenceSaved: '消息偏好已保存。',

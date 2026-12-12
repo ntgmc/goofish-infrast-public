@@ -5,6 +5,7 @@ import { copy } from '../../../copy'
 import { apiJson } from '../../../lib/api-client'
 import { useNotificationQuery } from '../../../lib/notification-query'
 import { useInboxState } from '../../../lib/inbox-query'
+import { useOptionalTheme } from '../../../lib/theme'
 import { messageCategories, type InboxPreferences, type MessageCategory } from '../../../lib/inbox-contracts'
 import type { UserNotification, UserNotificationPage } from '../../../lib/types'
 import InboxMessage, { formatInboxTime } from '../../../components/InboxMessage'
@@ -20,6 +21,7 @@ export default function Messages({ userId }: { userId: string }) {
   const inbox = useInboxState(userId)
   const messages = useNotificationQuery(userId, { category, unread, archived })
   const selectedId = params.get('message')
+  const position = useOptionalTheme()?.version !== '2.5' ? messages.notifications.findIndex(message => message.id === selectedId) : -1
   const detail = useQuery({ queryKey: ['user', userId, null, 'notifications', 'detail', selectedId], enabled: !!selectedId,
     queryFn: ({ signal }) => apiJson<UserNotificationPage>(`/api/user/notifications?id=${encodeURIComponent(selectedId!)}&archived=${archived}`, { signal, fallbackMessage: copy.notifications.loadError }),
   })
@@ -76,7 +78,11 @@ export default function Messages({ userId }: { userId: string }) {
         {messages.nextCursor && <button type="button" className="v2-button v2-button-secondary" disabled={messages.loadingMore} onClick={() => void messages.loadMore()}>{copy.notifications.loadMore}</button>}
       </div>
       <div className="inbox-detail" ref={detailElement} tabIndex={-1} role="region" aria-label={text.detail}>
-        {selectedId && <div className="inbox-detail-actions"><button type="button" className="v2-text-button inbox-back" onClick={close}>{text.back}</button>{selected && <button className="v2-text-button" type="button" disabled={inbox.updating} onClick={() => { void inbox.update({ action: selected.archived_at ? 'restore' : 'archive', id: selected.id }).then(close).catch(() => setError(text.actionError)) }}>{selected.archived_at ? text.restore : text.archive}</button>}</div>}
+        {selectedId && <div className="inbox-detail-actions"><button type="button" className="v2-text-button inbox-back" onClick={close}>{text.back}</button>
+          {position >= 0 && messages.notifications.length > 1 && <div className="v2-actions">
+            <button type="button" className="v2-text-button" disabled={!position} onClick={() => open(messages.notifications[position - 1])}>{text.previous}</button>
+            <button type="button" className="v2-text-button" disabled={position + 1 >= messages.notifications.length} onClick={() => open(messages.notifications[position + 1])}>{text.next}</button>
+          </div>}{selected && <button className="v2-text-button" type="button" disabled={inbox.updating} onClick={() => { void inbox.update({ action: selected.archived_at ? 'restore' : 'archive', id: selected.id }).then(close).catch(() => setError(text.actionError)) }}>{selected.archived_at ? text.restore : text.archive}</button>}</div>}
         {selectedId && detail.error && <div className="tool-alert tool-alert--error" role="alert">{copy.notifications.loadError}<button className="v2-text-button" type="button" disabled={detail.isFetching} onClick={() => void detail.refetch()}>{copy.notifications.retry}</button></div>}
         {selected ? <InboxMessage key={selected.id} message={selected} /> : !detail.error && (selectedId || messages.notifications.length > 0) && <p className="inbox-empty" role="status">{detail.isFetching ? text.loading : text.select}</p>}
       </div>
