@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { computeEffectiveSiteFeatures, MODEL_FEATURES } from '../../src/lib/site-features'
+import { computeEffectiveSiteFeatures, MODEL_FEATURES } from '../../shared/site-features'
 import { aiConfigurationIssues } from '../../src/lib/ai-settings'
 import { getAdminAiSettings } from '../storage/ai-settings-store'
 import { requestSchemas } from '../security/request-policy'

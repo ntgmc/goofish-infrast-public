@@ -10,6 +10,7 @@ const temporaryRoot = await mkdtemp(join(root, '.public-export-check-'))
 const includedTopLevel = new Set([
   '.gitignore',
   'src',
+  'shared',
   'server',
   'scripts',
   'public',

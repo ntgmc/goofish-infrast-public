@@ -1,5 +1,5 @@
 import type { QueryClient } from './postgres'
-import type { SklandResource } from '../../src/lib/skland-snapshot'
+import type { SklandResource } from '../../shared/skland-snapshot'
 import { query } from './postgres'
 import { ensureDatabaseSchema as ensureSchema } from './schema'
 import type { UserGameAccountRecord } from './user-store'

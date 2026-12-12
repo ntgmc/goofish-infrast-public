@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import type { AiGenerationResult } from '../../src/lib/ai-usage'
-import { WORKSPACE_ASSISTANT_FEATURES } from '../../src/lib/site-features'
+import { WORKSPACE_ASSISTANT_FEATURES } from '../../shared/site-features'
 import { hasWorkspaceAssistantDelivery, parseWorkspaceAssistantReply, workspaceAssistantContent, workspaceAssistantRequestIdentity, workspaceAssistantTaskSchema } from '../../src/lib/workspace-assistant'
 import { getValidatedJson, RequestInputError } from '../security/request-validation'
 import { requestSchemas } from '../security/request-policy'

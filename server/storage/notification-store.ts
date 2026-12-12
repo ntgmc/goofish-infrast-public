@@ -1,5 +1,5 @@
 import type { QueryClient } from './postgres'
-import type { SiteFeatures } from '../../src/lib/site-features'
+import type { SiteFeatures } from '../../shared/site-features'
 import { currentFeatureAccess } from '../feature-access'
 import { randomUUID } from 'node:crypto'
 import type {

@@ -6,7 +6,7 @@ import {
   WORKSPACE_SAVED_CONFIG_MAX_LIMIT,
   WORKSPACE_SAVED_CONFIG_LIMIT,
   WORKSPACE_RESULT_HISTORY_LIMIT,
-} from '../../src/lib/workspace-limits'
+} from '../../shared/workspace-limits'
 import { getEffectiveProfilePermission } from '../free-preview-trial'
 import { saveProfileInTransaction } from './cdk-redemption'
 import { withTransaction } from './postgres'

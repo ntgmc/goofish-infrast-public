@@ -17,7 +17,7 @@ import {
   type OnboardingTaskView,
   type ProfileCapacitySummary,
 } from '../../src/lib/inventory-contracts'
-import { WORKSPACE_ARCHIVED_RESULT_MAX_LIMIT, WORKSPACE_RESULT_HISTORY_LIMIT, WORKSPACE_SAVED_CONFIG_LIMIT } from '../../src/lib/workspace-limits'
+import { WORKSPACE_ARCHIVED_RESULT_MAX_LIMIT, WORKSPACE_RESULT_HISTORY_LIMIT, WORKSPACE_SAVED_CONFIG_LIMIT } from '../../shared/workspace-limits'
 import { ensureDatabaseSchema as ensureSchema } from './schema'
 import { query, withTransaction } from './postgres'
 import { emptyWorkspace, isDepotValueProfile, listProfilesForUser, updateProfileWorkspaceInTransaction, type UserGameAccountRecord } from './user-store'

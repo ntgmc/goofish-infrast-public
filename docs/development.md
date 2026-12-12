@@ -108,7 +108,8 @@ curl --fail http://127.0.0.1:3000/api/health/ready
 | 目录 | 主要职责 |
 | --- | --- |
 | `src/pages/v2/`、`src/pages/admin/` | 工作台与管理后台 |
-| `src/lib/`、`src/copy/` | 共享类型、客户端逻辑与文案 |
+| `shared/` | 浏览器和服务端共用的契约与纯规则。模块可互相引用，不能导入 `src/` 或 `server/` |
+| `src/lib/`、`src/copy/` | 客户端逻辑、文案和已有的共享类型入口 |
 | `server/routes.ts`、`server/handlers/` | API 路由与请求处理 |
 | `server/storage/` | PostgreSQL 存储、事务与 schema |
 | `server/optimization/jobs/` | 任务契约、鉴权、分发与结果读取 |

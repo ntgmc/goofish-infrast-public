@@ -1,5 +1,5 @@
 import type { QueryClient } from './postgres'
-import type { SklandRegion } from '../../src/lib/skland-region'
+import type { SklandRegion } from '../../shared/skland-region'
 import { createHash, createHmac } from 'node:crypto'
 import { filterSearch } from '../../src/lib/search'
 import type { AdminUserFilters } from '../../src/lib/admin-user-filters'
@@ -37,7 +37,7 @@ import {
   WORKSPACE_ARCHIVED_RESULT_MAX_LIMIT,
   WORKSPACE_SAVED_CONFIG_LIMIT,
   WORKSPACE_SAVED_CONFIG_MAX_LIMIT,
-} from '../../src/lib/workspace-limits'
+} from '../../shared/workspace-limits'
 import {
   migrateLegacyWorkspaceResultsInTransaction,
   type WorkspaceOptimizationResultOverview,

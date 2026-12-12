@@ -1,5 +1,5 @@
-import type { SiteFeatureKey } from '../src/lib/site-features'
-import { computeEffectiveSiteFeatures, isPausableSiteFeature, WORKSPACE_ASSISTANT_FEATURES } from '../src/lib/site-features'
+import type { SiteFeatureKey } from '../shared/site-features'
+import { computeEffectiveSiteFeatures, isPausableSiteFeature, WORKSPACE_ASSISTANT_FEATURES } from '../shared/site-features'
 import { rememberFeatureSettings, resolveFeatureState, withFeatureRequest } from './feature-access'
 import { getSiteFeatureSettings } from './storage/feature-settings-store'
 

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { computeFeatureAccess } from '../../src/lib/site-features'
+import { computeFeatureAccess } from '../../shared/site-features'
 import { getSiteFeatureSettings } from './feature-settings-store'
 import { defaultInboxPreferences, type InboxMessagePayload, type InboxPreferences, type InboxState, type MessageContent } from '../../src/lib/inbox-contracts'
 import { query, type QueryClient, withTransaction } from './postgres'

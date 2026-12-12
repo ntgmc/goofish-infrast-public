@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { isProfileExpired } from '../../src/lib/product-catalog'
 import type { LicenseOperator, PermissionMode } from '../../src/lib/types'
-import { WORKSPACE_RESULT_HISTORY_LIMIT, WORKSPACE_SAVED_CONFIG_LIMIT } from '../../src/lib/workspace-limits'
+import { WORKSPACE_RESULT_HISTORY_LIMIT, WORKSPACE_SAVED_CONFIG_LIMIT } from '../../shared/workspace-limits'
 import {
   emptyWorkspace,
   getProfileForUser,

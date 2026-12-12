@@ -1,4 +1,4 @@
-import { computeEffectiveSiteFeatures, SITE_FEATURE_KEYS } from '../../src/lib/site-features'
+import { computeEffectiveSiteFeatures, SITE_FEATURE_KEYS } from '../../shared/site-features'
 import { resolveFeatureState, resolveFeatureUserId, withFeatureRequest } from '../feature-access'
 import { getSiteFeatureSettings } from '../storage/feature-settings-store'
 import { jsonResponse } from './user-auth'

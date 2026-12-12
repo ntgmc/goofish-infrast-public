@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { getSiteFeatureSettings } from './storage/feature-settings-store'
-import { computeEffectiveSiteFeatures, computeFeatureAccess, computeVisiblePauseNotices, type SiteFeatureSettingsV1 } from '../src/lib/site-features'
+import { computeEffectiveSiteFeatures, computeFeatureAccess, computeVisiblePauseNotices, type SiteFeatureSettingsV1 } from '../shared/site-features'
 
 interface FeatureRequestContext {
   request?: Request

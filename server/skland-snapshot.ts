@@ -1,5 +1,5 @@
 import { setTimeout as delay } from 'node:timers/promises'
-import { SKLAND_MAX_AGE_MS, sklandResourceState, type SklandResource, type SklandSnapshot } from '../src/lib/skland-snapshot'
+import { SKLAND_MAX_AGE_MS, sklandResourceState, type SklandResource, type SklandSnapshot } from '../shared/skland-snapshot'
 import { convertSklandCharactersToOperators, decryptSklandCredential, SklandClient, SklandClientError } from './handlers/skland-client'
 import { query, withPostgresAdvisoryLock, withTransaction } from './storage/postgres'
 import { readSklandSnapshot, saveSklandSnapshot, type SklandSnapshotRecord, type StoredSklandSnapshot } from './storage/skland-snapshot-store'

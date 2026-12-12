@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { AttendanceAward, AttendanceDiagnostic } from '../src/lib/skland-attendance'
-import type { SklandRegion } from '../src/lib/skland-region'
+import type { SklandRegion } from '../shared/skland-region'
 import { SklandClientError } from './handlers/skland-client'
 
 type AttendanceResult = { already: boolean; awards: AttendanceAward[] | null; diagnostic?: AttendanceDiagnostic | null }

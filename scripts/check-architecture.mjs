@@ -22,6 +22,13 @@ await checkRadixUiOwnership()
 await checkLocalDevelopmentScripts()
 await checkPrivateCompositionContract()
 
+for await (const filename of glob('shared/**/*.ts')) {
+  const source = await readFile(filename, 'utf8')
+  for (const { fileName } of ts.preProcessFile(source, true, true).importedFiles) {
+    if (/(^|\/)(src|server)\//.test(fileName)) failures.push(`${filename}: shared modules cannot import ${fileName}`)
+  }
+}
+
 const engineFiles = []
 for await (const filename of glob('server/optimization/**/*.ts')) engineFiles.push(filename)
 for (const filename of engineFiles) {

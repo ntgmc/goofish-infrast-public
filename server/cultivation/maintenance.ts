@@ -1,4 +1,4 @@
-import { computeEffectiveSiteFeatures } from '../../src/lib/site-features'
+import { computeEffectiveSiteFeatures } from '../../shared/site-features'
 import { getSiteFeatureSettings } from '../storage/feature-settings-store'
 import { refreshCultivationSnapshot, shutdownCultivationWorker } from './worker-client'
 import { CULTIVATION_DAY_MS, cultivationDayStart } from './cache-policy'

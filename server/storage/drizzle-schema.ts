@@ -1,6 +1,6 @@
 import { check, integer, jsonb, pgTable, text, timestamp } from 'drizzle-orm/pg-core'
 import { sql } from 'drizzle-orm'
-import type { SiteFeatureSettingsV1 } from '../../src/lib/site-features'
+import type { SiteFeatureSettingsV1 } from '../../shared/site-features'
 
 // Runtime mapping only; schema.ts remains the database migration owner.
 export const featureSettings = pgTable(

@@ -1,7 +1,7 @@
 import type { OperationsTool } from '../../src/lib/operations-tools'
 import { recordToolRun } from '../storage/tool-usage-store'
 import { defaultCultivationQuery } from '../../src/lib/cultivation-contract'
-import { computeEffectiveSiteFeatures, computeVisiblePauseNotices } from '../../src/lib/site-features'
+import { computeEffectiveSiteFeatures, computeVisiblePauseNotices } from '../../shared/site-features'
 import { getSiteFeatureSettings } from '../storage/feature-settings-store'
 import { CultivationReadError, readCultivationPlan } from '../cultivation/worker-client'
 import { featureDisabledResponse } from '../feature-gate'
