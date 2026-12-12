@@ -9,12 +9,15 @@ import { DialogDescription, DialogTitle } from '../../components/ui/dialog'
 import { operatorBuildingSkills } from '../../components/result-panel/building-skills'
 import { useListReveal } from '../../lib/use-list-reveal'
 import { useAppReducedMotion } from '../../lib/motion-preference'
+import { useOptionalTheme } from '../../lib/theme'
+import { ROOM_LABELS } from '../../components/result-panel/labels'
 import type { LicenseConfig, LicenseOperator } from '../../lib/types'
 import OperatorSkillDetails from './OperatorSkillDetails'
 import { Avatar } from './ScheduleBoard'
 
 export default memo(function OperatorRows({ operators, roster = operators, config = null, reveal = true }: { operators: LicenseOperator[]; roster?: LicenseOperator[]; config?: LicenseConfig | null; reveal?: boolean }) {
   const list = useListReveal(reveal, 50)
+  const modern = useOptionalTheme()?.version === '3'
   const group = useId()
   const source = useRef<HTMLElement | null>(null)
   const reduced = useAppReducedMotion()
@@ -44,7 +47,7 @@ export default memo(function OperatorRows({ operators, roster = operators, confi
     enabled: virtual,
     getScrollElement: () => list.current?.closest<HTMLDivElement>('.v2-drawer-body') ?? null,
     getItemKey,
-    estimateSize: () => 160,
+    estimateSize: () => modern ? 78 : 160,
     overscan: 3,
     scrollMargin,
     rangeExtractor,
@@ -56,7 +59,7 @@ export default memo(function OperatorRows({ operators, roster = operators, confi
     if (!element || !scroll) return
     const measure = () => {
       const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
-      setColumns(Math.max(1, Math.floor((element.clientWidth + rem * 0.5) / (rem * 8.5))))
+      setColumns(modern ? 1 : Math.max(1, Math.floor((element.clientWidth + rem * 0.5) / (rem * 8.5))))
       setScrollMargin(element.getBoundingClientRect().top - scroll.getBoundingClientRect().top + scroll.scrollTop - scroll.clientTop)
     }
     measure()
@@ -66,9 +69,9 @@ export default memo(function OperatorRows({ operators, roster = operators, confi
     observer.observe(scroll)
     observer.observe(element.closest('.v2-operator-management') ?? element)
     return () => observer.disconnect()
-  }, [])
+  }, [modern])
 
-  useLayoutEffect(() => { virtualizer.measure() }, [columns, virtualizer])
+  useLayoutEffect(() => { virtualizer.measure() }, [columns, virtualizer, modern])
   useLayoutEffect(() => { setReturning(null) }, [columns, reduced])
   useLayoutEffect(() => {
     setReturning(null)
@@ -124,7 +127,9 @@ export default memo(function OperatorRows({ operators, roster = operators, confi
 const OperatorCard = memo(function OperatorCard({ operator, active = false, shared = true }: { operator: LicenseOperator; active?: boolean; shared?: boolean }) {
   const reduced = useAppReducedMotion() || !shared
   const transition = reduced || !active ? { duration: 0 } : motionTokens.morph
+  const modern = useOptionalTheme()?.version === '3'
   const skills = operatorBuildingSkills(operator)
+  const shown = skills.filter(skill => skill.state === 'active' || skill.state === 'unknown')
   return <>
     <div className="v2-operator-row">
       <motion.span className="v2-operator-portrait" layoutId={reduced ? undefined : `portrait-${operator.id}`} transition={transition}><Avatar operator={operator} /></motion.span>
@@ -133,8 +138,11 @@ const OperatorCard = memo(function OperatorCard({ operator, active = false, shar
         <span className="v2-operator-status">{copy.v2.operatorLevel(typeof operator.level === 'number' || typeof operator.level === 'string' ? operator.level : undefined)}</span></div>
       <span className={operator.own === false ? 'v2-operator-status' : 'sr-only'}>{operator.own === false ? copy.v2.notOwnedLabel : copy.v2.ownedLabel}</span>
     </div>
-    {skills.length ? <div className="v2-operator-skills-preview">
-      <span>{copy.v2.operatorManagement.skillPreview}</span><span className="v2-skill-icons">{skills.filter((skill) => skill.state === 'active' || skill.state === 'unknown').map((skill) =>
+    {modern ? <div className="v3-operator-skills">{shown.length ? shown.map(skill => <span key={skill.id}>
+      <img src={`/building-skills/${skill.icon}.png`} alt="" width={24} height={24} loading="lazy" decoding="async" />
+      <span>{skill.name}<small>{ROOM_LABELS[skill.room]}{skill.state === 'unknown' && ` · ${copy.domain.building_skills.unlock(skill.elite, skill.level)}`}</small></span>
+    </span>) : skills.length ? copy.domain.building_skills.no_active_skills : copy.v2.skillsUnavailable}</div> : skills.length ? <div className="v2-operator-skills-preview">
+      <span>{copy.v2.operatorManagement.skillPreview}</span><span className="v2-skill-icons">{shown.map((skill) =>
         <img key={skill.id} src={`/building-skills/${skill.icon}.png`} alt={skill.name} width={20} height={20} loading="lazy" decoding="async" />)}</span><span aria-hidden="true">＋</span>
     </div> : <p className="v2-muted">{copy.v2.skillsUnavailable}</p>}
   </>

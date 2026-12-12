@@ -99,6 +99,16 @@ it('reports retained operators and partial inventory failures without claiming a
   expect(screen.getByRole('status')).toHaveTextContent(text.inventoryWarning)
 })
 
+it('finds an operator by facility and skill only after that skill unlocks', async () => {
+  const amiya = { ...SAMPLE_OPERATORS[0], id: 'char_002_amiya', name: '阿米娅', own: true, elite: 0, level: 1 }
+  const page = render(panel([amiya]))
+  const input = screen.getByRole('textbox', { name: copy.v2.searchOperators })
+  fireEvent.change(input, { target: { value: '宿舍 小提琴' } })
+  expect(await screen.findByText(copy.v2.noOperators)).toBeVisible()
+  page.rerender(panel([{ ...amiya, elite: 2, level: 80 }]))
+  expect(await screen.findByRole('button', { name: text.details(amiya.name) })).toBeVisible()
+})
+
 it('keeps search results and counts in sync with imported operators and restores owned-first order when cleared', async () => {
   const user = userEvent.setup()
   const operators = [

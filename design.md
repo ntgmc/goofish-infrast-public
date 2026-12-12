@@ -60,8 +60,8 @@ Admin operation safeguards are defined in [admin operations](docs/admin-operatio
 - Use a fixed compact heading, a bounded scrolling body and separate actions.
   Keep close controls visible, including image previews and nested dialogs.
   When content fits, avoid reserved scrollbar gutters or asymmetric padding.
-- Operator drawers keep search available and use a responsive grid of compact
-  cards. Reserve two name lines, retain training data and align skill previews.
+- V3 operator drawers align training and facility skills in a searchable roster.
+  Keep each operator together on small screens. V2.5 retains compact cards.
   Virtualize whole rows, retaining focused and adjacent rows; reduce columns
   when text is enlarged. The full card is one keyboard-accessible trigger.
 - `SharedCardDialog` shares background, artwork and name with its source. Keep

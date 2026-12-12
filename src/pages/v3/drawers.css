@@ -38,12 +38,24 @@
   .v2-operator-list-toolbar select { margin-inline-start: auto; width: auto; max-width: 100%; font-size: var(--text-sm); }
   .v2-operator-list-toolbar .v2-search { min-width: 0; gap: 0; padding-inline-start: 0; }
   .v2-operator-list-toolbar input { font-size: var(--text-base); }
-  .v2-operator-entry { background: var(--v2-paper); box-shadow: var(--shadow-v2-panel); }
-  .v2-operator-entry:has(.v2-operator-card-trigger:is(:hover,:focus-visible)) { border-color: var(--v2-accent); background: var(--v2-accent-soft); }
-  .v2-operator-entry .v2-operator-row { column-gap: var(--space-2xs); grid-template-columns: minmax(40px, 42%) minmax(0, 1fr); }
+  .v2-operator-grid-row { padding: 0; }
+  .v2-operator-entry { container: employee / inline-size; background: var(--v2-paper); border: 0; border-bottom: 1px solid var(--v2-line); border-radius: 0; padding-block: var(--space-xs); }
+  .v2-operator-entry:has(.v2-operator-card-trigger:is(:hover,:focus-visible)) { background: var(--color-v2-inset); }
+  .v2-operator-entry [data-reveal-content] { display: grid; min-height: 0; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); align-items: center; gap: var(--space-2xs); }
+  .v2-operator-entry .v2-operator-row { column-gap: var(--space-xs); grid-template-columns: 3rem minmax(0, 1fr); }
+  .v2-operator-entry .v2-operator-row > strong, .v2-operator-entry .v2-operator-training { height: auto; }
+  .v2-operator-entry .v2-operator-row > .v2-operator-status { position: static; grid-column: 2; }
+  .v3-operator-skills { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2xs); font-size: var(--text-sm); color: var(--v2-secondary); overflow-wrap: anywhere; }
+  .v3-operator-skills > span { display: flex; align-items: center; gap: var(--space-2xs); }
+  .v3-operator-skills img { flex: none; }
+  .v3-operator-skills small { display: block; color: var(--v2-muted); font-size: var(--text-xs); }
+  @container employee (width < 32rem) {
+    .v2-operator-entry [data-reveal-content] { grid-template-columns: minmax(0, 1fr); }
+    .v3-operator-skills { grid-template-columns: repeat(auto-fit,minmax(min(100%, 8rem),1fr)); }
+  }
   .v2-operator-entry .v2-avatar { border: 0; border-radius: var(--radius-v2-control); background: var(--color-v2-inset); }
-  .v2-operator-skills-preview { border-top: 1px solid var(--v2-line); padding-top: 0; }
-  .v2-operator-skills-preview > :last-child { color: var(--v2-accent); }
+  .v2-profile-options .v2-profile-option { border: 0; border-bottom: 1px solid var(--v2-line); border-radius: 0; background: transparent; }
+  .v2-profile-options .v2-profile-option[aria-pressed=true] { box-shadow: inset 3px 0 var(--v3-marker); }
   .v2-operator-detail h3, .v2-account-card strong { font-size: var(--text-md); }
   .v2-account-card { padding: var(--space-sm); background: var(--color-v2-inset); border-radius: var(--radius-v2-panel); }
   .v2-profile-options { gap: var(--space-2xs); }
@@ -59,7 +71,19 @@
   .config-preset-group > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }
   .config-preset-group .config-preset { width: 100%; justify-content: flex-start; min-height: 46px; text-align: left; white-space: normal; padding-inline: var(--space-xs); }
   .config-preset-group .config-preset > svg:last-child:not(:first-child) { margin-inline-start: auto; }
-  .config-execution-settings { background: var(--color-v2-inset); border-radius: var(--radius-v2-panel); }
+  .v3-config-current { display: grid; border-top: 1px solid var(--v2-line); }
+  .v3-config-current button { display: grid; align-items: center; grid-template-columns: minmax(0,1fr) auto; gap: var(--space-3xs) var(--space-xs); text-align: left; min-height: 52px; padding: var(--space-2xs); font-size: var(--text-sm); border-bottom: 1px solid var(--v2-line); }
+  .v3-config-current button:hover { background: var(--color-v2-inset); }
+  .v3-config-current button > span:first-child { color: var(--v2-muted); }
+  .v3-config-current button > span:nth-child(2), .v3-config-current strong { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3xs) var(--space-sm); font-weight: 550; }
+  .v3-config-current button strong { gap: var(--space-3xs); }
+  .v3-config-current button > svg { grid-column: -2; grid-row: 1 / span 2; color: var(--v2-accent); }
+  .v3-config-current button[aria-expanded=true] > svg { transform: rotate(180deg); }
+  @media (min-width: 45rem) {
+    .v3-config-current button { grid-template-columns: 8rem minmax(0,1fr) auto; }
+    .v3-config-current button > svg { grid-row: 1; }
+  }
+  .config-execution-settings { background: transparent; padding-inline: 0; border: 0; }
   .config-execution-options button { min-height: 44px; border-color: var(--v2-line); }
   .config-execution-options .tool-option-selected { color: var(--v2-accent); background: var(--v2-paper); border-color: var(--v2-accent); }
   .config-help { color: var(--v2-secondary); line-height: 1.65; }

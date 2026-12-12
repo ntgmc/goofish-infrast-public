@@ -150,6 +150,7 @@ export default function ConfigEditor({
 }: ConfigEditorProps) {
   const modern = useOptionalTheme()?.version === '3'
   const [section, setSection] = useState('common')
+  const [presetsOpen, setPresetsOpen] = useState(false)
   const [reviewedOrundumKey, setReviewedOrundumKey] = useState('')
   const [importing, setImporting] = useState(false)
   const [importFeedback, setImportFeedback] = useState<{ kind: 'imported'; previousDataTime?: string } | { kind: 'error'; message: string } | null>(null)
@@ -356,8 +357,20 @@ export default function ConfigEditor({
         <Tabs.Content value="common" forceMount hidden={activeSection !== 'common'} className="config-task-panel config-task-panel--common">
           <h3 className="sr-only">{text.commonTitle}</h3>
           {!hidePresetActions && <section className="config-field config-preset-section" data-tour-target="config-preset-actions" aria-label={copy.v2.configPreset}>
-            <h4>{copy.v2.configPreset}</h4>
-            <div className="config-preset-groups">
+            {modern ? <div className="v3-config-current">
+              <button type="button" onClick={showRooms}>
+                <span>{text.productionMix}</span>
+                <span>{[config.product_requirements.trading_stations, config.product_requirements.manufacturing_stations].flatMap(group =>
+                  Object.entries(group).filter(([, count]) => count > 0).map(([product, count]) => <strong key={product}>
+                    <ProductIcon product={product} size={20} />{PRODUCT_LABELS[product] ?? product} × {count}
+                  </strong>))}</span>
+                <ArrowRight size={16} aria-hidden="true" />
+              </button>
+              <button type="button" aria-expanded={presetsOpen} onClick={() => setPresetsOpen(open => !open)}>
+                <span>{text.choosePreset}</span><strong>{presetId ? CONFIG_PRESETS[presetId].desc : copy.v2.configCustomPreset}</strong><ChevronDown size={16} aria-hidden="true" />
+              </button>
+            </div> : <h4>{copy.v2.configPreset}</h4>}
+            {(!modern || presetsOpen) && <div className="config-preset-groups">
               {PRESET_GROUPS.map((group) => <div key={group.label} className="config-preset-group" role="group" aria-label={group.label}>
                 <span>{group.label}</span>
                 <div>{group.presets.map(([id, label, tone, products]) => <button key={id} type="button"
@@ -378,8 +391,8 @@ export default function ConfigEditor({
                   {!presetId && <Check size={16} aria-hidden="true" />}
                 </button></div>
               </div>}
-            </div>
-            <p className="config-help" role="status">{text.currentPreset(presetId ? CONFIG_PRESETS[presetId].desc : copy.v2.configCustomPreset)}</p>
+            </div>}
+            <p className={modern ? 'sr-only' : 'config-help'} role="status">{text.currentPreset(presetId ? CONFIG_PRESETS[presetId].desc : copy.v2.configCustomPreset)}</p>
           </section>}
           <div className="config-execution-settings">
             <section aria-labelledby="config-calculation-heading" className="config-field">
