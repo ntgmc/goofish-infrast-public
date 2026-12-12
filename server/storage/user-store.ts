@@ -30,7 +30,8 @@ import type {
 import { WORKSPACE_ARCHIVED_RESULT_MAX_LIMIT } from '../../shared/workspace-limits'
 import { migrateLegacyWorkspaceResultsInTransaction } from './optimization-result-store'
 import {
-  countOwnedOperators, normalizeProfileKind, normalizeResultHistory, normalizeSavedConfigs, normalizeWorkspaceRecord,
+  countOwnedOperators, normalizeFreeScheduleEntitlement, normalizeProfileKind, normalizeResultHistory,
+  normalizeSavedConfigs, normalizeWorkspaceRecord,
 } from './workspace-record'
 
 export {

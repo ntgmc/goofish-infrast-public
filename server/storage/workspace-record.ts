@@ -89,7 +89,7 @@ export function normalizeWorkspaceRecord(workspace: UserWorkspaceRecord | null |
   }
 }
 
-function normalizeFreeScheduleEntitlement(value: unknown): FreeScheduleEntitlement | null {
+export function normalizeFreeScheduleEntitlement(value: unknown): FreeScheduleEntitlement | null {
   if (!isRecord(value)) return null
   const firstGeneratedAt = typeof value.first_generated_at === 'string' ? value.first_generated_at : null
   const revisionCount = Number(value.revision_count ?? 0)
