@@ -18,8 +18,8 @@ import '../v3/schedule.css'
 import TradingIcon from './TradingIcon'
 import SharedCardDialog from '../../components/ui/shared-card-dialog'
 import { DialogDescription, DialogTitle } from '../../components/ui/dialog'
-import { RoomProduction } from './IncomeAnalysis'
 
+const RoomProduction = lazy(() => import('./IncomeAnalysis').then(({ RoomProduction }) => ({ default: RoomProduction })))
 const BuildingSkills = lazy(() => import('./BuildingSkills'))
 
 const text = copy.v2
@@ -271,7 +271,9 @@ function RoomDetails({ room, result, shift, showProduction }: { room: BoardRoom;
     <dl className="v2-room-detail-stats">
       <div><dt>{text.product}</dt><dd><ProductIcon product={room.product} size={20} />{room.product === '-' ? text.support : room.product}</dd></div>
       {room.row && room.row.efficiency !== '-' && <div><dt>{room.roomType === 'trading' ? text.equivalentEfficiency : text.efficiency}</dt><dd>{room.row.efficiency}</dd></div>}
-      {showProduction && result.daily_production && <RoomProduction daily={result.daily_production} room={room} shift={result.plans[shift]?.name} />}
+      {showProduction && result.daily_production && <Suspense fallback={<div role="status">{text.loading}</div>}>
+        <RoomProduction daily={result.daily_production} room={room} shift={result.plans[shift]?.name} />
+      </Suspense>}
     </dl>
     <section className="v2-room-operator-details" aria-label={text.roomOperators}>
       <h3>{text.roomOperators}</h3>

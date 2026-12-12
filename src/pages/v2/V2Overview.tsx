@@ -22,7 +22,6 @@ import { hasCapability, isProfileExpired } from '../../lib/product-catalog'
 import { LockedCapabilityPreview, UpgradeSuggestionStatusNotice } from '../tool/optimize/ResultSection'
 import ScheduleBoard from './ScheduleBoard'
 import ScheduleContext from './ScheduleContext'
-import IncomeAnalysis from './IncomeAnalysis'
 import ProductionSummary from './ProductionSummary'
 import ScheduleExplanation from './ScheduleExplanation'
 import ResultChanges from './ResultChanges'
@@ -33,9 +32,9 @@ import { useSiteFeatures } from '../../lib/site-feature-context'
 import ProfileRenewalDialog from './ProfileRenewalDialog'
 import { ProfileUpgradeEntry } from './ProfileUpgrade'
 import { normalizeUpgradeSuggestions } from '../tool/optimize/workflow-utils'
-import { SAMPLE_OPERATORS, SAMPLE_RESULT } from './sample-result'
 
 const text = copy.v2
+const IncomeAnalysis = lazy(() => import('./IncomeAnalysis'))
 type View = 'schedule' | 'analysis' | 'manual' | 'training'
 const ManualScheduleEditor = lazy(() => import('../../components/result-panel/ManualScheduleEditor'))
 const ReadOnlyScheduleBoard = lazy(() => import('../../components/result-panel/ResultBoardV2'))
@@ -54,12 +53,19 @@ type Props = ComponentProps<typeof V2Dashboard> & {
   setManualDirty: (dirty: boolean) => void
 }
 
-export default function V2Overview({ session, workflow, generationProgress, result: current, operators, config, sample, configChanged,
+const SampleOverview = lazy(() => import('./sample-result').then(({ SAMPLE_RESULT, SAMPLE_OPERATORS }) => ({
+  default: (props: Props) => <OverviewContent {...props} result={SAMPLE_RESULT} operators={SAMPLE_OPERATORS} />,
+})))
+
+export default function V2Overview(props: Props) {
+  return props.result ? <OverviewContent {...props} result={props.result} /> : <SampleOverview {...props} />
+}
+
+function OverviewContent({ session, workflow, generationProgress, result, operators, config, sample, configChanged,
   onGenerate, onExport, sampleOperators = false, busy = false, loadingResult = false, generationDisabledReason, onRetryResult, error, notice,
-  permission, canViewAnalysis = true, section, displayedSection, openPanel, navigateSection, openProfile, setManualDirty, owned, returnTo }: Props) {
+  permission, canViewAnalysis = true, section, displayedSection, openPanel, navigateSection, openProfile, setManualDirty, owned, returnTo }: Props & { result: NonNullable<Props['result']> }) {
   const { features, pauseNotices } = useSiteFeatures()
   const navigate = useNavigate()
-  const result = current ?? SAMPLE_RESULT
   const startDisabledReason = generationDisabledReason ?? (!features.profiles || !features.schedule_generation ? copy.features.schedule_read_only : null)
   const [manualOpened, setManualOpened] = useState(false)
   const [view, setView] = useState<View>('schedule')
@@ -85,8 +91,7 @@ export default function V2Overview({ session, workflow, generationProgress, resu
   const [downloadNotice, setDownloadNotice] = useState(false)
   const feedback = loadingResult ? text.loadingResult : error ?? notice ?? (downloadNotice ? text.exported : null)
   const reduceMotion = useAppReducedMotion()
-  const resultOperators = sample ? SAMPLE_OPERATORS : operators
-  const prepared = useMemo(() => prepareResult(result, result.schedule_mode === 'rotation', result.dormitory_rule === 'maa_pure_autofill', resultOperators), [result, resultOperators])
+  const prepared = useMemo(() => prepareResult(result, result.schedule_mode === 'rotation', result.dormitory_rule === 'maa_pure_autofill', operators), [result, operators])
   const sampleSuggestions = useMemo(() => sample ? normalizeUpgradeSuggestions(result.upgrade_suggestions) : [], [sample, result.upgrade_suggestions])
   const resultMode = normalizeScheduleMode(result.schedule_mode)
   const signedIn = Boolean(session.user)
@@ -209,7 +214,9 @@ export default function V2Overview({ session, workflow, generationProgress, resu
       ) : view === 'analysis' ? (
         <section className="v2-panel v2-analysis"><div className="v2-panel-heading"><h2>{text.analysisTab}</h2><span className="v2-neutral-tag">24h</span></div>
           {sample && <SampleCapabilityNotice description={text.advancedSample.analysis} />}
-          <IncomeAnalysis key={arrivalKey} result={result} prepared={prepared} revealedCharts={revealedCharts} />
+          <Suspense fallback={<Loading label={text.loading} />}>
+            <IncomeAnalysis key={arrivalKey} result={result} prepared={prepared} revealedCharts={revealedCharts} />
+          </Suspense>
         </section>
       ) : (
         <ScheduleBoard key={arrivalKey} result={result} prepared={prepared} expanded={expanded} onExpandedChange={setExpanded} shift={shift} onShiftChange={setShift}
