@@ -18,9 +18,13 @@ type FeatureSettingsResponse = {
 }
 
 import { FEATURE_GROUPS as GROUPS } from './feature-groups'
+import { useOptionalTheme } from '../../../lib/theme'
+import { filterSearch } from '../../../lib/search'
 
 export default function FeatureSettingsSection() {
   const [groupId, setGroupId] = useState('registration')
+  const modern = useOptionalTheme()?.version !== '2.5'
+  const [search, setSearch] = useState('')
   const [settings, setSettings] = useState<AdminSiteFeatureSettingsV1 | null>(null)
   const [saving, setSaving] = useState(false)
   const [reason, setReason] = useState('')
@@ -74,6 +78,7 @@ export default function FeatureSettingsSection() {
     }
     const empty = PAUSABLE_SITE_FEATURES.find((feature) => settings.pause_notices?.[feature]?.trim() === '')
     if (empty) {
+      setSearch('')
       setInvalidNotice(empty)
       setGroupId(GROUPS.find((group) => group.features.includes(empty))!.features[0])
       requestAnimationFrame(() => document.getElementById(`pause-notice-${empty}`)?.focus())
@@ -120,6 +125,11 @@ export default function FeatureSettingsSection() {
     )
   }
 
+  const searching = modern && Boolean(search.trim())
+  const groups = GROUPS.map(group => {
+    const features = group.features.filter(feature => feature !== 'metered_billing' || METERED_BILLING_AVAILABLE)
+    return { ...group, id: group.features[0], features: searching ? filterSearch(features, search, feature => `${group.label} ${copy.features.feature_labels[feature]}`) : features }
+  }).filter(group => group.features.length)
   return (
     <div className="admin-settings space-y-5">
       <section className="admin-settings-heading">
@@ -131,13 +141,15 @@ export default function FeatureSettingsSection() {
         {notice && <AdminToast message={notice} onDismiss={() => setNotice(null)} />}
       </section>
 
-      <AdminTabs label="功能配置任务" items={GROUPS.map((group) => ({ id: group.features[0], label: group.label }))} value={groupId} onChange={setGroupId} />
-      {GROUPS.map((group) => (
-        <section key={group.label} hidden={group.features[0] !== groupId} role="tabpanel" className="tool-panel p-5 sm:p-6" aria-labelledby={`feature-group-${group.features[0]}`}>
-          <h3 id={`feature-group-${group.features[0]}`} className="text-base font-semibold text-ink-primary">{group.label}</h3>
+      {modern && <input type="search" className="admin-feature-search tool-field" aria-label="搜索功能开关" placeholder="搜索所有分组的功能" value={search} onChange={event => setSearch(event.target.value)} />}
+      {!searching && <AdminTabs label="功能配置任务" items={groups.map(({ id, label }) => ({ id, label }))} value={groupId} onChange={setGroupId} />}
+      {!groups.length && <p role="status">没有匹配的功能</p>}
+      {groups.map((group) => (
+        <section key={group.label} hidden={!searching && group.id !== groupId} role={searching ? 'region' : 'tabpanel'} className="tool-panel p-5 sm:p-6" aria-labelledby={`feature-group-${group.id}`}>
+          <h3 id={`feature-group-${group.id}`} className="text-base font-semibold text-ink-primary">{group.label}</h3>
           {group.features.some(isPausableSiteFeature) && <p className="mt-2 text-sm leading-6 text-ink-secondary">{text.help}</p>}
           <div className="admin-settings-fields admin-feature-grid mt-4">
-            {group.features.filter((feature) => feature !== 'metered_billing' || METERED_BILLING_AVAILABLE).map((feature) => {
+            {group.features.map((feature) => {
               const rawEnabled = settings.features[feature]
               const effectiveEnabled = effective[feature]
               const label = copy.features.feature_labels[feature]
