@@ -44,7 +44,7 @@ export default function History({ workflow: w }: { workflow: V2Workflow }) {
         {!records.length && (search.trim() ? <EmptyState title={copy.v2.noMatchingRecords} action={<button type="button" className="v2-text-button" onClick={() => setSearch('')}>{copy.v2.operatorManagement.clearSearch}</button>} />
           : <EmptyState title={archived ? copy.inventory.archive_empty : text.pages_tool_optimize_PlansSection_029} />)}
         {w.resultHistoryLoadingScope === (archived ? 'archived' : 'active') && <Loading label={text.pages_tool_optimize_result_history_loading} skeleton="list" />}{hasMore && <button className="v2-button v2-button-secondary" aria-busy={w.resultHistoryLoadingScope !== null} disabled={w.resultHistoryLoadingScope !== null} onClick={() => void (archived ? w.loadMoreArchivedResults() : w.loadMoreResultHistory())}>{w.resultHistoryLoadingScope ? text.pages_tool_optimize_result_history_loading : text.pages_tool_optimize_result_history_load_more}</button>}</div>
-        {selected ? <RecordDetails key={selected.id} record={selected} workflow={w} archived={archived} historyFull={historyUsed >= historyLimit} archiveLimit={archiveLimit} exportEnabled={features.maa_export} /> : <EmptyState title={copy.v2.selectRecord} />}
+        {selected && <RecordDetails key={selected.id} record={selected} workflow={w} archived={archived} historyFull={historyUsed >= historyLimit} archiveLimit={archiveLimit} exportEnabled={features.maa_export} />}
       </div>
     </section>
     <section hidden={view !== 'configs'} className="v2-config-library"><SectionTitle title={text.pages_tool_optimize_PlansSection_002} description={copy.v2.historyPage.configDescription} />

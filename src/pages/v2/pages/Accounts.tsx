@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { NextIcon as ArrowRight, SelectedIcon as Check, SearchIcon as Search, AccountIcon as UserRound } from '../../../components/icons'
 import { copy } from '../../../copy'
+import { useOptionalTheme } from '../../../lib/theme'
 import { filterSearch } from '../../../lib/search'
 import type { V2Session } from '../OptionsDrawer'
 import { useProfiles, useProfileDetails } from '../../tool/dashboard/ProfilesSection'
@@ -17,13 +18,14 @@ export default function Accounts({ session, onOpen, onUpgrade }: { session: V2Se
   const model = useProfiles({ profiles: session.cdkProfiles, onEdit: session.applyAuthPayload, meteredEnabled: features.metered_billing })
   const [chosen, setChosen] = useState(session.activeProfile?.id ?? '')
   const [search, setSearch] = useState('')
-  const profiles = filterSearch(model.profiles, search, (profile) => `${profile.display_name} ${profile.note ?? ''}`)
+  const showIndex = useOptionalTheme()?.version === '2.5' || model.profiles.length > 1
+  const profiles = filterSearch(model.profiles, showIndex ? search : '', (profile) => `${profile.display_name} ${profile.note ?? ''}`)
   const selected = profiles.find((profile) => profile.id === chosen) ?? profiles[0]
   return <div className="v2-accounts">
     <Notice error>{model.meteredError}</Notice>
     {model.meteredEnabled && !model.profiles.some((profile) => profile.kind === 'metered_personal') && <button className="v2-button v2-button-secondary" disabled={model.meteredBusy} aria-busy={model.meteredBusy} onClick={() => model.createMetered()}>{copy.metered.personal_profiles.create}</button>}
     {model.profiles.length === 0 ? <EmptyState title={text.pages_tool_dashboard_ProfilesSection_001}>{copy.v2.accounts.empty}</EmptyState> : <div className="v2-selection-workspace">
-      <aside className="v2-account-index">
+      {showIndex && <aside className="v2-account-index">
         <label className="v2-search"><Search size={18} aria-hidden="true" /><input aria-label={copy.v2.profileSearch} placeholder={copy.v2.profileSearch} value={search} onChange={(event) => setSearch(event.target.value)} /></label>
         <div className="v2-selection-list" role="group" aria-label={copy.v2.account}>
           {profiles.map((profile, index) => <button key={profile.id} type="button" className="v2-account-choice" aria-pressed={selected?.id === profile.id} onClick={() => setChosen(profile.id)}>
@@ -31,7 +33,7 @@ export default function Accounts({ session, onOpen, onUpgrade }: { session: V2Se
           </button>)}
         </div>
         {!profiles.length && <p className="v2-muted">{copy.v2.noMatches}</p>}
-      </aside>
+      </aside>}
       {selected && <AccountDetails key={selected.id} profile={selected} opening={session.openingProfileId === selected.id} onOpen={() => void onOpen(selected)} onUpgrade={() => void onUpgrade(selected)} onSaved={session.applyAuthPayload} onConvert={() => model.createMetered(selected.id)} meteredEnabled={model.meteredEnabled} converting={model.meteredBusy} />}
     </div>}
     {model.declarationDialog}

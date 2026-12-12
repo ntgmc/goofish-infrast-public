@@ -737,7 +737,6 @@ export const v2Copy = {
   savedConfigurations: '配置库',
   savedResults: '排班记录',
   searchRecords: '搜索排班记录',
-  selectRecord: '选择一条记录',
   inventoryItems: '道具',
   inventoryActivity: '获取与使用记录',
   toolSource: '数据来源',

@@ -2684,12 +2684,21 @@ describe('V2 feature continuity', () => {
     expect(fetch.mock.calls.some(([url]) => String(url).includes('/cdk/redeem'))).toBe(false)
   })
 
+  it('opens a single profile directly and offers search when there are multiple profiles', async () => {
+    connect()
+    mount('/v2?section=profiles&profile_id=profile-1')
+    expect(await screen.findByRole('heading', { name: 'My Doctor' })).toBeVisible()
+    expect(screen.queryByLabelText(copy.v2.profileSearch)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: copy.v2.accounts.open })).toBeEnabled()
+  })
+
   it('opens the selected free profile through the existing save and switch guards', async () => {
     connect()
     const other = { ...session.activeProfile!, id: 'other-free', kind: 'free_preview' as const, display_name: 'Other Doctor' }
     session.cdkProfiles.push(other)
     const user = userEvent.setup()
     mount('/v2?section=profiles&profile_id=profile-1')
+    expect(await screen.findByLabelText(copy.v2.profileSearch)).toBeVisible()
     await user.click(await screen.findByRole('button', { name: /Other Doctor/ }))
     expect(screen.getByRole('link', { name: copy.v2.profileUpgrade.pricing })).toHaveAttribute('href', '/v2?section=pricing&profile_id=profile-1')
     vi.mocked(session.flushConfigSave).mockResolvedValueOnce(false)
