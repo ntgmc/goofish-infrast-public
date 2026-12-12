@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useLocation, useNavigate } from 'react-router'
 import { copy } from '../../../copy'
+import ReadingIndex from '../../v3/ReadingIndex'
 import { apiJson, getApiErrorMessage } from '../../../lib/api-client'
 import type { ChangelogPageData } from '../../../lib/changelog-contract'
 import { EmptyState, Loading, Notice } from '../components/WorkspaceUI'
@@ -56,9 +57,9 @@ export default function Releases() {
     {loading && <Loading label={copy.v2.updatesLoading} skeleton={data ? undefined : 'list'} />}
     {data && <>
       <div className="v2-selection-workspace v2-data-arrival" aria-busy={loading}>
-        <nav className="v2-release-index" aria-label={copy.public.pages_ChangelogPage_002}>
+        <ReadingIndex className="v2-release-index" label={copy.public.pages_ChangelogPage_002}>
           {data.releases.map((release) => <button key={release.id} disabled={loading} aria-pressed={selected?.id === release.id} onClick={() => openPage(data.page, release.id)}><strong>{release.displayVersion}</strong><time dateTime={release.releasedAt}>{release.releasedAt}</time><ChangelogReleaseTags release={release} /></button>)}
-        </nav>
+        </ReadingIndex>
         {selected ? <article key={selected.id} className="v2-release-detail" aria-labelledby={`release-${selected.id}`}>
           <header><h2 id={`release-${selected.id}`}>{selected.displayVersion}</h2><time dateTime={selected.releasedAt}>{copy.public.pages_ChangelogPage_006}{selected.releasedAt}</time>{selected.targetSha && <code title={selected.targetSha}>{copy.public.pages_ChangelogPage_018}{selected.targetSha.slice(0, 7)}</code>}</header>
           {selected.sections.length > 0 ? selected.sections.map((section) => <section key={section.id}><h3><ChangelogCategory section={section} /></h3><ul>{section.items.map((item, i) => <li key={i}><ChangelogItemContent item={item} /></li>)}</ul></section>) : <EmptyState title={selected.kind === 'baseline' ? copy.public.pages_ChangelogPage_019 : copy.public.pages_ChangelogPage_020} />}

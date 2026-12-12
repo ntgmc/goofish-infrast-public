@@ -16,7 +16,7 @@ export function matchesSearch(text: string, query: string): boolean {
   })
 }
 
-export function filterSearch<T>(items: T[], query: string, getText: (item: T) => string): T[] {
+export function filterSearch<T>(items: readonly T[], query: string, getText: (item: T) => string): T[] {
   const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
   if (!terms.length) return items.slice()
   let candidates = items.map((item) => {

@@ -4,6 +4,7 @@ import { SelectedIcon as Check, CloseIcon as X, ServiceCongestedIcon as Hourglas
 import { copy, CURRENT_LOCALE } from '../../../copy'
 import { ATTENDANCE_COMPARISON_ID, PUBLIC_PRICING_PLAN_IDS } from '../../../lib/public-content'
 import { usePricingCopy } from '../../../lib/pricing-copy'
+import { useOptionalTheme } from '../../../lib/theme'
 import { usePublicContent } from '../../../lib/public-content-context'
 import { useSiteFeatures } from '../../../lib/site-feature-context'
 import { METERED_BILLING_AVAILABLE, sklandAttendanceChannelFeature } from '../../../lib/site-features'
@@ -34,6 +35,8 @@ export default function Pricing({ session }: { session?: V2Session }) {
   const profileId = profile?.id ?? params.get('profile_id')
   const canUpgrade = Boolean(profile && isFreePreviewProfile(profile) && profile.status === 'active' && !profile.archived_at)
   const redemptionPath = `${v2Path('add-account', profileId)}&mode=${canUpgrade ? 'upgrade' : 'cdk'}`
+  const modern = useOptionalTheme()?.version === '3'
+  const [differencesOnly, setDifferencesOnly] = useState(false)
   const [purchaseOffer, setPurchaseOffer] = useState<string | null>(null)
   const [selectedPlan, setSelectedPlan] = useState<(typeof planIds)[number]>('single_account_monthly')
   const [mobile, setMobile] = useState(() => Boolean(window.matchMedia?.('(max-width: 40rem)').matches))
@@ -55,6 +58,13 @@ export default function Pricing({ session }: { session?: V2Session }) {
   const freeAvailable = features.free_preview && features.skland && features.schedule_generation
   const redemptionAvailable = features.site && features.profiles && features.cdk_redemption
   const term = (label: string) => label.replace(/^单账号\s*/u, '').replace(/\s*CDK$/u, '')
+  const comparisons = pricing.comparison_rows.flatMap(row => {
+    const isGift = row.availability === 'skland_attendance' || row.id === ATTENDANCE_COMPARISON_ID
+    if (isGift && !gift.enabled) return []
+    const values = PUBLIC_PRICING_PLAN_IDS.map(id => isGift && attendanceClosed && id !== 'free_preview' ? gift.unavailable_notice : row[id] ?? '—')
+    if (modern && differencesOnly && new Set(values).size === 1) return []
+    return <ComparisonRow key={row.id} feature={row.feature} giftLabel={isGift ? gift.label : undefined} values={values} />
+  })
   return <div className="v2-pricing-workspace">
     <div className="v2-pricing-intro">
       <div><h2>{choice.intro}</h2><p>{choice.description}</p></div>
@@ -67,19 +77,17 @@ export default function Pricing({ session }: { session?: V2Session }) {
     <div className="v2-pricing-value"><p><strong>{choice.free_title} · {free.display_price}</strong>{choice.free_comparison}</p>{!mobile && <p><strong>{choice.shared_benefits}</strong>{choice.paid_comparison}</p>}</div>
     {!profile && <p className="v2-pricing-free-quota">{free.summary} {free.account_scope}</p>}
     {!features.maa_export && <Notice>{choice.export_unavailable}</Notice>}
-    {mobile && <>
-      <section className="v2-pricing-shared" aria-labelledby="pricing-shared-title">
+    {(modern || mobile) && <section className="v2-pricing-shared" aria-labelledby="pricing-shared-title">
         <h2 id="pricing-shared-title">{choice.shared_benefits}</h2>
         <ul className="v2-pricing-benefits">{sharedBenefits.map((feature, index) => <li key={index}><Check size={16} aria-hidden="true" /><span>{feature}</span></li>)}</ul>
-      </section>
-      <fieldset id="pricing-plans" tabIndex={-1} className="v2-pricing-terms">
+      </section>}
+    {mobile && <fieldset id="pricing-plans" tabIndex={-1} className="v2-pricing-terms">
         <legend>{choice.choose_term}</legend>
         <div>{planIds.map((id) => <label key={id} data-selected={selectedPlan === id}>
           <input type="radio" name="pricing-term" value={id} checked={selectedPlan === id} onChange={() => setSelectedPlan(id)} />
           <span>{choice.term_labels[id]}<strong>{pricing.plans[id].display_price.split('/')[0]!.trim()}</strong></span>
         </label>)}</div>
-      </fieldset>
-    </>}
+      </fieldset>}
     <section id={mobile ? undefined : 'pricing-plans'} tabIndex={-1} className="v2-pricing-plans" aria-label={text.pricing_cards.plan_choice}>
       {(mobile ? [selectedPlan] : planIds).map((id) => {
         const plan = pricing.plans[id]
@@ -95,7 +103,7 @@ export default function Pricing({ session }: { session?: V2Session }) {
             <p className="v2-pricing-audience">{plan.audience}</p>
           </header>
           <ul className="v2-pricing-benefits">
-            {[...(mobile ? [] : sharedBenefits), features.scenario_comparison ? text.pricing_cards.comparisons(comparisonQuotas[id]) : text.pricing_cards.comparison_unavailable].map((feature, index) => <li key={index}><Check size={16} aria-hidden="true" /><span>{feature}</span></li>)}
+            {[...(mobile || modern ? [] : sharedBenefits), features.scenario_comparison ? text.pricing_cards.comparisons(comparisonQuotas[id]) : text.pricing_cards.comparison_unavailable].map((feature, index) => <li key={index}><Check size={16} aria-hidden="true" /><span>{feature}</span></li>)}
             {gift.enabled && <li className="v2-pricing-gift-benefit"><span><span className="v2-pricing-gift-label">{gift.label}</span>{' '}{gift.name}</span></li>}
             <li className="v2-pricing-archive-benefit"><Check size={16} aria-hidden="true" /><details className="v2-pricing-archive"><summary><span>{text.pricing_cards.archive_gift(archiveCount)}</span><ChevronDown size={14} aria-hidden="true" /></summary><h3>{text.pricing_cards.archive_title}</h3><p>{text.pricing_cards.archive_description}</p></details></li>
           </ul>
@@ -123,12 +131,10 @@ export default function Pricing({ session }: { session?: V2Session }) {
     <div className="v2-pricing-return"><p>{choice.after_story}</p><a href="#pricing-plans" className="v2-button v2-button-primary">{choice.choose_plan}<ArrowRight size={16} aria-hidden="true" /></a></div>
     <details className="v2-pricing-details" open>
       <summary><h2>{pricing.comparison_heading}</h2><ChevronDown size={20} aria-hidden="true" /></summary>
+      {modern && <label className="v3-pricing-filter"><input type="checkbox" checked={differencesOnly} onChange={event => setDifferencesOnly(event.target.checked)} />{copy.v2.onlyDifferences}</label>}
       <table className="v2-pricing-comparison" aria-label={pricing.comparison_heading}>
         <thead><tr><th scope="col">{text.pages_PricingPage_008}</th><th scope="col">{choice.free_title}</th>{planIds.map((id) => <th scope="col" key={id}>{choice.term_labels[id]}</th>)}</tr></thead>
-        <tbody>{pricing.comparison_rows.filter((row) => gift.enabled || (row.availability !== 'skland_attendance' && row.id !== ATTENDANCE_COMPARISON_ID)).map((row) => {
-          const isGift = row.availability === 'skland_attendance' || row.id === ATTENDANCE_COMPARISON_ID
-          return <ComparisonRow key={row.id} feature={row.feature} giftLabel={isGift ? gift.label : undefined} values={PUBLIC_PRICING_PLAN_IDS.map((id) => isGift && attendanceClosed && id !== 'free_preview' ? gift.unavailable_notice : row[id] ?? '—')} />
-        })}</tbody>
+        <tbody>{comparisons.length || !modern || !differencesOnly ? comparisons : <tr><td colSpan={PUBLIC_PRICING_PLAN_IDS.length + 1}>{copy.v2.sameBenefits}</td></tr>}</tbody>
       </table>
       {gift.enabled && <p className="v2-pricing-gift-note"><small>{giftNotice}</small></p>}
       <p className="v2-muted">{choice.export_note}</p>

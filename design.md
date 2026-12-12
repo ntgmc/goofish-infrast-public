@@ -91,7 +91,8 @@ Admin operation safeguards are defined in [admin operations](docs/admin-operatio
   without replaying old text or placing partial text in the query cache.
   Billing, consent and saved-answer rules live in [AI explanations](docs/ai-schedule-explanation.md).
 - Pricing prioritizes the execution outcome, free-start/redemption paths and
-  accurate plan terms. Desktop compares four cards; mobile uses a wrapping native
+  accurate plan terms. V3 groups shared benefits above four aligned desktop
+  rows and lets readers isolate differences. Mobile uses a wrapping native
   plan selector and one selected plan. Keep UID binding and activation beside
   purchase. Capability chapters may use one sticky visual on wide screens;
   smaller screens and reduced motion show visuals inline. Preserve native scroll.
