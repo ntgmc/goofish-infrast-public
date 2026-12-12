@@ -121,6 +121,7 @@ describe('API process hook compositions', () => {
     expect(shutdownAuthMaintenance).toHaveBeenCalledTimes(2)
     expect(shutdownStatusHistory).toHaveBeenCalledTimes(2)
     expect(waitStatusHistory).toHaveBeenCalledOnce()
+    expect(waitQueueMaintenance).toHaveBeenCalledOnce()
     expect(initializeCultivation).toHaveBeenCalledOnce()
     expect(shutdownCultivation).toHaveBeenCalledTimes(2)
     expect(initializeJobProcessing).not.toHaveBeenCalled()

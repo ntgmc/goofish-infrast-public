@@ -102,6 +102,29 @@ describe('API process lifecycle', () => {
     expect(getServiceLifecycleState()).toBe('stopped')
   })
 
+  it('lets a request finish before stopping its dependencies on the first signal', async () => {
+    const hooks = createHooks()
+    const dependencies = createDependencies()
+    const server = dependencies.values.createServer()
+    const started = Promise.withResolvers<() => void>()
+    server.removeAllListeners('request')
+    server.on('request', (_req, response) => started.resolve(() => response.end('saved')))
+    const controller = createApiProcess(hooks, dependencies.values)
+    await controller.start()
+    const address = server.address()
+    if (!address || typeof address === 'string') throw new Error('missing test server address')
+    const response = fetch(`http://127.0.0.1:${address.port}/`).then((res) => res.text())
+    const finish = await started.promise
+    const shutdown = controller.startShutdown('SIGTERM')
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    finish()
+    expect(hooks.drain).not.toHaveBeenCalled()
+    expect(dependencies.closeDatabase).not.toHaveBeenCalled()
+    await expect(response).resolves.toBe('saved')
+    await shutdown
+    expect(dependencies.closeDatabase).toHaveBeenCalledOnce()
+  })
+
   it('uses forceDrain when a second signal arrives during graceful shutdown', async () => {
     let finishDrain: (() => void) | null = null
     const hooks = createHooks()

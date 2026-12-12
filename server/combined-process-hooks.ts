@@ -38,7 +38,7 @@ export function createCombinedProcessHooks(optimizerPort: OptimizerPort): ApiPro
     stopOptimizeWorkerRegistration()
     stopWorkerLifecycleStages()
     shutdownServiceStatusHistory()
-    shutdownAuthDataMaintenance()
+    const authStopped = shutdownAuthDataMaintenance()
     try {
       if (graceMs === undefined) await shutdownOptimizeJobProcessing()
       else await shutdownOptimizeJobProcessing(graceMs)
@@ -46,6 +46,7 @@ export function createCombinedProcessHooks(optimizerPort: OptimizerPort): ApiPro
       try {
         await waitForOptimizeWorkerRegistrationIdle()
         await waitForWorkerLifecycleStagesIdle()
+        await authStopped
         await waitForServiceStatusHistoryIdle()
         await shutdownInboxMaintenance()
         await shutdownAttendanceMaintenance()
