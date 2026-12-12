@@ -155,7 +155,7 @@ export default memo(function ScheduleBoard({ result, prepared, expanded, onExpan
             </div>
           </div>
         </div>
-        {modern && !rooms.length && (comparing || query.trim()) && <p className="v3-empty-shift" role="status">{comparing ? text.noHandover : text.noMatches}<button className="v2-text-button" type="button" onClick={() => { setChangesOnly(false); setQuery(''); searchInput.current?.focus() }}>{text.allRooms}</button></p>}
+        {comparing && !rooms.length && <p className="v3-empty-shift" role="status">{text.noHandover}<button className="v2-text-button" type="button" onClick={() => { setChangesOnly(false); setQuery(''); searchInput.current?.focus() }}>{text.allRooms}</button></p>}
         {roomGroups.filter((group) => group.rooms.length > 0).map((group) => (
           <section key={group.label} className="v2-room-group" aria-label={group.label}>
             <h3 className="v2-room-group-title">{group.label}<span aria-hidden="true">{group.rooms.length}</span></h3>

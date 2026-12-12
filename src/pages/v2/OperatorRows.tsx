@@ -26,6 +26,7 @@ export default memo(function OperatorRows({ operators, roster = operators, confi
   const [returning, setReturning] = useState<ReturningOperator | null>(null)
   const selected = selectedId === null ? null : operators.find((operator) => operator.id === selectedId) ?? null
   const [columns, setColumns] = useState(1)
+  const [rowEstimate, setRowEstimate] = useState(160)
   const [scrollMargin, setScrollMargin] = useState(0)
   const [focusedId, setFocusedId] = useState<string | null>(null)
   const virtual = operators.length > 100
@@ -47,7 +48,7 @@ export default memo(function OperatorRows({ operators, roster = operators, confi
     enabled: virtual,
     getScrollElement: () => list.current?.closest<HTMLDivElement>('.v2-drawer-body') ?? null,
     getItemKey,
-    estimateSize: () => modern ? 78 : 160,
+    estimateSize: () => rowEstimate,
     overscan: 3,
     scrollMargin,
     rangeExtractor,
@@ -60,6 +61,9 @@ export default memo(function OperatorRows({ operators, roster = operators, confi
     const measure = () => {
       const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
       setColumns(modern ? 1 : Math.max(1, Math.floor((element.clientWidth + rem * 0.5) / (rem * 8.5))))
+      // Skills wrap below the portrait in narrow drawers. Underestimating them moves the end during a scrollbar drag.
+      const width = element.clientWidth / rem
+      setRowEstimate(modern ? rem * (width < 18 ? 11 : width < 33 ? 8 : 5) : 160)
       setScrollMargin(element.getBoundingClientRect().top - scroll.getBoundingClientRect().top + scroll.scrollTop - scroll.clientTop)
     }
     measure()
@@ -71,7 +75,7 @@ export default memo(function OperatorRows({ operators, roster = operators, confi
     return () => observer.disconnect()
   }, [modern])
 
-  useLayoutEffect(() => { virtualizer.measure() }, [columns, virtualizer, modern])
+  useLayoutEffect(() => { virtualizer.measure() }, [columns, virtualizer, modern, rowEstimate])
   useLayoutEffect(() => { setReturning(null) }, [columns, reduced])
   useLayoutEffect(() => {
     setReturning(null)
