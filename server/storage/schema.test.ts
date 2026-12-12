@@ -137,7 +137,10 @@ describe('database schema ownership', () => {
   it.each(['success', 'completed', 'failure'])('restores the original timeout on %s before releasing the connection', async (outcome) => {
     queryMock.mockImplementation(async (statement: string) => {
       if (outcome === 'completed' && statement.includes('from goofish_schema_migrations')) {
-        return { rows: [{ checksum: DATABASE_SCHEMA_CHECKSUM, status: 'completed' }] }
+        return { rows: [
+          { version: '2026-12-09.1', checksum: '6563cb58e4e8d2fcfee9a4fcf57d753f3b68c9aae4f1c30cc52331210cf22dbd', minimum_app_version: '2.0.0', status: 'completed' },
+          { version: DATABASE_SCHEMA_VERSION, checksum: DATABASE_SCHEMA_CHECKSUM, minimum_app_version: DATABASE_SCHEMA_MINIMUM_APP_VERSION, status: 'completed' },
+        ] }
       }
       if (outcome === 'failure' && statement.includes('CREATE TABLE IF NOT EXISTS cdk_records')) throw new Error('DDL failure')
       return successfulSchemaQuery(statement)
@@ -146,6 +149,18 @@ describe('database schema ownership', () => {
     else await migrateDatabaseSchema()
     expect(queryMock).toHaveBeenLastCalledWith("select set_config('statement_timeout', $1, false)", ['25s'])
     expect(releaseMock).toHaveBeenCalledWith(false)
+  })
+
+  it('rejects changed baseline checksums and incomplete migration chains before applying SQL', async () => {
+    for (const row of [
+      { version: '2026-12-09.1', checksum: 'changed' },
+      { version: DATABASE_SCHEMA_VERSION, checksum: DATABASE_SCHEMA_CHECKSUM },
+    ]) {
+      queryMock.mockImplementation(async (statement: string) => statement.includes('from goofish_schema_migrations')
+        ? { rows: [{ ...row, status: 'completed', minimum_app_version: '2.0.0' }] } : successfulSchemaQuery(statement))
+      await expect(migrateDatabaseSchema()).rejects.toThrow(/checksum|prerequisite/)
+    }
+    expect(queryMock.mock.calls.some(([sql]) => String(sql).includes('insert into goofish_schema_migrations'))).toBe(false)
   })
 
   it.each(['unlock', 'restore'])('discards the session if migration %s cleanup fails', async (step) => {
@@ -330,7 +345,7 @@ function restoreEnvironment(name: 'APP_ROLE' | 'NODE_ENV', value: string | undef
 function successfulSchemaQuery(statement: string): { rows: unknown[] } {
   if (statement.includes("current_setting('statement_timeout')")) return { rows: [{ statement_timeout: '25s' }] }
   if (statement.includes('from goofish_schema_migrations')) {
-    if (!statement.includes('minimum_app_version')) return { rows: [] }
+    if (statement.includes('version = any')) return { rows: [] }
     return {
       rows: [{
         checksum: DATABASE_SCHEMA_CHECKSUM,
