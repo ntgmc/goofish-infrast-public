@@ -1,7 +1,6 @@
 import { VALUE_CLOCK_METRICS as metrics, type GainClockSnapshot, type ValueClockSnapshot, type ValueClockVector } from '../../src/lib/value-clock'
-import { query, withTransaction } from './postgres'
+import { query } from './postgres'
 import { ensureDatabaseSchema } from './schema'
-import { syncValueClockHistory } from './value-clock-sync'
 
 const publicReads = new Map<string, Promise<ValueClockSnapshot | GainClockSnapshot>>()
 export function getPublicValueClock(view?: 'production'): Promise<ValueClockSnapshot>
@@ -14,7 +13,6 @@ export function getPublicValueClock(view: 'production' | 'gain' = 'production'):
 
 async function readSnapshot(view: 'production' | 'gain'): Promise<ValueClockSnapshot | GainClockSnapshot> {
   await ensureDatabaseSchema()
-  if ((await query('select 1 from value_clock_pending limit 1')).rowCount) await withTransaction(syncValueClockHistory)
   const result = await query<{
     started_at: Date | null; revision: string; as_of: Date; day_start: Date; day_end: Date;
     totals: ValueClockVector; today: ValueClockVector; rates: ValueClockVector; accounts: number; next_end: Date | null;

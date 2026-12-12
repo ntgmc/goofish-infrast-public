@@ -4,11 +4,34 @@ import type { WorkspaceResultHistoryExportItem } from '../../src/lib/types'
 import { freezeValueClockProduction, ValueClockError } from '../value-clock-production'
 import type { QueryClient } from './postgres'
 
-// The caller owns the transaction, both during migration and ordinary refreshes.
-export async function syncValueClockHistory(client: QueryClient): Promise<void> {
-  await client.query("select pg_advisory_xact_lock(hashtextextended('value-clock-sync', 0))")
-  const pending = await client.query<{ identity: string }>('delete from value_clock_pending returning identity')
-  if (!pending.rows.length) return
+type SyncScope = { limit: number } | { profileId: string }
+
+// The baseline migration owns a full rebuild. A binding change moves both sides in one transaction.
+export async function syncValueClockHistory(client: QueryClient, scope?: SyncScope): Promise<number> {
+  if (scope && 'limit' in scope) {
+    const lock = await client.query<{ acquired: boolean }>("select pg_try_advisory_xact_lock(hashtextextended('value-clock-sync', 0)) as acquired")
+    if (!lock.rows[0].acquired) return 0
+  } else {
+    await client.query("select pg_advisory_xact_lock(hashtextextended('value-clock-sync', 0))")
+  }
+  const pending = scope ? await client.query<{ identity: string }>(`with recursive
+    batch as (${ 'limit' in scope
+      ? 'select identity from value_clock_pending order by identity limit $1'
+      : 'select value_clock_identity(id, record_json) as identity from user_game_accounts where id = $1' }),
+    moved as (
+      select distinct i.identity as previous, value_clock_identity(g.id, g.record_json) as current
+      from value_clock_intervals i join user_game_accounts g on g.id = i.profile_id
+      join value_clock_pending p on p.identity = i.identity
+      where i.identity <> value_clock_identity(g.id, g.record_json)
+    ), related(identity) as (
+      select identity from batch
+      union
+      select case when m.previous = r.identity then m.current else m.previous end
+      from related r join moved m on r.identity in (m.previous, m.current)
+    ) delete from value_clock_pending where identity in (select identity from related) returning identity`,
+  ['limit' in scope ? scope.limit : scope.profileId])
+    : await client.query<{ identity: string }>('delete from value_clock_pending returning identity')
+  if (!pending.rows.length) return 0
   for (const { identity } of pending.rows) {
     const result = await client.query<{
       profile_id: string; id: string; name: string; created_at: string;
@@ -78,4 +101,5 @@ export async function syncValueClockHistory(client: QueryClient): Promise<void> 
   }
   await client.query(`update value_clock_series set revision = revision + 1,
     started_at = (select min(started_at) from value_clock_intervals where view = 'production') where id = 'production-v1'`)
+  return pending.rows.length
 }

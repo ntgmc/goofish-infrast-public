@@ -5,6 +5,7 @@ import { closePool, query, withTransaction } from './postgres'
 import { migrateDatabaseSchema } from './schema'
 import { getPublicValueClock } from './value-clock-store'
 import { syncValueClockHistory } from './value-clock-sync'
+import { valueClockMaintenance } from '../value-clock-maintenance'
 import { activatePersonalValueClock, readPersonalValueClock, verifyPersonalValueClock } from './value-clock-comparison-store'
 import { CONFIG_PRESETS } from '../../src/lib/config'
 import { APP_BUILD_META } from '../../src/lib/build-meta'
@@ -60,16 +61,37 @@ it('backfills old history before seven days, includes unbound accounts, and swit
   expect((await getPublicValueClock()).revision).toBe(revision)
 })
 
-it('automatically processes new results and deduplicates bound aliases across concurrent reads', async () => {
+async function runBatch(limit = 25) {
+  return withTransaction((client) => syncValueClockHistory(client, { limit }))
+}
+
+it('serves the last committed snapshot while maintenance drains bounded batches', async () => {
+  for (let i = 0; i < 3; i++) await (await fixture()).save('saved', 100)
+  expect((await getPublicValueClock()).active_accounts).toBe(0)
+  expect(await runBatch(2)).toBe(2)
+  expect((await getPublicValueClock()).active_accounts).toBe(2)
+  try {
+    await valueClockMaintenance.initialize()
+    expect((await getPublicValueClock()).active_accounts).toBe(3)
+    expect(await runBatch()).toBe(0)
+  } finally {
+    valueClockMaintenance.stop()
+    await valueClockMaintenance.waitForIdle()
+  }
+})
+
+it('deduplicates bound aliases across concurrent reads after each batch', async () => {
   const uid = randomUUID(), a = await fixture(uid), alias = await fixture(uid, a.userId)
   await a.save('old', 200)
   await alias.save('current', 100, 480000)
+  await runBatch()
   const snapshots = await Promise.all([getPublicValueClock(), getPublicValueClock()])
   expect(snapshots[0]).toEqual(snapshots[1])
   expect(snapshots[0].active_accounts).toBe(1)
   expect(snapshots[0].totals?.sanity).toBeCloseTo(3, 2)
   expect(snapshots[0].rates_per_second?.sanity).toBeCloseTo(.02)
   await a.save('latest', 0)
+  await runBatch()
   expect((await getPublicValueClock()).rates_per_second?.sanity).toBeCloseTo(.01)
   expect(JSON.stringify(snapshots[0])).not.toContain(uid)
 })
@@ -77,8 +99,10 @@ it('automatically processes new results and deduplicates bound aliases across co
 it('integrates 864/day over 100 seconds, normalizes older cycles, and handles Beijing midnight', async () => {
   const a = await fixture()
   await a.save('first', 100, 120000, null, 12)
+  await runBatch()
   expect((await getPublicValueClock()).totals?.sanity).toBeCloseTo(1, 2)
   await query(`update optimization_result_history set created_at = (((now() at time zone 'Asia/Shanghai')::date - 1)::timestamp at time zone 'Asia/Shanghai')::text where profile_id = $1`, [a.profileId])
+  await runBatch()
   const snapshot = await getPublicValueClock()
   expect(snapshot.totals!.sanity - snapshot.today_totals!.sanity).toBeCloseTo(864, 5)
   expect(Date.parse(snapshot.valid_until!) - Date.parse(snapshot.as_of)).toBeLessThanOrEqual(120000)
@@ -89,13 +113,17 @@ it('retains archived history and corrects aggregates after source edits, deletio
   const a = await fixture(), alias = await fixture('same-uid', a.userId)
   await a.save('first', 100)
   await alias.save('second', 100)
+  await runBatch()
   expect((await getPublicValueClock()).active_accounts).toBe(2)
   await query("update optimization_result_history set archived_at = now(), name = '重命名' where profile_id = $1", [a.profileId])
+  await runBatch()
   expect((await getPublicValueClock()).totals?.sanity).toBeCloseTo(2, 2)
   await query("update user_game_accounts set record_json = jsonb_set(record_json, '{skland_binding}', '{\"uid\":\"same-uid\"}'::jsonb) where id = $1", [a.profileId])
+  expect(await runBatch(1)).toBe(2)
   expect((await getPublicValueClock()).active_accounts).toBe(1)
   expect((await getPublicValueClock()).totals?.sanity).toBeCloseTo(1, 2)
   await query('delete from user_accounts where id = $1', [a.userId])
+  await runBatch()
   const deleted = await getPublicValueClock()
   expect(deleted.active_accounts).toBe(0)
   expect(deleted.totals).toBeNull()
@@ -107,6 +135,7 @@ it('never refreshes the same inventory deadline when a later result reuses it', 
   await a.save('first', 2 * 86400, 0, config)
   await a.save('second', 100, 0, config)
   await query(`update optimization_result_history set result_json = jsonb_set(result_json, '{daily_production,consumption}', '{"LMD":1000}'::jsonb) where profile_id = $1`, [a.profileId])
+  await runBatch()
   const snapshot = await getPublicValueClock()
   expect(snapshot.active_accounts).toBe(0)
   expect(snapshot.totals?.lmd_net).toBeCloseTo(-1000)
@@ -119,10 +148,12 @@ it('ends the previous interval at an unusable result and counts explicit zero as
   await a.save('good', 200)
   await a.save('bad', 100)
   await query("update optimization_result_history set result_json = '{}'::jsonb where profile_id = $1 and id = 'bad'", [a.profileId])
+  await runBatch()
   const snapshot = await getPublicValueClock()
   expect(snapshot.totals?.sanity).toBeCloseTo(1, 2)
   expect(snapshot.active_accounts).toBe(0)
   await a.save('zero', 0, 0)
+  await runBatch()
   expect((await getPublicValueClock()).active_accounts).toBe(1)
   expect((await getPublicValueClock()).rates_per_second?.sanity).toBe(0)
 })
@@ -151,6 +182,7 @@ async function comparisonFixture(currentDaily = 216, baselineDaily = 180) {
 
 it('distinguishes missing comparisons from zero and integrates positive and negative accounts together', async () => {
   const a = await comparisonFixture(), b = await comparisonFixture(168)
+  await runBatch()
   const empty = await getPublicValueClock('gain')
   expect(empty).toMatchObject({ status: 'empty', totals: null, comparison: { has_recorded_comparison: false, active_production_accounts: 2 } })
   for (const account of [a, b]) {
@@ -160,6 +192,7 @@ it('distinguishes missing comparisons from zero and integrates positive and nega
     await query("update value_clock_comparisons set confirmed_at = now() - interval '12 hours' where id = $1", [verified.id])
     await query('insert into value_clock_pending(identity) values ($1) on conflict do nothing', [`profile:${account.profileId}`])
   }
+  expect(await runBatch()).toBe(2)
   const snapshot = await getPublicValueClock('gain')
   expect(snapshot.totals?.sanity).toBeCloseTo(12, 2)
   expect(snapshot.comparison).toMatchObject({ active_comparable_accounts: 2, active_production_accounts: 2, current_daily_sanity: 384, baseline_daily_sanity: 360, daily_gain_sanity: 24 })
@@ -182,12 +215,14 @@ it('starts at confirmation, makes retries idempotent, and retains history when t
   expect((await getPublicValueClock('gain')).totals?.sanity).toBeCloseTo(0, 2)
   await query("update value_clock_comparisons set confirmed_at = now() - interval '1 hour' where id = $1", [verified.id])
   await a.save('replacement', 0)
+  await runBatch()
   const snapshot = await getPublicValueClock('gain')
   expect(snapshot.totals?.sanity).toBeCloseTo(1.5, 2)
   expect(snapshot.rates_per_second?.sanity).toBe(0)
   expect(snapshot.comparison.active_comparable_accounts).toBe(0)
   expect((await readPersonalValueClock(a.profileId)).comparison_state).toBe('ended')
   await query("delete from optimization_result_history where profile_id = $1 and id = 'baseline'", [a.profileId])
+  await runBatch()
   expect((await getPublicValueClock('gain')).totals).toBeNull()
 })
 
@@ -216,6 +251,7 @@ it('expires frozen comparisons after source contents change but preserves rename
   expect((await getPublicValueClock('gain')).comparison.active_comparable_accounts).toBe(1)
   const unconfirmed = await verifyPersonalValueClock({ ...a.request, request_id: randomUUID() }, null)
   await query("update optimization_result_history set config_json = '{}'::jsonb where profile_id = $1 and id = 'baseline'", [a.profileId])
+  await runBatch()
   expect((await getPublicValueClock('gain')).totals).toBeNull()
   expect((await readPersonalValueClock(a.profileId)).comparison_state).toBe('ended')
   await expect(verifyPersonalValueClock(a.request, null)).rejects.toThrow('来源排班已更改')
