@@ -60,6 +60,23 @@ function deferred<T>() {
 }
 
 describe('admin page loading and navigation', () => {
+  it('filters authorized sections by task and restores navigation on Escape or selection', async () => {
+    const user = userEvent.setup()
+    const router = mount()
+    const search = await screen.findByRole('searchbox', { name: '搜索后台栏目' })
+    const menu = within(screen.getByRole('navigation', { name: '后台导航' }))
+    await user.type(search, '风控')
+    expect(menu.getByText('没有匹配的栏目')).toBeVisible()
+    await user.keyboard('{Escape}')
+    expect(menu.getByRole('link', { name: '总览' })).toBeVisible()
+    await user.type(search, '邀请奖励')
+    expect(menu.queryByRole('link', { name: '总览' })).not.toBeInTheDocument()
+    await user.click(menu.getByRole('link', { name: '邀请设置' }))
+    expect(router.state.location.pathname).toBe('/admin/invitations')
+    expect(search).toHaveValue('')
+    expect(menu.getByRole('link', { name: '总览' })).toBeVisible()
+  })
+
   it('keeps the shell while overview data loads and restores content after a failed request', async () => {
     const pending = deferred<unknown>()
     const implementation = api.json.getMockImplementation()!

@@ -30,6 +30,8 @@
 | `help`、`terms`、`privacy`、`disclaimer`、`support` | 帮助、法律正文与联系入口；`pages/Documents.tsx` |
 | `updates`、`status` | 更新记录和服务状态；`pages/Releases.tsx`、`pages/ServiceStatus.tsx` |
 
+V3 的桌面管理后台可以按名称、用途或拼音搜索当前账号可访问的栏目，按 Escape 或打开栏目恢复完整列表。手机端通过顶部栏目菜单切换。
+
 独立公开页的 V3 页头提供「帮助与更多」菜单。它与页脚共用可用页面列表，关闭的功能不会出现在菜单中。
 
 V3 的「账号与档案」在只有一个档案时直接打开详情，有多个档案时可按名称和备注搜索。消息列表读取失败时可重试，读取成功后才会提示列表为空。

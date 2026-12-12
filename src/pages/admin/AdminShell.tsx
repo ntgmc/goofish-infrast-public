@@ -1,5 +1,7 @@
-import type { ReactNode } from 'react'
-import { AdminIcon, AdminOverviewIcon, AdminUsersIcon, AnnouncementIcon, ContentManagementIcon, FeedbackIcon, InvitationIcon, ItemManagementIcon, QueueIcon, ResultHistoryIcon, RedemptionIcon, RegistrationIcon, RiskIcon, SiteFeaturesIcon } from '../../components/icons'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { filterSearch } from '../../lib/search'
+import { useOptionalTheme } from '../../lib/theme'
+import { SearchIcon, AdminIcon, AdminOverviewIcon, AdminUsersIcon, AnnouncementIcon, ContentManagementIcon, FeedbackIcon, InvitationIcon, ItemManagementIcon, QueueIcon, ResultHistoryIcon, RedemptionIcon, RegistrationIcon, RiskIcon, SiteFeaturesIcon } from '../../components/icons'
 import { Link } from 'react-router'
 import ThemeSwitcher from '../../components/ThemeSwitcher'
 import CompactHeaderMenu from '../../components/CompactHeaderMenu'
@@ -50,13 +52,31 @@ export default function AdminShell({ section, username, capabilities, syncStatus
   const visibleGroups = groups.map((group) => ({ ...group, sections: group.sections.filter((item) => canAccessAdminSection(item, capabilities)) }))
     .filter((group) => group.sections.length)
   const canManage = capabilities.includes('admin_manage')
+  const modern = useOptionalTheme()?.version !== '2.5'
+  const [search, setSearch] = useState('')
+  const currentLink = useRef<HTMLAnchorElement>(null)
+  useLayoutEffect(() => {
+    if (modern && !search) currentLink.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [section, modern, search])
+  const matches = modern && search.trim() ? visibleGroups.map((group) => ({ ...group,
+    sections: filterSearch(group.sections, search, (item) => `${group.label} ${sectionLabels[item]} ${descriptions[item]}`),
+  })).filter((group) => group.sections.length) : visibleGroups
   return <DialogSurfaceProvider value="admin-dialog"><div className="admin-app tool-shell">
     <aside className="admin-sidebar tool-sidebar">
       <Link to={adminPath('overview')} className="admin-brand"><AdminIcon size={26} aria-hidden="true" /><span><strong>MAA 管理后台</strong><small>管理工作台</small></span></Link>
-      <nav aria-label="后台导航">{visibleGroups.map((group) => <div className="admin-nav-group" key={group.label}>
+      {modern && <label className="admin-nav-search"><SearchIcon size={17} aria-hidden="true" />
+        <input type="search" aria-label="搜索后台栏目" placeholder="搜索栏目或用途" value={search}
+          onChange={(event) => setSearch(event.target.value)} onKeyDown={(event) => {
+            if (!event.nativeEvent.isComposing && event.key === 'Escape') setSearch('')
+          }} />
+      </label>}
+      <nav aria-label="后台导航">
+        {!matches.length && <p role="status">没有匹配的栏目</p>}
+        {matches.map((group) => <div className="admin-nav-group" key={group.label}>
         <p>{group.label}</p>{group.sections.map((item) => {
           const Icon = icons[item]
-          return <Link key={item} to={adminPath(item)} className="admin-nav-link" aria-current={section === item ? 'page' : undefined}>
+          return <Link key={item} ref={section === item ? currentLink : undefined} to={adminPath(item)} className="admin-nav-link"
+            aria-current={section === item ? 'page' : undefined} onClick={() => setSearch('')}>
             <Icon size={18} aria-hidden="true" /><span>{sectionLabels[item]}</span>
           </Link>
         })}

@@ -1,7 +1,5 @@
-/* Hallmark · macrostructure: Workbench · genre: modern-minimal · design-system: design.md
- * theme: V2 admin · tone: technical, restrained · anchor hue: copper
- * pre-emit critique: P5 H4 E4 S5 R5 V4
- */
+@import "../v3/admin.css";
+
 .admin-app, .admin-dialog {
   color: var(--color-v2-ink);
   font-family: var(--font-body);
@@ -158,7 +156,7 @@
 .admin-records-table { table-layout: fixed; border-collapse: collapse; }
 .admin-records-table th { font-weight: 500; }
 .admin-records-table :is(th, td) { overflow-wrap: anywhere; }
-.admin-records-table :is(th, td):first-child { width: 3.5rem; }
+.admin-records-table :is(th, td):first-child:where(:not([colspan])) { width: 3.5rem; }
 .admin-users-table th:nth-child(2) { width: 28%; }
 .admin-users-table th:nth-child(3) { width: 7rem; }
 .admin-users-table th:nth-child(5) { width: 4rem; }
@@ -191,6 +189,7 @@
   .admin-records-table .admin-record-wide[data-label]::before { display: inline; margin-inline-end: 8px; }
   .admin-users-table td:nth-child(4)::before { display: inline; margin-inline-end: 8px; }
   .admin-record-identity { font-size: 0.875rem; }
+  .admin-records-table tbody tr:has(> td[colspan]) { padding-inline: 16px; }
   .admin-records-table td[colspan] { padding-block: 24px; }
 }
 @media (min-width: 80rem) {
