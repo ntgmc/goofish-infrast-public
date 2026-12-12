@@ -82,9 +82,14 @@ function ProjectWorkspace({ session, profile, onConfig }: { session: V2Session; 
     setApplied(true)
   }
   return <div className="v2-projects">
-    <div className="v2-tool-source v2-project-source"><div><span className="v2-label">{text.account} · {profile.display_name}</span><p>{text.description}</p>{features.cultivation_plan && <Link className="v2-text-button" to={v2Path('cultivation', profile.id)}>{text.suggestionsEntry}<ArrowRight size={14} /></Link>}</div><div className="v2-actions"><SklandDataActions session={session} profile={profile} onRefresh={() => void m.load()} refreshing={m.busy} /></div>
-      <div className="v2-data-feedback"><DataRefresh pending={m.busy} revision={m.data} error={Boolean(m.error)}
-        label={m.phase === 'syncing' ? copy.v2.dataActivity.syncing : copy.v2.dataActivity.calculating} /></div>
+    <div className="v2-project-source">
+      <div className="v2-project-context">
+        <span className="v2-muted">{text.account} · {profile.display_name}</span>
+        <DataRefresh pending={m.busy} revision={m.data} error={Boolean(m.error)}
+          label={m.phase === 'syncing' ? copy.v2.dataActivity.syncing : copy.v2.dataActivity.calculating} />
+      </div>
+      {features.cultivation_plan && <Link className="v2-text-button" to={v2Path('cultivation', profile.id)}>{text.suggestionsEntry}<ArrowRight size={14} /></Link>}
+      <SklandDataActions session={session} profile={profile} onRefresh={() => void m.load()} refreshing={m.busy} />
     </div>
     <Notice error>{m.error}</Notice><Notice>{m.storageError ? text.storageFailed : null}</Notice>
     {m.busy && !m.data && !m.projects.length && <DataSkeleton layout="projects" />}
@@ -105,10 +110,11 @@ function ProjectWorkspace({ session, profile, onConfig }: { session: V2Session; 
         </div>
         {m.projects.length >= 30 && <p className="v2-muted">{text.targetLimit}</p>}
         <Tabs.Content value="targets" forceMount hidden={view !== 'targets'} className="v2-project-view v2-project-targets">
-          <div className="v2-project-list-heading"><SectionTitle title={text.targets} description={text.orderHint} />
-            <span className="v2-muted">{text.targetCount(m.projects.filter(project => !project.paused).length, m.projects.filter(project => project.paused).length)}</span>
-          </div>
-          {!m.busy && !m.pendingRefresh && view === 'targets' && <CultivationAdvisor scope={{ userId: session.user!.id, profileId: profile.id }} rows={advisorRows} />}
+          <h2 className="sr-only">{text.targets}</h2>
+          {m.projects.length > 0 && <div className="v2-project-list-heading">
+            <p className="v2-muted"><strong>{text.targetCount(m.projects.filter(project => !project.paused).length, m.projects.filter(project => project.paused).length)}</strong> {text.orderHint}</p>
+            {!m.busy && !m.pendingRefresh && view === 'targets' && <CultivationAdvisor scope={{ userId: session.user!.id, profileId: profile.id }} rows={advisorRows} defaultOpen={false} />}
+          </div>}
           <ol className="v2-project-list">{m.projects.map((project, index) => {
             const operator = m.data?.projectOperators?.find((row) => row.id === project.operatorId)
             const name = operator?.name ?? session.license?.operators?.find((row) => row.id === project.operatorId)?.name ?? project.operatorId
@@ -122,7 +128,7 @@ function ProjectWorkspace({ session, profile, onConfig }: { session: V2Session; 
               onPrioritize={() => m.setProjects(rows => [project, ...rows.filter(row => row.operatorId !== project.operatorId)])}
               onRemove={() => m.setProjects(rows => rows.filter(row => row.operatorId !== project.operatorId))} />
           })}</ol>
-          {!m.projects.length && <div className="v2-project-empty"><CultivationIcon size={32} aria-hidden="true" /><h3>{text.empty}</h3></div>}
+          {!m.projects.length && <div className="v2-project-empty"><CultivationIcon size={32} aria-hidden="true" /><h3>{text.empty}</h3><p className="v2-muted">{text.description}</p></div>}
           <ProjectMaaExport projects={m.projects} operators={m.data?.projectOperators ?? []} />
           <p className="v2-data-date">{text.stored}</p>
         </Tabs.Content>

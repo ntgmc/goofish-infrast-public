@@ -23,19 +23,19 @@ export function cultivationMaterialFacts(items: Record<string, number>, data: Cu
     ...(missing ? [estimate.sanity === null ? text.materialUnknown : text.missingSanity(format(estimate.sanity))] : [])]
 }
 
-type Props = { scope: CultivationProjectScope; rows: AdvisorRow[]; title?: string; description?: string }
+type Props = { scope: CultivationProjectScope; rows: AdvisorRow[]; title?: string; description?: string; defaultOpen?: boolean }
 
 export default function CultivationAdvisor(props: Props) {
   return props.rows.length ? <Advisor key={`${props.scope.userId}:${props.scope.profileId}`} {...props} /> : null
 }
 
-function Advisor({ scope, rows, title = text.cultivation, description = text.cultivationHelp }: Props) {
+function Advisor({ scope, rows, title = text.cultivation, description = text.cultivationHelp, defaultOpen = true }: Props) {
   const [search, setSearch] = useState('')
   const [selected, setSelected] = useState<string[]>(() => rows.slice(0, 3).map((row) => row.id))
   const chosen = rows.filter((row) => selected.includes(row.id)).slice(0, 8).map((row, index) => ({ ...row, key: `candidate-${index + 1}` }))
   const visible = filterSearch(rows, search, (row) => row.title)
   if (!rows.length) return null
-  return <WorkspaceAssistant task="cultivation" title={title} userId={scope.userId} profileId={scope.profileId} description={description} example={text.cultivationExample} disabled={!chosen.length} defaultOpen
+  return <WorkspaceAssistant task="cultivation" title={title} userId={scope.userId} profileId={scope.profileId} description={description} example={text.cultivationExample} disabled={!chosen.length} defaultOpen={defaultOpen}
     renderControls={(busy) => <div className="v2-advisor-selection">
         <div className="v2-advisor-selection-heading"><strong>{text.cultivationSelected(chosen.length)}</strong>
           <Dialog onOpenChange={(open) => { if (open) setSearch('') }}>
