@@ -35,9 +35,10 @@ editors, binding dialogs, task progress and comparison charts.
 | --- | --- |
 | V2 navigation | Fixed brand and bottom help/appearance controls; independently scrolling task links. Destinations are real links preserving the profile; editors open drawers. Tool details retain the tools selection. |
 | Top bar | Breadcrumb and current location beside notification/account utilities. Keep one compact row on phones, moving secondary actions into “更多操作”; preserve full accessible labels. |
-| Overview | One production strip and a full-width schedule, three room columns on wide screens. Phones show the schedule first; configuration and full readings expand below it. |
+| Overview | A slate production strip leads into result tabs, shift selection and the room grid. Reserve the entire strip for actual readings. Use three columns on wide screens and one on phones. Search filters rooms in the selected shift, keeping the query while the user switches shifts. |
+| First schedule and authentication | Keep the current task and its action together. Show the four steps across the workspace and collapse them on phones. Use `shift-map.svg` to illustrate shifts and operator assignments on onboarding and sign-in surfaces. 基建 refers to the in-game base. |
 | Generation | Preparation beside execution, with compact editable summaries and an explicit generate action. Keep the action and charge summary visible without covering content. |
-| Tools | Group by 基建、干员养成、材料与仓库. Two columns per group, one on phones; omit unavailable empty groups. |
+| Tools | Group by 基建、干员养成、材料与仓库. Use labeled icons and two columns per group, one on phones. An unpaired last tool spans both columns. Omit empty groups. |
 | Accounts, history, announcements | Searchable index and one selected detail region. Separate records from saved configurations and expose actions in context. |
 | Cultivation | Separate target queue from resource planning; keep add/edit actions available. Material acquisition, synthesis and calendar have independent views. |
 | Inventory | Item shelf with inspect/use dialogs; tasks and activity records have separate views. |

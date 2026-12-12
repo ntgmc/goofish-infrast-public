@@ -3,7 +3,7 @@ import { AnimatePresence, LayoutGroup, motion, useIsPresent } from 'motion/react
 import { useAppReducedMotion } from '../../lib/motion-preference'
 import { authPath } from '../../lib/auth-navigation'
 import './auth.css'
-import { NextIcon as ArrowRight, ExpandIcon as ChevronDown, BreadcrumbIcon, ExportIcon as Download, MenuIcon as Menu, GenerateIcon, LoadingIcon, ConfigIcon as Settings2, InfoIcon as Sparkles, CloseIcon as X } from '../../components/icons'
+import { NextIcon as ArrowRight, ExpandIcon as ChevronDown, BreadcrumbIcon, ExportIcon as Download, MenuIcon as Menu, GenerateIcon, LoadingIcon, ConfigIcon as Settings2, InfoIcon as Sparkles, CloseIcon as X, ManualScheduleIcon, RevenueIcon, EditIcon, CultivationIcon } from '../../components/icons'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import Link from '../../components/InternalLink'
 import FeedbackButton from '../../components/FeedbackDialog'
@@ -398,8 +398,8 @@ export default function V2Dashboard({ session, workflow, taskCenterAction, gener
             history={[...(workflow?.resultHistory ?? []), ...(workflow?.archivedResults ?? [])]} newResult={Boolean(workflow?.currentResult || workflow?.finalResult)} onConfigure={() => openPanel('config')} /></div>
           <div className="v2-result-toolbar">
           <div className="v2-content-tabs" role="group" aria-label={text.resultTabs}>
-            {([['schedule', text.scheduleTab], ['analysis', text.analysisTab], ...(showManual ? [['manual', text.manualTab] as const] : []), ...(sample || restrictedPreview || workflow?.suggestions?.length || result.upgrade_suggestions_status ? [['training', text.trainingTab] as const] : [])] as const).map(([id, label]) => <button type="button" key={id} aria-pressed={view === id} onClick={() => selectResultView(id, label)}>
-              {label}{view === id && <MotionNavIndicator layoutId="result-tab" variant="underline" />}
+            {([['schedule', text.scheduleTab, ManualScheduleIcon], ['analysis', text.analysisTab, RevenueIcon], ...(showManual ? [['manual', text.manualTab, EditIcon] as const] : []), ...(sample || restrictedPreview || workflow?.suggestions?.length || result.upgrade_suggestions_status ? [['training', text.trainingTab, CultivationIcon] as const] : [])] as const).map(([id, label, Icon]) => <button type="button" key={id} aria-pressed={view === id} onClick={() => selectResultView(id, label)}>
+              <Icon size={17} aria-hidden="true" />{label}{view === id && <MotionNavIndicator layoutId="result-tab" variant="underline" />}
             </button>)}
           </div>
           {(sample || lockedView ? view === 'schedule' : view !== 'manual') && <div className="v2-result-actions" role="group" aria-label={text.result}>
@@ -433,7 +433,7 @@ export default function V2Dashboard({ session, workflow, taskCenterAction, gener
                 <IncomeAnalysis key={arrivalKey} result={result} prepared={prepared} revealedCharts={revealedCharts} />
               </section>
             ) : (
-              <ScheduleBoard result={result} prepared={prepared} expanded={expanded} onExpandedChange={setExpanded} shift={shift} onShiftChange={setShift}
+              <ScheduleBoard key={arrivalKey} result={result} prepared={prepared} expanded={expanded} onExpandedChange={setExpanded} shift={shift} onShiftChange={setShift}
                 view={boardView} onViewChange={setBoardView} showProduction={!sample && canViewAnalysis && !result.preview_limit} />
             )}
           </V2Transition>

@@ -95,7 +95,7 @@ export default function WorkspaceSections({ section, session, workflow, generati
   const operatorsReady = Boolean(session.license?.operators.some((operator) => operator.own))
   const step = !signedIn ? 0 : !workflow || !operatorsReady ? 1 : !configConfirmed ? 2 : 3
   return <section hidden={section === 'overview'} className={`v2-feature-content v2-page-section${guided ? ' v2-first-schedule-layout' : ''}`} data-v2-section={section} aria-label={guided ? copy.v2.firstSchedule.title : title}>
-    <div className="v2-section-heading"><div><h1>{guided ? copy.v2.firstSchedule.title : title}</h1>{guided ? <p>{copy.v2.firstSchedule.description}</p> : !upgrading && !renewalRequested && descriptions[section] && <p>{descriptions[section]}</p>}</div>
+    <div className="v2-section-heading"><div><h1>{guided ? copy.v2.firstSchedule.title : title}</h1>{!guided && !upgrading && !renewalRequested && descriptions[section] && <p>{descriptions[section]}</p>}</div>
       {['manual-tool', 'schedule-comparison', 'building-ratings', 'cultivation', 'thanks-recruitment', 'cultivation-projects', 'training-ratio', 'material-demand', 'depot'].includes(section) && <Link className="v2-button v2-button-secondary" to={v2Path('tools', session.activeProfile?.id)}><ArrowLeft size={16} />{copy.v2.backToTools}</Link>}
       {guided && <Link className="v2-button v2-button-secondary" to={v2Path('overview', session.activeProfile?.id)}><ArrowLeft size={16} />{copy.v2.firstSchedule.backToExample}</Link>}
       {section === 'profiles' && <div className="v2-actions">
@@ -103,7 +103,7 @@ export default function WorkspaceSections({ section, session, workflow, generati
         {v2SectionAvailable('add-account', features) && <button type="button" className="v2-button v2-button-primary" onClick={() => onNavigate('add-account')}>{copy.v2.addAccount}<ArrowRight size={16} /></button>}
       </div>}
     </div>
-    {guided && <FirstScheduleGuide step={step} />}
+    {guided && !workflow?.loading && <FirstScheduleGuide step={step} />}
     <div className="v2-section-body">
       <Suspense fallback={<V2SectionLoading label={section === 'inventory' ? copy.inventory.loading : undefined} />}>
         {grayFeatures?.includes(v2SectionFeature(section)!) && available ? <p className="v2-muted">{copy.features.rollout.badge}</p> : null}
@@ -111,8 +111,10 @@ export default function WorkspaceSections({ section, session, workflow, generati
           : !available ? <div className="v2-panel v2-section-loading" role="status">{audienceDenied
             ? !userId && !signedIn && loginAvailable ? <GuestAccountLink label={copy.features.rollout.login_action} description={copy.features.rollout.login_help} /> : <p>{copy.features.rollout.denied_body}</p>
             : <p>{section === 'balance' ? copy.balance.unavailable : copy.v2.featureUnavailable}</p>}</div>
-          : section === 'generation' && !signedIn ? <div className="v2-first-schedule-task">
-            <GuestAccountLink label={features.registration ? copy.v2.guestAccount.firstSchedule : copy.auth.components_AuthForm_008} description={copy.v2.guestAccount.firstScheduleHelp} />
+          : section === 'generation' && !signedIn ? <div className="v2-first-schedule-task v2-first-login">
+            <h2>{copy.v2.firstSchedule.loginHelp}</h2>
+            <p>{copy.v2.guestAccount.firstScheduleHelp}</p>
+            <GuestAccountLink label={features.registration ? copy.v2.guestAccount.firstSchedule : copy.auth.components_AuthForm_008} />
           </div>
           : needsLogin ? <Navigate to={authPath('login', `${location.pathname}${location.search}${location.hash}`, undefined, location.state?.authBackTo)} replace />
             : needsWorkspace ? section === 'generation' && session.activeProfile && isSchedulableProfile(session.activeProfile)

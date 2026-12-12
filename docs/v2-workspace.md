@@ -28,6 +28,8 @@
 | `help`、`terms`、`privacy`、`disclaimer`、`support` | 帮助、法律正文与联系入口；`pages/Documents.tsx` |
 | `updates`、`status` | 更新记录和服务状态；`pages/Releases.tsx`、`pages/ServiceStatus.tsx` |
 
+排班总览可按干员、设施或产物查找本班的房间，支持拼音和首字母。切换班次时保留关键词，清空搜索后恢复该班全部房间。导出仍按所选班次或完整排班生成文件。
+
 顶栏任务中心提供任务查询、取消、重试、结果恢复及通知，复用
 `useOptimizationTaskCenter`。干员与基建通过抽屉编辑，分别使用
 `OperatorManagementPanel` 和 `ConfigEditor`；保存状态由 `ConfigSaveStatus` 展示。

@@ -48,7 +48,9 @@ export default function Generation({ session, workflow: w, progress: progressCon
   const busyLabel = saving ? text.generation.saving : w.licenseSyncing ? text.pages_tool_optimize_GenerateControlBar_004 : progress?.queueStatus === 'queued' ? text.pages_tool_optimize_GenerateControlBar_005 : progress?.completedAt ? text.pages_tool_optimize_GenerateControlBar_006 : text.pages_tool_optimize_GenerateControlBar_007
   const canUseTrainingCoupon = !isProfileExpired(w.profile) && !w.userCanUseUpgradeFeatures && (w.itemBalances.training_diagnosis_coupon ?? 0) > 0
   const hasCoupons = (w.priorityCouponBalance?.available ?? 0) > 0 || canUseTrainingCoupon
-  const configLabel = w.userCanEditConfig ? `${SCHEDULE_MODE_LABELS[normalizeScheduleMode(w.activeConfig.schedule_mode)]} · ${w.activeConfig.layout} · ${w.activeConfig.desc}` : `${SCHEDULE_MODE_LABELS[normalizeScheduleMode(w.activeConfig.schedule_mode)]} · ${w.configPresetLabel}`
+  const configLabel = <>{SCHEDULE_MODE_LABELS[normalizeScheduleMode(w.activeConfig.schedule_mode)]} · {w.userCanEditConfig
+    ? <><span className="whitespace-nowrap">{w.activeConfig.layout}</span> · {w.activeConfig.desc}</>
+    : w.configPresetLabel}</>
   if (preparationStep === 1 || preparationStep === 2) return <section className="v2-first-schedule-task">
     <SectionTitle title={preparationStep === 1 ? copy.v2.firstSchedule.import : copy.v2.firstSchedule.configTitle}
       description={preparationStep === 1 ? copy.v2.generationImport : copy.v2.firstSchedule.configHelp} />
@@ -60,9 +62,10 @@ export default function Generation({ session, workflow: w, progress: progressCon
   </section>
   return <div className="v2-generation-workspace">
     <div className="v2-generation-status-line">
-      <div className="v2-generation-state"><span className="v2-status-dot" /><strong>{readyLabel}</strong>{w.configChanged && <span>{text.pages_tool_optimize_GenerateControlBar_009}</span>}</div>
+      <div className="v2-generation-state"><span className="v2-status-dot" /><strong>{busy ? busyLabel : readyLabel}</strong>{!busy && w.configChanged && <span>{text.pages_tool_optimize_GenerateControlBar_009}</span>}</div>
       <PageHelp key={w.profile.id} page="generation" profileId={w.profile.id} inventoryIssue={Boolean(w.inventoryError)} credentialInvalid={authorization.needsAuthorization} errorCode={authorizationRecovered ? undefined : error?.code} recoveryAction={authorizationRecovered ? 'retry' : error?.recoveryAction} failure={Boolean(error)} jobId={error?.jobId} saveFailed={error?.retry === 'save'} running={busy && Boolean(progress?.jobId) && !progress?.completedAt} onRetrySave={w.retryConfigSave} onRetryJob={!busy ? () => void w.handleGenerate() : undefined} onConfig={onConfig} onAuthorize={() => setAuthorizing(true)} />
     </div>
+    {progressContent}
     <div className="v2-generation-flow">
       <section className="v2-generation-preparation"><SectionTitle title={copy.v2.prepare} />
         <div className="v2-preparation-row"><Users size={20} aria-hidden="true" /><div><h3>{text.pages_tool_optimize_GenerateControlBar_015}</h3><strong>{w.mergedOperators.length}{text.pages_tool_optimize_GenerateControlBar_016}</strong></div><button className="v2-text-button" aria-label={copy.v2.operators} onClick={onOperators}>{copy.v2.operators}<ArrowRight size={16} /></button></div>
@@ -89,7 +92,6 @@ export default function Generation({ session, workflow: w, progress: progressCon
       </div>
     </div>
     {!error && authorizing && <SklandDataActions session={session} profile={session.activeProfile} open={authorizing} onOpenChange={setAuthorizing} />}
-    {progressContent && <div className="v2-generation-progress">{progressContent}</div>}
     <section className="v2-generation-history"><SectionTitle title={text.pages_tool_optimize_OverviewSection_012} action={<button className="v2-text-button" onClick={() => onNavigate('plans')}>{copy.v2.history}<ArrowRight size={16} /></button>} />
       {latest ? <><h3>{latest.name}</h3><p>{formatWorkspaceDate(latest.created_at)} · {formatResultHistorySummary(latest)}</p><div className="v2-actions"><button className="v2-button v2-button-secondary" onClick={() => void w.handleViewHistory(latest)}>{text.pages_tool_optimize_OverviewSection_018}</button>{features.maa_export && <button className="v2-text-button" disabled={w.workspaceBusyAction === `download:${latest.id}` || !latest.maa_exportable} onClick={() => void w.handleDownloadHistory(latest)}>{w.workspaceBusyAction === `download:${latest.id}` ? copy.inventory.export_downloading : text.pages_tool_optimize_OverviewSection_019}</button>}<button className="v2-text-button" disabled={w.loading || !latest.has_config} onClick={() => void w.handleUseHistoryConfig(latest)}>{copy.v2.historyPage.useResultConfig}</button></div></> : <p>{copy.v2.generationPage.historyEmpty}</p>}
       <Facts items={[[copy.v2.savedConfigurations, `${w.savedConfigs.length}/${w.profileCapacity?.plan_slots.limit ?? WORKSPACE_SAVED_CONFIG_LIMIT}`], [copy.v2.savedResults, `${w.profileCapacity?.history_slots.used ?? w.resultHistory.length}/${w.profileCapacity?.history_slots.limit ?? WORKSPACE_RESULT_HISTORY_LIMIT}`]]} />

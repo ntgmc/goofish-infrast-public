@@ -1,7 +1,8 @@
 import { lazy, memo, Suspense, useEffect, useId, useRef, useState, type KeyboardEvent, type ComponentType } from 'react'
 import { useLocation } from 'react-router'
 import { AnimatePresence, LayoutGroup, motion, useIsPresent } from 'motion/react'
-import { OpenDetailsIcon as ArrowUpRight, DormitoryIcon as BedDouble, ControlRoomIcon as Building2, DroneIcon as Drone, ManufactureIcon as Factory, TrainingRoomIcon as GraduationCap, GridViewIcon as LayoutGrid, ListViewIcon as List, RecruitmentIcon as UserRoundSearch, MeetingRoomIcon, OperatorsIcon as Users, ProcessingRoomIcon as Wrench, PowerPlantIcon as Zap, RecyclingStationIcon, UnknownFacilityIcon, FiammettaIcon } from '../../components/icons'
+import { OpenDetailsIcon as ArrowUpRight, DormitoryIcon as BedDouble, ControlRoomIcon as Building2, DroneIcon as Drone, ManufactureIcon as Factory, TrainingRoomIcon as GraduationCap, GridViewIcon as LayoutGrid, ListViewIcon as List, RecruitmentIcon as UserRoundSearch, MeetingRoomIcon, OperatorsIcon as Users, ProcessingRoomIcon as Wrench, PowerPlantIcon as Zap, RecyclingStationIcon, UnknownFacilityIcon, FiammettaIcon, SearchIcon, CloseIcon } from '../../components/icons'
+import { filterSearch } from '../../lib/search'
 import { copy } from '../../copy'
 import type { PreparedResult } from '../../components/result-panel/formatters'
 import OperatorSkillPreview from '../../components/result-panel/OperatorSkillPreview'
@@ -59,6 +60,8 @@ export default memo(function ScheduleBoard({ result, prepared, expanded, onExpan
   const source = useRef<HTMLButtonElement | null>(null)
   const reduced = useAppReducedMotion()
   const [roomKey, setRoomKey] = useState<string | null>(null)
+  const [query, setQuery] = useState('')
+  const searchInput = useRef<HTMLInputElement>(null)
   const { pathname, search } = useLocation()
   useEffect(() => { setRoomKey(null) }, [pathname, search])
   const [frontRoomKey, setFrontRoomKey] = useState<string | null>(null)
@@ -78,10 +81,12 @@ export default memo(function ScheduleBoard({ result, prepared, expanded, onExpan
       return (aRank < 0 ? ROOM_ORDER.length : aRank) - (bRank < 0 ? ROOM_ORDER.length : bRank)
     })
   const openedRoom = allRooms.find((room) => room.key === roomKey)
+  const rooms = query.trim() ? filterSearch(allRooms, query, (room) =>
+    `${room.label}${room.indexLabel} ${room.product} ${room.row?.operators.map((operator) => operator.name).join(' ') ?? ''}`) : allRooms
   const roomGroups = [
-    { label: text.productionRooms, compact: false, rooms: allRooms.filter((room) => ['trading', 'manufacture'].includes(room.roomType)) },
-    { label: text.controlAndPower, compact: !expanded, rooms: allRooms.filter((room) => ['control', 'power'].includes(room.roomType)) },
-    { label: text.supportAndDormitories, compact: !expanded, rooms: allRooms.filter((room) => !['trading', 'manufacture', 'control', 'power'].includes(room.roomType)) },
+    { label: text.productionRooms, compact: false, rooms: rooms.filter((room) => ['trading', 'manufacture'].includes(room.roomType)) },
+    { label: text.controlAndPower, compact: !expanded, rooms: rooms.filter((room) => ['control', 'power'].includes(room.roomType)) },
+    { label: text.supportAndDormitories, compact: !expanded, rooms: rooms.filter((room) => !['trading', 'manufacture', 'control', 'power'].includes(room.roomType)) },
   ]
   const count = new Set(plan?.rows.flatMap((row) => row.operators.map((operator) => operator.name))).size
   const hours = result.plans.map((plan, index) => result.shift_hours?.[index] ?? plan.shift_hours ?? 8)
@@ -117,10 +122,19 @@ export default memo(function ScheduleBoard({ result, prepared, expanded, onExpan
       <div id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-tab-${selected}`} tabIndex={0}>
         <div className="v2-transition-pane">
         <div className="v2-board-meta">
-          <div className="v2-board-facts"><span><Users size={14} aria-hidden="true" />{text.assigned(count)}</span>
-            {fiammettaTarget && <span><FiammettaIcon size={14} aria-hidden="true" />{copy.domain.components_result_panel_ResultBoard_017}{fiammettaTarget}</span>}
+          <div className="v2-board-facts" aria-live="polite">
+            {query.trim() ? <span>{text.matchedRooms(rooms.length)}</span> : <>
+              <span><Users size={16} aria-hidden="true" />{text.assigned(count)}</span>
+              {fiammettaTarget && <span><FiammettaIcon size={16} aria-hidden="true" />{copy.domain.components_result_panel_ResultBoard_017}{fiammettaTarget}</span>}
+            </>}
           </div>
           <div className="v2-board-controls">
+            <div className="v2-search v2-board-search">
+              <label htmlFor={`${id}-search`}><SearchIcon size={17} aria-hidden="true" /><span className="sr-only">{text.findInShift}</span></label>
+              <input ref={searchInput} id={`${id}-search`} type="search" placeholder={text.findInShift} value={query} onChange={(event) => setQuery(event.target.value)}
+                onKeyDown={(event) => { if (event.key === 'Escape' && !event.nativeEvent.isComposing) setQuery('') }} />
+              {query && <button type="button" className="v2-icon-button" aria-label={text.operatorManagement.clearSearch} onClick={() => { setQuery(''); searchInput.current?.focus() }}><CloseIcon size={16} aria-hidden="true" /></button>}
+            </div>
             <button type="button" className="v2-text-button" aria-pressed={expanded} aria-controls={`${id}-panel`} onClick={() => onExpandedChange(!expanded)}>
               {expanded ? text.compactRooms : text.expandRooms}
             </button>
@@ -136,7 +150,7 @@ export default memo(function ScheduleBoard({ result, prepared, expanded, onExpan
         </div>
         {roomGroups.filter((group) => group.rooms.length > 0).map((group) => (
           <section key={group.label} className="v2-room-group" aria-label={group.label}>
-            <h3 className="v2-room-group-title">{group.label}</h3>
+            <h3 className="v2-room-group-title">{group.label}<span aria-hidden="true">{group.rooms.length}</span></h3>
             <div className={`v2-room-grid ${view === 'list' ? 'v2-room-list' : ''}`}>
               {group.rooms.map((room) => <RoomCard key={room.key} room={room} layoutKey={layoutKey} compact={group.compact} direction={transition.direction} selectedKey={roomKey} front={frontRoomKey === room.key} onClick={(button) => { source.current = button; setFrontRoomKey(room.key); setRoomKey(room.key) }}
                 autofill={room.roomType === 'dormitory' && Boolean(plan?.rooms.dormitory?.[room.roomIndex]?.autofill)}
@@ -180,7 +194,7 @@ function RoomCard({ room, layoutKey, direction, selectedKey, front, drone = fals
   const showBottom = !compact || room.product !== '-' || Boolean(efficiency)
   return (
     <motion.button type="button" className={`v2-room-card v2-room-${room.roomType} ${compact ? 'v2-room-card-compact' : ''}`} onClick={(event) => onClick(event.currentTarget)} data-shared-card-front={front || undefined}
-      aria-haspopup="dialog" layout={!reduceMotion} layoutId={reduceMotion ? undefined : `room-${room.key}`} style={{ borderRadius: 6 }} layoutDependency={`${layoutKey}-${selectedKey}`} transition={motionTokens.morph}>
+      aria-haspopup="dialog" layout={!reduceMotion} layoutId={reduceMotion ? undefined : `room-${room.key}`} style={{ borderRadius: 'var(--radius-v2-panel)' }} layoutDependency={`${layoutKey}-${selectedKey}`} transition={motionTokens.morph}>
       <motion.div layout={layout} layoutDependency={layoutKey} transition={geometryTransition} className="v2-room-header">
         <motion.span className="v2-room-icon" layoutId={reduceMotion ? undefined : `room-icon-${room.key}`} transition={motionTokens.morph}><FacilityIcon room={room} /></motion.span>
         <motion.span className="v2-room-title" layoutId={reduceMotion ? undefined : `room-title-${room.key}`} transition={motionTokens.morph}><span>{room.label}</span><small>{room.indexLabel}</small></motion.span>

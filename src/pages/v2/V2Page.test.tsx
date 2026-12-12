@@ -1270,6 +1270,23 @@ describe('V2 results-first workspace', () => {
     expect(workflow.handleGenerate).not.toHaveBeenCalled()
   })
 
+  it('filters the displayed shift by facility and operator without changing the schedule', async () => {
+    const workflow = connect()
+    const user = userEvent.setup()
+    mount()
+    const board = within(screen.getByRole('tabpanel'))
+    const search = board.getByRole('searchbox', { name: copy.v2.findInShift })
+    await user.type(search, '贸易站 tjzw')
+    expect(board.getByRole('button', { name: /贸易站.*推进之王/ })).toBeVisible()
+    expect(board.queryByRole('button', { name: /制造站/ })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('tab', { name: /第3班/ }))
+    expect(board.getByText(copy.v2.matchedRooms(0))).toBeVisible()
+    await user.click(board.getByRole('button', { name: copy.v2.operatorManagement.clearSearch }))
+    expect(search).toHaveFocus()
+    expect(board.getByRole('button', { name: /贸易站.*巫恋/ })).toBeVisible()
+    expect(workflow.handleGenerate).not.toHaveBeenCalled()
+  })
+
   it('exposes only the current team during rapid shift changes and keeps keyboard focus on the selected tab', async () => {
     connect()
     const user = userEvent.setup()

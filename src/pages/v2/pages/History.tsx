@@ -28,9 +28,15 @@ export default function History({ workflow: w }: { workflow: V2Workflow }) {
   const hasMore = archived ? w.archivedResultsHasMore : w.resultHistoryHasMore
   return <div className="v2-history-workspace">
     <Notice error>{w.workspaceError ?? w.resultHistoryError}</Notice><Notice>{w.workspaceNotice}</Notice>
-    <nav className="v2-view-switch" aria-label={copy.v2.history}><button aria-pressed={view === 'results'} onClick={() => setView('results')}><FileClock size={18} />{copy.v2.savedResults}<span>{historyUsed}</span></button><button aria-pressed={view === 'configs'} onClick={() => setView('configs')}>{copy.v2.savedConfigurations}<span>{w.savedConfigs.length}</span></button></nav>
+    <nav className="v2-view-switch" aria-label={copy.v2.history}><button aria-pressed={view === 'results'} onClick={() => setView('results')}><FileClock size={18} />{copy.v2.savedResults}<span>{historyUsed}/{historyLimit}</span></button><button aria-pressed={view === 'configs'} onClick={() => setView('configs')}>{copy.v2.savedConfigurations}<span>{w.savedConfigs.length}</span></button></nav>
     <section hidden={view !== 'results'}>
-      <div className="v2-record-toolbar"><label className="v2-search"><Search size={18} aria-hidden="true" /><input aria-label={copy.v2.searchRecords} value={search} placeholder={copy.v2.searchRecords} onChange={(event) => setSearch(event.target.value)} /></label><div className="v2-filter-group" role="group" aria-label={copy.v2.savedResults}><button aria-pressed={!archived} onClick={() => setArchived(false)}>{copy.v2.savedResults} {historyUsed}/{historyLimit}</button>{archiveLimit > 0 && <button aria-pressed={archived} onClick={() => setArchived(true)}><Archive size={16} />{copy.inventory.archive_title} {w.profileCapacity?.archive_slots.used ?? w.archivedResults.length}/{archiveLimit}</button>}</div></div>
+      <div className="v2-record-toolbar">
+        <label className="v2-search"><Search size={18} aria-hidden="true" /><input aria-label={copy.v2.searchRecords} value={search} placeholder={copy.v2.searchRecords} onChange={(event) => setSearch(event.target.value)} /></label>
+        {(archiveLimit > 0 || archived) && <div className="v2-filter-group" role="group" aria-label={copy.v2.savedResults}>
+          <button aria-pressed={!archived} onClick={() => setArchived(false)}>{copy.v2.savedResults}</button>
+          <button aria-pressed={archived} onClick={() => setArchived(true)}><Archive size={16} />{copy.inventory.archive_title} {w.profileCapacity?.archive_slots.used ?? w.archivedResults.length}/{archiveLimit}</button>
+        </div>}
+      </div>
       <div className="v2-selection-workspace v2-record-workspace"><div className="v2-record-index">{records.map((record) => <article key={record.id} className="v2-record" aria-label={record.name} aria-current={selected?.id === record.id ? 'true' : undefined}>
         <button className="v2-record-select" aria-pressed={selected?.id === record.id} onClick={() => setChosen(record.id)}><time>{formatWorkspaceDate(record.created_at)}</time><strong>{record.name}</strong><span>{formatResultHistorySummary(record)}</span></button>
         <button className="v2-text-button" disabled={w.workspaceBusyAction === `detail:${record.id}`} aria-busy={w.workspaceBusyAction === `detail:${record.id}`} onClick={() => void w.handleViewHistory(record)}>{text.pages_tool_optimize_PlansSection_030}<ArrowRight size={16} /></button>

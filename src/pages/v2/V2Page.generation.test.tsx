@@ -158,6 +158,9 @@ it.each([false, true])('continues from login and Skland import through saved con
   expect(await screen.findByText(copy.optimize.maa_export.free)).toBeVisible()
   await user.click(await screen.findByRole('button', { name: copy.v2.execute }))
   await waitFor(() => expect(apiJson).toHaveBeenCalledWith('/api/optimization/jobs', expect.objectContaining({ method: 'POST' })))
+  expect(await screen.findByRole('button', { name: copy.optimize.pages_tool_optimize_GenerateControlBar_005 })).toBeDisabled()
+  expect(screen.queryByText(copy.optimize.pages_tool_optimize_GenerateControlBar_003)).not.toBeInTheDocument()
+  expect(screen.queryByText(copy.v2.firstSchedule.generateHelp)).not.toBeInTheDocument()
   expect(vi.mocked(apiJson).mock.calls.filter(([url, options]) => url === '/api/optimization/jobs' && options?.method === 'POST')).toHaveLength(1)
 }, 15_000)
 

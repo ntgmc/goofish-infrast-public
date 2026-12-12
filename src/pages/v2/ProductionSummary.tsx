@@ -150,7 +150,7 @@ function Metric({ label, value, format = formatAmount, unit, hint, change, produ
   label: string; value: number | null; format?: (value: number) => string; unit: string; hint?: string; change?: string; product?: string; icon?: ReactNode; children?: ReactNode
 }) {
   return <RevealItem className="v2-metric"><section aria-label={label}>
-    <div className="v2-metric-top"><span>{label}</span><span className="v2-metric-icon" aria-hidden="true">{product ? <ProductIcon product={product} size={24} /> : icon}</span></div>
+    <div className="v2-metric-top"><span className="v2-metric-icon" aria-hidden="true">{product ? <ProductIcon product={product} size={26} /> : icon}</span><span>{label}</span></div>
     <p className="v2-metric-value">{value === null ? '—' : <TweenValue value={value} format={format} />}<small>{unit}</small></p>
     {hint && <p className="v2-metric-hint">{hint}</p>}
     {change && change !== text.sameAsPrevious && change !== text.productionChangeUnavailable && <p className="v2-metric-change"><span>{text.changeFromPrevious} </span><AnimatedValue value={change} /></p>}
