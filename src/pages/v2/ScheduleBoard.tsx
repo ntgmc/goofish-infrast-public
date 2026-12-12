@@ -62,6 +62,7 @@ export default memo(function ScheduleBoard({ result, prepared, expanded, onExpan
   const source = useRef<HTMLButtonElement | null>(null)
   const reduced = useAppReducedMotion()
   const [roomKey, setRoomKey] = useState<string | null>(null)
+  const [detailShift, setDetailShift] = useState(0)
   const [query, setQuery] = useState('')
   const searchInput = useRef<HTMLInputElement>(null)
   const { pathname, search } = useLocation()
@@ -81,7 +82,10 @@ export default memo(function ScheduleBoard({ result, prepared, expanded, onExpan
   const previous = (index: number) => (index || result.plans.length) - 1
   const matching = (index: number) => shiftRooms(prepared.plans[index], result, query, comparing ? prepared.plans[previous(index)] : undefined)
   const rooms = matching(selected)
-  const openedRoom = rooms.find((room) => room.key === roomKey)
+  const detailRooms = roomKey && canCompare ? prepared.plans.map((entry, index) =>
+    (index === selected ? rooms : shiftRooms(entry, result, '')).find(room => room.key === roomKey)) : []
+  const detailIndex = detailRooms[detailShift] ? detailShift : selected
+  const openedRoom = detailRooms[detailIndex] ?? rooms.find(room => room.key === roomKey)
   const roomGroups = [
     { label: text.productionRooms, compact: false, rooms: rooms.filter((room) => ['trading', 'manufacture'].includes(room.roomType)) },
     { label: text.controlAndPower, compact: !expanded, rooms: rooms.filter((room) => ['control', 'power'].includes(room.roomType)) },
@@ -151,12 +155,12 @@ export default memo(function ScheduleBoard({ result, prepared, expanded, onExpan
             </div>
           </div>
         </div>
-        {comparing && !rooms.length && <p className="v3-empty-shift" role="status">{text.noHandover}<button className="v2-text-button" type="button" onClick={() => { setChangesOnly(false); setQuery(''); searchInput.current?.focus() }}>{text.allRooms}</button></p>}
+        {modern && !rooms.length && (comparing || query.trim()) && <p className="v3-empty-shift" role="status">{comparing ? text.noHandover : text.noMatches}<button className="v2-text-button" type="button" onClick={() => { setChangesOnly(false); setQuery(''); searchInput.current?.focus() }}>{text.allRooms}</button></p>}
         {roomGroups.filter((group) => group.rooms.length > 0).map((group) => (
           <section key={group.label} className="v2-room-group" aria-label={group.label}>
             <h3 className="v2-room-group-title">{group.label}<span aria-hidden="true">{group.rooms.length}</span></h3>
             <div className={modern ? 'v3-duty-sheet' : `v2-room-grid ${view === 'list' ? 'v2-room-list' : ''}`} data-dense={view === 'list' || undefined}>
-              {group.rooms.map((room) => <RoomCard key={room.key} room={room} modern={modern} layoutKey={layoutKey} compact={group.compact} direction={transition.direction} selectedKey={roomKey} front={frontRoomKey === room.key} onClick={(button) => { source.current = button; setFrontRoomKey(room.key); setRoomKey(room.key) }}
+              {group.rooms.map((room) => <RoomCard key={room.key} room={room} modern={modern} layoutKey={layoutKey} compact={group.compact} direction={transition.direction} selectedKey={roomKey} front={frontRoomKey === room.key} onClick={(button) => { source.current = button; setFrontRoomKey(room.key); setDetailShift(selected); setRoomKey(room.key) }}
                 autofill={room.roomType === 'dormitory' && Boolean(plan?.rooms.dormitory?.[room.roomIndex]?.autofill)}
                 drone={isDroneTarget(plan?.drones, room.roomType, room.roomIndex)} />)}
             </div>
@@ -169,10 +173,13 @@ export default memo(function ScheduleBoard({ result, prepared, expanded, onExpan
       <header className="v2-room-detail-heading">
         <motion.span className="v2-room-icon" layoutId={reduced ? undefined : `room-icon-${openedRoom.key}`} transition={motionTokens.morph}><FacilityIcon room={openedRoom} /></motion.span>
         <div><DialogTitle asChild><motion.h2 layoutId={reduced ? undefined : `room-title-${openedRoom.key}`} transition={motionTokens.morph}>{openedRoom.label}<small>{openedRoom.indexLabel}</small></motion.h2></DialogTitle>
-          <DialogDescription>{text.roomDescription(result.plans[selected]?.name || text.shift(selected + 1), hours[selected] ?? 8)}</DialogDescription></div>
+          <DialogDescription>{text.roomDescription(result.plans[detailIndex]?.name || text.shift(detailIndex + 1), hours[detailIndex] ?? 8)}</DialogDescription></div>
       </header>
       <motion.div initial={{ opacity: reduced ? 1 : 0 }} animate={{ opacity: 1 }} transition={{ duration: reduced ? 0 : 0.18 }}>
-        <RoomDetails room={openedRoom} result={result} shift={selected} showProduction={showProduction} />
+        {canCompare && <div className="v3-facility-shifts" role="group" aria-label={text.facilityShifts}>
+          {detailRooms.map((room, index) => <button type="button" key={index} aria-pressed={index === detailIndex} disabled={!room} onClick={() => setDetailShift(index)}>{result.plans[index].name || text.shift(index + 1)}</button>)}
+        </div>}
+        <RoomDetails room={openedRoom} result={result} shift={detailIndex} showProduction={showProduction} />
       </motion.div>
     </SharedCardDialog>}
     </LayoutGroup></OperatorSkillPreview>
