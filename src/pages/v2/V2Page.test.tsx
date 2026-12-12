@@ -1290,6 +1290,21 @@ describe('V2 results-first workspace', () => {
     expect(workflow.handleGenerate).not.toHaveBeenCalled()
   })
 
+  it('compares the first shift with the last and finds departing operators without editing the result', async () => {
+    const workflow = connect()
+    const user = userEvent.setup()
+    mount()
+    const board = within(screen.getByRole('tabpanel'))
+    await user.click(board.getByRole('button', { name: copy.v2.handover }))
+    await user.type(board.getByRole('searchbox'), '贸易站 巫恋')
+    const room = board.getByRole('button', { name: /贸易站.*推进之王/ })
+    expect(within(room).getByText(/离岗.*巫恋/)).toBeVisible()
+    expect(within(room).getAllByText(copy.v2.starting).length).toBeGreaterThan(0)
+    await user.click(board.getByRole('button', { name: copy.v2.handover }))
+    expect(board.getByText(copy.v2.matchedRooms(0))).toBeVisible()
+    expect(workflow.handleGenerate).not.toHaveBeenCalled()
+  })
+
   it('exposes only the current team during rapid shift changes and keeps keyboard focus on the selected tab', async () => {
     connect()
     const user = userEvent.setup()

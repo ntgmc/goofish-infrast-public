@@ -9,8 +9,9 @@ live in [V2 workspace](docs/v2-workspace.md).
 
 - Genre: modern-minimal. Applications use a Workbench layout; documents use a
   Long Document layout. Keep the existing navigation and route ownership.
-- V2.5 uses mist paper, slate text and copper accents. The default V3 takes
-  indigo from the MaaTool mark, with a paper rail and a separate dark palette.
+- V2.5 uses mist paper, slate text and copper accents. V3 uses warm white or
+  charcoal surfaces, ink actions, copper position markers and teal links.
+  Facility gradients distinguish trading, manufacturing and power.
   [V3 tokens](src/pages/v3/tokens.css) override `--color-v2-*` on the document
   via `data-ui-version`. The versions share routes, state and components.
   Map both themes to the shared semantic tokens at the root and within
@@ -38,7 +39,7 @@ editors, binding dialogs, task progress and comparison charts.
 | --- | --- |
 | V2 navigation | Fixed brand and bottom help/appearance controls; independently scrolling task links. Destinations are real links preserving the profile; editors open drawers. Tool details retain the tools selection. |
 | Top bar | Breadcrumb and current location beside notification/account utilities. Keep one compact row on phones, moving secondary actions into “更多操作”; preserve full accessible labels. |
-| Overview | A slate production strip leads into result tabs, shift selection and the room grid. Reserve the entire strip for actual readings. Use three columns on wide screens and one on phones. Search filters rooms in the selected shift, keeping the query while the user switches shifts. |
+| Overview | Keep readings, tabs and shift times above the assignments. In V3 align facilities, people, products and efficiency in rows. Allow filtering by staffing changes from the preceding shift. V2.5 keeps its room grid. Both preserve the query across shifts. |
 | First schedule and authentication | Keep the current task and its action together. Show the four steps across the workspace and collapse them on phones. Use `shift-map.svg` to illustrate shifts and operator assignments on onboarding and sign-in surfaces. 基建 refers to the in-game base. |
 | Generation | Preparation beside execution, with compact editable summaries and an explicit generate action. Keep the action and charge summary visible without covering content. |
 | Tools | Group by 基建、干员养成、材料与仓库. Use labeled icons and two columns per group, one on phones. An unpaired last tool spans both columns. Omit empty groups. |
