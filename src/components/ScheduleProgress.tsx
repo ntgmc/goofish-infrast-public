@@ -278,10 +278,10 @@ function getTaskView(progress: ScheduleProgressState, percent: number, now: numb
   const jobLabel = progress.jobId ? `${copy.common.components_ScheduleProgress_036}${progress.jobId.slice(0, 8)}` : null
   const title = reconnecting ? copy.common.components_ScheduleProgress_037 : getStatusTitle(progress, status)
   const remainingLabel = getRemainingLabel(progress, status, now)
-  const estimateContext = getEstimateContext(progress, aheadCount)
+  const estimate = getRemainingDescription(status, remainingLabel)
   const detail = reconnecting
     ? copy.common.components_ScheduleProgress_038
-    : getStatusDetail(progress, status, queueLabel, remainingLabel, estimateContext)
+    : getStatusDetail(progress, status, queueLabel, estimate)
   const adjustmentLabel = reconnecting
     ? `${copy.common.components_ScheduleProgress_039}${Math.max(1, progress.consecutivePollFailures ?? 1)}${copy.common.components_ScheduleProgress_040}`
     : getAdjustmentLabel(progress, status)
@@ -310,7 +310,7 @@ function getTaskView(progress: ScheduleProgressState, percent: number, now: numb
     remainingLabel,
     footer,
     steps: getTaskSteps(progress),
-    ariaText: `${title}，${getRemainingAriaLabel(progress, remainingLabel)}，${priorityLabel}，${queueLabel}`,
+    ariaText: [title, estimate, priorityLabel, queueLabel].filter(Boolean).join('，'),
   }
 }
 
@@ -360,8 +360,7 @@ function getStatusDetail(
   progress: ScheduleProgressState,
   status: TaskStatus,
   queueLabel: string,
-  remainingLabel: string,
-  estimateContext: string,
+  estimate: string,
 ): string {
   if (status === 'cancelled') return copy.common.components_ScheduleProgress_107
   if (status === 'failed') return METERED_BILLING_AVAILABLE && progress.billing?.status === 'released'
@@ -375,11 +374,8 @@ function getStatusDetail(
   if (status === 'completed') return copy.common.components_ScheduleProgress_060
   if (status === 'overdue') return copy.common.components_ScheduleProgress_061
   if (status === 'finishing') return copy.common.components_ScheduleProgress_062
-  if (status === 'running') return `${copy.common.components_ScheduleProgress_063}${remainingLabel}${copy.common.components_ScheduleProgress_064}`
-  if (status === 'queued') {
-    const priorityText = progress.priority === 'priority_coupon' ? copy.common.components_ScheduleProgress_065 : progress.priority === 'paid' ? copy.common.components_ScheduleProgress_066 : progress.priority === 'analysis' ? copy.common.components_ScheduleProgress_067 : copy.common.components_ScheduleProgress_068
-    return `${priorityText}，${queueLabel}${copy.common.components_ScheduleProgress_069}${remainingLabel}${estimateContext ? `，${estimateContext}` : ''}。`
-  }
+  if (status === 'running') return `${copy.common.components_ScheduleProgress_071}，${estimate}。`
+  if (status === 'queued') return `${queueLabel}，${estimate}。`
   return copy.common.components_ScheduleProgress_070
 }
 
@@ -393,13 +389,6 @@ function getQueueLabel(progress: ScheduleProgressState, aheadCount: number | nul
   return `${copy.common.components_ScheduleProgress_076}${aheadCount}${copy.common.components_ScheduleProgress_077}`
 }
 
-function getEstimateContext(progress: ScheduleProgressState, aheadCount: number | null): string {
-  if (progress.queueStatus !== 'queued') return ''
-  if (aheadCount === null) return ''
-  if (aheadCount <= 0) return ''
-  return `${copy.common.components_ScheduleProgress_078}${aheadCount}${copy.common.components_ScheduleProgress_079}`
-}
-
 function getAdjustmentLabel(progress: ScheduleProgressState, status: TaskStatus): string | undefined {
   if (status === 'cancelled') return copy.common.components_ScheduleProgress_110
   if (status === 'failed') return undefined
@@ -408,8 +397,9 @@ function getAdjustmentLabel(progress: ScheduleProgressState, status: TaskStatus)
 }
 
 function getRemainingLabel(progress: ScheduleProgressState, status: TaskStatus, now: number): string {
-  if (status === 'cancelled' || progress.estimatePhase === 'cancelled' || status === 'failed') return copy.common.components_ScheduleProgress_108
-  if (progress.completedAt || progress.estimatePhase === 'completed') return copy.common.components_ScheduleProgress_081
+  if (status === 'failed') return copy.metered.progress.ended
+  if (status === 'cancelled') return copy.common.components_ScheduleProgress_108
+  if (status === 'completed') return copy.common.components_ScheduleProgress_081
   if (isScheduleProgressPaused(progress)) return copy.common.components_ScheduleProgress_082
   if (status === 'overdue' || progress.estimatePhase === 'overdue' || progress.estimatedRemainingMs === null) return copy.common.components_ScheduleProgress_082
   if (status === 'finishing') return copy.common.components_ScheduleProgress_083
@@ -438,11 +428,11 @@ function parseEstimateUpdatedAt(progress: ScheduleProgressState): number | null 
   return typeof progress.lastUpdatedAt === 'number' && Number.isFinite(progress.lastUpdatedAt) ? progress.lastUpdatedAt : null
 }
 
-function getRemainingAriaLabel(progress: ScheduleProgressState, remainingLabel: string): string {
-  if (progress.estimatePhase === 'cancelled') return copy.common.components_ScheduleProgress_108
-  if (remainingLabel === copy.common.components_ScheduleProgress_086 || progress.estimatePhase === 'overdue' || progress.estimatedRemainingMs === null) return copy.common.components_ScheduleProgress_087
-  if (remainingLabel === copy.common.components_ScheduleProgress_088) return copy.common.components_ScheduleProgress_089
-  return `${copy.common.components_ScheduleProgress_090}${remainingLabel}`
+function getRemainingDescription(status: TaskStatus, remainingLabel: string): string {
+  if (status === 'cancelled' || status === 'failed' || status === 'completed') return ''
+  if (remainingLabel === copy.common.components_ScheduleProgress_082) return copy.common.scheduleProgressEstimating
+  if (status === 'finishing') return remainingLabel
+  return `${status === 'queued' ? copy.common.scheduleProgressQueueEstimate : copy.common.components_ScheduleProgress_005}${remainingLabel}`
 }
 
 function getMeterLabel(status: TaskStatus): string {

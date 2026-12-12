@@ -102,6 +102,27 @@ describe('ScheduleProgress motion', () => {
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '1')
   })
 
+  it('keeps the visible estimate and progressbar in sync from queue through failure', () => {
+    const queued = createProgress({ queueStatus: 'queued', queuePosition: 3, estimatedRemainingMs: null })
+    const { rerender } = render(<ScheduleProgress progress={queued} />)
+    const bar = screen.getByRole('progressbar')
+    expect(screen.getByText('前方还有 2 个任务，正在估算剩余时间。')).toBeInTheDocument()
+    expect(bar).toHaveAttribute('aria-valuetext', expect.stringContaining('正在估算剩余时间'))
+
+    rerender(<ScheduleProgress progress={{ ...queued, estimatedRemainingMs: 15_000 }} />)
+    expect(screen.getByText('前方还有 2 个任务，排队和计算还需约 15 秒。')).toBeInTheDocument()
+    expect(bar).toHaveAttribute('aria-valuetext', expect.stringContaining('排队和计算还需约 15 秒'))
+
+    const running = createProgress({ queueStatus: 'running', observedRunning: true, estimatedRemainingMs: null })
+    rerender(<ScheduleProgress progress={running} />)
+    expect(screen.getByText('任务已开始执行，正在估算剩余时间。')).toBeInTheDocument()
+    rerender(<ScheduleProgress progress={{ ...running, estimatePhase: 'failed' }} />)
+    expect(screen.getByText('已结束')).toBeInTheDocument()
+    expect(screen.queryByText('已取消')).not.toBeInTheDocument()
+    expect(bar).toHaveAttribute('aria-valuetext', expect.stringContaining('任务未完成'))
+    expect(bar.getAttribute('aria-valuetext')).not.toMatch(/已取消|估算中|正在估算/)
+  })
+
   it('shows a cancelled queued task as a terminal state', () => {
     render(<ScheduleProgress progress={createProgress({
       startedAt: NOW - 5_000,

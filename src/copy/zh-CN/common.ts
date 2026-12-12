@@ -485,20 +485,8 @@ export const commonCopy = {
   components_ScheduleProgress_061: "计算时间已超过预估，完成后会自动显示结果。",
   // src/components/ScheduleProgress.tsx
   components_ScheduleProgress_062: "后台计算已进入收尾阶段，结果完成后会自动展示。",
-  // src/components/ScheduleProgress.tsx
-  components_ScheduleProgress_063: "任务已开始执行，预计还需 ",
-  // src/components/ScheduleProgress.tsx
-  components_ScheduleProgress_064: "，预计时间会随计算进度更新。",
-  // src/components/ScheduleProgress.tsx
-  components_ScheduleProgress_065: "优先计算",
-  // src/components/ScheduleProgress.tsx
-  components_ScheduleProgress_066: "付费任务",
-  // src/components/ScheduleProgress.tsx
-  components_ScheduleProgress_067: "场景分析",
-  // src/components/ScheduleProgress.tsx
-  components_ScheduleProgress_068: "普通任务",
-  // src/components/ScheduleProgress.tsx
-  components_ScheduleProgress_069: "，预计还需 ",
+  scheduleProgressQueueEstimate: "排队和计算还需",
+  scheduleProgressEstimating: "正在估算剩余时间",
   // src/components/ScheduleProgress.tsx
   components_ScheduleProgress_070: "正在检查本次请求，通过后将等待计算。",
   // src/components/ScheduleProgress.tsx
@@ -516,31 +504,17 @@ export const commonCopy = {
   // src/components/ScheduleProgress.tsx
   components_ScheduleProgress_077: " 个任务",
   // src/components/ScheduleProgress.tsx
-  components_ScheduleProgress_078: "含前方 ",
-  // src/components/ScheduleProgress.tsx
-  components_ScheduleProgress_079: " 个任务",
-  // src/components/ScheduleProgress.tsx
   components_ScheduleProgress_080: "已超过预估，后台仍在计算",
   // src/components/ScheduleProgress.tsx
   components_ScheduleProgress_081: "约 0 秒",
   // src/components/ScheduleProgress.tsx
-  components_ScheduleProgress_082: "正在校准",
+  components_ScheduleProgress_082: "估算中",
   // src/components/ScheduleProgress.tsx
   components_ScheduleProgress_083: "即将完成",
   // src/components/ScheduleProgress.tsx
   components_ScheduleProgress_084: "约 ",
   // src/components/ScheduleProgress.tsx
   components_ScheduleProgress_085: "约 ",
-  // src/components/ScheduleProgress.tsx
-  components_ScheduleProgress_086: "正在校准",
-  // src/components/ScheduleProgress.tsx
-  components_ScheduleProgress_087: "预计耗时正在校准",
-  // src/components/ScheduleProgress.tsx
-  components_ScheduleProgress_088: "即将完成",
-  // src/components/ScheduleProgress.tsx
-  components_ScheduleProgress_089: "预计即将完成",
-  // src/components/ScheduleProgress.tsx
-  components_ScheduleProgress_090: "预计还需",
   // src/components/ScheduleProgress.tsx
   components_ScheduleProgress_091: " 秒",
   // src/components/ScheduleProgress.tsx
