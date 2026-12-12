@@ -1,0 +1,68 @@
+:root[data-ui-version="3"] {
+  .v2-public-header { justify-content: flex-start; border-bottom: 1px solid var(--v2-line); padding-block: var(--space-sm); }
+  .v2-public-header .v2-brand { margin-inline-end: auto; }
+  .v2-public-header > button { margin: 0; min-height: 44px; background: var(--v2-paper); }
+  .v2-public-main { padding-top: clamp(var(--space-sm), 3vw, var(--space-xl)); }
+  .v2-public-footer { border-top: 1px solid var(--color-v2-line); align-items: center; }
+  .v2-public-footer nav a { font-size: var(--text-sm); }
+  .v2-legal-layout { gap: var(--space-lg); margin-top: var(--space-sm); }
+  .v2-document-meta { gap: var(--space-xs); }
+  .v2-legal-reading { max-width: 50rem; background: var(--v2-paper); border: 1px solid var(--v2-line); border-radius: var(--radius-v2-panel); padding-inline: clamp(var(--space-sm), 3vw, var(--space-xl)); }
+  .v2-legal-reading > section:last-child { border: 0; }
+  .v2-legal-reading > section:target h2 { color: var(--v2-accent); }
+  .v2-legal-reading :is(p, li) { font-size: var(--text-base); line-height: 1.9; }
+  .v2-legal-reading .v2-section-number, .v2-document-index a > span { display: none; }
+  .v2-document-index { padding-top: var(--space-xs); gap: var(--space-3xs); }
+  .v2-document-index a, .v2-help-groups a { padding: var(--space-2xs) var(--space-xs); min-height: 40px; border-radius: var(--radius-v2-control); }
+  .v2-document-index a:is(:hover,:focus-visible), .v2-help-groups a:is(:hover,:focus-visible) { background: var(--v2-accent-soft); color: var(--v2-accent); }
+  .v2-help-workspace { gap: var(--space-lg); }
+  .v2-help-search .v2-search { background: var(--v2-paper); }
+  .v2-help-group { background: var(--v2-paper); padding: var(--space-sm); margin-bottom: var(--space-sm); border: 1px solid var(--v2-line); border-radius: var(--radius-v2-panel); }
+  .v2-help-group h2 { padding-block: var(--space-2xs) var(--space-sm); border-bottom: 1px solid var(--v2-line); }
+  .v2-help-answers summary { gap: var(--space-xs); padding-block: var(--space-sm); min-height: 52px; }
+  .v2-help-answers summary strong { font-size: var(--text-base); font-weight: 550; }
+  .v2-help-answers details[open] summary strong { color: var(--v2-accent); }
+  .v2-help-answers details:last-child { border-bottom: 0; }
+  .v2-support-entry, .v2-page-help-search, .v2-thanks-list > li { border-radius: var(--radius-v2-panel); }
+  .v2-support-shortcuts a { min-height: 52px; }
+  .v2-page-help-answer { line-height: 1.8; }
+  .v2-release-index, .v2-inbox-index { display: grid; align-content: start; gap: var(--space-2xs); }
+  :is(.v2-release-index,.v2-inbox-index) > button { background: var(--v2-paper); padding: var(--space-sm); border: 1px solid var(--v2-line); border-radius: var(--radius-v2-control); gap: var(--space-2xs); }
+  :is(.v2-release-index,.v2-inbox-index) > button[aria-pressed="true"] { background: var(--v2-accent-soft); border-color: var(--v2-accent); box-shadow: none; }
+  .v2-release-detail, .v2-service-summary, .v2-pricing-intro, .v2-purchase-overview {
+    background-color: var(--v2-paper);
+    border: 1px solid var(--v2-line);
+    border-radius: var(--radius-v2-panel);
+    padding: clamp(var(--space-sm), 2vw, var(--space-lg));
+  }
+  .v2-release-detail > section:last-child { padding-bottom: 0; border: 0; }
+  .v2-release-detail li, .v2-announcement-reading p { line-height: 1.85; }
+  .v2-pricing-plan { box-shadow: var(--shadow-v2-panel); }
+  .v2-pricing-plan-featured { border-color: var(--v2-accent); }
+  .v2-pricing-plan .v2-pricing-price, .v2-purchase-price { font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+  .v2-pricing-plan .v2-pricing-audience { color: var(--v2-secondary); font-size: var(--text-sm); }
+  .v2-pricing-plan-details summary, .v2-purchase-link-details summary { min-height: 44px; }
+  .v2-pricing-checkout .v2-button, .v2-purchase-share .v2-button { min-height: 46px; }
+  .v2-service-components > li, .benchmark-hero { box-shadow: var(--shadow-v2-panel); }
+  .benchmark-index a { display: inline-flex; align-items: center; min-height: 44px; }
+  .benchmark-section-heading { scroll-margin-top: var(--space-md); }
+  .v2-safety-content .tool-panel { box-shadow: var(--shadow-v2-panel); border-radius: var(--radius-v2-panel); }
+  @media (max-width: 60rem) {
+    .v2-legal-reading { max-width: none; }
+    .v2-document-index { padding: 0; gap: var(--space-2xs); }
+    .v2-document-index a { background: var(--v2-paper); border: 1px solid var(--v2-line); }
+    .v2-inbox-index, .v2-release-index { max-height: 16rem; }
+  }
+  @media (max-width: 23rem) {
+    .v2-public-header .v2-brand span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  }
+  @media (max-width: 40rem) {
+    .v2-public-header { padding-block: var(--space-xs); gap: var(--space-2xs); }
+    .v2-public-header > button { font-size: var(--text-sm); padding-inline: var(--space-xs); }
+    .v2-help-workspace, .v2-legal-layout, .v2-support-workspace { gap: var(--space-sm); }
+    .v2-help-group, .v2-legal-reading { padding-inline: var(--space-xs); }
+    .v2-help-answers summary { gap: var(--space-2xs); }
+    .v2-pricing-intro-actions { width: 100%; }
+    .v2-service-summary { padding: var(--space-xs); }
+  }
+}

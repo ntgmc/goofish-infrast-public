@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { copy } from './copy'
@@ -188,5 +189,9 @@ describe('App public content routing', () => {
       expect(document.querySelector(`a[href="${href}"]`)).toBeNull()
     }
     expect(document.querySelector('a[href="/privacy"]')).toBeInTheDocument()
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: copy.v2.navigationMore }))
+    expect(await screen.findByRole('menuitem', { name: copy.public.components_PublicFooter_002 })).toHaveAttribute('href', '/terms')
+    expect(screen.queryByRole('menuitem', { name: copy.public.components_PublicFooter_009 })).not.toBeInTheDocument()
   })
 })

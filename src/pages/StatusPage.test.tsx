@@ -5,7 +5,6 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ServiceStatusLevel } from '../lib/service-status'
 
-vi.mock('../components/PublicFooter', () => ({ default: () => <footer>footer</footer> }))
 vi.mock('../components/ThemeSwitcher', () => ({ default: () => <button type="button">theme</button> }))
 
 import StatusPage from './StatusPage'
