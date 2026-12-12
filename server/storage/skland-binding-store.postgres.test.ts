@@ -479,6 +479,8 @@ describe('shared Skland snapshot lifecycle', () => {
   it('persists account data with increasing versions and keeps normal workspace imports from invalidating it', async () => {
     const { user, profile, snapshot, stored } = await seedSnapshot()
     expect(await readSklandSnapshot(user.id, 'snapshot-uid')).toEqual(stored)
+    expect(await readSklandSnapshot(user.id, 'snapshot-uid', undefined, stored.version)).toBeNull()
+    expect(await readSklandSnapshot(user.id, 'snapshot-uid', undefined, 'previous')).toEqual(stored)
     expect(await readSklandSnapshot('another-user', 'snapshot-uid')).toBeNull()
     profile.skland_binding!.last_imported_at = new Date().toISOString()
     await withTransaction((client) => saveProfileInTransaction(client, profile))

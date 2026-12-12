@@ -128,8 +128,8 @@ async function refreshSnapshot(profile: UserGameAccountRecord, force: boolean): 
     const deadline = Date.now() + 85_000
     while (Date.now() < deadline) {
       await delay(250)
-      const current = await readSklandSnapshot(profile.user_id, uid)
-      if (current && current.version !== initial?.version) return current
+      const current = await readSklandSnapshot(profile.user_id, uid, undefined, initial?.version)
+      if (current) return current
     }
     throw new SklandSnapshotError('森空岛数据正在更新，请稍后重试。', 503, 'skland_refresh_busy')
   })()
