@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import type { OptimizeCalculationStage, OptimizeResult, WorkspaceResultHistoryItem } from '../../src/lib/types'
 import { formatOptimizeJobHardTimeout, getOptimizeJobHardTimeoutMs, OPTIMIZE_JOB_HISTORY_RETENTION_MS } from '../optimize-job-config'
 import {
-  COMMERCIAL_RUNNING_LIMIT, DISPATCH_ORDER_SQL, OPTIMIZE_QUEUE_CAPACITY_SELECT, compareQueuedJobs,
+  COMMERCIAL_RUNNING_LIMIT, DISPATCH_ORDER_SQL, OPTIMIZE_QUEUE_CAPACITY_SELECT, QUEUE_SCHEDULE_FIELDS, compareQueuedJobs,
   nextPriorityStreak, prioritizeAnalysis, simulateQueue, toQueueCapacityJob, type OptimizeQueueCapacityJob,
 } from './optimize-queue-schedule'
 import { query, withTransaction } from './postgres'
@@ -2082,16 +2082,10 @@ export async function getAdminOptimizationQueueSnapshot(
         where draining = false
           and heartbeat_at + stale_after_ms * interval '1 millisecond' > transaction_timestamp()`,
     )).rows[0]
-    const active = await client.query<AdminOptimizationQueueRow>(
-      `${adminOptimizationQueueSelect()}
+    const active = await client.query<AdminOptimizationQueueRow & OptimizeQueueCapacityJob>(
+      `${adminOptimizationQueueSelect(true)}
        where job.status in ('queued', 'running')
-       order by
-         case when job.status = 'queued' then 0 else 1 end,
-         case when job.status = 'queued' then (job.priority <= 0)::int end asc,
-         case when job.status = 'queued' then job.priority end desc,
-         case when job.status = 'queued' then job.created_at end asc,
-         case when job.status = 'running' then job.started_at end asc,
-         job.id asc`,
+       order by job.started_at asc, job.id asc`,
     )
     const recent = await client.query<AdminOptimizationQueueRow>(
       `${adminOptimizationQueueSelect()}
@@ -2102,12 +2096,12 @@ export async function getAdminOptimizationQueueSnapshot(
       [Math.max(1, Math.min(100, Math.floor(recentLimit))), related ?? null],
     )
 
-    const queuedRows = active.rows.filter((row) => row.status === 'queued')
-    const runningRows = active.rows.filter((row) => row.status === 'running')
-    const queuedJobs = queuedRows.map((row, index) => toAdminOptimizationQueueJob(row, index + 1))
-    const runningJobs = runningRows.map((row) => toAdminOptimizationQueueJob(row, null))
-    const recentJobs = recent.rows.map((row) => toAdminOptimizationQueueJob(row, null))
     const snapshotAt = normalizeTimestamp(snapshotResult.rows[0]?.snapshot_at ?? null) ?? new Date().toISOString()
+    const { estimates } = simulateQueue(active.rows, Date.parse(snapshotAt))
+    const queuedRows = new Map(active.rows.filter((row) => row.status === 'queued').map((row) => [row.id, row]))
+    const queuedJobs = Array.from(estimates, ([id, estimate]) => toAdminOptimizationQueueJob(queuedRows.get(id)!, estimate.queuePosition))
+    const runningJobs = active.rows.filter((row) => row.status === 'running').map((row) => toAdminOptimizationQueueJob(row, null))
+    const recentJobs = recent.rows.map((row) => toAdminOptimizationQueueJob(row, null))
     const readyQueue = summarizeReadyOptimizationQueue(queuedJobs, snapshotAt)
     const registeredConcurrency = Number(workerCapacity?.worker_concurrency ?? 0)
     const workerInstances = Number(workerCapacity?.worker_instances ?? 0)
@@ -2142,8 +2136,9 @@ export async function getAdminOptimizationQueueSnapshot(
   })
 }
 
-function adminOptimizationQueueSelect(): string {
+function adminOptimizationQueueSelect(active = false): string {
   return `select
+      ${active ? `${QUEUE_SCHEDULE_FIELDS},` : ''}
       job.id, job.status, job.priority, job.permission, job.source,
       job.attempt_count, job.failure_count,
       coalesce(job.worker_id, case when job.status in ('succeeded', 'failed', 'cancelled', 'dead_lettered') then attempt.worker_id end) as worker_id,

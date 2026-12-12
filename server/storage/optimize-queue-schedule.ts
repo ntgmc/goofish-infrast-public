@@ -25,11 +25,13 @@ export function compareQueuedJobs(left: Candidate, right: Candidate, streak = 0)
     || left.id.localeCompare(right.id)
 }
 
-export const OPTIMIZE_QUEUE_CAPACITY_SELECT = `select id, status, priority, owner_key,
-  payload_json #> '{estimate,estimated_duration_ms}' as estimated_duration_ms, created_at, started_at, next_attempt_at,
-  case when billing_json->>'billing_kind' = 'metered_commercial' then billing_user_id end as commercial_user,
-  (select prioritized_streak from optimize_dispatch_state where id = true) as prioritized_streak
-  from optimize_jobs where status in ('queued', 'running')`
+export const QUEUE_SCHEDULE_FIELDS = `job.owner_key,
+  job.payload_json #> '{estimate,estimated_duration_ms}' as estimated_duration_ms,
+  case when job.billing_json->>'billing_kind' = 'metered_commercial' then job.billing_user_id end as commercial_user,
+  (select prioritized_streak from optimize_dispatch_state where id = true) as prioritized_streak`
+
+export const OPTIMIZE_QUEUE_CAPACITY_SELECT = `select id, status, priority, created_at, started_at, next_attempt_at,
+  ${QUEUE_SCHEDULE_FIELDS} from optimize_jobs job where status in ('queued', 'running')`
 
 export type OptimizeQueueCapacityJob = Candidate & Pick<OptimizeJobRecord, 'status' | 'owner_key'> & {
   estimated_duration_ms: unknown

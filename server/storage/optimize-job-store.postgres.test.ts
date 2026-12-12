@@ -140,7 +140,8 @@ describe('PostgreSQL optimization job read projections', () => {
     }))
     try {
       await query('update optimize_dispatch_state set prioritized_streak = 0 where id = true')
-      for (const store of [createMemoryOptimizeJobStore(), createPostgresOptimizeJobStore()]) {
+      const postgres = createPostgresOptimizeJobStore()
+      for (const store of [createMemoryOptimizeJobStore(), postgres]) {
         const claim = () => store.claimNextJob('queue-test', randomUUID(), new Date(Date.now() + 60_000).toISOString(), 3, 4)
         for (const job of jobs.slice(0, 3)) {
           await store.createJob(job)
@@ -149,6 +150,12 @@ describe('PostgreSQL optimization job read projections', () => {
         for (const job of jobs.slice(3)) await store.createJob(job)
         expect(await store.getQueueEstimate!(jobs[4].id)).toEqual({ queuePosition: 1, estimatedWaitMs: 0 })
         expect(await store.getQueuePosition(jobs[3].id)).toBe(2)
+        if (store === postgres) {
+          const snapshot = await getAdminOptimizationQueueSnapshot(4)
+          expect(snapshot.queued_jobs.slice(0, 2)).toMatchObject([
+            { id: jobs[4].id, queue_position: 1 }, { id: jobs[3].id, queue_position: 2 },
+          ])
+        }
         expect((await claim())?.id).toBe(jobs[4].id)
       }
     } finally {
@@ -420,7 +427,10 @@ describe('PostgreSQL optimization job admission', () => {
       const highIndex = snapshot.queued_jobs.findIndex((job) => job.id === queuedHighId)
       const retryIndex = snapshot.queued_jobs.findIndex((job) => job.id === queuedRetryId)
       expect(highIndex).toBeGreaterThanOrEqual(0)
-      expect(retryIndex).toBe(highIndex + 1)
+      // Other ready jobs can run while this retry is waiting for its backoff.
+      expect(retryIndex).toBeGreaterThan(highIndex)
+      expect(snapshot.queued_jobs[retryIndex].queue_position).toBe(retryIndex + 1)
+      expect(snapshot.queued_jobs[highIndex].queue_position).toBe(highIndex + 1)
       expect(snapshot.queued_jobs[highIndex]).toMatchObject({
         profile: { id: profileId, display_name: 'Free' },
         user: { email: expect.stringMatching(/@example\.test$/) },
