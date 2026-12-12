@@ -132,7 +132,10 @@ it.each([false, true])('continues from login and Skland import through saved con
   // Cold imports of the lazy account and generation pages can exceed the default 1s wait in CI.
   const importAction = await screen.findByRole('button', { name: copy.v2.firstSchedule.importAction }, { timeout: 5_000 })
   const guide = screen.getByRole('complementary', { name: copy.v2.firstSchedule.title }).querySelector('details')!
-  expect(guide.open).toBe(!mobile)
+  expect(guide.open).toBe(false)
+  await user.click(guide.querySelector('summary')!)
+  expect(within(guide).getByText(copy.v2.firstSchedule.configHelp)).toBeVisible()
+  await user.click(guide.querySelector('summary')!)
   expect(guide.querySelector('summary')).toHaveTextContent(copy.v2.firstSchedule.progress(2))
   expect(screen.getByRole('progressbar', { name: copy.v2.firstSchedule.title })).toHaveAttribute('value', '1')
   expect(screen.getByRole('progressbar', { name: copy.v2.firstSchedule.title })).toBeVisible()
@@ -437,8 +440,8 @@ it.each(['submitted', 'restored'])('automatically displays a %s job result and k
   await waitFor(() => expect(screen.getByRole('region', { name: copy.v2.lmd })).toHaveTextContent('-41,249.99'))
   await waitFor(() => expect(screen.queryByText(copy.v2.configChanged)).not.toBeInTheDocument())
   await userEvent.click(screen.getByRole('link', { name: copy.v2.generation }))
-  expect(await screen.findByRole('button', { name: copy.optimize.pages_tool_optimize_GenerateControlBar_028 })).toBeDisabled()
-  await userEvent.click(screen.getByRole('link', { name: copy.v2.overview }))
+  await userEvent.click(await screen.findByRole('button', { name: copy.v2.generationPage.viewCurrent }))
+  expect(await screen.findByRole('region', { name: copy.v2.lmd })).toHaveTextContent('12,345')
   expect(screen.queryByText(copy.v2.configChanged)).not.toBeInTheDocument()
   expect(screen.queryByRole('region', { name: copy.v2.productionChanges })).not.toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: copy.v2.comparePrevious }))

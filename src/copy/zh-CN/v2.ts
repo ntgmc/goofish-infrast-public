@@ -207,6 +207,7 @@ export const v2Copy = {
     open: '进入排班总览',
   },
   generationPage: {
+    viewCurrent: '查看当前排班',
     options: '生成选项',
     optionsSelected: '已选道具',
     couponsEmpty: '暂无可用券',
@@ -743,6 +744,7 @@ export const v2Copy = {
   savedConfigurations: '配置库',
   savedResults: '排班记录',
   searchRecords: '搜索排班记录',
+  searchRecordHint: '名称、日期、布局或排班方式',
   inventoryItems: '道具',
   inventoryActivity: '获取与使用记录',
   toolSource: '数据来源',

@@ -5,6 +5,7 @@ import { SCHEDULE_MODE_LABELS, normalizeScheduleMode } from '../../../lib/config
 import { formatResultHistorySummary, formatWorkspaceDate } from '../../../lib/workspace-history'
 import { WORKSPACE_RESULT_HISTORY_LIMIT, WORKSPACE_SAVED_CONFIG_LIMIT } from '../../../lib/workspace-limits'
 import { useSiteFeatures } from '../../../lib/site-feature-context'
+import { useOptionalTheme } from '../../../lib/theme'
 import { isProfileExpired } from '../../../lib/product-catalog'
 import { getMaaExportNotice } from '../../tool/optimize/maa-export-notice'
 import type { V2Workflow } from '../WorkspaceSections'
@@ -41,6 +42,7 @@ export default function Generation({ session, workflow: w, progress: progressCon
   const needsAuthorization = error?.retry !== 'save' && ((!authorizationRecovered && (error?.recoveryAction === 'reauthorize' || error?.code === 'skland_credential_invalid'))
     || Boolean(session.activeProfile?.skland_binding && authorization.needsAuthorization))
   const busy = w.loading || w.licenseSyncing || (error?.retry === 'save' && saving)
+  const current = useOptionalTheme()?.version !== '2.5' && w.resultIsCurrent && !busy
   const disabled = busy || !w.configValidation.ok || w.resultIsCurrent || Boolean(disabledReason)
   const progress = w.progress?.mode === 'generate' ? w.progress : null
   const latest = w.latestWorkspaceResult
@@ -75,18 +77,19 @@ export default function Generation({ session, workflow: w, progress: progressCon
       </section>
       <div className="v2-generation-execution">
         <p className="v2-generation-export-notice">{exportNotice}</p>
-        <details className="v2-generation-options" open={(w.priorityCouponBalance?.available ?? 0) > 0 && !window.matchMedia?.('(max-width: 40rem)').matches}><summary>{copy.v2.generationPage.options}{w.priorityCouponBalance && !hasCoupons && <span>{copy.v2.generationPage.couponsEmpty}</span>}{(w.usePriorityCoupon || w.useTrainingDiagnosisCoupon) && <span>{copy.v2.generationPage.optionsSelected}</span>}<ExpandIcon size={16} aria-hidden="true" /></summary>
+        {!current && <><details className="v2-generation-options" open={(w.priorityCouponBalance?.available ?? 0) > 0 && !window.matchMedia?.('(max-width: 40rem)').matches}><summary>{copy.v2.generationPage.options}{w.priorityCouponBalance && !hasCoupons && <span>{copy.v2.generationPage.couponsEmpty}</span>}{(w.usePriorityCoupon || w.useTrainingDiagnosisCoupon) && <span>{copy.v2.generationPage.optionsSelected}</span>}<ExpandIcon size={16} aria-hidden="true" /></summary>
         <label className="v2-coupon-option"><input type="checkbox" checked={w.usePriorityCoupon} disabled={(w.priorityCouponBalance?.available ?? 0) < 1 || busy} onChange={(event) => w.setUsePriorityCoupon(event.target.checked)} /><span><strong>{text.pages_tool_optimize_GenerateControlBar_021}</strong><small>{text.pages_tool_optimize_GenerateControlBar_023}</small><small>{copy.v2.generationPage.priorityBalance(w.priorityCouponBalance?.available ?? 0)}{w.priorityCouponBalance?.next_expiry_at ? ` · ${copy.v2.generationPage.priorityExpiry(new Date(w.priorityCouponBalance.next_expiry_at).toLocaleDateString(CURRENT_LOCALE))}` : ''}</small></span></label>
         {canUseTrainingCoupon && <label className="v2-coupon-option"><input type="checkbox" checked={w.useTrainingDiagnosisCoupon} disabled={busy} onChange={(event) => w.setUseTrainingDiagnosisCoupon(event.target.checked)} /><span><strong>{copy.inventory.training_coupon}</strong><small>{copy.inventory.training_coupon_help}</small><small>{copy.inventory.coupon_available}{w.itemBalances.training_diagnosis_coupon}</small></span></label>}
         </details>
         <Notice error>{w.billingQuoteError}{w.billingQuoteError && <button className="v2-text-button" onClick={() => void w.refreshBillingQuote()}>{copy.metered.quote.retry}</button>}</Notice>
         {w.billingQuote?.sufficient === false && <button className="v2-text-button" onClick={() => onNavigate('balance')}>{copy.metered.quote.go_to_balance}</button>}
-        <Notice>{disabledReason}</Notice>
+        <Notice>{disabledReason}</Notice></>}
         <div ref={action} className="v2-generation-action">
+        {current ? <button className="v2-button v2-button-primary v2-generate-submit" onClick={() => onNavigate('overview')}>{copy.v2.generationPage.viewCurrent}<ArrowRight size={18} aria-hidden="true" /></button> : <>
         {w.billingQuote && <p className="v2-generation-quote">{copy.metered.quote.summary(w.billingQuote.charge, w.billingQuote.available, w.billingQuote.tier, w.billingQuote.sufficient)}</p>}
-        <button className="v2-button v2-button-primary v2-generate-submit" disabled={disabled} aria-busy={busy} onClick={() => void w.handleGenerate()}>{busy ? <RefreshCw size={18} className="v2-spin" aria-hidden="true" /> : w.resultIsCurrent ? <Check size={18} /> : <GenerateIcon size={18} aria-hidden="true" />}{busy ? busyLabel : w.resultIsCurrent ? text.pages_tool_optimize_GenerateControlBar_028 : w.hasResult ? copy.v2.regenerate : copy.v2.execute}</button>
+        <button className="v2-button v2-button-primary v2-generate-submit" disabled={disabled} aria-busy={busy} onClick={() => void w.handleGenerate()}>{busy ? <RefreshCw size={18} className="v2-spin" aria-hidden="true" /> : w.resultIsCurrent ? <Check size={18} /> : <GenerateIcon size={18} aria-hidden="true" />}{busy ? busyLabel : w.resultIsCurrent ? text.pages_tool_optimize_GenerateControlBar_028 : w.hasResult ? copy.v2.regenerate : copy.v2.execute}</button></>}
         </div>
-        <GenerationProgressDemo />
+        {!current && <GenerationProgressDemo />}
         {w.resultIsCurrent && <p className="v2-muted">{text.pages_tool_optimize_GenerateControlBar_031}</p>}
         <Notice error>{error && <>{authorizationRecovered ? copy.skland.authorized : error.message}<div className="v2-actions">{needsAuthorization ? <SklandDataActions session={session} profile={session.activeProfile} open={authorizing} onOpenChange={setAuthorizing} authorizationRequired onAuthorized={() => setAuthorizedError(error)} /> : <button type="button" className="v2-button v2-button-secondary" disabled={busy || saving} onClick={() => error.retry === 'save' ? w.retryConfigSave() : void w.handleGenerate()}>{saving ? text.generation.saving : error.retry === 'save' ? text.generation.retry_save : copy.v2.generationPage.retry}</button>}{error.retry !== 'save' && <button type="button" className="v2-text-button" onClick={onOperators}>{copy.v2.operators}</button>}{error.jobId && <FeedbackButton key={error.jobId} failureJobId={error.jobId} className="v2-button v2-button-secondary" />}</div></>}</Notice>
       </div>
