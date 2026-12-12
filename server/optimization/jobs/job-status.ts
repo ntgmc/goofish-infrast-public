@@ -7,7 +7,7 @@ import { recordUsageEvent } from "../../handlers/usage-stats";
 import { getProfileForUser } from "../../storage/user-store";
 import { requireUserSession } from "../../handlers/user-auth";
 import { authenticateAdminRequest } from '../../handlers/admin-auth';
-import { getOptimizeJobStore, OptimizeJobAdmissionError, type OptimizeJobPriority, type OptimizeJobQueueEstimate, type OptimizeJobRecord, type OptimizeJobSummaryRecord, type OptimizeJobStore } from "../../storage/optimize-job-store";
+import { getOptimizeJobStore, OptimizeJobAdmissionError, type OptimizeJobPriority, type OptimizeJobQueueEstimate, type OptimizeJobPollRecord, type OptimizeJobRecord, type OptimizeJobSummaryRecord, type OptimizeJobStore } from "../../storage/optimize-job-store";
 import { requestOptimizeJobCancellation, requestOptimizeJobProcessing } from "../../optimize-job-signals";
 import type { OptimizeDurationEstimate, OptimizeRuntimeEstimate } from './shared';
 import { getOptimizeJobEstimate, getOptimizeRuntimeEstimate } from './job-estimates';
@@ -190,7 +190,7 @@ export async function getOptimizationJob(req: Request, rawJobId: string): Promis
   if (!jobId) return jsonResponse({ error: '缺少任务 ID。' }, 400);
 
   const store = getOptimizeJobStore();
-  const job = await store.getJob(jobId);
+  const job = await store.getJobForPoll(jobId);
   if (!job || isRemovedOptimizationJob(job)) return jsonResponse({ error: '任务不存在。' }, 404);
 
   const access = await canReadOptimizeJob(req, job);
@@ -254,7 +254,7 @@ export async function cancelOptimizationJob(req: Request, rawJobId: string): Pro
   const jobId = rawJobId.trim()
   if (!jobId) return jsonResponse({ error: '缺少任务 ID。' }, 400)
   const store = getOptimizeJobStore()
-  const current = await store.getJob(jobId)
+  const current = await store.getJobForPoll(jobId)
   if (!current || isRemovedOptimizationJob(current)) return jsonResponse({ error: '任务不存在。' }, 404)
   const access = await canReadOptimizeJob(req, current)
   if (!access.ok) return jsonResponse({ error: access.message }, access.status)
@@ -274,7 +274,7 @@ export async function cancelOptimizationJob(req: Request, rawJobId: string): Pro
 
 async function canReadOptimizeJob(
   req: Request,
-  job: OptimizeJobRecord,
+  job: OptimizeJobPollRecord,
 ): Promise<{ ok: true; subject: CapabilitySubject } | { ok: false; status: number; message: string }> {
   const profileId = job.profile_id
     ?? (job.owner_key.startsWith('profile:') ? job.owner_key.slice('profile:'.length) : null)
@@ -314,7 +314,7 @@ export async function buildOptimizeJobAccepted(
   );
 }
 
-function getJobCapabilitySubject(job: OptimizeJobRecord): CapabilitySubject {
+function getJobCapabilitySubject(job: OptimizeJobPollRecord): CapabilitySubject {
   return {
     kind: job.source === 'free_preview' ? 'free_preview' : undefined,
     permission: resolveRuntimePermission(job.permission),
@@ -333,14 +333,14 @@ async function projectOptimizeJobSnapshot(
   }
 }
 
-async function getOptimizeJobQueueEstimate(store: OptimizeJobStore, job: OptimizeJobRecord): Promise<OptimizeJobQueueEstimate> {
+async function getOptimizeJobQueueEstimate(store: OptimizeJobStore, job: OptimizeJobSummaryRecord): Promise<OptimizeJobQueueEstimate> {
   if (job.status !== 'queued') return { queuePosition: null, estimatedWaitMs: null }
   if (typeof store.getQueueEstimate === 'function') return store.getQueueEstimate(job.id)
   return { queuePosition: await store.getQueuePosition(job.id), estimatedWaitMs: null }
 }
 
 function formatOptimizeJobStatus(
-  job: OptimizeJobRecord,
+  job: OptimizeJobPollRecord,
   queuePosition: number | null,
   queueWaitMs: number | null | undefined = null,
 ): OptimizationJobSnapshot {
@@ -353,7 +353,7 @@ function formatOptimizeJobStatus(
 }
 
 function formatOptimizationJobSnapshot(
-  job: OptimizeJobRecord,
+  job: OptimizeJobPollRecord,
   queuePosition: number | null,
   estimate: OptimizeDurationEstimate,
   runtimeEstimate: OptimizeRuntimeEstimate,
@@ -451,7 +451,7 @@ function getOptimizeJobKind(job: OptimizeJobSummaryRecord): 'schedule' | 'scenar
   return 'schedule'
 }
 
-function isRemovedOptimizationJob(job: OptimizeJobRecord): boolean {
+function isRemovedOptimizationJob(job: OptimizeJobSummaryRecord): boolean {
   if (job.source === 'reorder_check') return true
   return Boolean(job.payload_json && typeof job.payload_json === 'object'
     && (job.payload_json as Record<string, unknown>).kind === 'reorder_check')

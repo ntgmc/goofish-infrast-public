@@ -15,7 +15,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../../storage/optimize-job-store', () => ({
   OptimizeJobAdmissionError: class OptimizeJobAdmissionError extends Error {},
   getOptimizeJobStore: () => ({
-    getJob: mocks.getJob,
+    getJobForPoll: mocks.getJob,
     requestCancel: mocks.requestCancel,
     findIdempotentJob: mocks.findIdempotentJob,
     listJobsByProfile: mocks.listJobsByProfile,

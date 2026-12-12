@@ -100,6 +100,9 @@ describe('PostgreSQL optimization job read projections', () => {
     const result = { ...formalScheduleResult('large result'), raw_results: [{ data: largeData }] }
     const job = await store.createJob({ ...input(), profile_id: profileId, payload_json: payload })
     try {
+      const queued = await store.getJobForPoll(job.id)
+      expect(queued?.result_json).toBeNull()
+      expect(queued?.payload_json).not.toHaveProperty('operators')
       await query("update optimize_jobs set status = 'succeeded', result_json = $2::jsonb, finished_at = now() where id = $1", [job.id, JSON.stringify(result)])
       const [entry] = await store.listJobsByProfile(profileId)
       expect(entry).toMatchObject({ resultAvailable: true, queuePosition: null, historyResultId: null })
@@ -110,6 +113,10 @@ describe('PostgreSQL optimization job read projections', () => {
         request: { include_upgrade_suggestions: false, upgrade_suggestions_allowed: false, manual_schedule: false, manual_schedule_purpose: null },
         effectiveConfig: { schedule_mode: 'maa', Fiammetta: { enable: null } },
       })
+      const poll = await store.getJobForPoll(job.id)
+      expect(poll?.payload_json).toEqual(entry.job.payload_json)
+      expect(poll?.result_json).toEqual(result)
+      expect(poll?.profile_id).toBe(profileId)
       const fullJob = await store.getJob(job.id)
       expect(fullJob?.result_json).toEqual(result)
       expect(fullJob?.payload_json).toEqual(payload)

@@ -96,6 +96,9 @@ export type OptimizeJobSummaryRecord = Pick<OptimizeJobRecord,
   | 'next_attempt_at' | 'cancel_requested_at' | 'execution_stage' | 'stage_updated_at'
   | 'created_at' | 'started_at' | 'finished_at'>
 
+export type OptimizeJobPollRecord = OptimizeJobSummaryRecord & Pick<OptimizeJobRecord,
+  'profile_id' | 'owner_key' | 'permission' | 'result_json'>
+
 interface CreateOptimizeJobInput<TPayload = unknown> {
   id: string
   priority: number
@@ -150,6 +153,7 @@ export interface OptimizeJobStore {
   admitJob: (input: AdmitOptimizeJobInput) => Promise<{ job: OptimizeJobRecord; replayed: boolean }>
   findIdempotentJob: (ownerKey: string, idempotencyKey: string, requestHash: string, legacyRequestHash?: string) => Promise<OptimizeJobRecord | null>
   getJob: (id: string) => Promise<OptimizeJobRecord | null>
+  getJobForPoll: (id: string) => Promise<OptimizeJobPollRecord | null>
   listJobsByProfile: (profileId: string, limit?: number, before?: OptimizeJobCursor | null) => Promise<OptimizeJobListRecord[]>
   findActiveByOwnerKey: (ownerKey: string) => Promise<OptimizeJobRecord | null>
   getQueuePosition: (id: string) => Promise<number | null>
@@ -262,6 +266,23 @@ export async function getOptimizeQueueLoad(): Promise<OptimizeQueueLoad> {
     workerInstances: Math.max(0, Number(row?.worker_instances ?? 0)),
   }
 }
+
+const JOB_SUMMARY_FIELDS = `job.id, job.status, job.priority, job.source, job.billing_json,
+  job.error_message, job.failure_kind, job.public_error_code, job.attempt_count, job.failure_count,
+  job.next_attempt_at, job.cancel_requested_at, job.execution_stage, job.stage_updated_at,
+  job.created_at, job.started_at, job.finished_at,
+  jsonb_build_object(
+    'kind', job.payload_json->'kind',
+    'estimate', job.payload_json->'estimate',
+    'request', jsonb_build_object(
+      'include_upgrade_suggestions', job.payload_json #> '{request,include_upgrade_suggestions}',
+      'upgrade_suggestions_allowed', job.payload_json #> '{request,upgrade_suggestions_allowed}',
+      'manual_schedule', coalesce(job.payload_json #> '{request,manual_schedule}' <> 'null'::jsonb, false),
+      'manual_schedule_purpose', job.payload_json #> '{request,manual_schedule_purpose}'),
+    'effectiveConfig', jsonb_build_object(
+      'schedule_mode', job.payload_json #> '{effectiveConfig,schedule_mode}',
+      'Fiammetta', jsonb_build_object('enable', job.payload_json #> '{effectiveConfig,Fiammetta,enable}'))
+  ) as payload_json`
 
 export function createPostgresOptimizeJobStore(): OptimizeJobStore {
   return {
@@ -493,25 +514,20 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
       const result = await query<OptimizeJobRow>('select * from optimize_jobs where id = $1', [id])
       return result.rows[0] ? fromRow(result.rows[0]) : null
     },
+    getJobForPoll: async (id) => {
+      await ensureSchema()
+      const result = await query<Pick<OptimizeJobRow, keyof OptimizeJobPollRecord>>(
+        `select ${JOB_SUMMARY_FIELDS}, job.owner_key, job.profile_id, job.permission,
+           case when job.status = 'succeeded' then job.result_json end as result_json
+         from optimize_jobs job where job.id = $1`, [id],
+      )
+      const row = result.rows[0]
+      return row ? { ...row, ...fromSummaryRow(row) } : null
+    },
     listJobsByProfile: async (profileId, limit = 50, before = null) => {
       await ensureSchema()
       const result = await query<OptimizeJobSummaryRow & { result_available: boolean; history_result_id: string | null }>(
-        `select job.id, job.status, job.priority, job.source, job.billing_json,
-           job.error_message, job.failure_kind, job.public_error_code, job.attempt_count, job.failure_count,
-           job.next_attempt_at, job.cancel_requested_at, job.execution_stage, job.stage_updated_at,
-           job.created_at, job.started_at, job.finished_at,
-           jsonb_build_object(
-             'kind', job.payload_json->'kind',
-             'estimate', job.payload_json->'estimate',
-             'request', jsonb_build_object(
-               'include_upgrade_suggestions', job.payload_json #> '{request,include_upgrade_suggestions}',
-               'upgrade_suggestions_allowed', job.payload_json #> '{request,upgrade_suggestions_allowed}',
-               'manual_schedule', coalesce(job.payload_json #> '{request,manual_schedule}' <> 'null'::jsonb, false),
-               'manual_schedule_purpose', job.payload_json #> '{request,manual_schedule_purpose}'),
-             'effectiveConfig', jsonb_build_object(
-               'schedule_mode', job.payload_json #> '{effectiveConfig,schedule_mode}',
-               'Fiammetta', jsonb_build_object('enable', job.payload_json #> '{effectiveConfig,Fiammetta,enable}'))
-           ) as payload_json,
+        `select ${JOB_SUMMARY_FIELDS},
            (job.result_json is not null and job.result_json <> 'null'::jsonb) as result_available,
            history.id as history_result_id
          from optimize_jobs job
@@ -1423,6 +1439,11 @@ export function createMemoryOptimizeJobStore(
       return clone(job)
     },
     getJob: async (id) => records.has(id) ? clone(records.get(id)!) : null,
+    getJobForPoll: async (id) => {
+      const job = records.get(id)
+      return job ? clone({ ...toJobSummary(job), owner_key: job.owner_key, profile_id: job.profile_id,
+        permission: job.permission, result_json: job.status === 'succeeded' ? job.result_json : null }) : null
+    },
     listJobsByProfile: async (profileId, limit = 50, before = null) => {
       const queueEstimates = buildOptimizeQueueEstimates(
         [...records.values()].filter((job) => activeStatuses.has(job.status)).map(toQueueCapacityJob),
