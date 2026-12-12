@@ -1,0 +1,62 @@
+:root[data-ui-version="3"] {
+  .v2-loading-brand { margin-bottom: var(--space-xs); }
+  .v2-loading-screen .v2-data-label strong { font-size: var(--text-base); color: var(--color-v2-ink); }
+  .v2-loading-screen .v2-data-mark { width: 9rem; height: 3px; }
+  .v2-loading-status[role="alert"] { max-width: 32rem; color: var(--color-v2-error); line-height: 1.7; }
+  .v2-loading-screen .v2-loading-retry { min-height: 44px; padding-inline: var(--space-lg); border-radius: var(--radius-v2-control); }
+  .v2-loading-links a { display: inline-flex; align-items: center; min-height: 44px; }
+  .v2-data-skeleton { gap: var(--space-sm); }
+  .v2-data-placeholder { border-radius: var(--radius-v2-panel); }
+  .v2-empty { padding: var(--space-lg) var(--space-sm); gap: var(--space-xs); }
+  .v2-empty > svg { color: var(--color-v2-muted); }
+  .v2-empty h2 { color: var(--color-v2-ink); font-size: var(--text-md); }
+  .v2-notice { border-radius: var(--radius-v2-control); gap: var(--space-xs); line-height: 1.65; }
+  .v2-notice-error { border-inline-start-width: 3px; }
+  .v2-disclosure > summary, .v2-dialog-actions button { min-height: 44px; }
+  .v2-first-schedule-bar { height: 5px; border-radius: var(--radius-v2-control); overflow: hidden; }
+  .v2-first-schedule-guide li[data-complete="true"] strong { color: var(--color-v2-secondary); }
+  .v2-first-schedule-node { font-variant-numeric: tabular-nums; border-radius: var(--radius-v2-control); }
+  .schedule-progress {
+    padding: clamp(var(--space-sm), 2vw, var(--space-md));
+    border: 1px solid var(--color-v2-line);
+    border-radius: var(--radius-v2-panel);
+    background: var(--color-v2-surface);
+    box-shadow: var(--shadow-v2-panel);
+  }
+  .schedule-progress .schedule-progress-percent { color: var(--progress-color); font-variant-numeric: tabular-nums; }
+  .schedule-progress-track { height: 8px; background: var(--color-v2-inset); }
+  .schedule-progress-bottom { border-color: var(--color-v2-line); gap: var(--space-xs); }
+  .schedule-progress-note { color: var(--color-v2-secondary); line-height: 1.65; }
+  .v2-training-workspace .upgrade-suggestions-toolbar { padding-bottom: var(--space-sm); border-bottom: 1px solid var(--color-v2-line); }
+  .upgrade-suggestions-sort > button { min-height: 44px; }
+  .upgrade-suggestion { padding: var(--space-sm); border-radius: var(--radius-v2-panel); }
+  .upgrade-suggestion-rank { font-weight: 600; color: var(--color-v2-accent); }
+  .upgrade-suggestion-metrics { padding: var(--space-xs); background: var(--color-v2-inset); border: 0; border-radius: var(--radius-v2-control); }
+  .v2-operator-skill-details .v2-rating-tabs { border: 0; padding: var(--space-3xs); border-radius: var(--radius-v2-panel); background: var(--color-v2-inset); }
+  .v2-operator-skill-details .v2-rating-tabs button { min-height: 44px; border-radius: var(--radius-v2-control); }
+  .v2-operator-skill-details .v2-rating-tabs button[data-state="active"] { background: var(--color-v2-surface); color: var(--color-v2-accent); box-shadow: var(--shadow-v2-panel); }
+  .v2-operator-rating .v2-field, .v2-operator-rating > header p { font-size: var(--text-sm); }
+  .v2-operator-rating-condition { border-color: var(--color-v2-accent); }
+  .v2-operator-combo-heading { gap: var(--space-xs); }
+  .v2-explanation-float { --explanation-step: var(--color-v2-inset); --explanation-edge: var(--color-v2-line); }
+  .v2-explanation-window, .v2-workspace-assistant { border-radius: var(--radius-v2-panel); }
+  .v2-explanation-titlebar, .v2-workspace-assistant[open] > .v2-assistant-heading { background-color: var(--color-v2-inset); }
+  .v2-explanation-body, .v2-workspace-assistant-result { line-height: 1.8; }
+  .v2-workspace-assistant .v2-assistant-icon { background-color: var(--color-v2-accent-soft); color: var(--color-v2-accent); }
+  .feedback-dialog, .feedback-admin-workbench { --feedback-border: var(--color-v2-line); --feedback-muted: var(--color-v2-muted); }
+  .feedback-dialog { gap: var(--space-sm); border-radius: var(--radius-v2-panel); }
+  .feedback-dialog .feedback-context { padding-inline: var(--space-xs); border: 0; background: var(--color-v2-inset); border-radius: var(--radius-v2-control); }
+  .feedback-dialog .feedback-tab { min-height: 44px; }
+  .feedback-dialog .feedback-tab[aria-selected="true"] { color: var(--color-v2-accent); }
+  .feedback-dialog .feedback-field { font-size: var(--text-base); }
+  .value-clock-toolbar { padding-block: var(--space-xs); border-block: 1px solid var(--color-v2-line); }
+  .value-clock-resources { padding-inline: var(--space-sm); background: var(--color-v2-surface); border: 1px solid var(--color-v2-line); border-radius: var(--radius-v2-panel); }
+  .value-clock-resources dd { font-weight: 600; font-variant-numeric: tabular-nums; }
+  @media (max-width: 40rem) {
+    .v2-empty, .upgrade-suggestion, .v2-operator-skill-content:not([hidden]) { padding: var(--space-xs); }
+    .v2-empty { padding-block: var(--space-md); }
+    .v2-dialog-actions > button { flex: 1 1 auto; }
+    .feedback-dialog { padding: var(--space-sm); }
+    .schedule-progress-heading { column-gap: var(--space-xs); }
+  }
+}

@@ -75,6 +75,11 @@
     .v2-operator-list-toolbar .v2-operator-section-heading { grid-column: auto; }
     .v2-drawer-done { justify-self: end; width: auto; min-width: 13rem; }
   }
+  @media (max-width: 26rem) {
+    .v2-account-card { display: grid; grid-template-columns: auto minmax(0, 1fr); padding: var(--space-xs); }
+    .v2-account-card strong { font-size: var(--text-sm); }
+    .v2-account-card > button { grid-column: 1 / -1; }
+  }
   @media (max-width: 40rem) {
     .v2-operator-account { padding: var(--space-2xs) var(--space-xs) 0; }
     .v2-operator-import-actions > :is(.v2-button,.v2-operator-file) { flex: 1 1 auto; }
