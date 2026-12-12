@@ -40,16 +40,24 @@ afterAll(async () => {
 })
 
 describe('PostgreSQL schema migration', () => {
-  it('upgrades a completed baseline without replaying its backfill and skips completed releases', async () => {
+  it('retries a failed increment without replaying the completed baseline or changing its ledger', async () => {
     const baseline = await query("select * from goofish_schema_migrations where version = '2026-12-09.1'")
     expect(baseline.rows[0]).toMatchObject({ status: 'completed', checksum: '6563cb58e4e8d2fcfee9a4fcf57d753f3b68c9aae4f1c30cc52331210cf22dbd' })
     await query('drop index idx_user_game_accounts_value_clock_identity')
     await query('delete from goofish_schema_migrations where version = $1', [DATABASE_SCHEMA_VERSION])
     await query("insert into value_clock_pending(identity) values ('test:pending')")
     try {
+      await query('alter function value_clock_identity(text, jsonb) rename to unavailable_clock_identity')
+      try {
+        await expect(migrateDatabaseSchema()).rejects.toMatchObject({ code: '42883' })
+      } finally {
+        await query('alter function unavailable_clock_identity(text, jsonb) rename to value_clock_identity')
+      }
+      const failed = await query('select * from goofish_schema_migrations where version = $1', [DATABASE_SCHEMA_VERSION])
+      expect(failed.rows[0]).toMatchObject({ status: 'failed', failure_code: '42883' })
       await migrateDatabaseSchema()
       const version = await query('select * from goofish_schema_migrations where version = $1', [DATABASE_SCHEMA_VERSION])
-      expect(version.rows[0].status).toBe('completed')
+      expect(version.rows[0]).toMatchObject({ status: 'completed', failure_code: null, checksum: failed.rows[0].checksum })
       await migrateDatabaseSchema()
       expect((await query('select * from goofish_schema_migrations where version = $1', [DATABASE_SCHEMA_VERSION])).rows).toEqual(version.rows)
       expect((await query("select * from goofish_schema_migrations where version = '2026-12-09.1'")).rows).toEqual(baseline.rows)
