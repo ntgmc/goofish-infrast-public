@@ -10,7 +10,7 @@ import { recordSklandSnapshotError, notifySklandAuthorization } from '../../lib/
 import { filterSearch } from '../../lib/search'
 import { operatorBuildingSkills } from '../../components/result-panel/building-skills'
 import { ROOM_LABELS } from '../../components/result-panel/labels'
-import { useOptionalTheme } from '../../lib/theme'
+import { useInterfaceVersion } from '../../lib/theme'
 import { useSiteFeatures } from '../../lib/site-feature-context'
 import type { LicenseConfig, LicenseOperator } from '../../lib/types'
 import { extensibleLicenseOperatorsSchema } from '../../lib/workspace-validation'
@@ -32,7 +32,8 @@ export default function OperatorManagementPanel({ session, config, operators, bu
   onManageProfiles: () => void
 }) {
   const { features } = useSiteFeatures()
-  const modern = useOptionalTheme()?.version !== '2.5'
+  const version = useInterfaceVersion()
+  const modern = version !== '2.5'
   const [search, setSearch] = useState('')
   const [stage, setStage] = useState('')
   const searchInput = useRef<HTMLInputElement>(null)
@@ -56,14 +57,14 @@ export default function OperatorManagementPanel({ session, config, operators, bu
   const deferredSearch = useDeferredValue(search)
   const filtered = useMemo(() => {
     const matches = filterSearch(sortedOperators, deferredSearch, (operator) => {
-      if (!modern) return operator.name
+      if (version !== '3') return operator.name
       const skills = operatorBuildingSkills(operator).filter(skill => skill.state === 'active' || skill.state === 'unknown')
       return [operator.name, ...skills.map(skill => `${ROOM_LABELS[skill.room]} ${skill.name}`)].join(' ')
     })
     if (!stage) return matches
     if (stage === 'missing') return matches.filter((operator) => operator.own === false)
     return matches.filter((operator) => operator.own !== false && (stage === 'owned' || String(operator.elite) === stage))
-  }, [sortedOperators, deferredSearch, stage, modern])
+  }, [sortedOperators, deferredSearch, stage, version])
 
   function clearFilters() {
     setSearch('')
@@ -196,7 +197,7 @@ export default function OperatorManagementPanel({ session, config, operators, bu
             {modern && (stage || search)
               ? <button type="button" className="v2-icon-button" aria-label={stage ? text.resetFilters : text.clearSearch} onClick={clearFilters}><CloseIcon size={16} aria-hidden="true" /></button>
               : <SearchIcon size={17} aria-hidden="true" />}
-            <input ref={searchInput} value={search} placeholder={modern ? text.searchSkills : text.searchPlaceholder} onChange={(event) => setSearch(event.target.value)} aria-label={copy.v2.searchOperators} />
+            <input ref={searchInput} value={search} placeholder={version === '3' ? text.searchSkills : text.searchPlaceholder} onChange={(event) => setSearch(event.target.value)} aria-label={copy.v2.searchOperators} />
           </div>
         </div>
         <div className="v2-operator-rows" aria-busy={search !== deferredSearch}>

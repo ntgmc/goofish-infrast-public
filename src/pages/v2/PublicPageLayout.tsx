@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
-import { useOptionalTheme } from '../../lib/theme'
+import { useInterfaceVersion } from '../../lib/theme'
 import CompactHeaderMenu from '../../components/CompactHeaderMenu'
 import { copy } from '../../copy'
 import ThemeSwitcher from '../../components/ThemeSwitcher'
@@ -18,7 +18,7 @@ export default function PublicPageLayout({ title, description, children, classNa
   children: ReactNode
   className?: string
 }) {
-  const modern = useOptionalTheme()?.version !== '2.5'
+  const modern = useInterfaceVersion() !== '2.5'
   const { pathname } = useLocation()
   const links = usePublicLinks()
   return <InternalLinkProvider value={v2Href}><DialogSurfaceProvider value="v2-dialog v2-feature-content">

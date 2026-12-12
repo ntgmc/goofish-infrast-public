@@ -6,6 +6,7 @@ import { cleanup, render as renderScoped, screen, waitFor } from '../../../test/
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../../lib/api-client'
+import { v3Wrapper } from '../../../test/interface-version'
 import { DEFAULT_SITE_FEATURE_SETTINGS, computeEffectiveSiteFeatures } from '../../../lib/site-features'
 
 const { adminApiJson } = vi.hoisted(() => ({ adminApiJson: vi.fn() }))
@@ -94,7 +95,7 @@ describe('FeatureSettingsSection', () => {
 
   it('requires a public pause reason and saves pause and hidden states separately', async () => {
     const user = userEvent.setup()
-    render(<FeatureSettingsSection />)
+    renderScoped(<MemoryRouter><FeatureSettingsSection /></MemoryRouter>, { wrapper: v3Wrapper('3') })
     const search = await screen.findByRole('searchbox', { name: '搜索功能开关' })
     await user.type(search, '养成项目')
     await user.selectOptions(screen.getByRole('combobox', { name: '养成项目' }), 'paused')

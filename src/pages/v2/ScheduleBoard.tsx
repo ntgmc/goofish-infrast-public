@@ -13,7 +13,7 @@ import ProductIcon from '../../components/ProductIcon'
 import { AnimatedValue, MotionNavIndicator, motionTokens } from '../../components/MotionPrimitives'
 import { useAppReducedMotion } from '../../lib/motion-preference'
 import type { OptimizeResult } from '../../lib/types'
-import { useOptionalTheme } from '../../lib/theme'
+import { useInterfaceVersion } from '../../lib/theme'
 import '../v3/schedule.css'
 import TradingIcon from './TradingIcon'
 import SharedCardDialog from '../../components/ui/shared-card-dialog'
@@ -74,11 +74,12 @@ export default memo(function ScheduleBoard({ result, prepared, expanded, onExpan
   const layoutKey = `${view}-${expanded}`
   const plan = prepared.plans[selected]
   const fiammettaTarget = result.schedule_mode !== 'rotation' && plan?.Fiammetta?.enable ? plan.Fiammetta.target?.trim() : ''
-  const modern = useOptionalTheme()?.version !== '2.5'
+  const version = useInterfaceVersion()
+  const modern = version === '3'
   const [changesOnly, setChangesOnly] = useState(false)
   const canCompare = modern && result.plans.length > 1
   const comparing = canCompare && changesOnly
-  const acrossShifts = modern && Boolean(query.trim())
+  const acrossShifts = version !== '2.5' && Boolean(query.trim())
   const previous = (index: number) => (index || result.plans.length) - 1
   const matching = (index: number) => shiftRooms(prepared.plans[index], result, query, comparing ? prepared.plans[previous(index)] : undefined)
   const rooms = matching(selected)

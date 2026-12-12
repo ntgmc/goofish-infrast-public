@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { SklandPayload } from '../../components/SklandBindingDialog'
 import { copy } from '../../copy'
+import { v3Wrapper } from '../../test/interface-version'
 import { ApiError, apiJson } from '../../lib/api-client'
 import { syncSklandSnapshotSession } from '../../lib/skland-snapshot-client'
 import { DEFAULT_SITE_FEATURES } from '../../lib/site-features'
@@ -101,7 +102,7 @@ it('reports retained operators and partial inventory failures without claiming a
 
 it('finds an operator by facility and skill only after that skill unlocks', async () => {
   const amiya = { ...SAMPLE_OPERATORS[0], id: 'char_002_amiya', name: '阿米娅', own: true, elite: 0, level: 1 }
-  const page = render(panel([amiya]))
+  const page = render(panel([amiya]), { wrapper: v3Wrapper('3') })
   const input = screen.getByRole('textbox', { name: copy.v2.searchOperators })
   fireEvent.change(input, { target: { value: '宿舍 小提琴' } })
   expect(await screen.findByText(copy.v2.noOperators)).toBeVisible()
@@ -116,7 +117,7 @@ it('keeps search results and counts in sync with imported operators and restores
     { ...SAMPLE_OPERATORS[1], own: false, elite: 2, level: 90 },
     { ...SAMPLE_OPERATORS[2], own: true, elite: 2, level: 80 },
   ]
-  const page = render(panel(operators))
+  const page = render(panel(operators), { wrapper: v3Wrapper('3-alpha') })
   const list = screen.getByRole('region', { name: text.list })
   const names = () => Array.from(list.querySelectorAll('.v2-operator-row > strong'), (node) => node.textContent)
   expect(names()).toEqual([operators[2].name, operators[0].name, operators[1].name])

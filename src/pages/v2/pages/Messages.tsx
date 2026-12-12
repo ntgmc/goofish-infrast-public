@@ -21,7 +21,7 @@ export default function Messages({ userId }: { userId: string }) {
   const inbox = useInboxState(userId)
   const messages = useNotificationQuery(userId, { category, unread, archived })
   const selectedId = params.get('message')
-  const position = useOptionalTheme()?.version !== '2.5' ? messages.notifications.findIndex(message => message.id === selectedId) : -1
+  const position = useOptionalTheme()?.version === '3' ? messages.notifications.findIndex(message => message.id === selectedId) : -1
   const detail = useQuery({ queryKey: ['user', userId, null, 'notifications', 'detail', selectedId], enabled: !!selectedId,
     queryFn: ({ signal }) => apiJson<UserNotificationPage>(`/api/user/notifications?id=${encodeURIComponent(selectedId!)}&archived=${archived}`, { signal, fallbackMessage: copy.notifications.loadError }),
   })

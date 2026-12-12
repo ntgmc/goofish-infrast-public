@@ -6,7 +6,7 @@ const text = copy.v2.firstSchedule
 
 export default function FirstScheduleGuide({ step }: { step: number }) {
   const steps = [text.login, text.import, text.config, text.generate]
-  const modern = useOptionalTheme()?.version !== '2.5'
+  const modern = useOptionalTheme()?.version === '3'
   const hints = [text.loginHelp, text.importHelp, text.configHelp, text.generateHelp]
   return <aside className="v2-first-schedule-guide" aria-label={text.title}>
     <progress className="v2-first-schedule-bar" aria-label={text.title} value={step} max={steps.length} />

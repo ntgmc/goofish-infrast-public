@@ -9,11 +9,14 @@ live in [V2 workspace](docs/v2-workspace.md).
 
 - Genre: modern-minimal. Applications use a Workbench layout; documents use a
   Long Document layout. Keep the existing navigation and route ownership.
-- V2.5 uses pale gray or midnight surfaces, slate text and indigo accents. V3 uses warm white or
-  charcoal surfaces, ink actions, copper position markers and teal links.
+- V2.5 is the default. It shares pale gray or midnight surfaces, slate text
+  and indigo accents with V3 Alpha. V3 Beta uses warm white or charcoal
+  surfaces, ink actions, copper position markers and teal links.
   Facility gradients distinguish trading, manufacturing and power.
-  [V3 tokens](src/pages/v3/tokens.css) override `--color-v2-*` on the document
-  via `data-ui-version`. The versions share routes, state and components.
+  [V3 tokens](src/pages/v3/tokens.css) follow the document `data-ui-version`.
+  Alpha uses `3-alpha` and Beta retains `3` for existing selections. Use
+  `[data-ui-version|="3"]` for styles shared by both. All three versions share
+  routes, state and components.
   Map both themes to the shared semantic tokens at the root and within
   `.v2-app`, `.v2-drawer`, `.admin-app` and `.admin-dialog`.
 - Keep Noto Sans SC display, Geist body and the existing monospace stack. Use
@@ -39,13 +42,13 @@ editors, binding dialogs, task progress and comparison charts.
 | --- | --- |
 | V2 navigation | Fixed brand and bottom help/appearance controls; independently scrolling task links. Destinations are real links preserving the profile; editors open drawers. Tool details retain the tools selection. |
 | Top bar | Breadcrumb and current location beside notification/account utilities. Keep one compact row on phones, moving secondary actions into “更多操作”; preserve full accessible labels. |
-| Overview | Keep readings, tabs and shift times above the assignments. In V3 align facilities, people, products and efficiency in rows. Allow filtering by staffing changes from the preceding shift. V2.5 keeps its room grid. Both preserve the query across shifts. |
-| First schedule and authentication | Keep the current task and its action together. V3 expands a four-step checklist on demand. Use `shift-map.svg` to illustrate shifts and operator assignments on onboarding and sign-in surfaces. 基建 refers to the in-game base. |
+| Overview | Keep readings, tabs and shift times above the assignments. V2.5 and V3 Alpha use a room grid. V3 Beta aligns facilities, people, products and efficiency in rows with a filter for staffing changes. All three preserve the query across shifts. |
+| First schedule and authentication | Keep the current task and its action together. V3 Beta expands a four-step checklist on demand. Use `shift-map.svg` to illustrate shifts and operator assignments on onboarding and sign-in surfaces. 基建 refers to the in-game base. |
 | Generation | Preparation beside execution, with compact editable summaries and an explicit generate action. Keep the action and charge summary visible without covering content. |
-| Tools | Group by 基建、干员养成、材料与仓库. V3 aligns icons, titles and purposes in a directory with category filters and a switcher on tool pages. Omit empty groups. |
-| Accounts, history, announcements | Searchable index and one selected detail region. V3 shows record actions in the selected row. Keep saved configurations separate. |
+| Tools | Group by 基建、干员养成、材料与仓库. V3 Alpha uses searchable cards. V3 Beta aligns icons, titles and purposes in a directory with category filters and a switcher on tool pages. Omit empty groups. |
+| Accounts, history, announcements | Searchable index and one selected detail region. V3 Beta shows record actions in the selected row. Keep saved configurations separate. |
 | Cultivation | Separate target queue from resource planning; keep add/edit actions available. Material acquisition, synthesis and calendar have independent views. |
-| Inventory | V3 lists expiring items first and offers an expiry filter. Keep quantity and dates next to the item name. Keep confirmation in the item dialog and separate tasks from activity. |
+| Inventory | V3 Beta lists expiring items first and offers an expiry filter. Keep quantity and dates next to the item name. Keep confirmation in the item dialog and separate tasks from activity. |
 | Settings and documents | One settings task at a time. Legal documents use a reading region with an adjacent index; FAQ uses search and disclosure. |
 | Admin records | Lead with search, common filters and records. Advanced filters expand on demand; batch actions appear after selection. User detail selects one profile. |
 | Admin monitoring | Separate queue, service history and dead letters. Risk uses a case index and one evidence region. Preserve visited drafts and stop inactive polling. |
@@ -61,8 +64,8 @@ Admin operation safeguards are defined in [admin operations](docs/admin-operatio
   Keep close controls visible, including image previews and nested dialogs.
   When content fits, avoid reserved scrollbar gutters or asymmetric padding.
 - Keep the active profile, binding and import actions together in a compact header.
-  V3 operator drawers align training and facility skills in a searchable roster.
-  Keep each operator together on small screens. V2.5 retains compact cards.
+  V3 Beta aligns training and facility skills in a searchable roster.
+  Keep each operator together on small screens. V2.5 and V3 Alpha use compact cards.
   Virtualize whole rows, retaining focused and adjacent rows; reduce columns
   when text is enlarged. The full card is one keyboard-accessible trigger.
 - `SharedCardDialog` shares background, artwork and name with its source. Keep
@@ -92,7 +95,7 @@ Admin operation safeguards are defined in [admin operations](docs/admin-operatio
   without replaying old text or placing partial text in the query cache.
   Billing, consent and saved-answer rules live in [AI explanations](docs/ai-schedule-explanation.md).
 - Pricing prioritizes the execution outcome, free-start/redemption paths and
-  accurate plan terms. V3 groups shared benefits above four aligned desktop
+  accurate plan terms. V3 Beta groups shared benefits above four aligned desktop
   rows and lets readers isolate differences. Mobile uses a wrapping native
   plan selector and one selected plan. Keep UID binding and activation beside
   purchase. Capability chapters may use one sticky visual on wide screens;

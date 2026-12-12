@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { DormitoryIcon as BedDouble, ManufactureIcon as Factory, FiammettaIcon as Flame, TradingStationIcon as Store, PowerPlantIcon as Zap, DroneIcon, SelectedIcon as Check, ConfigIcon, NextIcon as ArrowRight, ExpandIcon as ChevronDown, ErrorIcon, ServiceOverloadedIcon, SuccessIcon, FacilitiesIcon, InventoryIcon, RecyclingStationIcon } from './icons'
 import { Tabs } from './ui/tabs'
-import { useOptionalTheme } from '../lib/theme'
+import { useInterfaceVersion } from '../lib/theme'
 import {
   CONFIG_PRESETS,
   allowsInventoryProductRebalance,
@@ -148,7 +148,8 @@ export default function ConfigEditor({
   validation, onUpdate, note, embedded = false, hideHeader = false,
   hidePresetActions = false, hideValidation = false, guideSklandImport = false,
 }: ConfigEditorProps) {
-  const modern = useOptionalTheme()?.version === '3'
+  const version = useInterfaceVersion()
+  const modern = version !== '2.5'
   const [section, setSection] = useState('common')
   const [presetsOpen, setPresetsOpen] = useState(false)
   const [reviewedOrundumKey, setReviewedOrundumKey] = useState('')
@@ -357,7 +358,7 @@ export default function ConfigEditor({
         <Tabs.Content value="common" forceMount hidden={activeSection !== 'common'} className="config-task-panel config-task-panel--common">
           <h3 className="sr-only">{text.commonTitle}</h3>
           {!hidePresetActions && <section className="config-field config-preset-section" data-tour-target="config-preset-actions" aria-label={copy.v2.configPreset}>
-            {modern ? <div className="v3-config-current">
+            {version === '3' ? <div className="v3-config-current">
               <button type="button" onClick={showRooms}>
                 <span>{text.productionMix}</span>
                 <span>{[config.product_requirements.trading_stations, config.product_requirements.manufacturing_stations].flatMap(group =>
@@ -370,7 +371,7 @@ export default function ConfigEditor({
                 <span>{text.choosePreset}</span><strong>{presetId ? CONFIG_PRESETS[presetId].desc : copy.v2.configCustomPreset}</strong><ChevronDown size={16} aria-hidden="true" />
               </button>
             </div> : <h4>{copy.v2.configPreset}</h4>}
-            {(!modern || presetsOpen) && <div className="config-preset-groups">
+            {(version !== '3' || presetsOpen) && <div className="config-preset-groups">
               {PRESET_GROUPS.map((group) => <div key={group.label} className="config-preset-group" role="group" aria-label={group.label}>
                 <span>{group.label}</span>
                 <div>{group.presets.map(([id, label, tone, products]) => <button key={id} type="button"
@@ -392,7 +393,7 @@ export default function ConfigEditor({
                 </button></div>
               </div>}
             </div>}
-            <p className={modern ? 'sr-only' : 'config-help'} role="status">{text.currentPreset(presetId ? CONFIG_PRESETS[presetId].desc : copy.v2.configCustomPreset)}</p>
+            <p className={version === '3' ? 'sr-only' : 'config-help'} role="status">{text.currentPreset(presetId ? CONFIG_PRESETS[presetId].desc : copy.v2.configCustomPreset)}</p>
           </section>}
           <div className="config-execution-settings">
             <section aria-labelledby="config-calculation-heading" className="config-field">

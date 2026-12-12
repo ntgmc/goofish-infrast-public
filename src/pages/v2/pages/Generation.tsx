@@ -42,7 +42,7 @@ export default function Generation({ session, workflow: w, progress: progressCon
   const needsAuthorization = error?.retry !== 'save' && ((!authorizationRecovered && (error?.recoveryAction === 'reauthorize' || error?.code === 'skland_credential_invalid'))
     || Boolean(session.activeProfile?.skland_binding && authorization.needsAuthorization))
   const busy = w.loading || w.licenseSyncing || (error?.retry === 'save' && saving)
-  const current = useOptionalTheme()?.version !== '2.5' && w.resultIsCurrent && !busy
+  const current = useOptionalTheme()?.version === '3' && w.resultIsCurrent && !busy
   const disabled = busy || !w.configValidation.ok || w.resultIsCurrent || Boolean(disabledReason)
   const progress = w.progress?.mode === 'generate' ? w.progress : null
   const latest = w.latestWorkspaceResult

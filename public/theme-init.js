@@ -6,7 +6,8 @@
   try {
     const stored = localStorage.getItem('maatool-theme')
     theme = stored === 'light' || stored === 'dark' ? stored : systemTheme()
-    if (localStorage.getItem('maatool-ui-version') === '3') version = '3'
+    const storedVersion = localStorage.getItem('maatool-ui-version')
+    if (storedVersion === '3' || storedVersion === '3-alpha') version = storedVersion
   } catch {
     theme = systemTheme()
   }

@@ -3,6 +3,7 @@ import { cleanup, render, screen, waitFor } from '../../../test/query-render'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, expect, it, vi } from 'vitest'
+import { v3Wrapper } from '../../../test/interface-version'
 import { copy } from '../../../copy'
 import Messages from './Messages'
 
@@ -55,7 +56,7 @@ it('navigates between loaded messages without opening the next message in advanc
     if (id) opened.push(id)
     return Response.json({ notifications: id ? messages.filter(message => message.id === id) : messages, unread_count: 0, next_cursor: null })
   }))
-  render(<MemoryRouter initialEntries={['/v2?section=messages&message=a']}><Messages userId="user-a" /></MemoryRouter>)
+  render(<MemoryRouter initialEntries={['/v2?section=messages&message=a']}><Messages userId="user-a" /></MemoryRouter>, { wrapper: v3Wrapper('3') })
   const next = await screen.findByRole('button', { name: copy.notifications.inbox.next })
   expect(opened).toEqual(['a'])
   await userEvent.click(next)

@@ -9,7 +9,7 @@ import { recordSklandSnapshotError } from '../../lib/skland-snapshot-client'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../components/ui/dialog'
 import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui/popover'
 import { copy } from '../../copy'
-import { useOptionalTheme } from '../../lib/theme'
+import { useInterfaceVersion } from '../../lib/theme'
 import '../v3/drawers.css'
 import { validateScheduleConfig } from '../../lib/config'
 import { useSiteFeatures } from '../../lib/site-feature-context'
@@ -73,7 +73,7 @@ export default function OptionsDrawer({ panel, onClose, onOpenProfile, onNavigat
   if (panel !== null && panel !== lastPanel) setLastPanel(panel)
   const shownPanel = panel ?? lastPanel
   const isConfig = shownPanel === 'config'
-  const modern = useOptionalTheme()?.version === '3'
+  const modern = useInterfaceVersion() !== '2.5'
   const isAccount = shownPanel === 'account'
   const availableProfiles = session.cdkProfiles.filter((profile) => (METERED_BILLING_AVAILABLE && featureState.features.metered_billing) || !profile.kind.startsWith('metered_'))
   const validation = validateScheduleConfig(config)

@@ -6,6 +6,7 @@ import { MemoryRouter, Route, Routes } from 'react-router'
 import AuthPage from './AuthPage'
 import { TaskDraftProvider } from '../../lib/task-drafts'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { v3Wrapper } from '../../test/interface-version'
 import { apiJson } from '../../lib/api-client'
 import { copy } from '../../copy'
 import { FIRST_SCHEDULE_INTENT_KEY } from '../../lib/first-schedule'
@@ -118,7 +119,7 @@ it.each([false, true])('continues from login and Skland import through saved con
     if (url === '/api/user/inventory') return { stacks: [], capacities: [], recent_events: [] }
     throw new Error(`Unexpected API request: ${url}`)
   })
-  render(<MemoryRouter initialEntries={['/']}><TaskDraftProvider><MotionPreferenceProvider><Routes><Route path="/login" element={<AuthPage />} /><Route path="*" element={<V2Page />} /></Routes></MotionPreferenceProvider></TaskDraftProvider></MemoryRouter>)
+  render(<MemoryRouter initialEntries={['/']}><TaskDraftProvider><MotionPreferenceProvider><Routes><Route path="/login" element={<AuthPage />} /><Route path="*" element={<V2Page />} /></Routes></MotionPreferenceProvider></TaskDraftProvider></MemoryRouter>, { wrapper: v3Wrapper('3') })
   await user.click(await screen.findByRole('button', { name: copy.v2.generateMine }))
   const tutorial = await screen.findByRole('region', { name: copy.v2.firstSchedule.title })
   expect(within(tutorial).getByRole('progressbar')).toHaveAttribute('value', '0')
@@ -148,6 +149,7 @@ it.each([false, true])('continues from login and Skland import through saved con
   expect(screen.getByRole('progressbar', { name: copy.v2.firstSchedule.title })).toHaveAttribute('value', '2')
   await user.click(configAction)
   const dialog = within(await screen.findByRole('dialog'))
+  await user.click(await dialog.findByRole('button', { name: /切换预设/, expanded: false }))
   await user.click(await dialog.findByRole('button', { name: copy.common.components_ConfigEditor_035 }))
   await confirmLayout()
   await user.click(dialog.getByRole('button', { name: copy.v2.firstSchedule.confirmConfig }))
@@ -416,7 +418,7 @@ it.each(['submitted', 'restored'])('automatically displays a %s job result and k
     writeActiveOptimizeJob(buildOptimizeJobStorageKey(profile.id, license.order_hash,
       buildOptimizeSignature(SAMPLE_OPERATORS, SAMPLE_CONFIG), 'generate'), accepted)
   }
-  render(<MemoryRouter initialEntries={['/v2']}><MotionPreferenceProvider><V2Page /></MotionPreferenceProvider></MemoryRouter>)
+  render(<MemoryRouter initialEntries={['/v2']}><MotionPreferenceProvider><V2Page /></MotionPreferenceProvider></MemoryRouter>, { wrapper: v3Wrapper('3') })
   await screen.findByText(copy.v2.ownSource)
   if (mode === 'submitted') {
     await waitFor(() => expect(screen.getByRole('button', { name: copy.v2.regenerate })).not.toBeDisabled())
@@ -457,6 +459,7 @@ it.each(['submitted', 'restored'])('automatically displays a %s job result and k
   fireEvent.click(screen.getByRole('button', { name: copy.v2.sidebar.editConfig }))
   const unlockedDialog = await screen.findByRole('dialog')
   expect(within(unlockedDialog).getByRole('group', { name: copy.common.components_ConfigEditor_021 })).toBeEnabled()
+  fireEvent.click(within(unlockedDialog).getByRole('button', { name: /切换预设/, expanded: false }))
   fireEvent.click(within(unlockedDialog).getByRole('button', { name: copy.common.components_ConfigEditor_030 }))
   await confirmLayout()
   fireEvent.click(within(unlockedDialog).getByRole('button', { name: copy.v2.done }))

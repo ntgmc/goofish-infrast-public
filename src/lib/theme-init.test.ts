@@ -6,6 +6,7 @@ const script = readFileSync(new URL('../../public/theme-init.js', import.meta.ur
 
 it.each([
   ['2.5', 'light', '2.5', 'light'],
+  ['3-alpha', 'dark', '3-alpha', 'dark'],
   ['3', 'dark', '3', 'dark'],
   ['unknown', 'system', '2.5', 'dark'],
   [null, null, '2.5', 'dark'],

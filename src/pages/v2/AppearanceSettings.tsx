@@ -14,9 +14,9 @@ export default function AppearanceSettings() {
     {theme && <section className="v2-appearance-theme">
       <h3 id={`${id}-version`}>{text.version}</h3>
       <div className="v2-motion-options v2-version-options" role="radiogroup" aria-labelledby={`${id}-version`}>
-        {(['2.5', '3'] as const).map((version) => <label key={version}>
+        {(['2.5', '3-alpha', '3'] as const).map((version) => <label key={version}>
           <input className="sr-only" type="radio" name={`${id}-version`} value={version} checked={version === theme.version} onChange={() => theme.setVersion(version)} />
-          <span><span aria-hidden="true" className="v2-motion-check">✓</span>V{version}</span>
+          <span><span aria-hidden="true" className="v2-motion-check">✓</span>{text.versions[version]}</span>
         </label>)}
       </div>
     </section>}

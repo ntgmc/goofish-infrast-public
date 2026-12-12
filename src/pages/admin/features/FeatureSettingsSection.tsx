@@ -23,7 +23,7 @@ import { filterSearch } from '../../../lib/search'
 
 export default function FeatureSettingsSection() {
   const [groupId, setGroupId] = useState('registration')
-  const modern = useOptionalTheme()?.version !== '2.5'
+  const modern = useOptionalTheme()?.version === '3'
   const [search, setSearch] = useState('')
   const [settings, setSettings] = useState<AdminSiteFeatureSettingsV1 | null>(null)
   const [saving, setSaving] = useState(false)

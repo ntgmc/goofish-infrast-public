@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { filterSearch } from '../../../lib/search'
-import { useOptionalTheme } from '../../../lib/theme'
+import { useInterfaceVersion } from '../../../lib/theme'
 import { SearchIcon, ScheduleComparisonIcon, NextIcon as ArrowRight, TrainingRatioIcon as Calculator, OperatorsIcon, ProjectsIcon, CultivationIcon, ThanksRecruitmentIcon, MaterialDemandIcon, ManualScheduleIcon as CalendarClock, DepotValueIcon as Gem } from '../../../components/icons'
 import { copy } from '../../../copy'
 import { useLocation, useNavigate } from 'react-router'
@@ -27,7 +27,8 @@ export default function Tools({ profileId }: { profileId?: string }) {
   const reveal = useListReveal()
   const text = copy.tools.directory
   const [search, setSearch] = useState('')
-  const modern = useOptionalTheme()?.version !== '2.5'
+  const version = useInterfaceVersion()
+  const modern = version !== '2.5'
   const available = [
     { id: 'base', title: text.groups.base, tools: [
       { section: 'manual-tool' as const, icon: CalendarClock, title: copy.tools.manualSchedule.title, description: text.descriptions.manualSchedule },
@@ -49,13 +50,13 @@ export default function Tools({ profileId }: { profileId?: string }) {
   const groups = modern && search.trim() ? available.map((group) => ({ ...group,
     tools: filterSearch(group.tools, search, (tool) => `${group.title} ${tool.title} ${tool.description}`),
   })).filter((group) => group.tools.length) : available
-  const selected = modern && groups.some(group => group.id === category) ? category : ''
+  const selected = version === '3' && groups.some(group => group.id === category) ? category : ''
   return <div ref={reveal} className="v2-tools-directory">
     {modern && available.length > 0 && <div className="v3-tool-controls"><label className="v2-search">
       <SearchIcon size={18} aria-hidden="true" />
       <input type="search" aria-label={text.search} placeholder={text.search} value={search} onChange={(event) => { setSearch(event.target.value); setCategory('') }} />
     </label>
-      {groups.length > 1 && <div role="group" aria-label={text.categories} className="v2-filter-group">
+      {version === '3' && groups.length > 1 && <div role="group" aria-label={text.categories} className="v2-filter-group">
         <button type="button" aria-pressed={!selected} onClick={() => setCategory('')}>{copy.tools.cultivation.all}</button>
         {groups.map(group => <button key={group.id} type="button" aria-pressed={selected === group.id} onClick={() => setCategory(group.id)}>{group.title} <small>{group.tools.length}</small></button>)}
       </div>}

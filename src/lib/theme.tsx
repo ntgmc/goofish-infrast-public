@@ -3,7 +3,8 @@ import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useStat
 export type ThemePreference = 'system' | 'light' | 'dark'
 export type ResolvedTheme = Exclude<ThemePreference, 'system'>
 
-type InterfaceVersion = '2.5' | '3'
+// Keep the stored '3' value for users who opted into the current (Beta) workspace.
+type InterfaceVersion = '2.5' | '3-alpha' | '3'
 const VERSION_STORAGE_KEY = 'maatool-ui-version'
 const THEME_STORAGE_KEY = 'maatool-theme'
 const DARK_MODE_QUERY = '(prefers-color-scheme: dark)'
@@ -49,7 +50,10 @@ function applyTheme(theme: ResolvedTheme, root: HTMLElement = document.documentE
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [version, setVersionState] = useState<InterfaceVersion>(() => readPreference(VERSION_STORAGE_KEY) === '3' ? '3' : '2.5')
+  const [version, setVersionState] = useState<InterfaceVersion>(() => {
+    const stored = readPreference(VERSION_STORAGE_KEY)
+    return stored === '3' || stored === '3-alpha' ? stored : '2.5'
+  })
   const [preference, setPreferenceState] = useState<ThemePreference>(() => {
     const value = readPreference(THEME_STORAGE_KEY)
     return isThemePreference(value) ? value : 'system'
@@ -93,6 +97,10 @@ export function useTheme() {
 
 export function useOptionalTheme() {
   return useContext(ThemeContext)
+}
+
+export function useInterfaceVersion() {
+  return useOptionalTheme()?.version ?? '2.5'
 }
 
 function getSystemPrefersDark() {

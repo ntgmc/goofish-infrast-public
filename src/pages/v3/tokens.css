@@ -1,4 +1,13 @@
-/* Neutral reading surfaces keep the facility colours distinct across portals. */
+/* [data-ui-version|="3"] matches both editions. Alpha shares the V2.5 palette. */
+:root[data-ui-version="3-alpha"] {
+  --radius-v2-panel: 12px;
+  --radius-v2-control: 8px;
+  --v2-rail-width: 14.5rem;
+  --text-v2-title: clamp(1.375rem, 1.1rem + .72vw, 1.875rem);
+  --text-v2-metric: clamp(1.5rem, 1.2rem + .82vw, 2.25rem);
+}
+
+/* Beta keeps neutral reading surfaces across portals. */
 :root[data-ui-version="3"] {
   --color-v2-canvas: #f7f7f4;
   --color-v2-surface: #ffffff;

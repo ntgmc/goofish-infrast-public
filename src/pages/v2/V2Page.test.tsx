@@ -95,9 +95,11 @@ function RouteLocation() {
 function V2Page() {
   return <Routes><Route path="/login" element={<AuthPage />} /><Route path="/register" element={<AuthPage />} /><Route path="*" element={<V2Workspace />} /></Routes>
 }
-function mount(path = '/v2') {
+function mount(path = '/v2', version?: '3-alpha' | '3') {
   window.localStorage.setItem('maatool-reduce-motion', 'true')
-  return render(<MemoryRouter initialEntries={[path]}><V2Page /><RouteLocation /></MemoryRouter>, { wrapper: MotionPreferenceProvider })
+  if (version) window.localStorage.setItem('maatool-ui-version', version)
+  const page = <MemoryRouter initialEntries={[path]}><V2Page /><RouteLocation /></MemoryRouter>
+  return render(version ? <ThemeProvider>{page}</ThemeProvider> : page, { wrapper: MotionPreferenceProvider })
 }
 
 it.each(['new', 'history'] as const)('preserves the support %s action through the guest login redirect', async (view) => {
@@ -908,7 +910,7 @@ describe('V2 results-first workspace', () => {
     ] }
     workflow.historyItem = { result }
     const user = userEvent.setup()
-    mount()
+    mount('/v2', '3')
     await user.click(screen.getAllByRole('button', { name: /制造站/ })[0])
     let dialog = within(await screen.findByRole('dialog'))
     let output = within(dialog.getByText(copy.v2.estimatedAmount).parentElement!)
@@ -1295,8 +1297,9 @@ describe('V2 results-first workspace', () => {
   it('filters the displayed shift by facility and operator without changing the schedule', async () => {
     const workflow = connect()
     const user = userEvent.setup()
-    mount()
+    mount('/v2', '3-alpha')
     const board = within(screen.getByRole('tabpanel'))
+    expect(board.queryByRole('button', { name: copy.v2.handover })).not.toBeInTheDocument()
     const search = board.getByRole('searchbox', { name: copy.v2.findInShift })
     await user.type(search, '贸易站 tjzw')
     expect(screen.getByRole('tab', { name: /第1班.*1 间匹配/ })).toBeVisible()
@@ -1314,7 +1317,7 @@ describe('V2 results-first workspace', () => {
   it('compares the first shift with the last and finds departing operators without editing the result', async () => {
     const workflow = connect()
     const user = userEvent.setup()
-    mount()
+    mount('/v2', '3')
     const board = within(screen.getByRole('tabpanel'))
     await user.click(board.getByRole('button', { name: copy.v2.handover }))
     await user.type(board.getByRole('searchbox'), '贸易站 巫恋')
@@ -1381,7 +1384,13 @@ describe('V2 results-first workspace', () => {
     expect(window.localStorage.getItem('maatool-theme')).toBe('dark')
     expect(dialog.getByRole('radio', { name: 'V2.5' })).toBeChecked()
     expect(window.localStorage.getItem('maatool-ui-version')).toBeNull()
-    await user.click(dialog.getByRole('radio', { name: 'V3' }))
+    await user.click(dialog.getByRole('radio', { name: 'V3 Alpha' }))
+    expect(document.documentElement).toHaveAttribute('data-ui-version', '3-alpha')
+    expect(window.localStorage.getItem('maatool-ui-version')).toBe('3-alpha')
+    expect(document.querySelector('.v2-room-grid')).toBeInTheDocument()
+    expect(document.querySelector('.v3-duty-sheet')).not.toBeInTheDocument()
+    await user.click(dialog.getByRole('radio', { name: 'V3 Beta' }))
+    expect(document.querySelector('.v3-duty-sheet')).toBeInTheDocument()
     expect(document.documentElement).toHaveAttribute('data-ui-version', '3')
     expect(window.localStorage.getItem('maatool-ui-version')).toBe('3')
     await user.click(dialog.getByRole('radio', { name: 'V2.5' }))
@@ -1689,7 +1698,7 @@ describe('V2 results-first workspace', () => {
 
   it('keeps sample operator data read-only when searching and leaves the result unchanged', async () => {
     const user = userEvent.setup()
-    mount()
+    mount('/v2', '3-alpha')
     await user.click(screen.getByRole('button', { name: copy.v2.sidebar.editOperators }))
     const dialog = await screen.findByRole('dialog')
     const search = within(dialog).getByRole('textbox', { name: copy.v2.searchOperators })
@@ -1911,7 +1920,7 @@ describe('V2 results-first workspace', () => {
     ]
     session.license = { ...session.license!, operators: workflow.mergedOperators }
     const user = userEvent.setup()
-    mount()
+    mount('/v2', '3-alpha')
     await user.click(screen.getByRole('button', { name: copy.v2.sidebar.editOperators }))
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByText(copy.v2.operatorDescription)).toBeInTheDocument()
@@ -2189,7 +2198,7 @@ describe('V2 feature continuity', () => {
       elite_overrides: {}, latest_result: summary, result_history: [summary], archived_results: [], saved_configs: [],
       result_history_next_cursor: null, archived_results_next_cursor: null, free_schedule_entitlement: null, updated_at: null }
     const user = userEvent.setup()
-    mount('/v2?section=tools&profile_id=profile-1')
+    mount('/v2?section=tools&profile_id=profile-1', '3-alpha')
     const search = await screen.findByRole('searchbox', { name: copy.tools.directory.search })
     await user.type(search, '找不到的用途')
     expect(screen.getByText(copy.tools.directory.noMatch)).toBeVisible()
@@ -2726,7 +2735,7 @@ describe('V2 feature continuity', () => {
 
   it('opens a single profile directly and offers search when there are multiple profiles', async () => {
     connect()
-    mount('/v2?section=profiles&profile_id=profile-1')
+    mount('/v2?section=profiles&profile_id=profile-1', '3-alpha')
     expect(await screen.findByRole('heading', { name: 'My Doctor' })).toBeVisible()
     expect(screen.queryByLabelText(copy.v2.profileSearch)).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: copy.v2.accounts.open })).toBeEnabled()
@@ -2737,7 +2746,7 @@ describe('V2 feature continuity', () => {
     const other = { ...session.activeProfile!, id: 'other-free', kind: 'free_preview' as const, display_name: 'Other Doctor' }
     session.cdkProfiles.push(other)
     const user = userEvent.setup()
-    mount('/v2?section=profiles&profile_id=profile-1')
+    mount('/v2?section=profiles&profile_id=profile-1', '3')
     expect(await screen.findByLabelText(copy.v2.profileSearch)).toBeVisible()
     vi.mocked(session.flushConfigSave).mockResolvedValueOnce(false)
     await user.click(await screen.findByRole('button', { name: copy.v2.openProfile(other.display_name) }))

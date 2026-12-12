@@ -16,7 +16,7 @@ export default function History({ workflow: w }: { workflow: V2Workflow }) {
   const { features } = useSiteFeatures()
   const [view, setView] = useState('results')
   const [archived, setArchived] = useState(false)
-  const modern = useOptionalTheme()?.version !== '2.5'
+  const modern = useOptionalTheme()?.version === '3'
   const [chosen, setChosen] = useState<string | null>(w.historyItem?.id ?? '')
   const [search, setSearch] = useState('')
   const [draftName, setDraftName] = useState(formatPlanName(w.activeConfig))

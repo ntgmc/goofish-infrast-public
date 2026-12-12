@@ -1,4 +1,4 @@
-:root[data-ui-version="3"] {
+:root[data-ui-version|="3"] {
   .v2-loading-brand { margin-bottom: var(--space-xs); }
   .v2-loading-screen .v2-data-label strong { font-size: var(--text-base); color: var(--color-v2-ink); }
   .v2-loading-screen .v2-data-mark { width: 9rem; height: 3px; }

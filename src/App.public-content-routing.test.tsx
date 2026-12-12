@@ -32,7 +32,7 @@ describe('App public content routing', () => {
     })
   })
 
-  afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+  afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.localStorage.removeItem('maatool-ui-version') })
 
   it.each([
     '/reset-password',
@@ -178,6 +178,7 @@ describe('App public content routing', () => {
   })
 
   it('hides disabled V2 and public page links while preserving legal pages', async () => {
+    window.localStorage.setItem('maatool-ui-version', '3-alpha')
     const original = apiJson.getMockImplementation()!
     apiJson.mockImplementation((url: string) => url === '/api/site/features'
       ? Promise.resolve({ ...DEFAULT_SITE_FEATURE_SETTINGS, features: { ...DEFAULT_SITE_FEATURE_SETTINGS.features,

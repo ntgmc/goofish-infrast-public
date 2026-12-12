@@ -280,6 +280,7 @@
 }
 
 .v2-appearance-settings {
+  container: appearance / inline-size;
   display: grid;
   gap: var(--space-xl);
 }
@@ -312,7 +313,14 @@
   border-radius: var(--radius-v2-control);
   background: var(--color-v2-inset);
 }
-.v2-version-options { grid-template-columns: repeat(2, minmax(5rem, 1fr)); }
+.v2-version-options { grid-template-columns: repeat(3, minmax(6.5rem, 1fr)); }
+@container appearance (width < 21rem) {
+  .v2-version-options { width: 100%; grid-template-columns: repeat(3, auto); }
+  .v2-motion-options.v2-version-options label > span { gap: 3px; padding-inline: 3px; }
+}
+@container appearance (width < 15rem) {
+  .v2-version-options { grid-template-columns: minmax(0, 1fr); }
+}
 .v2-motion-options label { position: relative; min-width: 0; cursor: pointer; }
 .v2-motion-options label > span {
   display: flex;
@@ -2096,6 +2104,7 @@ html:has(.v2-page-transition[data-page-entering="native"]) {
   .v2-operator-import-actions > :is(.v2-button,.v2-operator-file) { flex: 1 1 auto; }
   .v2-operator-file .v2-button { width: 100%; }
   .v2-operator-import-actions .v2-button { padding-inline: var(--space-2xs); }
+  :root:not([data-ui-version="3"]) .v2-operator-import-actions .v2-button { white-space: normal; }
 }
 .v2-operator-section-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2xs) var(--space-xs); }
 .v2-operator-management .v2-text-button { min-height: 44px; }
@@ -2117,7 +2126,7 @@ html:has(.v2-page-transition[data-page-entering="native"]) {
 .v2-operator-binding-details > summary::-webkit-details-marker { display: none; }
 .v2-operator-binding-details > summary::after { content: '+'; margin-left: auto; }
 .v2-operator-binding-details[open] > summary::after { content: '−'; }
-.v2-operator-list-toolbar { position: sticky; top: 0; z-index: 2; display: grid; gap: var(--space-xs); padding-block: var(--space-3xs) var(--space-xs); background: var(--v2-paper); }
+.v2-operator-list-toolbar { position: sticky; top: 0; z-index: 2; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-xs); padding-block: var(--space-3xs) var(--space-xs); background: var(--v2-paper); }
 .v2-operator-list-toolbar .v2-search input::placeholder { color: var(--v2-muted); opacity: 1; }
 .v2-selectable-uid { user-select: all; font-variant-numeric: tabular-nums; }
 .v2-operator-binding-data { display: grid; gap: var(--space-xs); margin-block: var(--space-2xs); }
