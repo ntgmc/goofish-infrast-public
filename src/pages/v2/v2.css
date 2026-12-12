@@ -3,13 +3,25 @@
 @import "../v3/account.css";
 @import "../v3/public.css";
 
-/* Hallmark · macrostructure: Workbench · tone: utilitarian · anchor hue: indigo
+/* Hallmark · macrostructure: Workbench · tone: utilitarian · anchor hue: gold
  * genre: modern-minimal · design-system: design.md · designed-as-app
  * theme: custom · vibe: "result-led, composed, legible, precise"
  * display: Noto Sans SC Variable · body: Geist Variable
- * axes: light / geometric-sans / indigo · nav: existing side rail · footer: Ft2
+ * axes: light / geometric-sans / gold · nav: existing side rail · footer: Ft2
  * context: Arknights players reviewing and exporting base schedules
  * Hallmark · pre-emit critique: P5 H5 E4 S5 R5 V4 */
+:root[data-ui-version="2.5"] {
+  .v2-sidebar { --color-v2-rail-accent: var(--color-v2-marker); }
+  .v2-content-tabs .motion-nav-indicator--underline, .v2-shift-dot { background: var(--color-v2-marker); }
+  .v2-view-toggle .motion-nav-indicator { border-color: var(--color-v2-marker); }
+  .v2-content-tabs > button[aria-pressed="true"], .v2-shifts > button[aria-selected="true"] { color: var(--v2-ink); }
+  .v2-profile-avatar, .v2-account-avatar, .v2-account-monogram {
+    background: var(--color-v2-manufacturing-soft);
+    color: var(--color-v2-manufacturing);
+  }
+  #v2-tool-group-base + ul { --tool-color: var(--color-v2-manufacturing); --tool-bg: var(--color-v2-manufacturing-soft); }
+}
+
 .v2-app,
 .v2-drawer,
 .v2-dialog {
@@ -1531,7 +1543,7 @@ html:has(.v2-page-transition[data-page-entering="native"]) {
   display: flex;
   align-items: center;
   gap: 3px;
-  color: var(--v2-accent);
+  color: var(--color-v2-link, var(--v2-accent));
   font-size: var(--text-sm);
 }
 
@@ -2430,6 +2442,7 @@ html:has(.v2-page-transition[data-page-entering="native"]) {
   .v2-shifts > button { flex-direction: column; padding-inline: var(--space-3xs); }
   .v2-shifts small { font-size: var(--text-xs); }
   .v2-shift-dot { display: none; }
+  .v2-shifts .motion-nav-indicator { border-color: var(--color-v2-marker, var(--v2-line)); }
   .v2-board-meta { gap: var(--space-2xs); font-size: var(--text-xs); }
   .v2-board-facts { flex: 1 1 8rem; }
   .v2-board-controls:has(.v2-board-search:focus-within, input:not(:placeholder-shown)) { flex: 1 1 100%; }

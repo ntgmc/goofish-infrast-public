@@ -1,4 +1,4 @@
-/* [data-ui-version|="3"] matches both editions. Alpha shares the V2.5 palette. */
+/* [data-ui-version|="3"] matches both editions. Alpha inherits the base indigo palette. */
 :root[data-ui-version="3-alpha"] {
   --radius-v2-panel: 12px;
   --radius-v2-control: 8px;

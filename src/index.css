@@ -559,6 +559,20 @@ body {
   }
 }
 
+:root[data-ui-version="2.5"] :is(.v2-button-primary, .tool-primary-action):not(:disabled) {
+  background-color: var(--color-v2-action);
+  border-color: var(--color-v2-marker);
+  color: var(--color-v2-action-ink);
+}
+
+:root[data-ui-version="2.5"] .tool-primary-action:not(:disabled) {
+  box-shadow: inset 0 0 0 1px var(--color-v2-marker);
+}
+
+:root[data-ui-version="2.5"] :is(.v2-button-primary, .tool-primary-action):not(:disabled):hover {
+  background-color: var(--color-v2-action-hover);
+}
+
 .motion-nav-indicator {
   position: absolute;
   inset: 0;

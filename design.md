@@ -9,9 +9,12 @@ live in [V2 workspace](docs/v2-workspace.md).
 
 - Genre: modern-minimal. Applications use a Workbench layout; documents use a
   Long Document layout. Keep the existing navigation and route ownership.
-- V2.5 is the default. It shares pale gray or midnight surfaces, slate text
-  and indigo accents with V3 Alpha. V3 Beta uses warm white or charcoal
-  surfaces, ink actions, copper position markers and teal links.
+- V2.5 is the default. Use light stone or graphite for the canvas, panels,
+  text and dividers. Reserve gold for primary actions and small position
+  markers. Use muted indigo for text links and keyboard focus.
+  V3 Alpha uses pale gray or midnight surfaces, slate text and indigo accents.
+  V3 Beta uses warm white or charcoal surfaces, ink actions, copper position
+  markers and teal links.
   Facility gradients distinguish trading, manufacturing and power.
   [V3 tokens](src/pages/v3/tokens.css) follow the document `data-ui-version`.
   Alpha uses `3-alpha` and Beta retains `3` for existing selections. Use
@@ -21,8 +24,8 @@ live in [V2 workspace](docs/v2-workspace.md).
   `.v2-app`, `.v2-drawer`, `.admin-app` and `.admin-dialog`.
 - Keep Noto Sans SC display, Geist body and the existing monospace stack. Use
   tabular numbers for production, prices, efficiency and time.
-- Accent identifies primary actions, selection and focus. Destructive actions
-  use semantic red. Secondary actions use a quiet surface and visible boundary.
+- Pair selection color with a check, marker or weight change. Destructive
+  actions use semantic red. Secondary actions use a quiet surface and visible boundary.
 - Use one primary containment layer. `.tool-inset` is a ruled region inside
   `.tool-panel`, not another card. Prefer open data regions to nested panels.
 - Public pages lead with actual product evidence. Documents use a reading width

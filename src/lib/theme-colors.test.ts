@@ -1,12 +1,13 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
-const tokens = readFileSync(new URL('../../tokens.css', import.meta.url), 'utf8')
+const [tokens, v25Tokens] = readFileSync(new URL('../../tokens.css', import.meta.url), 'utf8').split(':root[data-ui-version="2.5"]')
 const v3Tokens = readFileSync(new URL('../pages/v3/tokens.css', import.meta.url), 'utf8')
 const styles = readFileSync(new URL('../index.css', import.meta.url), 'utf8')
 const aliases = tokens.slice(tokens.indexOf(':root,', tokens.indexOf('.dark {')))
 const lightTokens = tokens.slice(0, tokens.indexOf('.dark {')) + aliases
-const darkTokens = tokens.slice(0, tokens.indexOf('.dark {')) + tokens.slice(tokens.indexOf('.dark {'))
+const v25Light = lightTokens + v25Tokens.split(':root.dark')[0]
+const v25Dark = tokens + v25Tokens
 const darkStyles = styles.slice(styles.indexOf('.dark {'), styles.indexOf('\nhtml {'))
 
 function colorToken(source: string, name: string): string {
@@ -46,8 +47,9 @@ const surfaces = ['--color-paper', '--color-paper-2', '--color-paper-3', '--colo
 const foregrounds = ['--color-ink', '--color-ink-2', '--color-ink-3', '--color-positive', '--color-negative', '--color-caution']
 
 describe.each([
-  ['V2.5 light', lightTokens], ['V2.5 dark', darkTokens],
-  ['V3 light', lightTokens + v3Tokens.split(':root.dark')[0]], ['V3 dark', darkTokens + v3Tokens],
+  ['V2.5 light', v25Light], ['V2.5 dark', v25Dark],
+  ['V3 Alpha light', lightTokens], ['V3 Alpha dark', tokens],
+  ['V3 Beta light', lightTokens + v3Tokens.split(':root.dark')[0]], ['V3 Beta dark', tokens + v3Tokens],
 ])('%s theme readability', (_theme, source) => {
   it.each(surfaces)('keeps text and status colors readable on %s', surface => {
     for (const foreground of foregrounds) {
@@ -81,11 +83,24 @@ describe.each([
   })
 })
 
+describe.each([['light', v25Light], ['dark', v25Dark]])('V2.5 %s actions', (_theme, source) => {
+  it('keeps button labels, links and position markers visible', () => {
+    const color = (role: string) => colorToken(source, `--color-v2-${role}`)
+    for (const fill of ['action', 'action-hover']) {
+      expect(contrast(color('action-ink'), color(fill))).toBeGreaterThanOrEqual(4.5)
+    }
+    for (const surface of ['canvas', 'surface', 'inset', 'hover', 'accent-soft']) {
+      expect(contrast(color('link'), color(surface)), `link on ${surface}`).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(color('marker'), color(surface)), `marker on ${surface}`).toBeGreaterThanOrEqual(3)
+    }
+  })
+})
+
 describe('dark input styles', () => {
   it('distinguishes input boundaries from page and panel backgrounds', () => {
     for (const surface of surfaces.slice(0, 3)) {
       expect(
-        contrast(colorToken(darkTokens + darkStyles, '--input'), colorToken(darkTokens, surface)),
+        contrast(colorToken(v25Dark + darkStyles, '--input'), colorToken(v25Dark, surface)),
         `input boundary on ${surface}`,
       ).toBeGreaterThanOrEqual(3)
     }

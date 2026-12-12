@@ -269,3 +269,54 @@ body:has(.admin-app) [data-slot="popover-content"] {
   --input: var(--color-v2-control);
   --ring: var(--color-v2-focus);
 }
+
+/* V2.5 keeps the larger surfaces neutral. Gold marks the main action and current position. */
+:root[data-ui-version="2.5"] {
+  --color-v2-canvas: #f6f6f4;
+  --color-v2-inset: #f1f1ef;
+  --color-v2-hover: #e9e9e6;
+  --color-v2-ink: #242526;
+  --color-v2-secondary: #484b4f;
+  --color-v2-muted: #606367;
+  --color-v2-line: #dfe0de;
+  --color-v2-control: #808285;
+  --color-v2-accent: #414650;
+  --color-v2-accent-hover: #22252a;
+  --color-v2-accent-soft: #efede7;
+  --color-v2-link: #485595;
+  --color-v2-focus: var(--color-v2-link);
+  --color-v2-action: #ffce59;
+  --color-v2-action-hover: #ffbe32;
+  --color-v2-action-ink: #2e2414;
+  --color-v2-marker: #a96308;
+  --color-v2-rail: #26272b;
+  --color-v2-rail-hover: #393b40;
+  --color-v2-rail-ink: #faf9f6;
+  --color-v2-rail-muted: #d3d4d6;
+  --color-v2-rail-line: #494b50;
+  --color-v2-rail-accent: var(--color-v2-action);
+  --color-v2-console: #34363a;
+  --shadow-v2-panel: 0 2px 5px rgb(34 33 28 / 4%);
+}
+
+:root.dark[data-ui-version="2.5"] {
+  --color-v2-canvas: #161719;
+  --color-v2-surface: #202124;
+  --color-v2-inset: #2a2b2e;
+  --color-v2-hover: #343538;
+  --color-v2-ink: #f4f4f2;
+  --color-v2-secondary: #d0d0ce;
+  --color-v2-muted: #b0b1b3;
+  --color-v2-line: #3c3d40;
+  --color-v2-control: #85878a;
+  --color-v2-accent: #dedfe4;
+  --color-v2-accent-hover: #faf9f6;
+  --color-v2-accent-ink: #1b1c1e;
+  --color-v2-accent-soft: #36342f;
+  --color-v2-link: #b7c1fa;
+  --color-v2-action-hover: #ffda82;
+  --color-v2-marker: var(--color-v2-action);
+  --color-v2-rail: #171719;
+  --color-v2-console: #2c2d30;
+  --shadow-v2-panel: none;
+}
