@@ -114,7 +114,7 @@ it.each(['new', 'history'] as const)('preserves the support %s action through th
 it('starts with the tutorial and restores its first step when authentication is cancelled', async () => {
   const user = userEvent.setup()
   mount('/v2')
-  await user.click(screen.getByRole('button', { name: copy.v2.generateMine }))
+  await user.click(await screen.findByRole('button', { name: copy.v2.generateMine }))
   const tutorial = await screen.findByRole('region', { name: copy.v2.firstSchedule.title })
   const guide = screen.getByRole('complementary', { name: copy.v2.firstSchedule.title })
   expect(within(guide).getByRole('list').children).toHaveLength(4)
@@ -247,7 +247,7 @@ it.each([false, true])('keeps personal navigation in the account drawer and resp
   mocks.features.mockReturnValue({ status: 'ready', features: { ...DEFAULT_SITE_FEATURES, skland: false, inventory: false }, retry: vi.fn() })
   const user = userEvent.setup()
   mount('/v2?profile_id=profile-1')
-  const navigation = within(screen.getByRole('navigation', { name: copy.v2.navigation }))
+  const navigation = within(await screen.findByRole('navigation', { name: copy.v2.navigation }))
   expect(navigation.queryByRole('button', { name: copy.v2.settings })).not.toBeInTheDocument()
   const opener = screen.getByRole('button', { name: session.activeProfile!.display_name })
   expect(opener).toHaveAttribute('aria-haspopup', 'dialog')
