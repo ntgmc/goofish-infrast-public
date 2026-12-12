@@ -5,6 +5,7 @@ import { closePool, getPool, query, withTransaction } from './postgres'
 import { ensureDatabaseSchema } from './schema'
 import {
   createPostgresOptimizeJobStore,
+  createMemoryOptimizeJobStore,
   getAdminOptimizationQueueSnapshot,
   OptimizeJobAdmissionError,
 } from './optimize-job-store'
@@ -127,6 +128,33 @@ describe('PostgreSQL optimization job read projections', () => {
       }
     } finally {
       await query('delete from optimize_jobs where id = $1', [job.id])
+    }
+  })
+
+  it('predicts the same fairness turn as both stores after three paid claims', async () => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() - 2_000)
+    vi.stubEnv('OPTIMIZE_GLOBAL_WORKER_CONCURRENCY', '4')
+    const jobs = [10, 10, 10, 10, 5].map((priority) => input({ priority,
+      source: priority === 5 ? 'scenario_comparison' : 'account_profile',
+      created_at: new Date(Date.now() - 1000).toISOString(),
+    }))
+    try {
+      await query('update optimize_dispatch_state set prioritized_streak = 0 where id = true')
+      for (const store of [createMemoryOptimizeJobStore(), createPostgresOptimizeJobStore()]) {
+        const claim = () => store.claimNextJob('queue-test', randomUUID(), new Date(Date.now() + 60_000).toISOString(), 3, 4)
+        for (const job of jobs.slice(0, 3)) {
+          await store.createJob(job)
+          expect((await claim())?.id).toBe(job.id)
+        }
+        for (const job of jobs.slice(3)) await store.createJob(job)
+        expect(await store.getQueueEstimate!(jobs[4].id)).toEqual({ queuePosition: 1, estimatedWaitMs: 0 })
+        expect(await store.getQueuePosition(jobs[3].id)).toBe(2)
+        expect((await claim())?.id).toBe(jobs[4].id)
+      }
+    } finally {
+      clock.mockRestore()
+      vi.unstubAllEnvs()
+      await query('delete from optimize_jobs where id = any($1::text[])', [jobs.map((job) => job.id)])
     }
   })
 
