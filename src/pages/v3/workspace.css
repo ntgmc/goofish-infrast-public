@@ -1,0 +1,44 @@
+/* Keep the version on the document so detached menus and dialogs follow it too. */
+:root[data-ui-version="3"] {
+  .v2-sidebar {
+    --color-v2-rail: var(--v2-paper);
+    --color-v2-rail-ink: var(--v2-ink);
+    --color-v2-rail-muted: var(--v2-secondary);
+    --color-v2-rail-accent: var(--v2-accent);
+    --color-v2-rail-hover: var(--color-v2-inset);
+    --color-v2-rail-line: var(--v2-line);
+    padding-inline: var(--space-sm);
+  }
+  .v2-brand-mark { width: 40px; height: 40px; }
+  .v2-nav-scroll { padding-block: var(--space-xs); }
+  .v2-nav-label { color: var(--v2-muted); padding-inline: var(--space-xs); margin-bottom: var(--space-2xs); }
+  .v2-nav-label::after { content: none; }
+  .v2-nav-item { min-height: 46px; font-weight: 500; }
+  .v2-nav-active { background: var(--v2-accent-soft); color: var(--v2-accent); box-shadow: none; font-weight: 650; }
+  .v2-nav-active::after { content: ''; margin-inline-start: auto; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .v2-config-shortcuts { border-block: 1px solid var(--v2-line); padding-block: var(--space-3xs); }
+  .v2-config-shortcut small { color: var(--v2-accent); background: var(--v2-accent-soft); }
+  .v2-nav-extra { background: var(--v2-paper); border: 1px solid var(--v2-line); box-shadow: 0 8px 24px var(--menu-shadow); }
+  .v2-topbar { background: var(--v2-bg); border-color: transparent; }
+  .v2-topbar .v2-profile-button { background: var(--v2-paper); border: 1px solid var(--v2-line); border-radius: var(--radius-v2-control); }
+  .v2-button, .tool-primary-action, .tool-secondary-action { border-radius: var(--radius-v2-control); }
+  .v2-button-primary { box-shadow: var(--shadow-v2-panel); }
+  .v2-button-secondary, .v2-button-white { color: var(--v2-secondary); box-shadow: none; }
+  .v2-app :is(h1,h2), .v2-drawer h2 { letter-spacing: -.025em; }
+  .v2-main { padding-top: var(--space-xs); }
+  .v2-page-section .v2-section-heading { align-items: center; gap: var(--space-sm); }
+  .v2-section-heading p { color: var(--v2-secondary); line-height: 1.75; }
+  .v2-appearance-settings > section + section { border-top: 1px solid var(--v2-line); padding-top: var(--space-sm); }
+  .v2-motion-options { background: var(--color-v2-inset); border: 0; }
+  .v2-motion-options input:checked + span { box-shadow: var(--shadow-v2-panel); }
+  .v2-drawer, .v2-dialog { border-color: var(--v2-line); }
+  .v2-drawer-heading h2 { color: var(--v2-ink); }
+  @media (max-width: 40rem) {
+    .v2-topbar { background: var(--v2-paper); border-bottom-color: var(--v2-line); }
+    .v2-topbar .v2-profile-button { border-color: transparent; }
+    .v2-page-section .v2-section-heading { gap: var(--space-xs); align-items: flex-start; }
+  }
+  @media (forced-colors: active) {
+    :is(.v2-nav-active, button[aria-pressed="true"], [role="tab"][aria-selected="true"]) { outline: 2px solid Highlight; outline-offset: -3px; }
+  }
+}

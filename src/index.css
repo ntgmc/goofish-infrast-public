@@ -3,6 +3,7 @@
 @import "@fontsource-variable/geist";
 @import "@fontsource-variable/noto-sans-sc";
 @import "../tokens.css";
+@import "./pages/v3/tokens.css";
 
 /* Hallmark · pre-emit critique: P5 H5 E4 S5 R5 V4
  * scope: status page · genre: modern-minimal · macrostructure: Long Document

@@ -9,8 +9,11 @@ live in [V2 workspace](docs/v2-workspace.md).
 
 - Genre: modern-minimal. Applications use a Workbench layout; documents use a
   Long Document layout. Keep the existing navigation and route ownership.
-- All pages use mist paper, slate text and copper accents. `--color-v2-*`
-  supplies both themes and maps to shared semantic tokens at the root and within
+- V2.5 uses mist paper, slate text and copper accents. The default V3 takes
+  indigo from the MaaTool mark, with a paper rail and a separate dark palette.
+  [V3 tokens](src/pages/v3/tokens.css) override `--color-v2-*` on the document
+  via `data-ui-version`. The versions share routes, state and components.
+  Map both themes to the shared semantic tokens at the root and within
   `.v2-app`, `.v2-drawer`, `.admin-app` and `.admin-dialog`.
 - Keep Noto Sans SC display, Geist body and the existing monospace stack. Use
   tabular numbers for production, prices, efficiency and time.

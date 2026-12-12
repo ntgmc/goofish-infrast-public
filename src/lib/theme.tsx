@@ -1,12 +1,16 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
 
 export type ThemePreference = 'system' | 'light' | 'dark'
 export type ResolvedTheme = Exclude<ThemePreference, 'system'>
 
+type InterfaceVersion = '2.5' | '3'
+const VERSION_STORAGE_KEY = 'maatool-ui-version'
 const THEME_STORAGE_KEY = 'maatool-theme'
 const DARK_MODE_QUERY = '(prefers-color-scheme: dark)'
 
 interface ThemeContextValue {
+  version: InterfaceVersion
+  setVersion: (version: InterfaceVersion) => void
   preference: ThemePreference
   resolvedTheme: ResolvedTheme
   setPreference: (preference: ThemePreference) => void
@@ -18,13 +22,19 @@ function isThemePreference(value: unknown): value is ThemePreference {
   return value === 'system' || value === 'light' || value === 'dark'
 }
 
-function readThemePreference(storage: Pick<Storage, 'getItem'> | undefined = getBrowserStorage()): ThemePreference {
-  if (!storage) return 'system'
+function readPreference(key: string) {
   try {
-    const value = storage.getItem(THEME_STORAGE_KEY)
-    return isThemePreference(value) ? value : 'system'
+    return window.localStorage.getItem(key)
   } catch {
-    return 'system'
+    return null
+  }
+}
+
+function savePreference(key: string, value: string) {
+  try {
+    window.localStorage.setItem(key, value)
+  } catch {
+    // The in-memory preference remains usable when storage is unavailable.
   }
 }
 
@@ -39,11 +49,18 @@ function applyTheme(theme: ResolvedTheme, root: HTMLElement = document.documentE
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [preference, setPreferenceState] = useState<ThemePreference>(() => readThemePreference())
+  const [version, setVersionState] = useState<InterfaceVersion>(() => readPreference(VERSION_STORAGE_KEY) === '2.5' ? '2.5' : '3')
+  const [preference, setPreferenceState] = useState<ThemePreference>(() => {
+    const value = readPreference(THEME_STORAGE_KEY)
+    return isThemePreference(value) ? value : 'system'
+  })
   const [systemPrefersDark, setSystemPrefersDark] = useState(() => getSystemPrefersDark())
   const resolvedTheme = resolveTheme(preference, systemPrefersDark)
 
-  useEffect(() => applyTheme(resolvedTheme), [resolvedTheme])
+  useLayoutEffect(() => {
+    applyTheme(resolvedTheme)
+    document.documentElement.dataset.uiVersion = version
+  }, [resolvedTheme, version])
 
   useEffect(() => {
     if (preference !== 'system' || typeof window === 'undefined' || !window.matchMedia) return
@@ -54,16 +71,17 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     return () => mediaQuery.removeEventListener('change', handleChange)
   }, [preference])
 
-  const setPreference = (nextPreference: ThemePreference) => {
-    setPreferenceState(nextPreference)
-    try {
-      window.localStorage.setItem(THEME_STORAGE_KEY, nextPreference)
-    } catch {
-      // The in-memory preference remains usable when storage is unavailable.
-    }
-  }
-
-  const value = useMemo(() => ({ preference, resolvedTheme, setPreference }), [preference, resolvedTheme])
+  const value = useMemo<ThemeContextValue>(() => ({
+    preference, resolvedTheme, version,
+    setPreference(next) {
+      setPreferenceState(next)
+      savePreference(THEME_STORAGE_KEY, next)
+    },
+    setVersion(next) {
+      setVersionState(next)
+      savePreference(VERSION_STORAGE_KEY, next)
+    },
+  }), [preference, resolvedTheme, version])
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
 }
 
@@ -75,15 +93,6 @@ export function useTheme() {
 
 export function useOptionalTheme() {
   return useContext(ThemeContext)
-}
-
-function getBrowserStorage(): Storage | undefined {
-  if (typeof window === 'undefined') return undefined
-  try {
-    return window.localStorage
-  } catch {
-    return undefined
-  }
 }
 
 function getSystemPrefersDark() {

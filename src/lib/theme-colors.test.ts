@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
 const tokens = readFileSync(new URL('../../tokens.css', import.meta.url), 'utf8')
+const v3Tokens = readFileSync(new URL('../pages/v3/tokens.css', import.meta.url), 'utf8')
 const styles = readFileSync(new URL('../index.css', import.meta.url), 'utf8')
 const aliases = tokens.slice(tokens.indexOf(':root,', tokens.indexOf('.dark {')))
 const lightTokens = tokens.slice(0, tokens.indexOf('.dark {')) + aliases
@@ -44,7 +45,10 @@ function contrast(a: string, b: string) {
 const surfaces = ['--color-paper', '--color-paper-2', '--color-paper-3', '--color-paper-4']
 const foregrounds = ['--color-ink', '--color-ink-2', '--color-ink-3', '--color-positive', '--color-negative', '--color-caution']
 
-describe.each([['light', lightTokens], ['dark', darkTokens]])('%s theme readability', (_theme, source) => {
+describe.each([
+  ['V2.5 light', lightTokens], ['V2.5 dark', darkTokens],
+  ['V3 light', lightTokens + v3Tokens.split(':root.dark')[0]], ['V3 dark', darkTokens + v3Tokens],
+])('%s theme readability', (_theme, source) => {
   it.each(surfaces)('keeps text and status colors readable on %s', surface => {
     for (const foreground of foregrounds) {
       expect(
