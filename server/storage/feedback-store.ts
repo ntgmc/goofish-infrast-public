@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import type { FeedbackRequest, Feedback, FeedbackPage, AdminFeedback, AdminFeedbackPage, FeedbackDetail, FeedbackEntry, FeedbackReply, AdminFeedbackUpdate, FeedbackStatus, AdminFeedbackFilters, FeedbackOperation, OptimizationFailureFeedbackState } from '../../src/lib/feedback-contracts'
 import { feedbackCopy as text } from '../../src/copy/zh-CN/feedback'
-import { buildAdminPagination } from '../handlers/admin-pagination'
+import { buildAdminPagination } from '../admin-pagination'
 import { recordAdminOperationAuditInTransaction, type AdminOperationAuditInput } from './admin-operation-audit-store'
 import { upsertFeedbackNotificationInTransaction } from './notification-store'
 import { ensureDatabaseSchema } from './schema'

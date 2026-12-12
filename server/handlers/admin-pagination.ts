@@ -1,12 +1,7 @@
 const ADMIN_PAGE_SIZES = [25, 50, 100] as const
 const MAX_ADMIN_PAGE = 1_000_000
 
-export interface AdminPagination {
-  page: number
-  page_size: number
-  total: number
-  total_pages: number
-}
+export { buildAdminPagination, type AdminPagination } from '../admin-pagination'
 
 export interface AdminPageRequest {
   page: number
@@ -43,16 +38,6 @@ export function parseAdminProfilePageRequest(url: URL): AdminProfilePageRequest 
     throw new AdminPaginationError('profile_page_size 必须是 25、50 或 100。')
   }
   return { page, pageSize }
-}
-
-export function buildAdminPagination(page: number, pageSize: number, total: number): AdminPagination {
-  const totalPages = total === 0 ? 0 : Math.ceil(total / pageSize)
-  return {
-    page: totalPages === 0 ? 1 : Math.min(page, totalPages),
-    page_size: pageSize,
-    total,
-    total_pages: totalPages,
-  }
 }
 
 function parseInteger(value: string, field: string): number {
