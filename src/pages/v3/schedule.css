@@ -2,9 +2,6 @@
   .v2-overview-heading { margin-bottom: var(--space-sm); }
   .v2-overview-title .v2-ready-tag { background: transparent; color: var(--v2-secondary); border-color: var(--v2-line); }
   .v2-metrics {
-    --v2-muted: var(--color-v2-muted);
-    --v2-secondary: var(--color-v2-secondary);
-    --v2-accent: var(--color-v2-accent);
     --color-v2-accent-hover: var(--color-v2-accent);
     background: transparent;
     color: var(--v2-ink);
@@ -13,7 +10,6 @@
     box-shadow: none;
     padding-block: var(--space-2xs);
   }
-  .v2-metric + .v2-metric { border-color: var(--v2-line); }
   .v2-metric-value { font-weight: 650; letter-spacing: -.035em; }
   .v2-metric-value small { letter-spacing: normal; color: var(--v2-muted); }
   .v2-metric-icon { width: 1.65rem; height: 1.65rem; }
@@ -47,9 +43,6 @@
   .v2-board-controls .v2-board-search { border-color: var(--color-v2-control); }
   .v2-room-group-title { margin-bottom: var(--space-2xs); font-size: var(--text-sm); letter-spacing: .02em; }
   .v2-room-group-title span { color: var(--v2-secondary); }
-  .v2-room-trading { --room-color: var(--color-v2-trading); --room-tint: var(--color-v2-trading-soft); }
-  .v2-room-manufacture { --room-color: var(--color-v2-manufacturing); --room-tint: var(--color-v2-manufacturing-soft); }
-  .v2-room-power { --room-color: var(--color-v2-power); --room-tint: var(--color-v2-power-soft); }
   .v2-room-group-title { padding-bottom: 0; }
   .v3-duty-sheet { display: grid; grid-template-columns: minmax(0,1fr); background: var(--v2-paper); }
   .v3-duty-sheet .v2-room-card {

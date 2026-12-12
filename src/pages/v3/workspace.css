@@ -1,14 +1,6 @@
 /* Keep the version on the document so detached menus and dialogs follow it too. */
 :root[data-ui-version="3"] {
-  .v2-sidebar {
-    --color-v2-rail: var(--v2-paper);
-    --color-v2-rail-ink: var(--v2-ink);
-    --color-v2-rail-muted: var(--v2-secondary);
-    --color-v2-rail-accent: var(--v2-accent);
-    --color-v2-rail-hover: var(--color-v2-inset);
-    --color-v2-rail-line: var(--v2-line);
-    padding-inline: var(--space-sm);
-  }
+  .v2-sidebar { padding-inline: var(--space-sm); }
   .v2-brand-mark { width: 40px; height: 40px; }
   .v2-nav-scroll { padding-block: var(--space-xs); }
   .v3-nav-search { width: 100%; min-width: 0; min-height: 44px; padding: 0 var(--space-xs); border: 1px solid var(--v2-line); border-radius: var(--radius-v2-control); background: var(--v2-paper); color: var(--v2-ink); font-size: var(--text-sm); }
@@ -23,7 +15,6 @@
   .v2-nav-active > svg:first-child { color: var(--v3-marker); }
   .v2-config-shortcuts { border-block: 1px solid var(--v2-line); padding-block: var(--space-3xs); }
   .v2-config-shortcut small { color: var(--v2-secondary); background: var(--color-v2-inset); }
-  .v2-nav-extra { background: var(--v2-paper); border: 1px solid var(--v2-line); box-shadow: 0 8px 24px var(--menu-shadow); }
   .v2-topbar { background: var(--v2-bg); border-color: transparent; }
   .v2-topbar .v2-profile-button { background: var(--v2-paper); border: 1px solid var(--v2-line); border-radius: var(--radius-v2-control); }
   .v2-button, .tool-primary-action, .tool-secondary-action { border-radius: var(--radius-v2-control); }

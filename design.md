@@ -9,7 +9,7 @@ live in [V2 workspace](docs/v2-workspace.md).
 
 - Genre: modern-minimal. Applications use a Workbench layout; documents use a
   Long Document layout. Keep the existing navigation and route ownership.
-- V2.5 uses mist paper, slate text and copper accents. V3 uses warm white or
+- V2.5 uses pale gray or midnight surfaces, slate text and indigo accents. V3 uses warm white or
   charcoal surfaces, ink actions, copper position markers and teal links.
   Facility gradients distinguish trading, manufacturing and power.
   [V3 tokens](src/pages/v3/tokens.css) override `--color-v2-*` on the document
@@ -60,7 +60,8 @@ Admin operation safeguards are defined in [admin operations](docs/admin-operatio
 - Use a fixed compact heading, a bounded scrolling body and separate actions.
   Keep close controls visible, including image previews and nested dialogs.
   When content fits, avoid reserved scrollbar gutters or asymmetric padding.
-- V3 operator drawers align training and facility skills in a searchable roster.
+- Keep the active profile, binding and import actions together in a compact header.
+  V3 operator drawers align training and facility skills in a searchable roster.
   Keep each operator together on small screens. V2.5 retains compact cards.
   Virtualize whole rows, retaining focused and adjacent rows; reduce columns
   when text is enlarged. The full card is one keyboard-accessible trigger.
