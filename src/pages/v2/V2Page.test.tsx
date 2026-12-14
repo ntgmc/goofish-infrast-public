@@ -839,8 +839,9 @@ describe('V2 results-first workspace', () => {
     expect(workflow.commands.handleGenerate).not.toHaveBeenCalled()
   })
 
-  it('keeps restored task progress and cancellation available while the first result is pending', async () => {
+  it.each([true, false])('keeps restored progress and cancellation without sample preparation (prior result: %s)', async (hasLatest) => {
     const workflow = connect()
+    if (!hasLatest) workflow.queries.latestWorkspaceResult = null as unknown as typeof summary
     workflow.state.historyItem = null as unknown as typeof workflow.state.historyItem
     workflow.state.loading = true
     workflow.state.progress = { mode: 'generate', startedAt: Date.now(), jobId: 'running-job', estimatePhase: 'running' }
@@ -848,7 +849,8 @@ describe('V2 results-first workspace', () => {
     const cancel = vi.fn(async () => undefined)
     mocks.tasks.mockReturnValue({ jobs: [job], cancel, busyJobId: null, error: null, notice: null })
     mount()
-    expect(screen.getByText(copy.v2.loading)).toBeInTheDocument()
+    expect(screen.getByText(hasLatest ? copy.v2.loading : copy.v2.generationProgress)).toBeInTheDocument()
+    expect(screen.queryByText(copy.v2.dataPending)).not.toBeInTheDocument()
     expect(screen.queryByText(copy.v2.sampleSource)).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: copy.v2.stopSchedule }))
     expect(cancel).toHaveBeenCalledWith(job)
@@ -1981,7 +1983,7 @@ describe('V2 results-first workspace', () => {
     expect(session.persistWorkspacePatch).not.toHaveBeenCalled()
     expect(workflow.commands.handleGenerate).not.toHaveBeenCalled()
     await dismissDrawer(user)
-    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    expect(screen.queryByText(copy.v2.configChanged)).not.toBeInTheDocument()
   })
 
   it('imports personal operators through workspace validation without triggering calculation and clears obsolete elite overrides', async () => {
@@ -2004,7 +2006,7 @@ describe('V2 results-first workspace', () => {
     expect(vi.mocked(session.flushConfigSave).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(session.persistWorkspacePatch).mock.invocationCallOrder[0])
     expect(workflow.commands.handleGenerate).not.toHaveBeenCalled()
     await dismissDrawer(user)
-    expect(screen.getByRole('status')).toHaveTextContent(copy.v2.configChanged)
+    expect(screen.getByText(copy.v2.configChanged).closest('[role="status"]')).toBeVisible()
   })
 
   it('keeps personal operator data and the result unchanged when import is rejected by risk control', async () => {
@@ -2026,7 +2028,7 @@ describe('V2 results-first workspace', () => {
     expect(cards.getByText(copy.v2.elite(2))).toBeInTheDocument()
     expect(workflow.commands.handleGenerate).not.toHaveBeenCalled()
     await dismissDrawer(user)
-    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    expect(screen.queryByText(copy.v2.configChanged)).not.toBeInTheDocument()
     expect(within(screen.getByRole('region', { name: copy.v2.lmd })).getByText('53,595')).toBeInTheDocument()
   })
 

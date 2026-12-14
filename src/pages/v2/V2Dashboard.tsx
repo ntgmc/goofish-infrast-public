@@ -264,7 +264,11 @@ export default function V2Dashboard(props: DashboardProps) {
           <V2PageTransition motionKey={section} className="v2-page-transition">{(displayedSection) => <>
           <WorkspaceSections section={displayedSection} session={guardedSession} workflow={workflow} generationProgress={generationProgress} onAccountAdded={accountAdded} onToolDirtyChange={setToolDirty} onOpenProfile={(profile) => openProfile(profile, section === 'skland' ? 'skland' : section === 'manual-tool' ? 'manual-tool' : 'overview')} onUpgradeProfile={(profile) => openProfile(profile, 'add-account')} onNavigate={navigateSection} onConfig={() => openPanel('config')} onOperators={() => openPanel('operators')} generationDisabledReason={generationDisabledReason}
             firstSchedule={firstSchedule} configConfirmed={configConfirmed} />
-          {overviewOpened && <div hidden={displayedSection !== 'overview'}>
+          {overviewOpened && sample && workflow?.state.loading && generationProgress ? <div hidden={displayedSection !== 'overview'}>
+            <div className="v2-page-title"><h1>{text.generationProgress}</h1></div>
+            {error && <p className="v2-feedback v2-feedback-error" role="alert">{error}</p>}
+            {generationProgress}
+          </div> : overviewOpened && <div hidden={displayedSection !== 'overview'}>
             <div className="v2-page-title v2-overview-heading">
               <div className="v2-overview-title"><h1>{sample ? text.exampleSchedule : text.title}</h1><span className="v2-ready-tag">{sample ? text.sampleSource : SCHEDULE_MODE_LABELS[normalizeScheduleMode(props.result?.schedule_mode)]}</span>
                 {!sample && <span className="sr-only">{text.ownSource}</span>}

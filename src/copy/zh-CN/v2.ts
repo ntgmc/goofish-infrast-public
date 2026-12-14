@@ -206,6 +206,7 @@ export const v2Copy = {
     opening: '正在切换档案…',
     open: '进入排班总览',
   },
+  generationProgress: '排班进度',
   generationPage: {
     viewCurrent: '查看当前排班',
     serviceUnavailable: (time: string) => `计算服务暂不可用。提交后若已受理，任务会排队等待服务恢复，无需重复提交。状态更新于 ${time}（北京时间）。`,

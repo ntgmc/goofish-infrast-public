@@ -305,7 +305,7 @@ export default function ConfigEditor({
   })
 
   const imported = importFeedback?.kind === 'imported' ? importFeedback : null
-  const importError = sklandAuthorizationMessage ?? (importFeedback?.kind === 'error' ? importFeedback.message : null)
+  const importError = importFeedback?.kind === 'error' ? importFeedback.message : null
   const previousDataTime = imported?.previousDataTime
   const ImportIcon = previousDataTime ? ServiceOverloadedIcon : imported ? SuccessIcon : ErrorIcon
   const importTitle = importError ? copy.skland.configReview.failed : previousDataTime ? copy.skland.configReview.previousTitle : copy.skland.configReview.success
@@ -345,7 +345,7 @@ export default function ConfigEditor({
         <p id={importMessageId} className={guideSklandImport && (importFeedback || sklandAuthorizationMessage) ? 'sr-only' : 'config-help config-skland-help'}>{guideSklandImport ? copy.skland.configReview.importHelp : copy.skland.importConfigHelp}</p>
         {guideSklandImport && <div className={importFeedback || sklandAuthorizationMessage ? 'config-skland-feedback' : 'sr-only'} data-kind={importError ? 'error' : imported?.previousDataTime ? 'previous' : imported ? 'success' : undefined}>
           <div role="status" aria-atomic="true" className="config-skland-message">
-            {(imported || importError) && <><ImportIcon size={18} aria-hidden="true" /><div>
+            {sklandAuthorizationMessage ? <p>{sklandAuthorizationMessage}</p> : (imported || importError) && <><ImportIcon size={18} aria-hidden="true" /><div>
               <strong>{importTitle}</strong>
               {importDetail && <p>{importDetail}</p>}
             </div></>}
@@ -353,7 +353,8 @@ export default function ConfigEditor({
           {imported && <button type="button" className="tool-secondary-action" onClick={showExecution}>{copy.skland.configReview.reviewExecution}<ArrowRight size={16} aria-hidden="true" /></button>}
         </div>}
       </div>}
-      {!guideSklandImport && (importError || imported) && <p role="status" className="tool-alert mt-3">{importError ?? (imported?.previousDataTime ? copy.skland.configWarning(imported.previousDataTime) : copy.skland.importConfigSuccess)}</p>}
+      {!guideSklandImport && sklandAuthorizationMessage && <p role="status" className="config-help">{sklandAuthorizationMessage}</p>}
+      {!guideSklandImport && !sklandAuthorizationMessage && (importError || imported) && <p role="status" className="tool-alert mt-3">{importError ?? (imported?.previousDataTime ? copy.skland.configWarning(imported.previousDataTime) : copy.skland.importConfigSuccess)}</p>}
       <fieldset disabled={readOnly || importing} aria-busy={importing} className="config-editor-fields" aria-label={copy.common.components_ConfigEditor_021}>
         <Tabs.Content value="common" forceMount hidden={activeSection !== 'common'} className="config-task-panel config-task-panel--common">
           <h3 className="sr-only">{text.commonTitle}</h3>
