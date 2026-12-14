@@ -102,10 +102,10 @@ export default function ProductionSummary({ result, prepared, sample, userId, pr
         </button>
       </Metric>
       {isOrundum ? <Metric label={text.shortTermPulls} value={daily ? orundum * 30 / 600 : null} format={fixedOne} unit={text.pullsPer30Days}
-        icon={<img src="/assets/products/TKT_GACHA.png" alt="" width={24} height={24} decoding="async" />}
+        icon={<img src="/assets/products/TKT_GACHA.webp" alt="" width={24} height={24} decoding="async" />}
         hint={text.shortTermPullsHint(formatAmount(orundum), burstNote || (economy ? text.orundumOutputSustainable : text.orundumDurationUnavailable))} />
         : <Metric label={text.sanity} value={daily ? prepared.productionSanity.value : null} format={fixedTwo} unit={text.sanityUnit}
-          icon={<img src="/assets/products/AP_GAMEPLAY.png" alt="" width={24} height={24} decoding="async" />}
+          icon={<img src="/assets/products/AP_GAMEPLAY.webp" alt="" width={24} height={24} decoding="async" />}
           change={showChanges ? changes[3]?.compact : undefined} />}
     </StaggeredReveal>
     <div className="v2-metrics-meta">

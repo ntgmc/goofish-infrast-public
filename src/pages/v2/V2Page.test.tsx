@@ -2070,7 +2070,7 @@ describe('V2 results-first workspace', () => {
     const user = userEvent.setup()
     const page = mount()
     expect(screen.getByRole('region', { name: copy.v2.orundum })).toHaveTextContent(`103.5${copy.v2.daily}`)
-    expect(screen.getByRole('region', { name: copy.v2.orundum }).querySelector('img')).toHaveAttribute('src', '/assets/products/DIAMOND_SHD.png')
+    expect(screen.getByRole('region', { name: copy.v2.orundum }).querySelector('img')).toHaveAttribute('src', '/assets/products/DIAMOND_SHD.webp')
     expect(screen.queryByRole('region', { name: copy.v2.exp })).not.toBeInTheDocument()
     expect(document.querySelectorAll('.v2-metrics section')[3]).toBe(screen.getByRole('region', { name: copy.v2.shortTermPulls }))
     expect(screen.getByRole('region', { name: copy.v2.shortTermPulls })).toHaveTextContent(`5.2${copy.v2.pullsPer30Days}`)
