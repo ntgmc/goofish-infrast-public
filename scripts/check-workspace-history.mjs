@@ -800,7 +800,9 @@ async function call(handler, path, body = {}, init = {}) {
     : path
   const requestBody = path === '/api/optimize'
     ? toOptimizationRequest(body)
-    : body
+    : path === '/api/user/workspace' && 'config' in body
+      ? { expected_config: store.workspaces.get(body.profile_id)?.config ?? null, ...body }
+      : body
   const method = init.method ?? 'POST'
   const requestInit = {
     method,

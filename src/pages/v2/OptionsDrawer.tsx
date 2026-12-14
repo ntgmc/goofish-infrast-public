@@ -93,7 +93,7 @@ export default function OptionsDrawer({ panel, onClose, onOpenProfile, onNavigat
           {isConfig && <div className="v2-config-feedback">
             {modern && validation.ok && <span className="v3-layout-counts">{text.configEditor.roomSummary(config.trading_stations_count, config.manufacturing_stations_count, config.layout.split('-')[2])}</span>}
             {!validation.ok ? <p id="v2-config-validation" role="status" className="tool-alert tool-alert--warning">{validation.message}</p>
-              : error && session.configSyncStatus !== 'failed' ? <p role="alert" className="v2-feedback v2-feedback-error">{error}</p>
+              : error && session.configSyncStatus !== 'failed' && session.configSyncStatus !== 'conflict' ? <p role="alert" className="v2-feedback v2-feedback-error">{error}</p>
                 : <ConfigSaveStatus status={session.configSyncStatus} onRetry={session.retryConfigSave} sample={exampleData} compact />}
           </div>}
         </div>

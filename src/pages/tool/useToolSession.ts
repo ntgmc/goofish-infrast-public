@@ -11,7 +11,7 @@ import type {
   UserWorkspace,
   WorkspaceSavedConfigAction,
 } from '../../lib/types'
-import { apiJson, apiVoid } from '../../lib/api-client'
+import { apiJson, apiVoid, getApiErrorCode } from '../../lib/api-client'
 import { normalizeConfig, validateScheduleConfig } from '../../lib/config'
 import { createAccountLicense, isSchedulableProfile } from './tool-utils'
 import { usePublicAnnouncementsQuery } from '../../lib/announcement-query'
@@ -30,7 +30,8 @@ export type WorkspacePatch = {
   elite_overrides?: Record<string, number>
   saved_config_action?: WorkspaceSavedConfigAction
 }
-export type ConfigSyncStatus = 'idle' | 'pending' | 'saving' | 'failed'
+export type ConfigSyncStatus = 'idle' | 'pending' | 'saving' | 'failed' | 'conflict'
+type ConfigDraft = { config: LicenseConfig; base: LicenseConfig | null }
 export type AuthStatus = 'loading' | 'authenticated' | 'anonymous' | 'error'
 
 const CONFIG_SAVE_DEBOUNCE_MS = 600
@@ -49,7 +50,9 @@ export function useToolSession(requestedProfileId?: string | null, rememberLastP
   const visibleWorkspace = useMemo(() => access ? projectFeatureWorkspace(workspace, access) : workspace, [workspace, access])
   const [license, setLicense] = useState<LicenseFile | null>(null)
   const [eliteOverrides, setEliteOverridesState] = useState<Record<string, number>>({})
-  const [configOverride, setConfigOverrideState] = useTaskDraft<LicenseConfig | null>(`workspace:${user?.id ?? 'guest'}:${activeProfile?.id ?? 'none'}:config`, null)
+  const [draft, setConfigOverrideState] = useTaskDraft<ConfigDraft | null>(`workspace:${user?.id ?? 'guest'}:${activeProfile?.id ?? 'none'}:config`, null)
+  const configOverride = draft?.config ?? null
+  const savedConfig = useRef<LicenseConfig | null>(null)
   const announcements = usePublicAnnouncementsQuery(loadAnnouncementPopups)
   const banner: Announcement | null = loadAnnouncementPopups ? announcements.data?.banner ?? null : null
   const popups: Announcement[] = loadAnnouncementPopups ? announcements.data?.popups ?? [] : []
@@ -72,7 +75,7 @@ export function useToolSession(requestedProfileId?: string | null, rememberLastP
   const configGenerationRef = useRef(0)
   const configSaveTimerRef = useRef<number | null>(null)
   const configSaveInFlightRef = useRef<Promise<void> | null>(null)
-  const pendingConfigRef = useRef<{ profileId: string; generation: number; config: LicenseConfig } | null>(null)
+  const pendingConfigRef = useRef<(ConfigDraft & { profileId: string; generation: number }) | null>(null)
 
   activeProfileRef.current = activeProfile
   licenseRef.current = license
@@ -108,6 +111,7 @@ export function useToolSession(requestedProfileId?: string | null, rememberLastP
     setProfiles(nextProfiles)
     setActiveProfile(nextProfile)
     activeProfileRef.current = nextProfile
+    savedConfig.current = nextWorkspace?.config ?? null
     setWorkspace(nextWorkspace)
     setAnnouncementUnreadCount(payload?.announcement_unread_count ?? 0)
     setEliteOverridesState(nextWorkspace?.elite_overrides ?? {})
@@ -260,10 +264,11 @@ export function useToolSession(requestedProfileId?: string | null, rememberLastP
   const persistWorkspacePatch = useCallback((patch: WorkspacePatch) => {
     const targetProfile = activeProfileRef.current
     if (!targetProfile) return Promise.reject(new Error(copy.common.pages_tool_useToolSession_004))
+    const expected = 'config' in patch ? { expected_config: savedConfig.current } : {}
     const runPatch = async () => {
       const data = await apiJson<AuthSuccessResponse>('/api/user/workspace', {
         method: 'PATCH',
-        json: { ...patch, profile_id: targetProfile.id },
+        json: { ...patch, ...expected, profile_id: targetProfile.id },
         fallbackMessage: copy.common.pages_tool_useToolSession_005,
       })
       if (activeProfileRef.current?.id === targetProfile.id) {
@@ -285,7 +290,7 @@ export function useToolSession(requestedProfileId?: string | null, rememberLastP
       try {
         const save = () => apiJson<AuthSuccessResponse>('/api/user/workspace', {
           method: 'PATCH',
-          json: { config: pending.config, profile_id: pending.profileId },
+          json: { config: pending.config, expected_config: pending.base, profile_id: pending.profileId },
           fallbackMessage: copy.common.pages_tool_useToolSession_006,
         })
         const request = workspacePatchQueueRef.current.then(save, save)
@@ -298,13 +303,17 @@ export function useToolSession(requestedProfileId?: string | null, rememberLastP
           pendingConfigRef.current = null
           setConfigOverrideState(null)
           setConfigSyncStatus('idle')
+        } else if (latest?.profileId === pending.profileId) {
+          // A newer local edit was based on the submitted draft, before any remote merge.
+          latest.base = pending.config
+          setConfigOverrideState({ config: latest.config, base: latest.base })
         }
       } catch (error) {
         const latest = pendingConfigRef.current
         if (latest?.profileId === pending.profileId && latest.generation === pending.generation) {
-          setConfigSyncStatus('failed')
+          setConfigSyncStatus(getApiErrorCode(error) === 'config_conflict' ? 'conflict' : 'failed')
         }
-        console.error(error)
+        if (getApiErrorCode(error) !== 'config_conflict') console.error(error)
       } finally {
         configSaveInFlightRef.current = null
         const latest = pendingConfigRef.current
@@ -320,6 +329,7 @@ export function useToolSession(requestedProfileId?: string | null, rememberLastP
   const applyWorkspaceSnapshot = useCallback((profileId: string, nextWorkspace: UserWorkspace) => {
     const profile = activeProfileRef.current
     if (!profile || profile.id !== profileId) return
+    savedConfig.current = nextWorkspace.config
     setWorkspace(nextWorkspace)
     setEliteOverridesState(nextWorkspace.elite_overrides ?? {})
     setLicense(nextWorkspace.operators && nextWorkspace.config
@@ -328,12 +338,13 @@ export function useToolSession(requestedProfileId?: string | null, rememberLastP
   }, [])
 
   const setConfigOverride = useCallback((next: LicenseConfig | null) => {
-    setConfigOverrideState(next)
     const profile = activeProfileRef.current
+    const base = pendingConfigRef.current ? pendingConfigRef.current.base : savedConfig.current
+    setConfigOverrideState(next && { config: next, base })
     const nextConfig = next ?? licenseRef.current?.config ?? null
     if (!profile || !nextConfig) return
     const generation = ++configGenerationRef.current
-    pendingConfigRef.current = { profileId: profile.id, generation, config: nextConfig }
+    pendingConfigRef.current = { profileId: profile.id, generation, config: nextConfig, base }
     setConfigSyncStatus('pending')
     if (configSaveTimerRef.current !== null) window.clearTimeout(configSaveTimerRef.current)
     configSaveTimerRef.current = window.setTimeout(() => {
@@ -352,20 +363,28 @@ export function useToolSession(requestedProfileId?: string | null, rememberLastP
   }, [runPendingConfigSave])
 
   useEffect(() => {
-    if (authStatus !== 'authenticated' || !activeProfile || !configOverride || pendingConfigRef.current) return
+    if (authStatus !== 'authenticated' || !activeProfile || !draft || pendingConfigRef.current) return
     if (canonicalJson(configOverride) === canonicalJson(workspace?.config)) {
       setConfigOverrideState(null)
       return
     }
-    pendingConfigRef.current = { profileId: activeProfile.id, generation: ++configGenerationRef.current, config: configOverride }
+    pendingConfigRef.current = { profileId: activeProfile.id, generation: ++configGenerationRef.current, ...draft }
     setConfigSyncStatus('failed')
-  }, [authStatus, activeProfile, configOverride, workspace?.config, setConfigOverrideState])
+  }, [authStatus, activeProfile, configOverride, draft, workspace?.config, setConfigOverrideState])
 
   const retryConfigSave = useCallback(() => {
-    if (!pendingConfigRef.current) return
+    const pending = pendingConfigRef.current
+    if (!pending) return
+    if (configSyncStatus === 'conflict') {
+      if (!window.confirm(copy.workspace.config_discard_conflict)) return
+      void apiJson<AuthSuccessResponse>(`/api/user/workspace?profile_id=${encodeURIComponent(pending.profileId)}`).then(data => {
+        if (pendingConfigRef.current === pending && data.active_profile?.id === pending.profileId) applyAuthPayloadInternal(data)
+      }).catch(() => { if (pendingConfigRef.current === pending) setWorkspaceLoadError(copy.common.pages_tool_useToolSession_003) })
+      return
+    }
     setConfigSyncStatus('pending')
     void flushConfigSave()
-  }, [flushConfigSave])
+  }, [configSyncStatus, applyAuthPayloadInternal, flushConfigSave])
 
   const handleLogout = useCallback(async () => {
     if (!await flushConfigSave()) return

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
 import { isProfileExpired } from '../../src/lib/product-catalog'
 import type { LicenseOperator, PermissionMode } from '../../src/lib/types'
 import { WORKSPACE_RESULT_HISTORY_LIMIT, WORKSPACE_SAVED_CONFIG_LIMIT } from '../../shared/workspace-limits'
@@ -97,20 +98,17 @@ export default async (req: Request): Promise<Response> => {
       }
     }
 
-    let configValue: UserWorkspaceRecord['config'] | undefined
-    if ('config' in body) {
-      if (body.config === null) {
-        configValue = null
-      } else {
-        const configCheck = validateConfig(body.config)
-        if (!configCheck.ok) return jsonResponse({ error: configCheck.message }, 400)
-        const permissionCheck = isRestrictedPreview
-          ? resolveFreePreviewConfig(configCheck.config)
-          : resolveConfigForPermission(effectivePermission, configCheck.config)
-        if (!permissionCheck.ok) return jsonResponse({ error: permissionCheck.message }, 403)
-        configValue = permissionCheck.config
-      }
+    const checkedConfig = (value: unknown) => {
+      if (value === null) return null
+      const checked = validateConfig(value)
+      if (!checked.ok) throw new WorkspaceMutationError(checked.message, 400)
+      const permitted = isRestrictedPreview
+        ? resolveFreePreviewConfig(checked.config)
+        : resolveConfigForPermission(effectivePermission, checked.config)
+      if (!permitted.ok) throw new WorkspaceMutationError(permitted.message, 403)
+      return permitted.config
     }
+    const configValue = 'config' in body ? checkedConfig(body.config) : undefined
 
     let acceptedOperatorFingerprint: Parameters<typeof recordOperatorFingerprint> | null = null
     if (operatorsValue) {
@@ -146,7 +144,25 @@ export default async (req: Request): Promise<Response> => {
     const mutateWorkspace = (currentWorkspace: UserWorkspaceRecord | null) => {
       const workspace: UserWorkspaceRecord = { ...(currentWorkspace ?? emptyWorkspace(profile.id)) }
       if ('operators' in body) workspace.operators = operatorsValue ?? null
-      if ('config' in body) workspace.config = configValue ?? null
+      if (configValue !== undefined) {
+        const current = workspace.config
+        const base = body.expected_config ?? null
+        if (isDeepStrictEqual(current, base) || isDeepStrictEqual(current, configValue)) {
+          workspace.config = configValue
+        } else {
+          if (!current || !base || !configValue) throw new ConfigConflict()
+          // Merge only independent top-level edits. Arrays and nested settings stay atomic.
+          const merged = { ...current }
+          for (const key of new Set([...Object.keys(base), ...Object.keys(configValue)])) {
+            const field = key as keyof typeof configValue
+            if (isDeepStrictEqual(base[field], configValue[field])) continue
+            if (!isDeepStrictEqual(current[field], base[field]) && !isDeepStrictEqual(current[field], configValue[field])) throw new ConfigConflict()
+            if (Object.hasOwn(configValue, field)) Object.assign(merged, { [field]: configValue[field] })
+            else delete merged[field]
+          }
+          workspace.config = checkedConfig(merged)
+        }
+      }
       if ('elite_overrides' in body && body.elite_overrides) {
         const operators = 'operators' in body ? operatorsValue ?? null : workspace.operators
         workspace.elite_overrides = validateEliteOverridesForOperators(body.elite_overrides, operators)
@@ -173,6 +189,7 @@ export default async (req: Request): Promise<Response> => {
     if (error instanceof Error && 'code' in error && error.code === 'profile_merged') {
       return jsonResponse({ error: error.message, code: error.code }, 409)
     }
+    if (error instanceof ConfigConflict) return jsonResponse({ code: 'config_conflict', error: '配置已在别处修改，请核对后再保存。' }, 409)
     if (error instanceof WorkspaceMutationError) {
       return jsonResponse({ error: error.message }, error.status)
     }
@@ -185,6 +202,8 @@ function getWorkspaceCapacityLimits(profileId: string): Promise<{ plan: number; 
   if (hasDatabaseUrl()) return getProfileCapacityLimits(profileId)
   return Promise.resolve({ plan: WORKSPACE_SAVED_CONFIG_LIMIT, history: WORKSPACE_RESULT_HISTORY_LIMIT, archive: 0 })
 }
+
+class ConfigConflict extends Error {}
 
 class WorkspaceMutationError extends Error {
   constructor(message: string, readonly status: number) {

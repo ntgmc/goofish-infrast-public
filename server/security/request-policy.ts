@@ -509,6 +509,7 @@ export const requestSchemas = {
     profile_id: shortString(128),
     operators: licenseOperatorsSchema.nullable().optional(),
     config: licenseConfigSchema.nullable().optional(),
+    expected_config: licenseConfigSchema.nullable().optional(),
     elite_overrides: eliteOverridesSchema.optional(),
     saved_config_action: workspaceSavedConfigActionSchema.optional(),
   }).refine((body) => (

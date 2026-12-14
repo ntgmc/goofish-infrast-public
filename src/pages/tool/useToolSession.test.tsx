@@ -323,6 +323,30 @@ describe('useToolSession config synchronization', () => {
     expect(result.current.workspace?.config?.desc).toBe('restored')
   })
 
+  it('preserves a stale draft on conflict until the user confirms loading the saved version', async () => {
+    const remote = { ...baseConfig, desc: 'remote' }
+    const local = { ...baseConfig, desc: 'local' }
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).startsWith('/api/auth/me')) return jsonResponse(authPayload(baseConfig))
+      if (init?.method === 'PATCH') {
+        expect(JSON.parse(String(init.body))).toMatchObject({ expected_config: baseConfig, config: local })
+        return Response.json({ code: 'config_conflict', error: 'conflict' }, { status: 409 })
+      }
+      return jsonResponse(authPayload(remote))
+    }))
+    const { result } = renderHook(() => useToolSession(null, false, false))
+    await waitFor(() => expect(result.current.authStatus).toBe('authenticated'))
+    act(() => result.current.setConfigOverride(local))
+    await act(async () => { expect(await result.current.flushConfigSave()).toBe(false) })
+    expect(result.current.configSyncStatus).toBe('conflict')
+    vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
+    act(() => result.current.retryConfigSave())
+    expect(result.current.configOverride).toEqual(local)
+    act(() => result.current.retryConfigSave())
+    await waitFor(() => expect(result.current.configOverride).toBeNull())
+    expect(result.current.workspace?.config).toEqual(remote)
+  })
+
   it('debounces edits and sends only the latest config snapshot', async () => {
     const workspaceRequests: LicenseConfig[] = []
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
