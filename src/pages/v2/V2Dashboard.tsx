@@ -29,7 +29,8 @@ import { reportPageVisit } from '../../lib/usage-tracking'
 
 const text = copy.v2
 const AnnouncementBanner = lazy(() => import('../../components/AnnouncementBanner'))
-const V2Overview = lazy(() => import('./V2Overview'))
+export const loadOverview = () => import('./V2Overview')
+const V2Overview = lazy(loadOverview)
 
 type DashboardProps = {
   session: V2Session

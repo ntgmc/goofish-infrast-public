@@ -15,7 +15,8 @@ import './v2.css'
 import './workspace-pages.css'
 
 const ConnectedDashboard = lazy(() => import('./V2ConnectedDashboard'))
-const GuestDashboard = lazy(() => import('./V2GuestDashboard'))
+const loadGuestDashboard = () => import('./V2GuestDashboard')
+const GuestDashboard = lazy(loadGuestDashboard)
 
 export default function V2Page() {
   const [params] = useSearchParams()
@@ -24,6 +25,11 @@ export default function V2Page() {
   const publicPage = V2_PUBLIC_SECTIONS.includes(section)
   const session = useToolSession(params.get('profile_id'), true, section !== 'announcements')
   const features = useSiteFeatures()
+  useEffect(() => {
+    if (section !== 'overview' || features.userId !== null || session.authStatus !== 'loading') return
+    // Warm the sample first so detail requests cannot queue ahead of it. React.lazy handles load errors on render.
+    void loadGuestDashboard().then(({ loadOverview }) => loadOverview()).catch(() => undefined)
+  }, [section, features.userId, session.authStatus])
   useEffect(() => {
     const root = document.documentElement
     const visibility = () => root.toggleAttribute('data-v2-hidden', document.hidden)

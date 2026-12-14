@@ -8,6 +8,8 @@ import type { V2Session } from './OptionsDrawer'
 import { SAMPLE_CONFIG, SAMPLE_OPERATORS } from './sample-result'
 import { useTaskDraft } from '../../lib/task-drafts'
 
+export { loadOverview } from './V2Dashboard'
+
 export default function GuestDashboard({ session }: { session: V2Session }) {
   const [config, setConfig] = useTaskDraft<LicenseConfig>('guest:config', () => normalizeConfig(SAMPLE_CONFIG))
   const [operators, setOperators] = useTaskDraft('guest:operators', SAMPLE_OPERATORS)
