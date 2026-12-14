@@ -13,6 +13,11 @@ export function createOperationsOverview(successfulUsers = 42): OperationsOvervi
     cost: { estimated_cny: 100, per_success_cny: 1, recorded_hours: 720, expected_hours: 720, successful_generations: 100, prices_configured: true, through: `${to}T00:00:00Z` },
   }
   return {
+    submissions: {
+      since: `${to}T00:00:00+08:00`, until: new Date().toISOString(), partial: true,
+      accepted: 15, succeeded: 10, pending: 1, cancelled: 1, expired: 1, timed_out: 1, failed: 1,
+      recovered: 2, rejected: 3, execution_ms: 85000, elapsed_ms: 170000,
+    },
     metrics_version: 'business.v1', generated_at: new Date().toISOString(), timezone: 'Asia/Shanghai',
     current,
     previous: { ...structuredClone(current), from: shiftOperationsDate(from, -30), to: shiftOperationsDate(from, -1), successful_users: 32 },

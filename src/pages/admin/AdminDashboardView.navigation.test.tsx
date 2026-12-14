@@ -255,6 +255,8 @@ describe('admin page loading and navigation', () => {
     const router = mount()
     const user = userEvent.setup()
     await screen.findByRole('heading', { name: '有多少人真正用起来了？', level: 2 })
+    expect(screen.getByText('10 次，其中重试后成功 2 次')).toBeInTheDocument()
+    expect(screen.getByText(/另记录 3 次未受理/)).toBeInTheDocument()
     for (const [label, rate] of [['新人首次排班率', '60%'], ['7 日再次排班率', '40%'], ['MAA 文件获取率', '80%']]) {
       expect(within(screen.getByRole('region', { name: label })).getByText(rate)).toBeInTheDocument()
     }

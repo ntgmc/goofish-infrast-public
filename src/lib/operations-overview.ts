@@ -55,6 +55,12 @@ export interface OperationsOverview {
     recent_feedback: Array<{ at: string; status: 'completed' | 'pending'; reason: OperationsDeletionReason; detail: string }> | null
   }
   skland: { successful: number; failed: number; success_rate: number | null }
+  submissions?: {
+    since: string; until: string; partial: boolean
+    accepted: number; rejected: number; pending: number; succeeded: number; cancelled: number
+    expired: number; timed_out: number; failed: number; recovered: number
+    elapsed_ms: number; execution_ms: number
+  } | null
   tools?: OperationsToolsOverview
   coverage: {
     retained_from: string
@@ -102,6 +108,9 @@ export function operationsOverviewCsv(data: OperationsOverview): string {
   }
   for (const key of ['eligible', 'reused', 'pending', 'rate'] as const) {
     rows.push(['reuse', key, data.current.reuse[key], data.previous.reuse[key]])
+  }
+  for (const [key, value] of Object.entries(data.submissions ?? {})) {
+    rows.push(['submissions', key, '', value, null])
   }
   for (const key of ['eligible', 'exported', 'rate', 'complete'] as const) {
     rows.push(['maa', key, data.current.maa[key], data.previous.maa[key]])

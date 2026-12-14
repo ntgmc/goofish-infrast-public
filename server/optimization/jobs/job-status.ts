@@ -112,6 +112,12 @@ export async function submitOptimizationJob(req: Request): Promise<Response> {
       return jsonResponse({ error: error.message, code: error.code }, error.status);
     }
     if (error instanceof OptimizeJobAdmissionError) {
+      if (prepared.source === 'account_profile' || prepared.source === 'free_preview') {
+        await recordUsageEvent('schedule_rejected', { status: 'failure', source: prepared.source },
+          JSON.stringify([prepared.ownerKey, idempotencyKey, requestHash])).catch(() => {
+          console.warn('Schedule admission rejection was not recorded.')
+        })
+      }
       if (prepared.billing && (error.code === 'insufficient_balance'
         || error.code === 'commercial_queue_capacity_exceeded'
         || error.code === 'commercial_submission_rate_exceeded')) {

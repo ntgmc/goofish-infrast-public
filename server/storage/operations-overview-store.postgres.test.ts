@@ -51,6 +51,24 @@ beforeAll(async () => {
 afterAll(async () => { await closePool(); await container?.stop() })
 
 describe('business operations aggregates', () => {
+  it('counts accepted jobs once, includes unfinished waits and sums all execution attempts', async () => {
+    await query(`insert into optimize_jobs (id, owner_key, priority, source, payload_json, status, failure_kind, attempt_count, created_at, updated_at, finished_at)
+      select id, 'test', 0, 'account_profile', '{}', status, failure, attempts, $1::timestamptz - interval '10 seconds', $1,
+        case when status <> 'queued' then $1::timestamptz - interval '1 second' end
+      from (values ('a','succeeded',null,2),('b','cancelled',null,0),('c','queued',null,0),
+        ('d','failed','queue_expired',0),('e','failed','application_error',1),('f','dead_lettered','timed_out',1)) v(id,status,failure,attempts)`, [now])
+    await query(`insert into optimize_job_attempts(job_id, attempt_no, worker_id, lock_token, status, started_at, finished_at, heartbeat_at)
+      select 'a', n, 'w', n::text, case when n=1 then 'failed' else 'succeeded' end,
+        $1::timestamptz - n * interval '2 seconds', $1::timestamptz - n * interval '2 seconds' + interval '1 second', $1
+      from generate_series(1,2) n`, [now])
+    await event('admission', 'schedule_rejected', '2030-02-01T07:59:54Z')
+    expect((await getOperationsOverview('2030-01-01', '2030-02-01', now)).submissions).toMatchObject({
+      partial: true, accepted: 6, rejected: 1, pending: 1, recovered: 1, succeeded: 1, cancelled: 1,
+      expired: 1, timed_out: 1, failed: 1, execution_ms: 2000, elapsed_ms: 55000,
+    })
+    expect((await getOperationsOverview('2030-01-01', '2030-01-03', now)).submissions).toBeNull()
+  })
+
   it('aggregates page visitors and tool quality across users, outcomes and Shanghai boundaries', async () => {
     const store = createPostgresUsageEventStore()
     await store.set('tools-start', { id: 'tools-start', event: 'tool_metrics_started', visitor_id: null, created_at: '2030-01-19T00:00:00Z', date: '2030-01-19' })
@@ -76,7 +94,7 @@ describe('business operations aggregates', () => {
       anonymous_visitors: 0, attempts: 5, successful: 3, failed: 1, cancelled: 1, success_rate: 75, latency_samples: 2, p50_ms: 2_000, p95_ms: 2_900 })
     expect(data.tools?.previous.find((row) => row.tool === 'cultivation_projects')).toMatchObject({ users: 1, attempts: 1, p95_ms: 5_000 })
     expect(data.tools?.current.find((row) => row.tool === 'depot_value')).toMatchObject({ users: 0, anonymous_visitors: 1 })
-    expect(data.tools?.tracking_started_at).toBe('2030-01-19T00:00:00+00:00')
+    expect(Date.parse(data.tools?.tracking_started_at ?? '')).toBe(Date.parse('2030-01-19T00:00:00Z'))
     expect(JSON.stringify(data.tools)).not.toContain('browser-a')
     expect(JSON.stringify(data.tools)).not.toContain('user_id')
   })

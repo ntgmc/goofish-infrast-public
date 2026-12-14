@@ -1,10 +1,11 @@
 import type { OperationsOverview } from '../../src/lib/operations-overview'
 import { query } from './postgres'
+import { OPTIMIZE_JOB_HISTORY_RETENTION_MS } from '../optimize-job-config'
 import { USAGE_RETENTION_DAYS } from './usage-store'
 import { OPERATIONS_TOOLS_SQL } from './operations-tools-sql'
 
 export async function getOperationsOverview(from: string, to: string, now = new Date()): Promise<OperationsOverview> {
-  const result = await query<{ overview: OperationsOverview }>(OVERVIEW_SQL, [from, to, now.toISOString(), USAGE_RETENTION_DAYS])
+  const result = await query<{ overview: OperationsOverview }>(OVERVIEW_SQL, [from, to, now.toISOString(), USAGE_RETENTION_DAYS, OPTIMIZE_JOB_HISTORY_RETENTION_MS])
   if (!result.rows[0]) throw new Error('运营数据未返回，请重新刷新。')
   return result.rows[0].overview
 }
@@ -103,7 +104,36 @@ with bounds as (
   group by p.name, p.start_at, t.started_at
 )`
 
-const OVERVIEW_SQL = `${OPERATIONS_COHORT_SQL}, ${OPERATIONS_TOOLS_SQL}, cost as (
+const OVERVIEW_SQL = `${OPERATIONS_COHORT_SQL}, ${OPERATIONS_TOOLS_SQL}, submission_window as (
+  select greatest(start_at, observed_at - $5::bigint * interval '1 millisecond') as since,
+         start_at, end_at, observed_at from bounds
+), admitted as materialized (
+  select j.id, j.status, j.attempt_count, j.created_at, j.finished_at,
+         case when j.status in ('queued', 'running') then 'pending'
+              when j.status in ('succeeded', 'cancelled') then j.status
+              when j.failure_kind = 'queue_expired' then 'expired'
+              when j.failure_kind = 'timed_out' then 'timed_out'
+              else 'failed' end as outcome
+    from optimize_jobs j cross join submission_window w
+   where j.source in ('account_profile', 'free_preview') and j.created_at >= w.since and j.created_at < w.end_at
+), submissions as (
+  select jsonb_build_object(
+    'since', w.since, 'until', w.end_at, 'partial', w.since > w.start_at,
+    'accepted', count(j.id), 'pending', count(*) filter (where outcome = 'pending'),
+    'succeeded', count(*) filter (where outcome = 'succeeded'),
+    'cancelled', count(*) filter (where outcome = 'cancelled'),
+    'expired', count(*) filter (where outcome = 'expired'),
+    'timed_out', count(*) filter (where outcome = 'timed_out'),
+    'failed', count(*) filter (where outcome = 'failed'),
+    'recovered', count(*) filter (where outcome = 'succeeded' and attempt_count > 1),
+    'rejected', (select count(*) from usage_events e where e.event = 'schedule_rejected'
+                 and e.created_at >= w.since and e.created_at < w.end_at and e.expires_at > w.observed_at),
+    'elapsed_ms', round(coalesce(sum(extract(epoch from coalesce(j.finished_at, w.observed_at) - j.created_at) * 1000), 0)),
+    'execution_ms', (select round(coalesce(sum(extract(epoch from coalesce(a.finished_at, w.observed_at) - a.started_at) * 1000), 0))
+                     from optimize_job_attempts a join admitted j2 on j2.id = a.job_id)
+  ) as summary from submission_window w left join admitted j on true where w.since < w.end_at
+  group by w.since, w.start_at, w.end_at, w.observed_at
+), cost as (
   select p.name,
          count(h.bucket_start)::integer as recorded_hours,
          greatest(0, extract(epoch from (date_trunc('hour', p.end_at, 'UTC') - p.start_at)) / 3600)::integer as expected_hours,
@@ -198,6 +228,7 @@ const OVERVIEW_SQL = `${OPERATIONS_COHORT_SQL}, ${OPERATIONS_TOOLS_SQL}, cost as
 select jsonb_build_object(
   'metrics_version', 'business.v1', 'generated_at', b.observed_at, 'timezone', 'Asia/Shanghai',
   'tools', (select summary from tool_overview),
+  'submissions', (select summary from submissions),
   'current', (select summary from summaries where name = 'current'),
   'previous', (select summary from summaries where name = 'previous'),
   'days', (select jsonb_agg(to_jsonb(days) order by date) from days),

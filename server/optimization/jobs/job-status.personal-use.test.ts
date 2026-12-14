@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   admitJob: vi.fn(),
+  recordUsageEvent: vi.fn().mockResolvedValue(undefined),
   findIdempotentJob: vi.fn(),
   getQueuePosition: vi.fn(),
   prepareOptimizeJob: vi.fn(),
@@ -23,6 +24,7 @@ vi.mock('../../storage/optimize-job-store', () => ({
     getQueuePosition: mocks.getQueuePosition,
   }),
 }))
+vi.mock('../../handlers/usage-stats', () => ({ recordUsageEvent: mocks.recordUsageEvent }))
 vi.mock('../../handlers/user-auth', () => ({ requireUserSession: mocks.requireUserSession }))
 vi.mock('../../handlers/admin-auth', () => ({ authenticateAdminRequest: mocks.authenticateAdminRequest }))
 vi.mock('../../storage/user-store', () => ({
@@ -53,6 +55,7 @@ vi.mock('../../behavior-risk/service', () => ({
 
 import { PersonalUseDeclarationRequiredError } from '../../storage/personal-use-declaration-store'
 import { submitOptimizationJob } from './job-status'
+import { OptimizeJobAdmissionError } from '../../storage/optimize-job-store'
 
 describe('personal-use optimization admission', () => {
   beforeEach(() => {
@@ -75,6 +78,14 @@ describe('personal-use optimization admission', () => {
     mocks.getProfileForUser.mockResolvedValue({ id: 'profile-1', kind: 'cdk', permission: 'advanced' })
     mocks.recordRequestBehaviorEvent.mockResolvedValue(true)
     mocks.authenticateAdminRequest.mockResolvedValue({ ok: false, response: new Response(null, { status: 401 }) })
+  })
+
+  it('uses a stable rejection event key for repeat attempts without changing the response', async () => {
+    const error = Object.assign(new OptimizeJobAdmissionError('queue_capacity_exceeded', 429, 'busy'), { status: 429 })
+    mocks.admitJob.mockRejectedValueOnce(error).mockRejectedValueOnce(error)
+    for (let attempt = 0; attempt < 2; attempt++) expect((await submitOptimizationJob(request())).status).toBe(429)
+    expect(mocks.recordUsageEvent).toHaveBeenCalledWith('schedule_rejected', expect.objectContaining({ status: 'failure' }), expect.any(String))
+    expect(mocks.recordUsageEvent.mock.calls[0]).toEqual(mocks.recordUsageEvent.mock.calls[1])
   })
 
   it('returns 428 before admission when the current declaration is not accepted', async () => {
