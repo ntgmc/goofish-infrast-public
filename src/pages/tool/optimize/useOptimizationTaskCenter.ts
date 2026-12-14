@@ -44,7 +44,16 @@ export function useOptimizationTaskCenter(
   const queryKey = useMemo(() => ['user', userId, profileId, 'optimization-jobs'], [userId, profileId])
   const query = useInfiniteQuery({
     queryKey,
-    queryFn: ({ pageParam, signal }) => listOptimizationJobs(profileId, pageParam, signal),
+    queryFn: async ({ pageParam, signal }) => {
+      const page = await listOptimizationJobs(profileId, pageParam, signal)
+      const tracked = polledJobId && queryClient.getQueryData<InfiniteData<OptimizationJobListResponse>>(queryKey)?.pages
+        .flatMap((item) => item.jobs).find((job) => job.id === polledJobId)
+      return { ...page, fetchedAt: Date.now(), jobs: page.jobs.map(job => {
+        if (!tracked || job.id !== tracked.id || (job.status !== 'queued' && job.status !== 'running')) return job
+        return tracked.status !== 'queued' && tracked.status !== 'running'
+          || olderProgress(tracked, job.attemptCount, job.timestamps?.stageUpdatedAt) ? tracked : job
+      }) }
+    },
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page) => page.nextCursor ?? undefined,
     enabled: Boolean(userId && profileId),
@@ -53,7 +62,11 @@ export function useOptimizationTaskCenter(
       const active = current.state.data?.pages.flatMap((page) => page.jobs)
         .filter((job) => job.status === 'queued' || job.status === 'running') ?? []
       const untracked = active.filter((job) => job.id !== polledJobId)
-      if (active.length && !untracked.length) return false
+      if (active.length && !untracked.length) {
+        // Progress broadcasts update the cache and restart the timer, but do not discover other jobs.
+        const lastRead = current.state.data?.pages[0]?.fetchedAt ?? Date.now()
+        return Math.max(1000, 30_000 - (Date.now() - lastRead))
+      }
       if (untracked.length && untracked.every((job) => job.status === 'queued' && job.estimate?.serviceUnavailable)) return 30_000
       return dialogOpen || active.length ? 10_000 : 30_000
     },
@@ -90,8 +103,7 @@ export function useOptimizationTaskCenter(
         if (progress) {
           const attemptCount = progress.attemptCount ?? job.attemptCount
           const stageUpdatedAt = progress.stageUpdatedAt ?? job.timestamps?.stageUpdatedAt
-          if (attemptCount < job.attemptCount || (attemptCount === job.attemptCount && stageUpdatedAt
-            && job.timestamps?.stageUpdatedAt && stageUpdatedAt < job.timestamps.stageUpdatedAt)) return
+          if (olderProgress(job, attemptCount, stageUpdatedAt)) return
           const next: OptimizationJobListItem = {
             ...job, status, attemptCount, queuePosition: progress.queuePosition, calculationStage: progress.calculationStage,
             timestamps: { ...job.timestamps, stageUpdatedAt },
@@ -168,6 +180,11 @@ export function useOptimizationTaskCenter(
     cancel,
     toggleNotifications,
   }
+}
+
+function olderProgress(job: OptimizationJobListItem, attempt: number, stage?: string | null) {
+  return attempt < job.attemptCount || (attempt === job.attemptCount && job.timestamps?.stageUpdatedAt
+    && (!stage || stage < job.timestamps.stageUpdatedAt))
 }
 
 function dedupeJobs(jobs: OptimizationJobListItem[]): OptimizationJobListItem[] {
