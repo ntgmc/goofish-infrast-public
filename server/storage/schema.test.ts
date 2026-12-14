@@ -139,6 +139,7 @@ describe('database schema ownership', () => {
       if (outcome === 'completed' && statement.includes('from goofish_schema_migrations')) {
         return { rows: [
           { version: '2026-12-09.1', checksum: '6563cb58e4e8d2fcfee9a4fcf57d753f3b68c9aae4f1c30cc52331210cf22dbd', minimum_app_version: '2.0.0', status: 'completed' },
+          { version: '2026-12-12.1', checksum: 'b92324fabda88b1b07ae9a803a214ccdc3a62879af591a2c2060128bcf11be20', minimum_app_version: '2.0.0', status: 'completed' },
           { version: DATABASE_SCHEMA_VERSION, checksum: DATABASE_SCHEMA_CHECKSUM, minimum_app_version: DATABASE_SCHEMA_MINIMUM_APP_VERSION, status: 'completed' },
         ] }
       }

@@ -21,7 +21,7 @@ type PendingScheduleEffectRow = {
 export async function processPendingOptimizationJobEffects(jobId?: string): Promise<number> {
   if (!hasDatabaseUrl()) return 0
   const pending = await query<PendingScheduleEffectRow>(
-    `select effect.job_id, effect.effect_type, job.payload_json, job.result_json, job.profile_id, job.started_at, job.finished_at,
+    `select effect.job_id, effect.effect_type, job.payload_json, optimization_job_result(job) as result_json, job.profile_id, job.started_at, job.finished_at,
             profile.user_id, profile.record_json as profile_record
      from optimization_job_effects effect
      join optimize_jobs job on job.id = effect.job_id

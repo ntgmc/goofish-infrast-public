@@ -1608,6 +1608,8 @@ describe('PostgreSQL optimization job admission', () => {
       result_json: { schedule_source: 'manual' },
     })
     expect((await query('select result_id from qqbot_schedule_notifications where result_id = $1', [admitted.job.id])).rows).toEqual([])
+    await query('delete from optimize_jobs where id = $1', [admitted.job.id])
+    expect((await getProfileOptimizationResult(profileId, admitted.job.id))?.result).toMatchObject({ schedule_source: 'manual' })
   })
 
   it('keeps comparison results in the job without modifying history, workspace or completion notifications', async () => {
@@ -1714,6 +1716,17 @@ describe('PostgreSQL optimization job admission', () => {
     const saved = await getLatestProfileOptimizationResult(profileId)
     expect(saved).toMatchObject({ id: admitted.job.id, operator_digest: expect.stringMatching(/^[a-f0-9]{64}$/), result: { title: 'new-result' } })
     expect(saved?.result).not.toHaveProperty('operator_digest')
+    const storage = () => query('select result_in_history, result_json from optimize_jobs where id = $1', [admitted.job.id])
+    expect((await storage()).rows[0]).toEqual({ result_in_history: true, result_json: null })
+    expect((await store.getJobForPoll!(admitted.job.id))?.result_json).toEqual(saved?.result)
+    expect((await store.getJob(admitted.job.id))?.result_json).toEqual(saved?.result)
+    await withTransaction(async client => {
+      await client.query('savepoint eviction')
+      await client.query('delete from optimization_result_history where profile_id = $1 and id = $2', [profileId, admitted.job.id])
+      const restored = await client.query('select result_in_history, result_json from optimize_jobs where id = $1', [admitted.job.id])
+      expect(restored.rows[0]).toEqual({ result_in_history: false, result_json: saved?.result })
+      await client.query('rollback to eviction')
+    })
     await query("update optimization_result_history set result_json = result_json - 'operator_digest' where id = $1", [admitted.job.id])
     const legacy = await getProfileOptimizationResult(profileId, admitted.job.id)
     expect(legacy?.operator_digest).toBe(saved?.operator_digest)
