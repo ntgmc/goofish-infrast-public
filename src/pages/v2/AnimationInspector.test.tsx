@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { Link, MemoryRouter } from 'react-router'
+import { StrictMode } from 'react'
 import { useAdminPreviewSession } from './useAdminPreviewSession'
 import AnimationInspector, { AnimationInspectorSetting } from './AnimationInspector'
 import { copy } from '../../copy'
@@ -29,9 +30,9 @@ it('shares one check across previews, isolates navigations and ignores late conf
   let finish!: (value: unknown) => void
   mocks.session.mockReturnValueOnce(new Promise((resolve) => { finish = resolve })).mockResolvedValueOnce({ user: null })
     .mockResolvedValue({ user: { username: 'admin' } })
-  render(<MemoryRouter initialEntries={['/v2?section=generation']}><AnimationInspector userId="user-a">
+  render(<StrictMode><MemoryRouter initialEntries={['/v2?section=generation']}><AnimationInspector userId="user-a">
     <Link to="/v2?section=settings">设置</Link><Preview /><Preview /><Preview />
-  </AnimationInspector></MemoryRouter>)
+  </AnimationInspector></MemoryRouter></StrictMode>)
   fireEvent.focus(window)
   expect(mocks.session).toHaveBeenCalledOnce()
   fireEvent.click(screen.getByRole('link'))

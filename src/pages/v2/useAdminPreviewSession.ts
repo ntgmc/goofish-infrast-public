@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react'
+import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { adminApiJson, ADMIN_SESSION_EXPIRED_EVENT } from '../../lib/admin-api-client'
 
 export const AdminPreviewSession = createContext<boolean | undefined>(undefined)
@@ -6,20 +6,21 @@ export const AdminPreviewSession = createContext<boolean | undefined>(undefined)
 export function useAdminPreviewSession(navigationKey = '') {
   const shared = useContext(AdminPreviewSession)
   const [confirmedKey, setConfirmedKey] = useState<string | null>(null)
+  const pending = useRef<{ key: string; request: Promise<{ user?: { username?: unknown } }> } | null>(null)
   useEffect(() => {
     if (shared !== undefined) return
-    let active = true, revision = 0, pending = false
-    const hide = () => { revision++; pending = false; if (active) setConfirmedKey(null) }
+    let active = true
+    const hide = () => { pending.current = null; setConfirmedKey(null) }
     const check = () => {
-      if (pending) return
-      pending = true
-      const current = ++revision
-      void adminApiJson<{ user?: { username?: unknown } }>('/api/admin/session')
-        .then(({ user }) => {
-          if (!active || revision !== current) return
-          pending = false
-          setConfirmedKey(typeof user?.username === 'string' && user.username ? navigationKey : null)
-        }).catch(() => { if (revision === current) hide() })
+      if (pending.current?.key !== navigationKey) {
+        pending.current = { key: navigationKey, request: adminApiJson('/api/admin/session') }
+      }
+      const current = pending.current
+      void current.request.then(({ user }) => {
+        if (!active || pending.current !== current) return
+        pending.current = null
+        setConfirmedKey(typeof user?.username === 'string' && user.username ? navigationKey : null)
+      }).catch(() => { if (active && pending.current === current) hide() })
     }
     setConfirmedKey(null)
     check()
