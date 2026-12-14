@@ -360,7 +360,7 @@ function formatOptimizationJobSummary(
     source: job.source,
     priority: { kind: formatJobPriority(job), label: formatJobPriorityLabel(job) },
     queuePosition,
-    pollAfterMs: getOptimizePollAfterMs(job.status, queuePosition),
+    pollAfterMs: serviceUnavailable ? 15_000 : getOptimizePollAfterMs(job.status, queuePosition),
     timestamps: {
       submittedAt: job.created_at,
       ...(job.started_at !== undefined && { startedAt: job.started_at }),

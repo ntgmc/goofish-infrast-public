@@ -35,7 +35,7 @@ export function publishOptimizationJobUpdate(profileId: string, job: Optimizatio
   const { queuePosition, calculationStage, executionPhase, cancellationRequested } = job
   publishJobEvent(profileId, job.id, job.status, job.kind, {
     queuePosition, calculationStage, executionPhase, cancellationRequested,
-    stageUpdatedAt: job.timestamps.stageUpdatedAt, attemptCount: job.attemptCount, serviceUnavailable: job.estimate.serviceUnavailable,
+    stageUpdatedAt: job.timestamps?.stageUpdatedAt, attemptCount: job.attemptCount, serviceUnavailable: job.estimate?.serviceUnavailable,
   })
 }
 

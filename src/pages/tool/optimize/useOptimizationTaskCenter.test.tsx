@@ -121,6 +121,18 @@ describe('useOptimizationTaskCenter', () => {
     expect(listOptimizationJobs).toHaveBeenCalledTimes(3)
   })
 
+  it('slows unavailable queues and returns to normal refresh when a job starts', async () => {
+    vi.mocked(listOptimizationJobs)
+      .mockResolvedValueOnce({ jobs: [{ id: 'remote', status: 'queued', estimate: { serviceUnavailable: true } } as OptimizationJobListItem], nextCursor: null })
+      .mockResolvedValue({ jobs: [{ id: 'remote', status: 'running' } as OptimizationJobListItem], nextCursor: null })
+    renderHook(() => useOptimizationTaskCenter('profile-1', true))
+    await flushPromises()
+    await act(async () => { await vi.advanceTimersByTimeAsync(29_999) })
+    expect(listOptimizationJobs).toHaveBeenCalledTimes(1)
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_001) })
+    expect(listOptimizationJobs).toHaveBeenCalledTimes(3)
+  })
+
   it('drops a queued refresh when the active profile changes', async () => {
     const { rerender } = renderHook(
       ({ profileId }) => useOptimizationTaskCenter(profileId, false),

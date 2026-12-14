@@ -52,7 +52,9 @@ export function useOptimizationTaskCenter(
     refetchInterval: (current) => {
       const active = current.state.data?.pages.flatMap((page) => page.jobs)
         .filter((job) => job.status === 'queued' || job.status === 'running') ?? []
-      if (active.length && active.every((job) => job.id === polledJobId)) return false
+      const untracked = active.filter((job) => job.id !== polledJobId)
+      if (active.length && !untracked.length) return false
+      if (untracked.length && untracked.every((job) => job.status === 'queued' && job.estimate?.serviceUnavailable)) return 30_000
       return dialogOpen || active.length ? 10_000 : 30_000
     },
   })

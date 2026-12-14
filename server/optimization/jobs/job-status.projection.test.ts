@@ -85,6 +85,15 @@ describe('optimization job result projection', () => {
     expect(mocks.getQueuePosition).not.toHaveBeenCalled()
   })
 
+  it('slows unavailable jobs and restores normal polling when execution starts', async () => {
+    mocks.listJobsByProfile.mockResolvedValue([{ job: { ...jobSummary(), status: 'queued' }, serviceUnavailable: true }])
+    const response = await listOptimizationJobs(new Request('http://localhost/api/optimization/jobs?profile_id=profile-1'))
+    expect((await response.json()).jobs[0]).toMatchObject({ pollAfterMs: 15_000, estimate: { serviceUnavailable: true } })
+    mocks.getJob.mockResolvedValue({ ...jobRecord(), status: 'running' })
+    const running = await getOptimizationJob(request(), 'job-1')
+    expect((await running.json()).pollAfterMs).toBe(1_500)
+  })
+
   it('still estimates a queued job', async () => {
     mocks.getJob.mockResolvedValue({ ...jobRecord(), status: 'queued' })
     mocks.getQueuePosition.mockResolvedValue(2)
