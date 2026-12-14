@@ -1,0 +1,138 @@
+:root[data-ui-version="3-alpha"] {
+  .v2-tools-directory { container-type: inline-size; gap: var(--space-lg); }
+  .v2-tools-directory .v2-search { width: min(100%, 35rem); min-width: 0; background: var(--v2-paper); }
+  .v2-tools-directory .v2-search input { font-size: var(--text-base); }
+  .v2-tool-list { gap: var(--space-xs); grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); }
+  .v2-tool-list > li:last-child:nth-child(odd) { grid-column: auto; }
+  .v2-tool-list a { padding: var(--space-sm); gap: var(--space-xs); box-shadow: var(--shadow-v2-panel); }
+  @container (min-width: 55rem) {
+    .v2-tools-directory section { display: grid; align-items: start; grid-template-columns: 8rem minmax(0, 1fr); padding-block-start: var(--space-sm); border-top: 1px solid var(--v2-line); }
+    .v2-tools-directory h2 { padding-top: var(--space-sm); }
+    .v2-tool-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  .v2-manual-preparation, .v2-schedule-comparison-inputs { gap: var(--space-sm); margin-top: var(--space-md); }
+  :is(.v2-manual-preparation, .v2-schedule-comparison-inputs) > section {
+    padding: clamp(var(--space-sm), 2vw, var(--space-lg));
+    border: 1px solid var(--v2-line);
+    border-radius: var(--radius-v2-panel);
+    box-shadow: var(--shadow-v2-panel);
+  }
+  .v2-comparison-table tbody tr:hover { background: var(--v2-accent-soft); }
+  .v2-rating-filters, .v2-cultivation-source, .material-demand-toolbar, .training-ratio-reference {
+    padding: var(--space-sm);
+    background: var(--v2-paper);
+    border: 1px solid var(--v2-line);
+    border-radius: var(--radius-v2-panel);
+  }
+  .v2-rating-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 7.3rem), 1fr)); gap: var(--space-xs); }
+  .v2-rating-card { padding: var(--space-2xs); background: var(--v2-paper); border-radius: var(--radius-v2-panel); border: 1px solid var(--v2-line); }
+  .v2-rating-card:has(.v2-rating-card-trigger:is(:hover,:focus-visible)) { border-color: var(--v2-accent); }
+  .v2-project-toolbar { border: 1px solid var(--v2-line); border-radius: var(--radius-v2-panel); }
+  .v2-project-toolbar, .v2-project-targets, .v2-project-results, .v2-cultivation-outcome, .material-demand-focus, .v2-depot-source { box-shadow: var(--shadow-v2-panel); }
+  .v2-project-list { border: 0; display: grid; gap: var(--space-xs); }
+  .v2-project-list > li { border: 1px solid var(--v2-line); border-radius: var(--radius-v2-control); }
+  .v2-project-list > li[data-primary="true"] { border-color: var(--v2-accent); }
+  .v2-embedded-tool .tool-panel, .workspace-manual-editor .tool-panel { border-radius: var(--radius-v2-panel); box-shadow: var(--shadow-v2-panel); }
+  .training-ratio-stock, .training-ratio-verdict, .training-ratio-demand-card { border-radius: var(--radius-v2-control); }
+  @media (max-width: 40rem) {
+    .v2-tools-directory { gap: var(--space-sm); }
+    .v2-tool-list { gap: var(--space-2xs); }
+    .v2-tool-list a { padding: var(--space-xs); }
+    .v2-rating-filters { padding: var(--space-xs); gap: var(--space-2xs); }
+    .v2-rating-grid { gap: var(--space-2xs); grid-template-columns: repeat(auto-fill, minmax(min(100%, 6rem), 1fr)); }
+    .v2-rating-card { padding: var(--space-3xs); }
+  }
+}
+
+:root[data-ui-version="3"] {
+  .v2-tools-directory { container: tools / inline-size; gap: var(--space-sm); }
+  .v3-tool-controls { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-xs); }
+  .v3-tool-controls .v2-search { flex: 1 1 17rem; min-width: 0; max-width: 30rem; background: var(--v2-paper); }
+  .v3-tool-controls .v2-filter-group { flex-wrap: wrap; }
+  .v3-tool-controls .v2-search input { font-size: var(--text-base); }
+  .v2-tool-list { gap: 0; grid-template-columns: minmax(0,1fr); }
+  .v2-tool-list a { padding: var(--space-2xs); gap: var(--space-xs); border: 0; border-radius: 0; box-shadow: none; background: transparent; }
+  .v2-tool-list li + li a { border-top: 1px solid var(--v2-line); }
+  .v2-tool-list a:is(:hover, :focus-visible) { background: var(--v2-paper); }
+  @container tools (min-width: 48rem) {
+    .v2-tools-directory section { display: grid; align-items: start; grid-template-columns: 8rem minmax(0, 1fr); padding-block-start: var(--space-2xs); border-top: 1px solid var(--v2-line); }
+    .v2-tools-directory h2 { padding-top: var(--space-md); }
+    .v2-tool-list a > div { display: grid; grid-template-columns: minmax(10rem, .65fr) minmax(0, 1.35fr); align-items: center; gap: var(--space-xs); }
+    .v2-tool-list a p { margin: 0; }
+  }
+  .v2-manual-preparation, .v2-schedule-comparison-inputs { gap: var(--space-lg); margin-top: var(--space-md); }
+  :is(.v2-manual-preparation, .v2-schedule-comparison-inputs) > section, .v2-rating-filters, .v2-cultivation-source, .material-demand-toolbar, .training-ratio-reference {
+    padding: var(--space-sm) 0; border: 0; border-top: 1px solid var(--v2-line); background: none; border-radius: 0; box-shadow: none;
+  }
+}
+
+:root[data-ui-version|="3"] {
+  .v2-tools-directory h2 { font-size: var(--text-md); }
+  .v2-tool-list a p { color: var(--v2-secondary); }
+  .v2-tool-list a:hover .v2-tool-enter { color: var(--tool-color, var(--v2-accent)); }
+  .v2-manual-preparation .v2-step-number { float: left; margin-inline-end: var(--space-xs); font-weight: 650; }
+  .v2-manual-preparation .v2-block-title { margin-bottom: var(--space-xs); }
+  .v2-schedule-comparison-inputs > section:first-child { border-top: 3px solid var(--color-v2-trading); }
+  .v2-schedule-comparison-inputs > section:last-child { border-top: 3px solid var(--color-v2-manufacturing); }
+  .v2-schedule-comparison-profile { margin-block: var(--space-sm); }
+  .v2-schedule-comparison-choice, .v2-project-form-fields, .v2-comparison-preview-settings { padding: var(--space-sm); border-radius: var(--radius-v2-control); background: var(--color-v2-inset); }
+  .v2-comparison-table { font-variant-numeric: tabular-nums; background: var(--v2-paper); }
+  .v2-rating-filters .v2-field { font-size: var(--text-sm); }
+  .v2-rating-card-meta { padding-block: var(--space-3xs); }
+}
+
+:root[data-ui-version="3"] {
+  .v2-comparison-table tbody tr:hover { background: var(--color-v2-inset); }
+  .v2-rating-grid { grid-template-columns: minmax(0,1fr); gap: 0; padding: 0; }
+  .v2-rating-card { text-align: left; padding: var(--space-2xs); background: var(--v2-paper); grid-template: auto / 5rem minmax(0, 1fr) minmax(0, 1fr) minmax(0, .6fr); gap: var(--space-sm); align-items: center; border: 0; border-bottom: 1px solid var(--v2-line); }
+  .v2-rating-card .v2-rating-artwork { margin: 0; }
+  .v2-rating-card:has(.v2-rating-card-trigger:is(:hover,:focus-visible)) { background: var(--color-v2-inset); }
+  .v3-rating-skills { font-size: var(--text-sm); color: var(--v2-secondary); overflow-wrap: anywhere; }
+  .v2-project-toolbar, .v2-project-targets, .v2-project-results, .v2-cultivation-outcome, .material-demand-focus, .v2-depot-source, .training-ratio-stock, .training-ratio-verdict, .training-ratio-demand-card, .v2-embedded-tool .tool-panel, .workspace-manual-editor .tool-panel { box-shadow: none; border: 0; border-radius: 0; border-bottom: 1px solid var(--v2-line); }
+  .v2-project-list { display: grid; gap: 0; border: 0; border-top: 1px solid var(--v2-line); }
+  .v2-project-list > li { border: 0; border-bottom: 1px solid var(--v2-line); border-radius: 0; background: var(--v2-paper); }
+  .v2-project-list > li[data-primary="true"] { box-shadow: inset 3px 0 var(--v3-marker); }
+  .v3-goal-actions { display: flex; align-items: center; gap: var(--space-xs); flex-wrap: wrap; }
+  @container projects (width <= 47rem) {
+    .v2-project-goal-row { grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2xs); }
+    .v2-project-training, .v2-project-ready { grid-column: 1 / -1; }
+    .v3-goal-actions { grid-column: 2; grid-row: 1; }
+  }
+  @container projects (width < 26rem) { .v3-goal-actions { flex-direction: column; gap: 0; } }
+  @container projects (width < 17rem) { .v3-goal-actions { flex-direction: row; grid-column: 1 / -1; grid-row: auto; } }
+  .material-demand-overview { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .material-demand-overview button { border: 0; border-bottom: 1px solid var(--v2-line); border-radius: 0; box-shadow: none; }
+  .material-demand-overview button[aria-pressed=true] { box-shadow: inset 3px 0 var(--v3-marker); }
+  @media (min-width: 56rem) {
+    .material-demand-overview button { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1fr); align-items: center; column-gap: var(--space-md); }
+  }
+  @container tools (width < 31rem) {
+    .v3-tool-controls .v2-filter-group { display: grid; width: 100%; grid-template-columns: repeat(2, minmax(0,1fr)); }
+    .v3-tool-controls .v2-filter-group button { justify-content: space-between; text-align: left; }
+  }
+  @media (max-width: 40rem) {
+    .v2-rating-filters { gap: var(--space-2xs); }
+    .v2-rating-card { grid-template-columns: minmax(0, 4.5rem) minmax(0, 1fr); gap: var(--space-3xs) var(--space-xs); }
+    .v2-rating-card .v2-rating-artwork { grid-row: 1 / span 3; }
+    .v2-rating-card-meta { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
+  }
+}
+
+:root[data-ui-version|="3"] {
+  .v2-project-forms label:has(:checked) { background: var(--v2-accent-soft); }
+  .v2-cultivation-overview .v2-facts { padding-inline: var(--space-xs); border: 0; }
+  .v2-cultivation-overview dd { color: var(--v2-ink); font-weight: 650; }
+  .v2-embedded-tool :is(.tool-field,.tool-primary-action,.tool-secondary-action), .workspace-manual-toolbar button { min-height: 44px; }
+  .training-ratio-columns { gap: var(--space-sm); }
+  .material-demand-toolbar .v2-field { margin: 0; }
+  .material-demand-overview-heading, .v2-depot-explanation h2 { line-height: 1.45; }
+  .v2-depot-explanation { border-top: 2px solid var(--v2-line); padding-block-start: var(--space-sm); }
+  @media (max-width: 24rem) {
+    .material-demand-toolbar { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 40rem) {
+    .v2-schedule-comparison-run > button { width: 100%; }
+    .v2-project-targets, .v2-project-results, .v2-project-form-fields, .material-demand-toolbar, .v2-cultivation-outcome { padding: var(--space-xs); }
+    .v2-embedded-tool .tool-panel { padding: var(--space-sm); }
+  }
+}

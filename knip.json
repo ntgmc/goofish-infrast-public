@@ -45,6 +45,7 @@
   ],
   "project": [
     "src/**/*.{ts,tsx}",
+    "shared/**/*.ts",
     "server/**/*.{ts,mjs}",
     "scripts/**/*.mjs",
     "*.config.ts"

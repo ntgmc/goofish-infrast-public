@@ -92,14 +92,35 @@ describe('ScheduleProgress motion', () => {
     expect(progressbar.firstElementChild).toHaveClass('origin-left')
   })
 
-  it('paces updates while keeping preparation below the running milestone', async () => {
+  it('keeps submission at zero before the job is accepted', async () => {
     render(<ScheduleProgress progress={createProgress({ startedAt: NOW, estimatedDurationMs: 10_000 })} />)
 
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '0')
 
     await act(async () => vi.advanceTimersByTimeAsync(1_000))
 
-    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '1')
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '0')
+  })
+
+  it('keeps the visible estimate and progressbar in sync from queue through failure', () => {
+    const queued = createProgress({ queueStatus: 'queued', queuePosition: 3, estimatedRemainingMs: null })
+    const { rerender } = render(<ScheduleProgress progress={queued} />)
+    const bar = screen.getByRole('progressbar')
+    expect(screen.getByText('前方还有 2 个任务，正在估算剩余时间。')).toBeInTheDocument()
+    expect(bar).toHaveAttribute('aria-valuetext', expect.stringContaining('正在估算剩余时间'))
+
+    rerender(<ScheduleProgress progress={{ ...queued, estimatedRemainingMs: 15_000 }} />)
+    expect(screen.getByText('前方还有 2 个任务，排队和计算还需约 15 秒。')).toBeInTheDocument()
+    expect(bar).toHaveAttribute('aria-valuetext', expect.stringContaining('排队和计算还需约 15 秒'))
+
+    const running = createProgress({ queueStatus: 'running', observedRunning: true, estimatedRemainingMs: null })
+    rerender(<ScheduleProgress progress={running} />)
+    expect(screen.getByText('任务已开始执行，正在估算剩余时间。')).toBeInTheDocument()
+    rerender(<ScheduleProgress progress={{ ...running, estimatePhase: 'failed' }} />)
+    expect(screen.getByText('已结束')).toBeInTheDocument()
+    expect(screen.queryByText('已取消')).not.toBeInTheDocument()
+    expect(bar).toHaveAttribute('aria-valuetext', expect.stringContaining('任务未完成'))
+    expect(bar.getAttribute('aria-valuetext')).not.toMatch(/已取消|估算中|正在估算/)
   })
 
   it('shows a cancelled queued task as a terminal state', () => {
@@ -227,26 +248,28 @@ describe('ScheduleProgress motion', () => {
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '78')
   })
 
-  it('reserves calculation progress after a long queue and transitions without a jump', () => {
+  it('waits at zero through an outage and recovery until the job actually starts', async () => {
     const queued = createProgress({
-      startedAt: NOW - 20_000,
-      jobId: 'queued-job',
-      queueStatus: 'queued',
-      estimatedTotalMs: 40_000,
-      estimatePhase: 'queued',
+      jobId: 'queued-job', queueStatus: 'queued', queuePosition: 1, estimatePhase: 'queued',
+      executionPhase: 'initial_queue', serviceUnavailable: true, estimatedRemainingMs: null, percentFloor: 7,
     })
     const { rerender } = render(<ScheduleProgress progress={queued} />)
-    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '5')
-
-    rerender(<ScheduleProgress progress={{
-      ...queued,
-      queueStatus: 'running',
-      observedRunning: true,
-      estimatePhase: 'running',
-      calculationStage: 'starting',
-    }} />)
-
-    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '5')
+    const bar = screen.getByRole('progressbar')
+    expect(bar).toHaveAttribute('aria-valuenow', '0')
+    await act(async () => vi.advanceTimersByTimeAsync(88_000))
+    expect(bar).toHaveAttribute('aria-valuenow', '0')
+    expect(bar).toHaveAttribute('aria-valuetext', expect.stringContaining('计算服务暂不可用'))
+    expect(screen.getByText(/尚未开始计算.*无需重新提交.*可离开.*后台计算/)).toBeInTheDocument()
+    expect(screen.getByText('暂无法估计')).toBeInTheDocument()
+    expect(screen.queryByText(/即将开始|排队和计算还需/)).toBeNull()
+    const recovered = { ...queued, serviceUnavailable: false, estimatedRemainingMs: 15_000 }
+    rerender(<ScheduleProgress progress={recovered} />)
+    expect(screen.getByText('当前排在第 1 位，排队和计算还需约 15 秒。')).toBeInTheDocument()
+    expect(bar).toHaveAttribute('aria-valuenow', '0')
+    rerender(<ScheduleProgress progress={{ ...recovered, queueStatus: 'running', observedRunning: true,
+      estimatePhase: 'running', executionPhase: 'executing', calculationStage: 'starting' }} />)
+    await act(async () => vi.advanceTimersByTimeAsync(1_000))
+    expect(bar).toHaveAttribute('aria-valuenow', '8')
   })
 
   it('omits the suggestion step when the merged job only computes a schedule', () => {

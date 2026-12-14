@@ -17,6 +17,7 @@ export const BUILD_RELEVANT_FILES = Object.freeze([
 
 export const BUILD_RELEVANT_PREFIXES = Object.freeze([
   'src/',
+  'shared/',
   'public/',
   'product/',
   'server/',

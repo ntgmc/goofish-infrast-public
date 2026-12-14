@@ -1,5 +1,5 @@
 import type { QueryClient } from './postgres'
-import type { SklandResource } from '../../src/lib/skland-snapshot'
+import type { SklandResource } from '../../shared/skland-snapshot'
 import { query } from './postgres'
 import { ensureDatabaseSchema as ensureSchema } from './schema'
 import type { UserGameAccountRecord } from './user-store'
@@ -15,10 +15,12 @@ export type SklandSnapshotRecord = {
 }
 export type StoredSklandSnapshot = SklandSnapshotRecord & { version: string }
 
-export async function readSklandSnapshot(userId: string, uid: string, client?: QueryClient): Promise<StoredSklandSnapshot | null> {
+export async function readSklandSnapshot(userId: string, uid: string, client?: QueryClient, knownVersion?: string): Promise<StoredSklandSnapshot | null> {
   if (!client) await ensureSchema()
   const result = await (client ?? { query }).query<{ record_json: SklandSnapshotRecord; version: string }>(
-    "select record_json, version::text from skland_snapshots where user_id = $1 and uid = $2 and record_json->>'schemaVersion' = '1'", [userId, uid],
+    `select record_json, version::text from skland_snapshots where user_id = $1 and uid = $2
+       and case when version::text is distinct from $3 then record_json->>'schemaVersion' = '1' else false end`,
+    [userId, uid, knownVersion ?? null],
   )
   const row = result.rows[0]
   return row ? { ...row.record_json, version: row.version } : null

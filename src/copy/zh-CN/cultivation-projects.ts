@@ -1,6 +1,6 @@
 export const cultivationProjectsCopy = {
   title: '我的养成项目',
-  description: '选择想培养的干员，结合库存、每日理智和基建产出安排资源。',
+  description: '根据库存、每日理智和基建产出，估算哪天能备齐资源。',
   account: '当前档案', import: '导入练度与库存', refresh: '更新资源准备计划', loading: '正在读取练度与库存…',
   failed: '读取养成项目失败，请稍后重试。',
   noBinding: '为当前档案绑定森空岛后，导入练度与库存开始规划。', profiles: '管理账号档案',
@@ -27,7 +27,7 @@ export const cultivationProjectsCopy = {
   maaUnavailable: '干员资料尚未读取完整，请刷新练度与库存后再导出。',
   maaCopied: '培养计划已复制，可前往 MAA「干员培养」读取剪贴板。',
   maaCopyFailed: '复制失败，请选中下方内容手动复制，再前往 MAA 导入。',
-  suggestionsEntry: '从作业练度推荐选择目标',
+  suggestionsEntry: '从练度推荐选目标',
   search: '名称、拼音或首字母', operator: '选择干员', changeOperator: '更换干员', form: '职业形态',
   elite: '精英阶段',
   elites: ['未精英', '精英一', '精英二'], level: '目标等级', skill: '技能', skillLevel: '技能目标',

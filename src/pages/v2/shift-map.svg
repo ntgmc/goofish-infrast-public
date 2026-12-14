@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 208" fill="none">
+  <defs>
+    <pattern id="dots" width="14" height="14" patternUnits="userSpaceOnUse">
+      <circle cx="7" cy="7" r="1" fill="#b6d4ed" opacity=".24"/>
+    </pattern>
+    <radialGradient id="glow">
+      <stop stop-color="#75a6de" stop-opacity=".24"/>
+      <stop offset="1" stop-color="#75a6de" stop-opacity="0"/>
+    </radialGradient>
+    <g id="operator" fill="currentColor">
+      <path d="M-10 9q0-6 10-6t10 6v2h-20z"/>
+      <circle cy="-4" r="6"/>
+    </g>
+    <g id="team" color="#dbe9f6">
+      <use href="#operator" x="-25" opacity=".65"/>
+      <use href="#operator" x="25" opacity=".65"/>
+      <use href="#operator"/>
+      <path d="m-5-6-1-8 6 5 6-5-1 8" fill="currentColor"/>
+    </g>
+    <g id="room">
+      <path d="M0 7q0-7 7-7h101l10 10v33q0 7-7 7H7q-7 0-7-7z" fill="#142339" stroke="currentColor"/>
+      <path d="M0 7q0-7 7-7h33v50H7q-7 0-7-7z" fill="currentColor" opacity=".16"/>
+    </g>
+  </defs>
+  <rect width="440" height="208" fill="url(#glow)"/>
+  <path d="M0 16h440v178H0z" fill="url(#dots)"/>
+  <g stroke="#a4c4dc" stroke-width="1.5" opacity=".65">
+    <path d="M143 104h122M230 104V40h35m-35 64v64h35"/>
+    <circle cx="230" cy="104" r="4" fill="#c4def1"/>
+    <path d="m257 35 5 5-5 5m0 54 5 5-5 5m0 54 5 5-5 5"/>
+  </g>
+  <circle cx="111" cy="104" r="82" stroke="#89b8da" stroke-dasharray="1 7" stroke-width="4"/>
+  <circle cx="111" cy="104" r="65" fill="#16263c" stroke="#506888"/>
+  <g stroke="#ffb87e" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M63 87a51 51 0 0 1 93-7l-1-16m1 16-16-2M159 121a51 51 0 0 1-93 7l1 16m-1-16 16 2"/>
+    <path d="M111 72v32l20 12" stroke="#dcecff"/>
+  </g>
+  <circle cx="111" cy="104" r="5" fill="#ffb87e"/>
+  <use href="#room" x="265" y="15" color="#8bcaff"/>
+  <use href="#room" x="265" y="79" color="#ffc57d"/>
+  <use href="#room" x="265" y="143" color="#7ee1bc"/>
+  <use href="#team" transform="translate(344 40) scale(.8)"/>
+  <use href="#team" transform="translate(344 104) scale(.8)"/>
+  <use href="#operator" color="#dbe9f6" transform="translate(344 168) scale(.8)"/>
+  <g stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M274 35h22l-6-6m6 16h-22l6 6" stroke="#8bcaff"/>
+    <path d="m285 91 11 6v14l-11 6-11-6V97zM274 97l11 6 11-6m-11 6v14" stroke="#ffc57d"/>
+    <path d="m288 155-12 15h8l-2 11 12-15h-8z" fill="#7ee1bc" stroke="#7ee1bc"/>
+  </g>
+</svg>

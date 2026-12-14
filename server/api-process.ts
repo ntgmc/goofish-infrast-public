@@ -137,9 +137,9 @@ export function createApiProcess(
     const httpClosed = closeServer(server)
     server.closeIdleConnections?.()
 
-    await hooks.drain()
-    server.closeAllConnections?.()
+    // Active HTTP requests may still need the workers and the database.
     await httpClosed
+    await hooks.drain()
     await accountDeletionWorker?.waitForIdle()
     await closeDatabase()
     stopObservation?.()

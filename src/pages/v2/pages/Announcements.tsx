@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useLocation, useNavigate } from 'react-router'
 import { NextIcon as ArrowRight } from '../../../components/icons'
 import { copy } from '../../../copy'
+import ReadingIndex from '../../v3/ReadingIndex'
 import AnnouncementMarkdown from '../../../components/AnnouncementMarkdown'
 import { apiJson, getApiErrorMessage } from '../../../lib/api-client'
 import { getAnnouncementReminderState, markAnnouncementRead } from '../../../lib/announcement-reminders'
@@ -105,12 +106,12 @@ function AnnouncementFeed({ session }: { session?: V2Session }) {
     {loading && <Loading label={copy.public.pages_AnnouncementsPage_006} skeleton={data ? undefined : 'list'} />}
     {data && <>
       <div className="v2-selection-workspace v2-inbox-layout v2-data-arrival" aria-busy={busy}>
-        <nav className="v2-inbox-index" aria-label={copy.v2.announcements}>
+        <ReadingIndex className="v2-inbox-index" label={copy.v2.announcements}>
           {data.announcements.map(({ announcement, read_at }) => {
             const unread = signedIn && announcement.kind === 'popup' && !read_at
             return <button key={announcement.id} disabled={busy} aria-pressed={selected?.announcement.id === announcement.id} data-unread={unread} onClick={() => openPage(data.page, announcement.id)}><time dateTime={announcement.updated_at}>{formatShanghaiDateTime(announcement.updated_at)}</time><strong>{announcement.title}</strong>{unread && <small>{text.pages_tool_dashboard_AnnouncementsSection_008}</small>}{getAnnouncementReminderState(announcement) === 'ended' && <small>{copy.public.announcement_reminder_ended}</small>}<ArrowRight size={16} aria-hidden="true" /></button>
           })}
-        </nav>
+        </ReadingIndex>
         {selected ? <article key={selected.announcement.id} className="v2-announcement-reading">
           <time dateTime={selected.announcement.updated_at}>{formatShanghaiDateTime(selected.announcement.updated_at)}</time><h2>{selected.announcement.title}</h2>
           {getAnnouncementReminderState(selected.announcement) === 'ended' && <p className="v2-muted">{copy.public.announcement_reminder_ended}</p>}

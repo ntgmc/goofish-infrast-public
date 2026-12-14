@@ -173,6 +173,7 @@ function toLegacyJobView(job: OptimizationJobSnapshot, pollToken?: string): Opti
     estimate_bucket: job.estimate.bucket,
     estimate_source: job.estimate.source,
     estimate_sample_count: job.estimate.sampleCount,
+    service_unavailable: job.estimate.serviceUnavailable,
     estimated_remaining_ms: job.estimate.remainingMs,
     estimated_total_ms: job.estimate.totalMs,
     estimate_phase: job.estimate.phase,

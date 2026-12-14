@@ -1,4 +1,4 @@
-import { sklandAttendanceChannelFeature, WORKSPACE_ASSISTANT_FEATURES, type SiteFeatures, type SiteFeatureKey } from '../src/lib/site-features'
+import { sklandAttendanceChannelFeature, WORKSPACE_ASSISTANT_FEATURES, type SiteFeatures, type SiteFeatureKey } from '../shared/site-features'
 import type { PersonalDataExportV4 } from '../src/lib/types'
 import { projectFeatureWorkspace } from '../src/lib/feature-data-projection'
 

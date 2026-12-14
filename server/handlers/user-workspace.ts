@@ -1,13 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import { isProfileExpired } from '../../src/lib/product-catalog'
 import type { LicenseOperator, PermissionMode } from '../../src/lib/types'
-import { WORKSPACE_RESULT_HISTORY_LIMIT, WORKSPACE_SAVED_CONFIG_LIMIT } from '../../src/lib/workspace-limits'
+import { WORKSPACE_RESULT_HISTORY_LIMIT, WORKSPACE_SAVED_CONFIG_LIMIT } from '../../shared/workspace-limits'
 import {
   emptyWorkspace,
   getProfileForUser,
-  getProfileWorkspace,
   isDepotValueProfile,
-  toPublicWorkspace,
   updateProfileWorkspaceAtomically,
   updateProfileWorkspaceInTransaction,
   type UserWorkspaceRecord,
@@ -33,9 +31,6 @@ import { getProfileCapacityLimits } from '../storage/inventory-store'
 import { hasDatabaseUrl, withTransaction } from '../storage/postgres'
 import { recordAuthenticatedRequestBehaviorEvent, recordOperatorDataAnomalyBehaviorEvent } from '../behavior-risk/service'
 import { recordOperatorFingerprintInTransaction } from '../storage/cdk-store'
-import { getWorkspaceOptimizationResultOverview } from '../storage/optimization-result-store'
-import { currentFeatureAccess } from '../feature-access'
-import { projectFeatureWorkspace } from '../../src/lib/feature-data-projection'
 
 export default async (req: Request): Promise<Response> => {
 
@@ -52,17 +47,15 @@ export default async (req: Request): Promise<Response> => {
       if (isDepotValueProfile(profile)) return jsonResponse({ error: '仓库分析档案没有排班工作区。' }, 403)
       const authorization = await resolveProfileAuthorization(profile)
       if (!authorization.ok) return jsonResponse({ error: authorization.message, code: authorization.code }, authorization.status)
-      const [capacityLimits, workspace, overview] = await Promise.all([
-        getWorkspaceCapacityLimits(profile.id),
-        getProfileWorkspace(profile.id),
-        getWorkspaceOptimizationResultOverview(profile.id),
-      ])
-      const access = await currentFeatureAccess(auth.user.id)
-      const publicWorkspace = toPublicWorkspace(workspace, capacityLimits, overview)
-      return jsonResponse({
-        ...(await buildAuthPayload(auth.user, profile.id)),
-        workspace: access ? projectFeatureWorkspace(publicWorkspace, access) : publicWorkspace,
-      })
+      const payload = await buildAuthPayload(auth.user, profile.id, auth.profiles)
+      // A preview may merge while building the payload. Never serve a fallback profile.
+      if (payload.active_profile && payload.active_profile.id !== profile.id) {
+        const merged = await getProfileForUser(auth.user.id, profile.id)
+        if (merged?.id !== payload.active_profile.id) return jsonResponse({ error: '账号档案不存在。' }, 404)
+        const access = await resolveProfileAuthorization(merged)
+        if (!access.ok) return jsonResponse({ error: access.message, code: access.code }, access.status)
+      }
+      return jsonResponse(payload)
     }
 
     if (req.method !== 'PATCH' && req.method !== 'POST') {

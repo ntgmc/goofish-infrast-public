@@ -90,9 +90,7 @@ function getOptimizeEstimateAdjustment(
   if (next.estimate_phase === 'overdue') return copy.optimize.pages_tool_optimize_job_progress_001
   if (!current) return undefined
 
-  if (current.jobId === next.job_id && current.observedRunning && next.status === 'queued') {
-    return copy.optimize.pages_tool_optimize_job_progress_002
-  }
+  if (next.status === 'queued' && (next.service_unavailable || next.estimated_remaining_ms === null)) return undefined
 
   if (current.queueStatus === 'queued' && next.status === 'running') {
     return copy.optimize.pages_tool_optimize_job_progress_003
@@ -119,24 +117,25 @@ export function mergeOptimizeJobProgress(
 ): ScheduleProgressState {
   const sameJob = current?.jobId === next.job_id
   const startedAt = sameJob && current ? current.startedAt : Date.parse(next.submitted_at) || now
-  const observedRunning = Boolean(
-    (sameJob && current?.observedRunning)
-    || next.status === 'running'
-    || next.estimate_phase === 'running'
-    || next.estimate_phase === 'overdue'
-    || getOptimizeJobStartedAt(next),
-  )
-  const queueStatus = getStableOptimizeQueueStatus(current, next, observedRunning)
-  const estimatePhase = getStableOptimizeEstimatePhase(current, next, observedRunning)
-  const estimatedRemainingMs = getStableOptimizeRemainingMs(current, next, now, observedRunning)
-  const estimatedTotalMs = getStableOptimizeTotalMs(current, next, estimatedRemainingMs, startedAt, now, observedRunning)
-  const previousPercentFloor = sameJob && current ? getScheduleProgressPercent(current, now) : 0
+  const queued = next.status === 'queued'
+  const running = next.status === 'running'
+  const continuing = sameJob && running && current?.queueStatus === 'running'
+  const observedRunning = Boolean(running || (sameJob && current?.observedRunning) || getOptimizeJobStartedAt(next))
+  const retrying = queued && 'execution_phase' in next && next.execution_phase === 'retry_wait'
+  const previousPercentFloor = sameJob && current && (!queued || retrying) ? getScheduleProgressPercent(current, now) : 0
+  const overdue = continuing && current.estimatePhase === 'overdue'
+  const projected = continuing ? getProjectedOptimizeRemainingMs(current, now) : null
+  const remaining = next.estimated_remaining_ms
+  const estimatedRemainingMs = overdue || next.service_unavailable ? null
+    : projected !== null && remaining !== null ? Math.min(remaining, projected) : remaining
 
   return {
     mode: sameJob ? current?.mode ?? mode : mode,
     startedAt,
-    queueStatus,
-    queuePosition: observedRunning ? null : next.queue_position,
+    queueStatus: queued ? 'queued' : running ? 'running' : current?.queueStatus,
+    queuePosition: queued ? next.queue_position : null,
+    serviceUnavailable: queued && next.service_unavailable,
+    calculationStartedAt: running ? Date.parse(getOptimizeJobStartedAt(next) ?? '') || (continuing && current.calculationStartedAt) || now : undefined,
     priority: next.priority,
     jobId: next.job_id,
     historyResultId: next.history_result_id,
@@ -144,8 +143,8 @@ export function mergeOptimizeJobProgress(
     percentFloor: Math.max(0, Math.min(99, previousPercentFloor)),
     estimatedDurationMs: next.estimated_duration_ms,
     estimatedRemainingMs,
-    estimatedTotalMs,
-    estimatePhase,
+    estimatedTotalMs: next.service_unavailable ? null : next.estimated_total_ms,
+    estimatePhase: queued ? 'queued' : overdue ? 'overdue' : next.estimate_phase,
     estimateUpdatedAt: next.estimate_updated_at,
     estimateAdjustment: getOptimizeEstimateAdjustment(current, next),
     lastUpdatedAt: now,
@@ -159,138 +158,6 @@ export function mergeOptimizeJobProgress(
     cancellationRequested: 'cancellation_requested' in next ? next.cancellation_requested : false,
     billing: next.billing ?? (sameJob ? current?.billing ?? null : null),
   }
-}
-
-function getStableOptimizeQueueStatus(
-  current: ScheduleProgressState | null | undefined,
-  next: OptimizeJobAccepted | OptimizeJobStatusResponse,
-  observedRunning: boolean,
-): ScheduleProgressState['queueStatus'] {
-  if ('execution_phase' in next && next.execution_phase === 'retry_wait') return 'queued'
-  if (next.status === 'running') return 'running'
-  if (next.status === 'queued') return observedRunning ? 'running' : 'queued'
-  return current?.queueStatus
-}
-
-function getStableOptimizeEstimatePhase(
-  current: ScheduleProgressState | null | undefined,
-  next: OptimizeJobAccepted | OptimizeJobStatusResponse,
-  observedRunning: boolean,
-): ScheduleProgressState['estimatePhase'] {
-  if (
-    current?.jobId === next.job_id
-    && current.estimatePhase === 'overdue'
-    && next.estimate_phase !== 'completed'
-    && next.estimate_phase !== 'failed'
-    && next.estimate_phase !== 'cancelled'
-  ) {
-    return 'overdue'
-  }
-  if (next.estimate_phase === 'queued' && observedRunning) {
-    return current?.estimatePhase === 'overdue' ? 'overdue' : 'running'
-  }
-  return next.estimate_phase
-}
-
-function getStableOptimizeRemainingMs(
-  current: ScheduleProgressState | null | undefined,
-  next: OptimizeJobAccepted | OptimizeJobStatusResponse,
-  now: number,
-  observedRunning: boolean,
-): number | null {
-  const incoming = next.estimated_remaining_ms
-  if (
-    current?.jobId === next.job_id
-    && current.estimatePhase === 'overdue'
-    && next.estimate_phase !== 'completed'
-    && next.estimate_phase !== 'failed'
-    && next.estimate_phase !== 'cancelled'
-  ) {
-    return null
-  }
-  if (incoming === null || !Number.isFinite(incoming)) return incoming
-  if (current?.jobId !== next.job_id) return incoming
-
-  const projected = getProjectedOptimizeRemainingMs(current, now)
-  if (projected === null) return incoming
-
-  if (observedRunning) {
-    if (next.status === 'queued' || incoming > projected) return Math.max(0, Math.round(projected))
-    return incoming
-  }
-
-  const queuePositionWorsened = (
-    current.queueStatus === 'queued'
-    && next.status === 'queued'
-    && typeof current.queuePosition === 'number'
-    && typeof next.queue_position === 'number'
-    && next.queue_position > current.queuePosition
-  )
-  if (!queuePositionWorsened && incoming > projected) return Math.max(0, Math.round(projected))
-  return incoming
-}
-
-function getStableOptimizeTotalMs(
-  current: ScheduleProgressState | null | undefined,
-  next: OptimizeJobAccepted | OptimizeJobStatusResponse,
-  remainingMs: number | null,
-  startedAt: number,
-  now: number,
-  observedRunning: boolean,
-): number | null {
-  const incomingTotalMs = next.estimated_total_ms
-  if (remainingMs === null) {
-    const currentTotalMs = current?.estimatedTotalMs
-    if (
-      current?.jobId === next.job_id
-      && current.estimatePhase === 'overdue'
-      && typeof currentTotalMs === 'number'
-      && Number.isFinite(currentTotalMs)
-      && next.estimate_phase !== 'completed'
-      && next.estimate_phase !== 'failed'
-      && next.estimate_phase !== 'cancelled'
-    ) {
-      return currentTotalMs
-    }
-    if (
-      current?.jobId === next.job_id
-      && typeof currentTotalMs === 'number'
-      && Number.isFinite(currentTotalMs)
-      && observedRunning
-      && next.status === 'queued'
-    ) {
-      return currentTotalMs
-    }
-    return incomingTotalMs
-  }
-
-  const localTotalMs = Math.max(0, now - startedAt) + remainingMs
-  if (current?.jobId === next.job_id && observedRunning && next.status === 'queued') {
-    return current.estimatedTotalMs ?? localTotalMs
-  }
-
-  if (typeof incomingTotalMs === 'number' && Number.isFinite(incomingTotalMs) && incomingTotalMs > 0) {
-    return shouldAllowOptimizeEstimateExtension(current, next, observedRunning)
-      ? Math.max(incomingTotalMs, localTotalMs)
-      : Math.min(incomingTotalMs, localTotalMs)
-  }
-  return localTotalMs
-}
-
-function shouldAllowOptimizeEstimateExtension(
-  current: ScheduleProgressState | null | undefined,
-  next: OptimizeJobAccepted | OptimizeJobStatusResponse,
-  observedRunning: boolean,
-): boolean {
-  return Boolean(
-    current?.jobId === next.job_id
-    && !observedRunning
-    && current.queueStatus === 'queued'
-    && next.status === 'queued'
-    && typeof current.queuePosition === 'number'
-    && typeof next.queue_position === 'number'
-    && next.queue_position > current.queuePosition,
-  )
 }
 
 function getProjectedOptimizeRemainingMs(progress: ScheduleProgressState, now: number): number | null {

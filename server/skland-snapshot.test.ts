@@ -11,7 +11,10 @@ vi.mock('./storage/user-store', () => ({ getProfileForUser: vi.fn(async (userId,
 }) }))
 vi.mock('./storage/postgres', () => ({ query: mocks.query, withTransaction: async (work: (client: object) => unknown) => work({}),
   withPostgresAdvisoryLock: mocks.lock }))
-vi.mock('./storage/skland-snapshot-store', () => ({ readSklandSnapshot: async (userId: string, uid: string) => mocks.rows.get(`${userId}:${uid}`) ?? null,
+vi.mock('./storage/skland-snapshot-store', () => ({ readSklandSnapshot: async (userId: string, uid: string, _client?: unknown, version?: string) => {
+  const row = mocks.rows.get(`${userId}:${uid}`)
+  return row && row.version !== version ? row : null
+},
   saveSklandSnapshot: async (_client: unknown, profile: UserGameAccountRecord, data: StoredSklandSnapshot) => {
     mocks.save()
     if (mocks.profiles.get(profile.id)?.skland_binding?.encrypted_cred !== profile.skland_binding?.encrypted_cred) return null
@@ -91,6 +94,7 @@ describe('shared Skland snapshots', () => {
     mocks.lock.mockResolvedValueOnce({ acquired: false })
     const result = getSklandSnapshot(profile, ['inventory'], { force: true })
     await vi.waitFor(() => expect(mocks.lock).toHaveBeenCalledOnce())
+    await new Promise((resolve) => setTimeout(resolve, 300))
     mocks.rows.set('user:uid', { ...saved(), version: 'external-version' })
     expect((await result).version).toBe('external-version')
     expect(mocks.inventory).not.toHaveBeenCalled()

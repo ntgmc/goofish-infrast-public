@@ -86,7 +86,7 @@ describe('optimization progress mapping', () => {
     const now = Date.parse(accepted.submitted_at)
     const queued = mergeOptimizeJobProgress(null, accepted, 'generate', now)
     const queuedLater = mergeOptimizeJobProgress(queued, accepted, 'generate', now + 60_000)
-    expect(queuedLater.percentFloor).toBeLessThan(8)
+    expect(queuedLater.percentFloor).toBe(0)
     const runningJob = {
       ...accepted,
       status: 'running' as const,
@@ -95,6 +95,7 @@ describe('optimization progress mapping', () => {
       calculation_stage_updated_at: new Date(now + 60_000).toISOString(),
     }
     const running = mergeOptimizeJobProgress(queuedLater, runningJob, 'generate', now + 60_000)
+    expect(running.estimatedRemainingMs).toBe(10_000)
     const updated = mergeOptimizeJobProgress(running, runningJob, 'generate', now + 90_000)
     expect(updated.percentFloor).toBeGreaterThan(18)
     expect(updated.percentFloor).toBeLessThan(68)
@@ -103,6 +104,22 @@ describe('optimization progress mapping', () => {
     const restored = readActiveOptimizeJob(key)!
     const resumed = mergeOptimizeJobProgress(restored.progress, runningJob, 'generate', now + 90_000)
     expect(resumed.percentFloor).toBe(updated.percentFloor)
+  })
+
+  it('honors retry waits even after an overdue attempt, then resumes with a fresh estimate', () => {
+    const now = Date.parse(accepted.submitted_at)
+    const running = { ...accepted, status: 'running' as const, started_at: accepted.submitted_at }
+    const previous = mergeOptimizeJobProgress(null, { ...running, estimate_phase: 'overdue' }, 'generate', now)
+    const waiting = mergeOptimizeJobProgress(previous, {
+      ...accepted, execution_phase: 'retry_wait', started_at: accepted.submitted_at, attempt_count: 1,
+      service_unavailable: true, estimated_remaining_ms: null, estimated_total_ms: null,
+    }, 'generate', now + 30_000)
+    expect(waiting).toMatchObject({ queueStatus: 'queued', estimatePhase: 'queued', serviceUnavailable: true,
+      estimatedRemainingMs: null, estimatedTotalMs: null, executionPhase: 'retry_wait' })
+    const resumed = mergeOptimizeJobProgress(waiting, { ...running, estimate_phase: 'running' }, 'generate', now + 40_000)
+    expect(resumed.estimatePhase).toBe('running')
+    expect(resumed.estimatedRemainingMs).toBe(10_000)
+    expect(resumed.serviceUnavailable).toBeFalsy()
   })
 
   it('uses a slow-network timeout and bounded retry jitter', () => {

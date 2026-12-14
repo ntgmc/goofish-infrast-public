@@ -219,7 +219,7 @@ export const optimizeCopy = {
   pages_tool_optimize_ConfigSection_014: "当前配置与上次生成配置一致。",
   // src/pages/tool/optimize/ConfigSection.tsx
   // src/pages/tool/optimize/GenerateControlBar.tsx
-  pages_tool_optimize_GenerateControlBar_001: "方案已是最新",
+  pages_tool_optimize_GenerateControlBar_001: "已有匹配的排班",
   // src/pages/tool/optimize/GenerateControlBar.tsx
   pages_tool_optimize_GenerateControlBar_002: "已有历史结果",
   // src/pages/tool/optimize/GenerateControlBar.tsx
@@ -259,7 +259,6 @@ export const optimizeCopy = {
   // src/pages/tool/optimize/GenerateControlBar.tsx
   // src/pages/tool/optimize/GenerateControlBar.tsx
   // src/pages/tool/optimize/GenerateControlBar.tsx
-  pages_tool_optimize_GenerateControlBar_028: "方案已是最新",
   // src/pages/tool/optimize/GenerateControlBar.tsx
   // src/pages/tool/optimize/GenerateControlBar.tsx
   // src/pages/tool/optimize/GenerateControlBar.tsx
@@ -467,13 +466,11 @@ export const optimizeCopy = {
   // src/pages/tool/optimize/job-progress.ts
   pages_tool_optimize_job_progress_001: "已超过预估，后台仍在计算",
   // src/pages/tool/optimize/job-progress.ts
-  pages_tool_optimize_job_progress_002: "后台正在确认任务状态，计算仍在继续",
-  // src/pages/tool/optimize/job-progress.ts
   pages_tool_optimize_job_progress_003: "计算已开始，预计用时已更新",
   // src/pages/tool/optimize/job-progress.ts
-  pages_tool_optimize_job_progress_004: "等待任务增加，预计时间已延长",
+  pages_tool_optimize_job_progress_004: "前方等待的任务增加了",
   // src/pages/tool/optimize/job-progress.ts
-  pages_tool_optimize_job_progress_005: "等待任务减少，预计时间已缩短",
+  pages_tool_optimize_job_progress_005: "前方等待的任务减少了",
   // src/pages/tool/optimize/job-progress.ts
   // src/pages/tool/optimize/scenario-lab/ScenarioFactors.tsx
   pages_tool_optimize_scenario_lab_ScenarioFactors_001: "MAA 自动非固定间隔（3 到 4 班）",

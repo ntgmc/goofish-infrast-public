@@ -1,4 +1,7 @@
-import { ScheduleComparisonIcon, NextIcon as ArrowRight, TrainingRatioIcon as Calculator, OperatorsIcon, ProjectsIcon, CultivationIcon, ThanksRecruitmentIcon, MaterialDemandIcon, ManualScheduleIcon as CalendarClock, DepotValueIcon as Gem } from '../../../components/icons'
+import { useState } from 'react'
+import { filterSearch } from '../../../lib/search'
+import { useInterfaceVersion } from '../../../lib/theme'
+import { SearchIcon, ScheduleComparisonIcon, NextIcon as ArrowRight, TrainingRatioIcon as Calculator, OperatorsIcon, ProjectsIcon, CultivationIcon, ThanksRecruitmentIcon, MaterialDemandIcon, ManualScheduleIcon as CalendarClock, DepotValueIcon as Gem } from '../../../components/icons'
 import { copy } from '../../../copy'
 import { useLocation, useNavigate } from 'react-router'
 import { authPath } from '../../../lib/auth-navigation'
@@ -6,7 +9,7 @@ import GuestAccountLink from '../../../components/GuestAccountLink'
 import { useSiteFeatures } from '../../../lib/site-feature-context'
 import { useListReveal } from '../../../lib/use-list-reveal'
 import type { V2Session } from '../OptionsDrawer'
-import { v2Path, v2SectionAvailable, v2SectionPauseNotice, type V2Section } from '../navigation'
+import { v2Path, v2SectionAvailable, v2SectionFeature, v2SectionPauseNotice, type V2Section } from '../navigation'
 import Link from '../../../components/InternalLink'
 import ManualScheduleEditor from '../../../components/result-panel/ManualScheduleEditor'
 import ManualBlankScheduleSetup from '../../../components/ManualBlankScheduleSetup'
@@ -19,10 +22,14 @@ import type { V2Workflow } from '../WorkspaceSections'
 import { materialDemandCopy } from '../../../copy/zh-CN/material-demand'
 
 export default function Tools({ profileId }: { profileId?: string }) {
-  const { features, pauseNotices } = useSiteFeatures()
+  const { features, pauseNotices, access } = useSiteFeatures()
+  const [category, setCategory] = useState('')
   const reveal = useListReveal()
   const text = copy.tools.directory
-  const groups = [
+  const [search, setSearch] = useState('')
+  const version = useInterfaceVersion()
+  const modern = version !== '2.5'
+  const available = [
     { id: 'base', title: text.groups.base, tools: [
       { section: 'manual-tool' as const, icon: CalendarClock, title: copy.tools.manualSchedule.title, description: text.descriptions.manualSchedule },
       { section: 'schedule-comparison' as const, icon: ScheduleComparisonIcon, title: copy.tools.scheduleComparison.title, description: text.descriptions.scheduleComparison },
@@ -39,15 +46,29 @@ export default function Tools({ profileId }: { profileId?: string }) {
       { section: 'depot' as const, icon: Gem, title: copy.dashboard.pages_tool_dashboard_ToolsSection_001, description: text.descriptions.depot },
     ] },
   ].map((group) => ({ ...group, tools: group.tools.map((tool) => ({ ...tool, pause: v2SectionPauseNotice(tool.section, pauseNotices) }))
-    .filter((tool) => tool.pause || v2SectionAvailable(tool.section, features)) })).filter((group) => group.tools.length)
+    .filter((tool) => access?.[v2SectionFeature(tool.section)!] !== false && (tool.pause || v2SectionAvailable(tool.section, features))) })).filter((group) => group.tools.length)
+  const groups = modern && search.trim() ? available.map((group) => ({ ...group,
+    tools: filterSearch(group.tools, search, (tool) => `${group.title} ${tool.title} ${tool.description}`),
+  })).filter((group) => group.tools.length) : available
+  const selected = version === '3' && groups.some(group => group.id === category) ? category : ''
   return <div ref={reveal} className="v2-tools-directory">
-    {groups.map((group) => <section key={group.id} aria-labelledby={`v2-tool-group-${group.id}`}>
+    {modern && available.length > 0 && <div className="v3-tool-controls"><label className="v2-search">
+      <SearchIcon size={18} aria-hidden="true" />
+      <input type="search" aria-label={text.search} placeholder={text.search} value={search} onChange={(event) => { setSearch(event.target.value); setCategory('') }} />
+    </label>
+      {version === '3' && groups.length > 1 && <div role="group" aria-label={text.categories} className="v2-filter-group">
+        <button type="button" aria-pressed={!selected} onClick={() => setCategory('')}>{copy.tools.cultivation.all}</button>
+        {groups.map(group => <button key={group.id} type="button" aria-pressed={selected === group.id} onClick={() => setCategory(group.id)}>{group.title} <small>{group.tools.length}</small></button>)}
+      </div>}
+    </div>}
+    {groups.filter(group => !selected || selected === group.id).map((group) => <section key={group.id} aria-labelledby={`v2-tool-group-${group.id}`}>
       <h2 id={`v2-tool-group-${group.id}`}>{group.title}</h2>
       <ul className="v2-tool-list">{group.tools.map((tool) => <li key={tool.section} data-reveal-id={tool.section}>
         <Link to={v2Path(tool.section, profileId)}><tool.icon size={24} aria-hidden="true" /><div><h3>{tool.title}{tool.pause && <span className="v2-feature-pause-badge">{copy.features.paused_title}</span>}</h3><p>{tool.pause ?? tool.description}</p></div><span className="v2-tool-enter"><ArrowRight size={20} aria-hidden="true" /></span></Link>
       </li>)}</ul>
     </section>)}
-    {!groups.length && <Notice>{copy.v2.featureUnavailable}</Notice>}
+    {!available.length && <Notice>{copy.v2.featureUnavailable}</Notice>}
+    {available.length > 0 && !groups.length && <p role="status">{text.noMatch}</p>}
   </div>
 }
 

@@ -13,7 +13,7 @@ describe('auth payload profile selection', () => {
 
     expect(selected.records.map((item) => item.id)).toEqual(['personal'])
     expect(selected.activeProfileRecord?.id).toBe('personal')
-    expect(selected.workspaceProfileIds).toEqual(['personal'])
+    expect(selected.summaryProfileIds).toEqual([])
   })
 
   it('loads only the explicitly selected commercial profile as the active profile', () => {
@@ -21,8 +21,7 @@ describe('auth payload profile selection', () => {
 
     expect(selected.records.map((item) => item.id)).toEqual(['personal'])
     expect(selected.activeProfileRecord?.id).toBe('commercial-b')
-    expect(selected.workspaceProfileIds).toEqual(['personal', 'commercial-b'])
-    expect(selected.workspaceProfileIds).not.toContain('commercial-a')
+    expect(selected.summaryProfileIds).toEqual(['personal'])
   })
 
   it('restores a merged preview link to its CDK profile', () => {
@@ -36,7 +35,7 @@ describe('auth payload profile selection', () => {
     const selected = selectAuthPayloadProfiles(records, 'missing')
 
     expect(selected.activeProfileRecord?.id).toBe('personal')
-    expect(selected.workspaceProfileIds).toEqual(['personal'])
+    expect(selected.summaryProfileIds).toEqual([])
   })
 })
 

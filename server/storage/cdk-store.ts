@@ -12,7 +12,7 @@ import {
   type CdkRecord,
   type CdkRecordStore,
   type OperatorFingerprint,
-} from '../handlers/license-utils'
+} from '../cdk-record'
 import { normalizeRuntimePermission } from '../../src/lib/product-catalog'
 
 

@@ -62,9 +62,11 @@ export const notificationsCopy = {
     open: '查看并领取',
   },
   inbox: {
+    previous: '上一封', next: '下一封',
     title: '消息', all: '全部', categories: { entitlement: '权益通知', system: '系统通知', marketing: '活动营销' },
     viewAll: '查看全部消息', detail: '消息详情', important: '重要', archived: '已归档', archive: '归档', restore: '恢复',
     unreadOnly: '只看未读', preferences: '消息偏好', preferenceSaved: '消息偏好已保存。',
+    preferenceError: '暂时无法读取消息偏好。',
     preferenceHelp: '权益、账户安全、道具到账和反馈更新始终接收。', system: '接收普通系统消息', marketing: '接收活动营销', importantOnly: '仅接收重要通知',
     empty: '暂无符合条件的消息。', select: '选择一封消息查看内容。', back: '返回消息列表', refresh: '刷新', close: '关闭',
     profile: '关联档案', expiry: '到期时间（北京时间）', afterExpiry: '到期后状态', records: '已有记录', retained: '保留',

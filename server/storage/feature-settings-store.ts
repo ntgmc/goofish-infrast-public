@@ -1,10 +1,10 @@
 import { buildFeatureRollouts, normalizeAdminSiteFeatureSettings } from '../../src/lib/feature-test-plans'
-import type { AdminSiteFeatureSettingsV1, FeaturePauseNotices, FeatureRollouts, FeatureTestPlan, SiteFeatureKey, SiteFeatures } from '../../src/lib/site-features'
+import type { AdminSiteFeatureSettingsV1, FeaturePauseNotices, FeatureRollouts, FeatureTestPlan, SiteFeatureKey, SiteFeatures } from '../../shared/site-features'
 import {
   DEFAULT_SITE_FEATURE_SETTINGS,
   SITE_FEATURE_KEYS,
   normalizeSiteFeatureSettings,
-} from '../../src/lib/site-features'
+} from '../../shared/site-features'
 import { eq } from 'drizzle-orm'
 import { getDrizzle } from './drizzle'
 import { featureSettings } from './drizzle-schema'

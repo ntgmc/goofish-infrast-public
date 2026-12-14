@@ -7,6 +7,7 @@ import { ApiError } from '../../../lib/api-client'
 import { buildOptimizeJobStorageKey, readActiveOptimizeJob } from './job-progress'
 import type { ScheduleProgressState } from '../../../components/ScheduleProgress'
 import { useOptimizationJob } from './useOptimizationJob'
+import { publishLegacyOptimizationJobUpdate } from './optimization-job-events'
 
 const mocks = vi.hoisted(() => ({
   fetchOptimizationJob: vi.fn(),
@@ -90,6 +91,22 @@ afterEach(() => {
 })
 
 describe('useOptimizationJob connection recovery', () => {
+  it('backs off unchanged versions and immediately restores the server interval for a new stage', async () => {
+    const running = { ...accepted, status: 'running', poll_after_ms: 1500 } as OptimizeJobAccepted
+    mocks.fetchOptimizationJob.mockResolvedValueOnce(running).mockResolvedValueOnce(running)
+      .mockResolvedValueOnce({ ...running, calculation_stage: 'formatting_result' })
+    const { result } = renderHook(() => useOptimizationJob({
+      profileId: 'profile-1', orderHash: 'order-1', signature: 'signature-1', progressRef: { current: null }, setProgress: vi.fn(),
+    }))
+    const completion = expect(result.current.pollOptimizationJob(running, 'active', 'generate', '同步失败')).rejects.toMatchObject({ status: 'cancelled' })
+    await act(async () => { await vi.advanceTimersByTimeAsync(5999) })
+    expect(mocks.fetchOptimizationJob).toHaveBeenCalledTimes(2)
+    expect(publishLegacyOptimizationJobUpdate).toHaveBeenCalledTimes(1)
+    await act(async () => { await vi.advanceTimersByTimeAsync(1501) })
+    await completion
+    expect(mocks.fetchOptimizationJob).toHaveBeenCalledTimes(4)
+  })
+
   it.each(['succeeded', 'failed'] as const)('keeps the active progress through transient failures until the job %s', async (status) => {
     const running = {
       ...accepted,

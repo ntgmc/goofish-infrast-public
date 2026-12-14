@@ -40,7 +40,11 @@ const PublicInfoPage = lazy(() => import('./pages/PublicInfoPage'))
 const PricingPage = lazy(() => import('./pages/PricingPage'))
 const ThanksPage = lazy(() => import('./pages/ThanksPage'))
 const StatusPage = lazy(() => import('./pages/StatusPage'))
-const V2Page = lazy(() => import('./pages/v2/V2Page'))
+// Load the module alongside the feature check, but only mount the session after access is confirmed.
+const V2Workspace = lazy(async () => {
+  const { default: V2Page } = await import('./pages/v2/V2Page')
+  return { default: () => <V2Access><PublicContentProvider><V2Page /></PublicContentProvider></V2Access> }
+})
 const ValueClock = lazy(() => import('./pages/v2/pages/ValueClock'))
 const AuthPage = lazy(() => import('./pages/v2/AuthPage'))
 
@@ -61,6 +65,13 @@ function AnimatedApp() {
   return <MotionConfig reducedMotion={reduceMotion ? 'always' : 'user'} transition={{ duration: reduceMotion ? 0 : motionTokens.duration.enter, ease: motionTokens.ease.enter }}>
     <AppContent />
   </MotionConfig>
+}
+
+function V2Access({ children }: { children: React.ReactNode }) {
+  return <FeatureRoute feature="v2" renderPending={(status, retry) => <V2LoadingScreen
+    error={status === 'error' ? copy.features.load_failed_body : null} onRetry={retry} retryLabel={copy.features.retry} />}>
+    {children}
+  </FeatureRoute>
 }
 
 function AppContent() {
@@ -91,11 +102,9 @@ function AppContent() {
   }, [location.pathname])
 
   const section = v2Section(new URLSearchParams(location.search), location.hash, location.pathname)
-  const v2Page = <FeatureRoute feature="v2" renderPending={(status, retry) => <V2LoadingScreen
-    error={status === 'error' ? copy.features.load_failed_body : null} onRetry={retry} retryLabel={copy.features.retry} />}>
-    {section === 'value-clock'
-      ? <FeatureRoute feature="base_value_dashboard"><Suspense fallback={<V2LoadingScreen />}><ValueClock /></Suspense></FeatureRoute>
-      : <PublicContentProvider><Suspense fallback={<V2LoadingScreen />}><V2Page /></Suspense></PublicContentProvider>}</FeatureRoute>
+  const v2Page = section === 'value-clock'
+    ? <V2Access><FeatureRoute feature="base_value_dashboard"><Suspense fallback={<V2LoadingScreen />}><ValueClock /></Suspense></FeatureRoute></V2Access>
+    : <Suspense fallback={<V2LoadingScreen />}><V2Workspace /></Suspense>
 
   return (
     <div className="min-h-screen bg-surface-0 text-ink-primary">

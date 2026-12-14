@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { copy } from './copy'
@@ -31,7 +32,7 @@ describe('App public content routing', () => {
     })
   })
 
-  afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+  afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.localStorage.removeItem('maatool-ui-version') })
 
   it.each([
     '/reset-password',
@@ -101,6 +102,8 @@ describe('App public content routing', () => {
     apiJson.mockImplementation(() => new Promise((resolve) => { resolveFeatures = resolve }))
     render(<MemoryRouter initialEntries={['/']}><App /></MemoryRouter>)
     expect(document.querySelector('.v2-loading-screen')).toBeInTheDocument()
+    expect(screen.queryByText('V2 test workspace')).not.toBeInTheDocument()
+    expect(apiJson.mock.calls.map(([url]) => url)).toEqual(['/api/site/features'])
     expect(screen.queryByRole('heading', { name: copy.public.pages_LandingPage_023 })).not.toBeInTheDocument()
     await act(async () => resolveFeatures(DEFAULT_SITE_FEATURE_SETTINGS))
     expect(await screen.findByText('V2 test workspace')).toBeInTheDocument()
@@ -174,9 +177,11 @@ describe('App public content routing', () => {
     render(<MemoryRouter initialEntries={[route]}><App /></MemoryRouter>)
     expect(await screen.findByRole('heading', { name: '该功能暂未开放' })).toBeInTheDocument()
     expect(screen.queryByText('V2 test workspace')).not.toBeInTheDocument()
+    if (feature === 'v2') expect(apiJson.mock.calls.some(([url]) => url === '/api/site/public-content')).toBe(false)
   })
 
   it('hides disabled V2 and public page links while preserving legal pages', async () => {
+    window.localStorage.setItem('maatool-ui-version', '3-alpha')
     const original = apiJson.getMockImplementation()!
     apiJson.mockImplementation((url: string) => url === '/api/site/features'
       ? Promise.resolve({ ...DEFAULT_SITE_FEATURE_SETTINGS, features: { ...DEFAULT_SITE_FEATURE_SETTINGS.features,
@@ -188,5 +193,10 @@ describe('App public content routing', () => {
       expect(document.querySelector(`a[href="${href}"]`)).toBeNull()
     }
     expect(document.querySelector('a[href="/privacy"]')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('main')).toHaveFocus())
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: copy.v2.navigationMore }))
+    expect(await screen.findByRole('menuitem', { name: copy.public.components_PublicFooter_002 })).toHaveAttribute('href', '/terms')
+    expect(screen.queryByRole('menuitem', { name: copy.public.components_PublicFooter_009 })).not.toBeInTheDocument()
   })
 })

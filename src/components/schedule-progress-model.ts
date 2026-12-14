@@ -37,6 +37,9 @@ export function isScheduleProgressPaused(progress: ScheduleProgressState): boole
 
 export function getScheduleProgressPercent(progress: ScheduleProgressState, now: number): number {
   const completed = progress.completedAt !== undefined || progress.estimatePhase === 'completed'
+  if (!completed && progress.executionPhase !== 'retry_wait' && (
+    progress.executionPhase === 'initial_queue' || (progress.queueStatus === 'queued' && !progress.observedRunning)
+  )) return 0
   const sampleAt = isScheduleProgressPaused(progress) && !completed
     ? Math.min(now, progress.lastUpdatedAt ?? progress.startedAt)
     : now
@@ -53,12 +56,8 @@ export function getScheduleProgressPercent(progress: ScheduleProgressState, now:
 }
 
 function getActivePercent(progress: ScheduleProgressState, now: number): number {
-  const elapsed = Math.max(0, now - progress.startedAt)
-  const running = progress.observedRunning || progress.queueStatus === 'running'
-    || progress.estimatePhase === 'running' || progress.estimatePhase === 'overdue'
-  if (!running && (progress.queueStatus === 'queued' || progress.estimatePhase === 'queued')) {
-    return approach(2, 8, elapsed, 20_000)
-  }
+  const running = progress.observedRunning || progress.queueStatus === 'running' || progress.executionPhase === 'executing'
+  if (!running) return 0
   const stage = progress.calculationStage
   if (stage && stage !== 'completed') {
     const stages = progress.upgradeSuggestionsRequested && progress.upgradeSuggestionsAllowed
@@ -68,9 +67,10 @@ function getActivePercent(progress: ScheduleProgressState, now: number): number 
     return approach(minimum, maximum, Number.isFinite(stageStartedAt) ? Math.max(0, now - stageStartedAt) : 0, pacingMs)
   }
   if (stage === 'completed' || progress.executionPhase === 'settling') return 99
-  const duration = progress.estimatedTotalMs ?? progress.estimatedDurationMs ?? 10_000
+  const elapsed = Math.max(0, now - (progress.calculationStartedAt ?? progress.startedAt))
+  const duration = progress.estimatedDurationMs ?? 10_000
   const safeDuration = Number.isFinite(duration) ? Math.max(1_000, duration) : 10_000
-  return approach(running ? 8 : 0, running ? 88 : 8, elapsed, safeDuration)
+  return approach(8, 88, elapsed, safeDuration)
 }
 
 function approach(minimum: number, maximum: number, elapsed: number, pacingMs: number): number {

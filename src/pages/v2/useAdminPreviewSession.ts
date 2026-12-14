@@ -1,18 +1,28 @@
-import { useEffect, useState } from 'react'
+import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { adminApiJson, ADMIN_SESSION_EXPIRED_EVENT } from '../../lib/admin-api-client'
 
-export function useAdminPreviewSession() {
-  const [authorized, setAuthorized] = useState(false)
+export const AdminPreviewSession = createContext<boolean | undefined>(undefined)
+
+export function useAdminPreviewSession(navigationKey = '') {
+  const shared = useContext(AdminPreviewSession)
+  const [confirmedKey, setConfirmedKey] = useState<string | null>(null)
+  const pending = useRef<{ key: string; request: Promise<{ user?: { username?: unknown } }> } | null>(null)
   useEffect(() => {
-    let active = true, revision = 0
-    const hide = () => { revision++; if (active) setAuthorized(false) }
+    if (shared !== undefined) return
+    let active = true
+    const hide = () => { pending.current = null; setConfirmedKey(null) }
     const check = () => {
-      const current = ++revision
-      void adminApiJson<{ user?: { username?: unknown } }>('/api/admin/session')
-        .then(({ user }) => {
-          if (active && revision === current) setAuthorized(typeof user?.username === 'string' && Boolean(user.username))
-        }).catch(() => { if (revision === current) hide() })
+      if (pending.current?.key !== navigationKey) {
+        pending.current = { key: navigationKey, request: adminApiJson('/api/admin/session') }
+      }
+      const current = pending.current
+      void current.request.then(({ user }) => {
+        if (!active || pending.current !== current) return
+        pending.current = null
+        setConfirmedKey(typeof user?.username === 'string' && user.username ? navigationKey : null)
+      }).catch(() => { if (active && pending.current === current) hide() })
     }
+    setConfirmedKey(null)
     check()
     window.addEventListener('focus', check)
     window.addEventListener(ADMIN_SESSION_EXPIRED_EVENT, hide)
@@ -21,6 +31,6 @@ export function useAdminPreviewSession() {
       window.removeEventListener('focus', check)
       window.removeEventListener(ADMIN_SESSION_EXPIRED_EVENT, hide)
     }
-  }, [])
-  return authorized
+  }, [navigationKey, shared])
+  return shared ?? (confirmedKey === navigationKey)
 }

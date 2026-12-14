@@ -17,7 +17,7 @@ import {
   type OnboardingTaskView,
   type ProfileCapacitySummary,
 } from '../../src/lib/inventory-contracts'
-import { WORKSPACE_ARCHIVED_RESULT_MAX_LIMIT, WORKSPACE_RESULT_HISTORY_LIMIT, WORKSPACE_SAVED_CONFIG_LIMIT } from '../../src/lib/workspace-limits'
+import { WORKSPACE_ARCHIVED_RESULT_MAX_LIMIT, WORKSPACE_RESULT_HISTORY_LIMIT, WORKSPACE_SAVED_CONFIG_LIMIT } from '../../shared/workspace-limits'
 import { ensureDatabaseSchema as ensureSchema } from './schema'
 import { query, withTransaction } from './postgres'
 import { emptyWorkspace, isDepotValueProfile, listProfilesForUser, updateProfileWorkspaceInTransaction, type UserGameAccountRecord } from './user-store'
@@ -25,7 +25,7 @@ import { FREE_PREVIEW_LIMITED_CDK_ACTIVITY, isFreePreviewLimitedCdkActivityActiv
 import { upsertItemGrantNotificationGroupInTransaction, upsertItemGrantNotificationInTransaction } from './notification-store'
 import { createLifetimeVoucherProfileAuthorizationInTransaction } from './cdk-redemption'
 import { listCdkRecordsByKeys } from './cdk-store'
-import { getCdkScenarioQuotaLimit } from '../handlers/license-utils'
+import { getCdkScenarioQuotaLimit } from '../cdk-record'
 
 const PROFILE_CAPACITY_LIMITS = Object.freeze({
   plan: { base: WORKSPACE_SAVED_CONFIG_LIMIT, maximum: 20, entitlement: 'plan_slots' },

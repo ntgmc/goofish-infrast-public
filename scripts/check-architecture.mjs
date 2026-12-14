@@ -22,6 +22,19 @@ await checkRadixUiOwnership()
 await checkLocalDevelopmentScripts()
 await checkPrivateCompositionContract()
 
+for (const [directory, forbidden] of [
+  ['shared', /(^|\/)(src|server)\//],
+  ['server/storage', /(^|\/)handlers\//],
+]) {
+  for await (const filename of glob(`${directory}/**/*.ts`)) {
+    if (filename.endsWith('.test.ts')) continue
+    const source = await readFile(filename, 'utf8')
+    for (const { fileName } of ts.preProcessFile(source, true, true).importedFiles) {
+      if (forbidden.test(fileName)) failures.push(`${filename}: ${directory} cannot import ${fileName}`)
+    }
+  }
+}
+
 const engineFiles = []
 for await (const filename of glob('server/optimization/**/*.ts')) engineFiles.push(filename)
 for (const filename of engineFiles) {

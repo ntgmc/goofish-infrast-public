@@ -6,6 +6,10 @@ revision `57ef5385c1ab1315fe4f2094f399b5c803bd71fc`, under `item/`.
 
 Source: https://github.com/yuanyan3060/ArknightsGameResource/tree/57ef5385c1ab1315fe4f2094f399b5c803bd71fc/item
 
+Schedule image exports use the original PNGs. For the UI, each PNG has a
+96 × 96 WebP thumbnail with the same base name. Regenerate from the RGBA
+original with Lanczos resampling and WebP quality 90 (Pillow method 6).
+
 Mappings were checked against `Kengxxiao/ArknightsGameData`:
 `zh_CN/gamedata/excel/item_table.json`.
 

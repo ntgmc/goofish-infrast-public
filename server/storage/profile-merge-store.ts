@@ -6,7 +6,7 @@ import {
   WORKSPACE_SAVED_CONFIG_MAX_LIMIT,
   WORKSPACE_SAVED_CONFIG_LIMIT,
   WORKSPACE_RESULT_HISTORY_LIMIT,
-} from '../../src/lib/workspace-limits'
+} from '../../shared/workspace-limits'
 import { getEffectiveProfilePermission } from '../free-preview-trial'
 import { saveProfileInTransaction } from './cdk-redemption'
 import { withTransaction } from './postgres'
@@ -34,7 +34,7 @@ export async function mergeDuplicateSklandProfiles(
   profiles: UserGameAccountRecord[],
 ): Promise<UserGameAccountRecord[]> {
   const pairs = mergePairs(profiles)
-  if (!pairs.length) return profiles.filter((profile) => !profile.merged_into_profile_id)
+  if (!pairs.length) return profiles
   return withTransaction(async (client) => {
     await client.query("select pg_advisory_xact_lock(hashtextextended('profile-merge-user:' || $1, 0))", [userId])
     const ids = [...new Set(pairs.flatMap(([source, target]) => [source.id, target.id]))].sort()

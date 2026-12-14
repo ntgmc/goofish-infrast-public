@@ -1,5 +1,5 @@
 import type { AdminAuditDetail, AdminAuditFilters, AdminAuditPage, AdminAuditSource } from '../../src/lib/admin-audit-contracts'
-import { buildAdminPagination } from '../handlers/admin-pagination'
+import { buildAdminPagination } from '../admin-pagination'
 import type { QueryClient } from './postgres'
 import { randomUUID } from 'node:crypto'
 import { query, withTransaction } from './postgres'

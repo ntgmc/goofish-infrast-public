@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useOptionalTheme } from '../../../lib/theme'
 import { useTaskDraft } from '../../../lib/task-drafts'
 import { materialDemandCopy as text } from '../../../copy/zh-CN/material-demand'
 import snapshot from '../../../data/material-demand.json'
@@ -13,6 +14,7 @@ const analyses = materialDemandAnalysis(snapshot, months)
 const format = (value: number) => new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 1 }).format(value)
 
 export default function MaterialDemand() {
+  const modern = useOptionalTheme()?.version === '3'
   const [materialId, setMaterialId] = useTaskDraft('material-demand:material', snapshot.materials[0].id)
   const [metric, setMetric] = useTaskDraft<MaterialDemandMetric>('material-demand:metric', 'amount')
   const [window, setWindow] = useTaskDraft('material-demand:window', 6)
@@ -35,6 +37,8 @@ export default function MaterialDemand() {
   const points = series[materialIndex], active = points[selected], month = months[selected]
   const latest = [...points].reverse().find((point) => point.value !== null)
   const suffix = metric === 'share' ? '%' : ''
+  const comparisonRows = snapshot.materials.map((item, index) => ({ item, index, point: modern ? series[index][selected] : [...series[index]].reverse().find(point => point.value !== null) }))
+  if (modern) comparisonRows.sort((a, b) => (b.point?.value ?? -1) - (a.point?.value ?? -1))
   const unit = metric === 'share' ? text.shareUnit : text.amountUnit
   const contributions = [...snapshot.operators.map((row) => ({ ...row, source: text.operators })), ...snapshot.modules.map((row) => ({ ...row, source: text.modules }))]
     .filter((row) => row.date.startsWith(month.month) && row.amounts[materialIndex] > 0).sort((a, b) => b.amounts[materialIndex] - a.amounts[materialIndex])
@@ -71,14 +75,14 @@ export default function MaterialDemand() {
       <MaterialDemandInsights analysis={analyses[materialIndex]} onMonth={(value) => { setSelected(months.findIndex((row) => row.month === value)); chartHeading.current?.focus({ preventScroll: true }); chartHeading.current?.scrollIntoView({ behavior: 'instant', block: 'nearest' }) }} />
     </section>
     <section aria-labelledby="material-demand-overview-title"><div className="material-demand-overview-heading"><h2 id="material-demand-overview-title">{text.overview}</h2><p>{text.overviewHint}</p></div>
-      <div className="material-demand-overview">{snapshot.materials.map((item, index) => {
-        const last = [...series[index]].reverse().find((point) => point.value !== null)
+      {modern && <p className="v2-muted">{text.reading(active.month)} · {unit}</p>}
+      <div className="material-demand-overview">{comparisonRows.map(({ item, index, point }) => {
         return <button type="button" key={item.id} aria-label={text.selectMaterial(item.name)} aria-pressed={item.id === materialId} onClick={() => selectMaterial(item.id)}>
-          <span className="material-demand-card-heading"><img src={`/item-icons/${item.icon}.png`} alt="" width={32} height={32} loading="lazy" /><strong>{item.name}</strong><span>{last ? `${format(last.value!)}${suffix}` : '—'}</span></span>
+          <span className="material-demand-card-heading"><img src={`/item-icons/${item.icon}.png`} alt="" width={32} height={32} loading="lazy" /><strong>{item.name}</strong><span>{point?.value != null ? `${format(point.value)}${suffix}` : '—'}</span></span>
           <MaterialDemandChart name={item.name} points={series[index]} share={metric === 'share'} rawPoints={rawPoints} fullScale={fullScale} compact />
           <span className="material-demand-card-analysis">{analyses[index].comparable ? text.analysis.card(text.analysis.signedChange(analyses[index].change, '%'), text.analysis.signedChange(analyses[index].shareChange, text.analysis.pp)) : analyses[index].firstDemand ? `${text.analysis.shortHistory} · ${text.analysis.since(analyses[index].firstDemand!)}` : text.analysis.noDemand}</span>
         </button>
-      })}</div><p className="material-demand-footnote">{latest?.month} · {unit}</p><p className="material-demand-footnote">{text.analysis.cardHint}</p>
+      })}</div>{!modern && <p className="material-demand-footnote">{latest?.month} · {unit}</p>}<p className="material-demand-footnote">{text.analysis.cardHint}</p>
     </section>
     <details className="v2-disclosure material-demand-data"><summary>{text.data}</summary><div className="v2-actions"><button type="button" className="v2-button v2-button-secondary" onClick={() => download()}>{text.download}</button><button type="button" className="v2-button v2-button-secondary" onClick={() => download(true)}>{text.analysis.download}</button></div>
       <div className="material-demand-table-scroll"><table><caption>{material.name} · {text.tableCaption}</caption><thead><tr><th scope="col">{text.columns.month}</th><th scope="col">{text.columns.operators}</th><th scope="col">{text.columns.modules}</th><th scope="col">{text.columns.total}</th><th scope="col">{text.columns.share}</th></tr></thead><tbody>{months.map((row) => {

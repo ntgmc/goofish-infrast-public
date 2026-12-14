@@ -130,10 +130,10 @@ export default function IncomeAnalysis({ result, prepared, revealedCharts }: { r
     </section>
     <section className="v2-income-section" aria-label={text.sanityCalculation}>
       <header className="v2-income-heading"><h3>{text.sanityCalculation}</h3><p>{text.sanityCalculationNote}</p></header>
-      <div className="v2-income-sanity-total"><img src="/assets/products/AP_GAMEPLAY.png" alt="" width={36} height={36} /><strong>{daily ? sanity.value.toFixed(2) : '—'}</strong><span>{text.sanityUnit}</span></div>
+      <div className="v2-income-sanity-total"><img src="/assets/products/AP_GAMEPLAY.webp" alt="" width={36} height={36} /><strong>{daily ? sanity.value.toFixed(2) : '—'}</strong><span>{text.sanityUnit}</span></div>
       <p className="v2-income-caption">{sanity.note}</p>
       <ul className="v2-income-contributions">{contributions.map(({ product, label, note, value }, index) => <li key={label}>
-        {product && getProductIconSrc(product) ? <ProductIcon product={product} size={32} /> : <img src="/assets/products/AP_GAMEPLAY.png" alt="" width={32} height={32} />}
+        {product && getProductIconSrc(product) ? <ProductIcon product={product} size={32} /> : <img src="/assets/products/AP_GAMEPLAY.webp" alt="" width={32} height={32} />}
         <div className="v2-income-contribution-label"><h4>{label}</h4><p>{note}</p></div>
         <strong className={value < 0 ? 'v2-income-negative' : ''}>{value > 0 ? '+' : ''}{amount(value)}<small>{text.sanityUnit}</small></strong>
         <div className="v2-income-contribution-track" aria-hidden="true"><IncomeBar id={`contribution-${label}`} value={Math.abs(value) / maxContribution * 100} index={index} revealed={revealedCharts} className={value < 0 ? 'v2-income-negative-bar' : ''} /></div>
@@ -220,7 +220,7 @@ function OrundumProductionAnalysis({ economy, daily, revealedCharts }: { economy
       </li>)}</ul>
     </div>
     <div className="v2-income-resources"><h4>{text.dailyResourceFlow}</h4><div>{resources.map(({ label, product, rows: resourceRows }) => <dl key={label}>
-      <div className="v2-income-resource-icon" aria-hidden="true">{product ? <ProductIcon product={product} size={32} /> : <img src="/assets/products/AP_GAMEPLAY.png" alt="" width={32} height={32} />}</div>
+      <div className="v2-income-resource-icon" aria-hidden="true">{product ? <ProductIcon product={product} size={32} /> : <img src="/assets/products/AP_GAMEPLAY.webp" alt="" width={32} height={32} />}</div>
       {resourceRows.map(([rowLabel, value, unit]) => <div key={rowLabel}><dt>{rowLabel}</dt><dd className={value < 0 ? 'v2-income-negative' : ''}>{amount(value)} <small>{unit}</small></dd></div>)}
     </dl>)}</div></div>
     {inventory.length > 0 && <div className="v2-income-inventory"><h4>{text.inventorySupport}</h4><dl>{inventory.map(({ label, product, days }) => <div key={label}>

@@ -5,6 +5,7 @@ import { closePool, getPool, query, withTransaction } from './postgres'
 import { ensureDatabaseSchema } from './schema'
 import {
   createPostgresOptimizeJobStore,
+  createMemoryOptimizeJobStore,
   getAdminOptimizationQueueSnapshot,
   OptimizeJobAdmissionError,
 } from './optimize-job-store'
@@ -28,10 +29,11 @@ import { recordOperatorFingerprintInTransaction } from './cdk-store'
 import { SettingsConflictError } from './settings-conflict'
 import { grantItem } from './inventory-store'
 import { saveUserSession } from './user-store'
-import { getOptimizationJob, submitOptimizationJob } from '../optimization/jobs/job-status'
+import { buildOptimizeJobAccepted, getOptimizationJob, submitOptimizationJob } from '../optimization/jobs/job-status'
 import userResultsHandler from '../handlers/user-results'
 import {
   getLatestProfileOptimizationResult,
+  getProfileOptimizationResult,
   insertProfileOptimizationResultInTransaction,
   listProfileOptimizationResults,
 } from './optimization-result-store'
@@ -100,6 +102,9 @@ describe('PostgreSQL optimization job read projections', () => {
     const result = { ...formalScheduleResult('large result'), raw_results: [{ data: largeData }] }
     const job = await store.createJob({ ...input(), profile_id: profileId, payload_json: payload })
     try {
+      const queued = await store.getJobForPoll(job.id)
+      expect(queued?.result_json).toBeNull()
+      expect(queued?.payload_json).not.toHaveProperty('operators')
       await query("update optimize_jobs set status = 'succeeded', result_json = $2::jsonb, finished_at = now() where id = $1", [job.id, JSON.stringify(result)])
       const [entry] = await store.listJobsByProfile(profileId)
       expect(entry).toMatchObject({ resultAvailable: true, queuePosition: null, historyResultId: null })
@@ -110,6 +115,10 @@ describe('PostgreSQL optimization job read projections', () => {
         request: { include_upgrade_suggestions: false, upgrade_suggestions_allowed: false, manual_schedule: false, manual_schedule_purpose: null },
         effectiveConfig: { schedule_mode: 'maa', Fiammetta: { enable: null } },
       })
+      const poll = await store.getJobForPoll(job.id)
+      expect(poll?.payload_json).toEqual(entry.job.payload_json)
+      expect(poll?.result_json).toEqual(result)
+      expect(poll?.profile_id).toBe(profileId)
       const fullJob = await store.getJob(job.id)
       expect(fullJob?.result_json).toEqual(result)
       expect(fullJob?.payload_json).toEqual(payload)
@@ -120,6 +129,79 @@ describe('PostgreSQL optimization job read projections', () => {
       }
     } finally {
       await query('delete from optimize_jobs where id = $1', [job.id])
+    }
+  })
+
+  it('withholds the ETA until a live worker can take queued jobs, then uses its actual concurrency', async () => {
+    const now = Date.now() - 10_000
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now)
+    vi.stubEnv('OPTIMIZE_GLOBAL_WORKER_CONCURRENCY', '4')
+    const store = createPostgresOptimizeJobStore()
+    const profileId = await seedProfile()
+    const job = await store.createJob({ ...input(), profile_id: profileId, created_at: new Date(now).toISOString() })
+    const worker = randomUUID()
+    try {
+      const unavailable = { phase: 'queued', serviceUnavailable: true, remainingMs: null, totalMs: null }
+      expect((await buildOptimizeJobAccepted(job)).estimate).toMatchObject(unavailable)
+      expect((await store.listJobsByProfile(profileId))[0]).toMatchObject({ serviceUnavailable: true, queueWaitMs: null })
+      await query(`insert into optimize_worker_registry
+        (worker_id, concurrency, heartbeat_interval_ms, stale_after_ms, capabilities, build_sha, started_at, heartbeat_at, draining)
+        values ($1, 1, 10000, 30000, '{optimize_jobs}', 'test', now(), now() - interval '1 minute', false)`, [worker])
+      clock.mockReturnValue(now + 1000)
+      expect((await buildOptimizeJobAccepted(job)).estimate).toMatchObject(unavailable)
+      await query('update optimize_worker_registry set heartbeat_at = now(), draining = true where worker_id = $1', [worker])
+      clock.mockReturnValue(now + 2000)
+      expect((await buildOptimizeJobAccepted(job)).estimate).toMatchObject(unavailable)
+      await query('update optimize_worker_registry set draining = false where worker_id = $1', [worker])
+      clock.mockReturnValue(now + 3000)
+      const recovered = await buildOptimizeJobAccepted(job)
+      expect(recovered.estimate).toMatchObject({ phase: 'queued', remainingMs: recovered.estimate.durationMs })
+      expect(recovered.estimate.serviceUnavailable).toBeUndefined()
+      expect(await store.getQueueEstimate!(legacyJobId)).toMatchObject({ queuePosition: 2, estimatedWaitMs: 60_000 })
+      expect((await store.getJob(job.id))?.attempt_count).toBe(0)
+    } finally {
+      clock.mockRestore()
+      vi.unstubAllEnvs()
+      await query('delete from optimize_worker_registry where worker_id = $1', [worker])
+      await query('delete from optimize_jobs where id = $1', [job.id])
+    }
+  })
+
+  it('predicts the same fairness turn as both stores after three paid claims', async () => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() - 2_000)
+    vi.stubEnv('OPTIMIZE_GLOBAL_WORKER_CONCURRENCY', '4')
+    const jobs = [10, 10, 10, 10, 5].map((priority) => input({ priority,
+      source: priority === 5 ? 'scenario_comparison' : 'account_profile',
+      created_at: new Date(Date.now() - 1000).toISOString(),
+    }))
+    try {
+      await query('update optimize_dispatch_state set prioritized_streak = 0 where id = true')
+      await query(`insert into optimize_worker_registry
+        (worker_id, concurrency, heartbeat_interval_ms, stale_after_ms, capabilities, build_sha, started_at, heartbeat_at, draining)
+        values ('queue-test', 4, 10000, 30000, '{optimize_jobs}', 'test', now(), now(), false)`)
+      const postgres = createPostgresOptimizeJobStore()
+      for (const store of [createMemoryOptimizeJobStore(), postgres]) {
+        const claim = () => store.claimNextJob('queue-test', randomUUID(), new Date(Date.now() + 60_000).toISOString(), 3, 4)
+        for (const job of jobs.slice(0, 3)) {
+          await store.createJob(job)
+          expect((await claim())?.id).toBe(job.id)
+        }
+        for (const job of jobs.slice(3)) await store.createJob(job)
+        expect(await store.getQueueEstimate!(jobs[4].id)).toEqual({ queuePosition: 1, estimatedWaitMs: 0 })
+        expect(await store.getQueuePosition(jobs[3].id)).toBe(2)
+        if (store === postgres) {
+          const snapshot = await getAdminOptimizationQueueSnapshot(4)
+          expect(snapshot.queued_jobs.slice(0, 2)).toMatchObject([
+            { id: jobs[4].id, queue_position: 1 }, { id: jobs[3].id, queue_position: 2 },
+          ])
+        }
+        expect((await claim())?.id).toBe(jobs[4].id)
+      }
+    } finally {
+      clock.mockRestore()
+      vi.unstubAllEnvs()
+      await query("delete from optimize_worker_registry where worker_id = 'queue-test'")
+      await query('delete from optimize_jobs where id = any($1::text[])', [jobs.map((job) => job.id)])
     }
   })
 
@@ -136,7 +218,7 @@ describe('PostgreSQL optimization job read projections', () => {
       await store.getQueueEstimate!(first.id)
       await store.createJob(blocker)
       // The display snapshot predates the blocker, but admission must still see it.
-      await expect(store.getQueueEstimate!(blocker.id)).resolves.toEqual({ queuePosition: null, estimatedWaitMs: null })
+      await expect(store.getQueueEstimate!(blocker.id)).resolves.toEqual({ queuePosition: null, estimatedWaitMs: null, serviceUnavailable: true })
       await expect(store.admitJob(input())).rejects.toMatchObject({ code: 'queue_wait_capacity_exceeded' })
     } finally {
       clock.mockRestore()
@@ -385,7 +467,10 @@ describe('PostgreSQL optimization job admission', () => {
       const highIndex = snapshot.queued_jobs.findIndex((job) => job.id === queuedHighId)
       const retryIndex = snapshot.queued_jobs.findIndex((job) => job.id === queuedRetryId)
       expect(highIndex).toBeGreaterThanOrEqual(0)
-      expect(retryIndex).toBe(highIndex + 1)
+      // Other ready jobs can run while this retry is waiting for its backoff.
+      expect(retryIndex).toBeGreaterThan(highIndex)
+      expect(snapshot.queued_jobs[retryIndex].queue_position).toBe(retryIndex + 1)
+      expect(snapshot.queued_jobs[highIndex].queue_position).toBe(highIndex + 1)
       expect(snapshot.queued_jobs[highIndex]).toMatchObject({
         profile: { id: profileId, display_name: 'Free' },
         user: { email: expect.stringMatching(/@example\.test$/) },
@@ -1626,10 +1711,13 @@ describe('PostgreSQL optimization job admission', () => {
       id: admitted.job.id,
       job_id: admitted.job.id,
     })
-    await expect(getLatestProfileOptimizationResult(profileId)).resolves.toMatchObject({
-      id: admitted.job.id,
-      result: { title: 'new-result' },
-    })
+    const saved = await getLatestProfileOptimizationResult(profileId)
+    expect(saved).toMatchObject({ id: admitted.job.id, operator_digest: expect.stringMatching(/^[a-f0-9]{64}$/), result: { title: 'new-result' } })
+    expect(saved?.result).not.toHaveProperty('operator_digest')
+    await query("update optimization_result_history set result_json = result_json - 'operator_digest' where id = $1", [admitted.job.id])
+    const legacy = await getProfileOptimizationResult(profileId, admitted.job.id)
+    expect(legacy?.operator_digest).toBe(saved?.operator_digest)
+    expect(legacy).not.toHaveProperty('original_operators')
     expect((await query<{ effect_type: string; status: string | null }>(
       `select effect_type, metadata_json->>'status' as status
        from optimization_job_effects where job_id = $1 order by effect_type`,

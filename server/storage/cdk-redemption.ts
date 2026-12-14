@@ -5,7 +5,7 @@ import { emptyWorkspace, insertUserAccountForRegistrationInTransaction } from '.
 import { claimCdkRecord, completeCdkRedemption } from './cdk-store'
 import { withTransaction } from './postgres'
 import { ensureDatabaseSchema } from './schema'
-import { getCdkProfileDuration, getCdkProfileExpiresAt, isProfileCdkRecord, type CdkRecord, type ProfileCdkRecord } from '../handlers/license-utils'
+import { getCdkProfileDuration, getCdkProfileExpiresAt, isProfileCdkRecord, type CdkRecord, type ProfileCdkRecord } from '../cdk-record'
 
 export class CdkAlreadyRedeemedError extends Error {}
 export class IdempotencyConflictError extends Error {

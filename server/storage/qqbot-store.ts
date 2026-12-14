@@ -1,5 +1,5 @@
 import type { QueryClient } from './postgres'
-import { computeFeatureAccess } from '../../src/lib/site-features'
+import { computeFeatureAccess } from '../../shared/site-features'
 import { getSiteFeatureSettings } from './feature-settings-store'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { query, withTransaction } from './postgres'

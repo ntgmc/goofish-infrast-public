@@ -624,6 +624,14 @@
   .config-skland-import .config-skland-help { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 
+@container (width < 14rem) {
+  :root:is([data-ui-version="2.5"], [data-ui-version="3-alpha"]) {
+    .config-skland-trigger, .config-preset, .config-execution-options button { max-width: 100%; white-space: normal; }
+    .config-execution-options { grid-template-columns: minmax(0, 1fr); }
+    .config-task-tabs button { font-size: var(--text-xs); }
+  }
+}
+
 @media (max-width: 40rem) {
   .config-preset {
     gap: var(--space-3xs);

@@ -7,6 +7,10 @@ import { pathToFileURL } from 'node:url'
 import * as esbuild from 'esbuild'
 
 const bundleDir = resolve('.cache/check-auth-security')
+const unusedMergeWorkspaceMethods = `
+  export function getProfileWorkspaceForUpdateInTransaction() { throw new Error('unexpected profile merge') }
+  export function updateProfileWorkspaceInTransaction() { throw new Error('unexpected profile merge') }
+`
 
 try {
   await mkdir(bundleDir, { recursive: true })
@@ -591,7 +595,7 @@ async function assertUserSessionTouchAndAuthPayload() {
   globalThis.__authSecurityResultOverviewCalls = []
   const payload = await userAuth.buildAuthPayload(activeUser, 'profile-1')
   assert.deepEqual(globalThis.__authSecurityWorkspaceFullCalls, [['profile-1']])
-  assert.deepEqual(globalThis.__authSecurityWorkspaceSummaryCalls, [['profile-2', 'profile-1']])
+  assert.deepEqual(globalThis.__authSecurityWorkspaceSummaryCalls, [['profile-2']])
   assert.deepEqual(globalThis.__authSecurityResultOverviewCalls, ['profile-1'])
   assert.equal(globalThis.__authSecurityWorkspaceSingleCalls, 0, 'auth payload should not read workspaces individually')
   assert.deepEqual(payload.profiles.map((profile) => profile.id), ['profile-2', 'profile-1'])
@@ -606,7 +610,7 @@ async function assertUserSessionTouchAndAuthPayload() {
   globalThis.__authSecurityResultOverviewCalls = []
   const fallbackPayload = await userAuth.buildAuthPayload(activeUser, 'missing-profile')
   assert.deepEqual(globalThis.__authSecurityWorkspaceFullCalls, [['profile-2']])
-  assert.deepEqual(globalThis.__authSecurityWorkspaceSummaryCalls, [['profile-2', 'profile-1']])
+  assert.deepEqual(globalThis.__authSecurityWorkspaceSummaryCalls, [['profile-1']])
   assert.deepEqual(globalThis.__authSecurityResultOverviewCalls, ['profile-2'])
   assert.equal(fallbackPayload.active_profile.id, 'profile-2')
   assert.equal(fallbackPayload.workspace, null)
@@ -617,7 +621,7 @@ async function assertUserSessionTouchAndAuthPayload() {
   globalThis.__authSecurityResultOverviewCalls = []
   const singleProfilePayload = await userAuth.buildAuthPayload(activeUser)
   assert.deepEqual(globalThis.__authSecurityWorkspaceFullCalls, [['profile-1']])
-  assert.deepEqual(globalThis.__authSecurityWorkspaceSummaryCalls, [['profile-1']])
+  assert.deepEqual(globalThis.__authSecurityWorkspaceSummaryCalls, [[]])
   assert.deepEqual(globalThis.__authSecurityResultOverviewCalls, ['profile-1'])
   assert.deepEqual(singleProfilePayload.profiles.map((profile) => profile.id), ['profile-1'])
   assert.equal(singleProfilePayload.active_profile.id, 'profile-1')
@@ -1704,7 +1708,7 @@ function userAuthMigrationPlugin() {
       build.onLoad({ filter: /.*/, namespace: 'auth-security-user-migration' }, (args) => {
         const mocks = {
           'account-data-lifecycle': 'export async function cancelAccountDeletionOnLogin() { return null }',
-          'user-store': userStoreMigrationMock(),
+          'user-store': userStoreMigrationMock() + unusedMergeWorkspaceMethods,
           'inventory-store': inventoryStoreMock(),
           'announcement-store': announcementStoreMock(),
           'license-utils': userLicenseUtilsMock(),
@@ -1733,7 +1737,7 @@ function userRegistrationCdkPlugin() {
       build.onLoad({ filter: /.*/, namespace: 'auth-security-user-registration-cdk' }, (args) => {
         const mocks = {
           'account-data-lifecycle': 'export async function cancelAccountDeletionOnLogin() { return null }',
-          'user-store': userRegistrationCdkStoreMock(),
+          'user-store': userRegistrationCdkStoreMock() + unusedMergeWorkspaceMethods,
           'inventory-store': inventoryStoreMock(),
           password: userRegistrationPasswordMock(),
           'announcement-store': announcementStoreMock(),
@@ -1763,7 +1767,7 @@ function userSessionAuthPlugin() {
       build.onLoad({ filter: /.*/, namespace: 'auth-security-user-session' }, (args) => {
         const mocks = {
           'account-data-lifecycle': 'export async function cancelAccountDeletionOnLogin() { return null }',
-          'user-store': userSessionAuthStoreMock(),
+          'user-store': userSessionAuthStoreMock() + unusedMergeWorkspaceMethods,
           'optimization-result-store': userSessionOptimizationResultStoreMock(),
           'inventory-store': inventoryStoreMock(),
           'announcement-store': announcementStoreMock(),
@@ -1813,7 +1817,7 @@ function passwordResetAuthPlugin() {
       build.onLoad({ filter: /.*/, namespace: 'auth-security-password-reset' }, (args) => {
         const mocks = {
           'account-data-lifecycle': 'export async function cancelAccountDeletionOnLogin() { return null }',
-          'user-store': passwordResetAuthStoreMock(),
+          'user-store': passwordResetAuthStoreMock() + unusedMergeWorkspaceMethods,
           'inventory-store': inventoryStoreMock(),
           password: passwordResetPasswordMock(),
           'announcement-store': announcementStoreMock(),

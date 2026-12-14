@@ -1,4 +1,4 @@
-import { WORKSPACE_SAVED_CONFIG_MAX_LIMIT } from '../src/lib/workspace-limits'
+import { WORKSPACE_SAVED_CONFIG_MAX_LIMIT } from '../shared/workspace-limits'
 import { hasFreePreviewTrialEnded } from './free-preview-trial'
 import { getFreePreviewDefaultConfig, resolveFreePreviewConfig } from './handlers/license-utils'
 import type { UserGameAccountRecord, UserWorkspaceRecord } from './storage/user-store'

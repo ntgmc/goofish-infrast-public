@@ -57,34 +57,33 @@ it.each(['cancelled', 'failed'] as const)('locks configuration while restoring p
     }
   })
   const props: Props = {
-    profileId: profile.id, profile, license, workspace: null, setLicense: vi.fn(), eliteOverrides: {},
+    profileId: profile.id, profile, license, workspace: null, eliteOverrides: {},
     configOverride: null, setConfigOverride: vi.fn(), configSyncStatus: 'idle',
     flushConfigSave: vi.fn(async () => true), retryConfigSave: vi.fn(), onWorkspacePatch: vi.fn(),
-    onWorkspaceUpdated: vi.fn(), section: 'result', onSectionChange: vi.fn(), onReset: vi.fn(),
-    onLogout: vi.fn(), announcement: null, redeemedNotice: null, onProfileUpgraded: vi.fn(),
+    onWorkspaceUpdated: vi.fn(), onSectionChange: vi.fn(),
   }
   const wrapper = ({ children }: PropsWithChildren) => createElement(StrictMode, null, children)
   const { result } = renderHook(() => useOptimizeWorkflow(props), { wrapper })
   await waitFor(() => expect(apiJson).toHaveBeenCalledWith('/api/optimization/jobs/restored-job', expect.anything()))
-  expect(result.current.loading).toBe(true)
+  expect(result.current.state.loading).toBe(true)
   act(() => {
-    result.current.updateConfig((draft) => { draft.schedule_mode = 'rotation' })
-    result.current.handleApplyScenarioConfig(CONFIG_PRESETS['333'])
-    result.current.handleUseSavedConfig({ id: 'saved', name: 'Saved', config: CONFIG_PRESETS['333'],
+    result.current.commands.updateConfig((draft) => { draft.schedule_mode = 'rotation' })
+    result.current.commands.handleApplyScenarioConfig(CONFIG_PRESETS['333'])
+    result.current.commands.handleUseSavedConfig({ id: 'saved', name: 'Saved', config: CONFIG_PRESETS['333'],
       created_at: '', updated_at: '', last_used_at: null })
   })
   expect(props.setConfigOverride).not.toHaveBeenCalled()
   expect(props.onWorkspacePatch).not.toHaveBeenCalled()
-  expect(result.current.configToast).toBeNull()
+  expect(result.current.view.configToast).toBeNull()
   await act(async () => finishJob())
-  await waitFor(() => expect(result.current.loading).toBe(false))
+  await waitFor(() => expect(result.current.state.loading).toBe(false))
   if (status === 'cancelled') {
-    expect(result.current.progress).toMatchObject({ jobId: job.job_id, estimatePhase: status })
-    expect(result.current.inlineError).toBeNull()
+    expect(result.current.state.progress).toMatchObject({ jobId: job.job_id, estimatePhase: status })
+    expect(result.current.view.inlineError).toBeNull()
   } else {
-    expect(result.current.inlineError).toMatchObject({ scope: 'generate', jobId: job.job_id })
+    expect(result.current.view.inlineError).toMatchObject({ scope: 'generate', jobId: job.job_id })
   }
-  act(() => result.current.updateConfig((draft) => { draft.schedule_mode = 'rotation' }))
+  act(() => result.current.commands.updateConfig((draft) => { draft.schedule_mode = 'rotation' }))
   expect(props.setConfigOverride).toHaveBeenCalledOnce()
   expect(window.sessionStorage.getItem(storageKey)).toBeNull()
   expect(vi.mocked(apiJson).mock.calls.some(([, options]) => options?.method === 'POST')).toBe(false)

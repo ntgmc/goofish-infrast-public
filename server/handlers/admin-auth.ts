@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { requireEnv, jsonResponse } from './license-utils'
-import { createPostgresAdminUserStore } from '../storage/admin-user-store'
+import { createPostgresAdminUserStore, type AdminRole, type AdminUserRecord, type AdminUserStore } from '../storage/admin-user-store'
 import {
   createPostgresAdminSessionStore,
   type AdminSessionRecord,
@@ -10,8 +10,6 @@ import { getRequestClientIp } from '../security/client-ip'
 import {
   constantTimeSecretEqual,
   createPasswordHash,
-  type PasswordAlgorithm,
-  type PasswordHashRecord,
   PasswordWorkCapacityError,
   verifyPasswordHashOrDummy,
 } from '../security/password'
@@ -25,7 +23,7 @@ export const ADMIN_SESSION_IDLE_MS = 30 * 60 * 1000
 export const ADMIN_SESSION_ABSOLUTE_MS = 8 * 60 * 60 * 1000
 export const ADMIN_STEP_UP_MAX_AGE_MS = 15 * 60 * 1000
 
-export type AdminRole = 'risk_viewer' | 'risk_reviewer' | 'security_admin'
+export type { AdminRole, AdminUserRecord } from '../storage/admin-user-store'
 export type AdminCapability =
   | 'risk_view'
   | 'risk_review'
@@ -43,32 +41,6 @@ export type AdminCapability =
 export interface AdminAuthenticationRequirement {
   capability?: AdminCapability
   requireRecentLogin?: boolean
-}
-
-export interface AdminUserRecord {
-  version: 1 | 2
-  username: string
-  role?: AdminRole
-  disabled?: boolean
-  password_hash: string
-  salt: string
-  iterations: number
-  password_algorithm?: PasswordAlgorithm
-  created_at: string
-  updated_at: string
-}
-
-interface AdminUserStore {
-  get: (username: string) => Promise<AdminUserRecord | null>
-  set: (username: string, user: AdminUserRecord, audit?: AdminOperationAuditInput) => Promise<void>
-  create: (username: string, user: AdminUserRecord, audit?: AdminOperationAuditInput) => Promise<boolean>
-  upgradePasswordHash: (
-    username: string,
-    expectedPasswordHash: string,
-    replacement: PasswordHashRecord,
-  ) => Promise<AdminUserRecord | null>
-  delete: (username: string, audit?: AdminOperationAuditInput) => Promise<void>
-  list: () => Promise<AdminUserRecord[]>
 }
 
 const USERNAME_PATTERN = /^[A-Za-z0-9_-]{3,32}$/

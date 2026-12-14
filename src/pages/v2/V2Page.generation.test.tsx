@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
 import { StrictMode } from 'react'
+import { webcrypto } from 'node:crypto'
+import { scheduleOperatorDigest } from '../../lib/crypto'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '../../test/query-render'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import AuthPage from './AuthPage'
 import { TaskDraftProvider } from '../../lib/task-drafts'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { v3Wrapper } from '../../test/interface-version'
 import { apiJson } from '../../lib/api-client'
 import { copy } from '../../copy'
 import { FIRST_SCHEDULE_INTENT_KEY } from '../../lib/first-schedule'
@@ -118,8 +121,9 @@ it.each([false, true])('continues from login and Skland import through saved con
     if (url === '/api/user/inventory') return { stacks: [], capacities: [], recent_events: [] }
     throw new Error(`Unexpected API request: ${url}`)
   })
-  render(<MemoryRouter initialEntries={['/']}><TaskDraftProvider><MotionPreferenceProvider><Routes><Route path="/login" element={<AuthPage />} /><Route path="*" element={<V2Page />} /></Routes></MotionPreferenceProvider></TaskDraftProvider></MemoryRouter>)
-  await user.click(await screen.findByRole('button', { name: copy.v2.generateMine }))
+  render(<MemoryRouter initialEntries={['/']}><TaskDraftProvider><MotionPreferenceProvider><Routes><Route path="/login" element={<AuthPage />} /><Route path="*" element={<V2Page />} /></Routes></MotionPreferenceProvider></TaskDraftProvider></MemoryRouter>, { wrapper: v3Wrapper('3') })
+  // The guest dashboard also loads on demand on a cold visit.
+  await user.click(await screen.findByRole('button', { name: copy.v2.generateMine }, { timeout: 5_000 }))
   const tutorial = await screen.findByRole('region', { name: copy.v2.firstSchedule.title })
   expect(within(tutorial).getByRole('progressbar')).toHaveAttribute('value', '0')
   expect(within(tutorial).getByRole('progressbar')).toBeVisible()
@@ -132,7 +136,10 @@ it.each([false, true])('continues from login and Skland import through saved con
   // Cold imports of the lazy account and generation pages can exceed the default 1s wait in CI.
   const importAction = await screen.findByRole('button', { name: copy.v2.firstSchedule.importAction }, { timeout: 5_000 })
   const guide = screen.getByRole('complementary', { name: copy.v2.firstSchedule.title }).querySelector('details')!
-  expect(guide.open).toBe(!mobile)
+  expect(guide.open).toBe(false)
+  await user.click(guide.querySelector('summary')!)
+  expect(within(guide).getByText(copy.v2.firstSchedule.configHelp)).toBeVisible()
+  await user.click(guide.querySelector('summary')!)
   expect(guide.querySelector('summary')).toHaveTextContent(copy.v2.firstSchedule.progress(2))
   expect(screen.getByRole('progressbar', { name: copy.v2.firstSchedule.title })).toHaveAttribute('value', '1')
   expect(screen.getByRole('progressbar', { name: copy.v2.firstSchedule.title })).toBeVisible()
@@ -145,6 +152,7 @@ it.each([false, true])('continues from login and Skland import through saved con
   expect(screen.getByRole('progressbar', { name: copy.v2.firstSchedule.title })).toHaveAttribute('value', '2')
   await user.click(configAction)
   const dialog = within(await screen.findByRole('dialog'))
+  await user.click(await dialog.findByRole('button', { name: /切换预设/, expanded: false }))
   await user.click(await dialog.findByRole('button', { name: copy.common.components_ConfigEditor_035 }))
   await confirmLayout()
   await user.click(dialog.getByRole('button', { name: copy.v2.firstSchedule.confirmConfig }))
@@ -158,6 +166,9 @@ it.each([false, true])('continues from login and Skland import through saved con
   expect(await screen.findByText(copy.optimize.maa_export.free)).toBeVisible()
   await user.click(await screen.findByRole('button', { name: copy.v2.execute }))
   await waitFor(() => expect(apiJson).toHaveBeenCalledWith('/api/optimization/jobs', expect.objectContaining({ method: 'POST' })))
+  expect(await screen.findByRole('button', { name: copy.optimize.pages_tool_optimize_GenerateControlBar_005 })).toBeDisabled()
+  expect(screen.queryByText(copy.optimize.pages_tool_optimize_GenerateControlBar_003)).not.toBeInTheDocument()
+  expect(screen.queryByText(copy.v2.firstSchedule.generateHelp)).not.toBeInTheDocument()
   expect(vi.mocked(apiJson).mock.calls.filter(([url, options]) => url === '/api/optimization/jobs' && options?.method === 'POST')).toHaveLength(1)
 }, 15_000)
 
@@ -336,11 +347,12 @@ it.each(['succeeded', 'failed'] as const)('updates the configuration reminder th
     ...queued, status, executionPhase: 'terminal', canCancel: false,
     error: { code: 'fixture_failure', message: '排班失败，请重试。', recoveryAction: 'retry', retryable: true, attemptCount: 1, supportReference: 'fixture' },
   }))
-  await waitFor(() => expect(screen.getByRole('button', { name: copy.v2.regenerate })).toBeEnabled())
   if (status === 'failed') {
+    await waitFor(() => expect(screen.getByRole('button', { name: copy.v2.regenerate })).toBeEnabled())
     expect(screen.getAllByRole('alert').some((alert) => alert.textContent?.includes('排班失败，请重试。'))).toBe(true)
     expect(screen.getByText(copy.v2.configChanged)).toBeVisible()
   } else {
+    await waitFor(() => expect(screen.queryByRole('button', { name: copy.v2.regenerate })).toBeNull())
     expect(within(screen.getByRole('region', { name: copy.v2.lmd })).getByText('12,345')).toBeVisible()
     expect(screen.queryByText(copy.v2.configChanged)).not.toBeInTheDocument()
     view.unmount()
@@ -386,6 +398,26 @@ it('recovers a job authorization failure in place and offers an explicit retry a
   expect(vi.mocked(apiJson).mock.calls.filter(([url, options]) => url === '/api/optimization/jobs' && options?.method === 'POST')).toHaveLength(1)
 })
 
+it.each(['2.5', '3-alpha', '3'] as const)('opens verified history without submitting another job in %s', async (version) => {
+  vi.stubGlobal('crypto', webcrypto)
+  const operator_digest = await scheduleOperatorDigest(SAMPLE_OPERATORS)
+  vi.mocked(apiJson).mockImplementation(async (url) => {
+    if (url === '/api/auth/me') return auth
+    if (url.startsWith('/api/user/results/previous-result?')) return { item: { ...previous, config: SAMPLE_CONFIG, result: SAMPLE_RESULT, operator_digest } }
+    if (url.startsWith('/api/optimization/jobs?')) return { jobs: [], nextCursor: null }
+    if (url === '/api/user/inventory') return { stacks: [], capacities: [], recent_events: [] }
+    if (url.startsWith('/api/user/status?')) return {}
+    throw new Error(`Unexpected API request: ${url}`)
+  })
+  render(<MemoryRouter initialEntries={['/v2?section=generation']}><MotionPreferenceProvider><V2Page /></MotionPreferenceProvider></MemoryRouter>, version === '2.5' ? {} : { wrapper: v3Wrapper(version) })
+  const view = await screen.findByRole('button', { name: copy.v2.generationPage.viewCurrent })
+  expect(screen.queryByRole('button', { name: copy.v2.regenerate })).toBeNull()
+  view.focus()
+  await userEvent.keyboard('{Enter}')
+  await waitFor(() => expect(screen.getByRole('region', { name: copy.v2.lmd })).toBeVisible())
+  expect(vi.mocked(apiJson).mock.calls.some(([url]) => url === '/api/optimization/jobs')).toBe(false)
+})
+
 it.each(['submitted', 'restored'])('automatically displays a %s job result and keeps generation and overview freshness in sync', async (mode) => {
   let completeJob!: (job: OptimizationJobSnapshot) => void
   const completion = new Promise<OptimizationJobSnapshot>((resolve) => { completeJob = resolve })
@@ -410,7 +442,7 @@ it.each(['submitted', 'restored'])('automatically displays a %s job result and k
     writeActiveOptimizeJob(buildOptimizeJobStorageKey(profile.id, license.order_hash,
       buildOptimizeSignature(SAMPLE_OPERATORS, SAMPLE_CONFIG), 'generate'), accepted)
   }
-  render(<MemoryRouter initialEntries={['/v2']}><MotionPreferenceProvider><V2Page /></MotionPreferenceProvider></MemoryRouter>)
+  render(<MemoryRouter initialEntries={['/v2']}><MotionPreferenceProvider><V2Page /></MotionPreferenceProvider></MemoryRouter>, { wrapper: v3Wrapper('3') })
   await screen.findByText(copy.v2.ownSource)
   if (mode === 'submitted') {
     await waitFor(() => expect(screen.getByRole('button', { name: copy.v2.regenerate })).not.toBeDisabled())
@@ -434,8 +466,8 @@ it.each(['submitted', 'restored'])('automatically displays a %s job result and k
   await waitFor(() => expect(screen.getByRole('region', { name: copy.v2.lmd })).toHaveTextContent('-41,249.99'))
   await waitFor(() => expect(screen.queryByText(copy.v2.configChanged)).not.toBeInTheDocument())
   await userEvent.click(screen.getByRole('link', { name: copy.v2.generation }))
-  expect(await screen.findByRole('button', { name: copy.optimize.pages_tool_optimize_GenerateControlBar_028 })).toBeDisabled()
-  await userEvent.click(screen.getByRole('link', { name: copy.v2.overview }))
+  await userEvent.click(await screen.findByRole('button', { name: copy.v2.generationPage.viewCurrent }))
+  expect(await screen.findByRole('region', { name: copy.v2.lmd })).toHaveTextContent('12,345')
   expect(screen.queryByText(copy.v2.configChanged)).not.toBeInTheDocument()
   expect(screen.queryByRole('region', { name: copy.v2.productionChanges })).not.toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: copy.v2.comparePrevious }))
@@ -447,10 +479,11 @@ it.each(['submitted', 'restored'])('automatically displays a %s job result and k
   fireEvent.click(comparison.getByRole('button', { name: copy.v2.close }))
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   expect(screen.getByRole('button', { name: copy.v2.comparePrevious })).toHaveFocus()
-  await waitFor(() => expect(screen.getByRole('button', { name: copy.v2.regenerate })).not.toBeDisabled())
+  expect(screen.queryByRole('button', { name: copy.v2.regenerate })).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: copy.v2.sidebar.editConfig }))
   const unlockedDialog = await screen.findByRole('dialog')
   expect(within(unlockedDialog).getByRole('group', { name: copy.common.components_ConfigEditor_021 })).toBeEnabled()
+  fireEvent.click(within(unlockedDialog).getByRole('button', { name: /切换预设/, expanded: false }))
   fireEvent.click(within(unlockedDialog).getByRole('button', { name: copy.common.components_ConfigEditor_030 }))
   await confirmLayout()
   fireEvent.click(within(unlockedDialog).getByRole('button', { name: copy.v2.done }))

@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { MemoryRouter } from 'react-router'
+import { Link, MemoryRouter } from 'react-router'
+import { StrictMode } from 'react'
+import { useAdminPreviewSession } from './useAdminPreviewSession'
 import AnimationInspector, { AnimationInspectorSetting } from './AnimationInspector'
 import { copy } from '../../copy'
 
@@ -21,6 +23,27 @@ it.each([null, {}, { username: '' }, { username: 123 }])('starts no recorder for
   expect(screen.queryByRole('switch')).not.toBeInTheDocument()
   expect(screen.queryByRole('complementary')).not.toBeInTheDocument()
   expect(mocks.observe).not.toHaveBeenCalled()
+})
+
+it('shares one check across previews, isolates navigations and ignores late confirmations', async () => {
+  function Preview() { return useAdminPreviewSession() ? <span>预览</span> : null }
+  let finish!: (value: unknown) => void
+  mocks.session.mockReturnValueOnce(new Promise((resolve) => { finish = resolve })).mockResolvedValueOnce({ user: null })
+    .mockResolvedValue({ user: { username: 'admin' } })
+  render(<StrictMode><MemoryRouter initialEntries={['/v2?section=generation']}><AnimationInspector userId="user-a">
+    <Link to="/v2?section=settings">设置</Link><Preview /><Preview /><Preview />
+  </AnimationInspector></MemoryRouter></StrictMode>)
+  fireEvent.focus(window)
+  expect(mocks.session).toHaveBeenCalledOnce()
+  fireEvent.click(screen.getByRole('link'))
+  await waitFor(() => expect(mocks.session).toHaveBeenCalledTimes(2))
+  await act(async () => finish({ user: { username: 'old' } }))
+  expect(screen.queryByText('预览')).toBeNull()
+  fireEvent.focus(window)
+  expect(await screen.findAllByText('预览')).toHaveLength(3)
+  expect(mocks.session).toHaveBeenCalledTimes(3)
+  act(() => window.dispatchEvent(new Event('goofish:admin-session-expired')))
+  expect(screen.queryByText('预览')).toBeNull()
 })
 
 it('defaults off after admin login and starts and stops immediately through the user setting', async () => {

@@ -216,6 +216,7 @@ interface OptimizeJobProgress {
   estimate_bucket: OptimizeEstimateBucket;
   estimate_source: OptimizeEstimateSource;
   estimate_sample_count: number;
+  service_unavailable?: boolean;
   estimated_remaining_ms: number | null;
   estimated_total_ms: number | null;
   estimate_phase: OptimizeRuntimeEstimatePhase;
@@ -865,6 +866,7 @@ export interface WorkspaceResultHistoryPage {
 
 export interface WorkspaceResultHistoryItem {
   id: string;
+  operator_digest?: string;
   job_id?: string;
   name: string;
   created_at: string;

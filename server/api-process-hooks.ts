@@ -1,9 +1,11 @@
 import type { ApiProcessHooks } from './api-process'
+import { valueClockMaintenance } from './value-clock-maintenance'
 import { initializeAttendanceMaintenance, shutdownAttendanceMaintenance } from './skland-attendance-maintenance'
 import { initializeInboxMaintenance, shutdownInboxMaintenance } from './inbox-maintenance'
 import {
   initializeOptimizeQueueMaintenance,
   shutdownOptimizeQueueMaintenance,
+  waitForOptimizeQueueMaintenanceIdle,
 } from './optimize-queue-maintenance'
 import { initializeAuthDataMaintenance, shutdownAuthDataMaintenance } from './auth-data-maintenance'
 import { initializeCultivationMaintenance, shutdownCultivationMaintenance } from './cultivation/maintenance'
@@ -18,22 +20,29 @@ export const apiOnlyProcessHooks: ApiProcessHooks = {
     await initializeOptimizeQueueMaintenance()
     await initializeAuthDataMaintenance()
     await initializeServiceStatusHistory()
+    await valueClockMaintenance.initialize()
     initializeCultivationMaintenance()
     initializeInboxMaintenance()
     initializeAttendanceMaintenance()
   },
   drain: async () => {
     shutdownServiceStatusHistory()
-    shutdownAuthDataMaintenance()
     shutdownOptimizeQueueMaintenance()
-    await shutdownCultivationMaintenance()
-    await shutdownInboxMaintenance()
-    await shutdownAttendanceMaintenance()
-    await waitForServiceStatusHistoryIdle()
+    valueClockMaintenance.stop()
+    await Promise.all([
+      valueClockMaintenance.waitForIdle(),
+      shutdownAuthDataMaintenance(),
+      shutdownCultivationMaintenance(),
+      shutdownInboxMaintenance(),
+      shutdownAttendanceMaintenance(),
+      waitForOptimizeQueueMaintenanceIdle(),
+      waitForServiceStatusHistoryIdle(),
+    ])
   },
   forceDrain: () => {
+    valueClockMaintenance.stop()
     shutdownServiceStatusHistory()
-    shutdownAuthDataMaintenance()
+    void shutdownAuthDataMaintenance()
     shutdownOptimizeQueueMaintenance()
     void shutdownCultivationMaintenance()
     void shutdownInboxMaintenance()

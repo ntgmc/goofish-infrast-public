@@ -1,4 +1,4 @@
-import { SKLAND_REGIONS, type SklandRegion, type SklandRegionOptions } from '../src/lib/skland-region'
+import { SKLAND_REGIONS, type SklandRegion, type SklandRegionOptions } from '../shared/skland-region'
 
 const REQUEST_TIMEOUT_MS = 25_000
 const HEALTH_TIMEOUT_MS = 3_000

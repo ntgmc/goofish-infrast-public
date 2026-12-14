@@ -21,10 +21,9 @@ export function getOptimizeJobEstimate(job: OptimizeJobSummaryRecord): OptimizeD
 
 export function getOptimizeRuntimeEstimate(
   job: OptimizeJobSummaryRecord,
-  queuePosition: number | null,
   estimate: OptimizeDurationEstimate,
+  queueWaitMs: number | null,
   now = new Date(),
-  queueWaitMs: number | null = null,
 ): OptimizeRuntimeEstimate {
   const nowMs = now.getTime();
   const submittedMs = parseOptimizeJobTime(job.created_at, nowMs);
@@ -60,7 +59,7 @@ export function getOptimizeRuntimeEstimate(
     };
   }
 
-  if (job.status === 'running' || (job.status === 'queued' && job.started_at)) {
+  if (job.status === 'running') {
     const startedMs = parseOptimizeJobTime(job.started_at, nowMs);
     const queueElapsedMs = Math.max(0, startedMs - submittedMs);
     const runningElapsedMs = Math.max(0, nowMs - startedMs);
@@ -80,16 +79,12 @@ export function getOptimizeRuntimeEstimate(
     };
   }
 
-  const position = Math.max(1, queuePosition ?? 1);
-  const queueEstimateMs = queueWaitMs === null
-    ? baseMs * position
-    : Math.max(0, queueWaitMs) + baseMs;
-  const estimatedRemainingMs = queueWaitMs === null
-    ? Math.max(1_000, queueEstimateMs - submittedElapsedMs)
-    : Math.max(1_000, queueEstimateMs);
+  const remaining = queueWaitMs !== null && Number.isFinite(queueWaitMs)
+    ? Math.max(0, queueWaitMs) + baseMs
+    : null;
   return {
-    estimated_remaining_ms: estimatedRemainingMs,
-    estimated_total_ms: Math.max(queueEstimateMs, submittedElapsedMs + estimatedRemainingMs),
+    estimated_remaining_ms: remaining,
+    estimated_total_ms: remaining === null ? null : submittedElapsedMs + remaining,
     estimate_phase: 'queued',
     estimate_updated_at,
   };

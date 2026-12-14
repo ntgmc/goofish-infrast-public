@@ -1,11 +1,25 @@
 import { query, withTransaction } from './postgres'
 import { ensureDatabaseSchema as ensureSchema } from './schema'
-import type { AdminUserRecord } from '../handlers/admin-auth'
-import type { PasswordHashRecord } from '../security/password'
+import type { PasswordAlgorithm, PasswordHashRecord } from '../security/password'
 import {
   recordAdminOperationAuditInTransaction,
   type AdminOperationAuditInput,
 } from './admin-operation-audit-store'
+
+export type AdminRole = 'risk_viewer' | 'risk_reviewer' | 'security_admin'
+
+export interface AdminUserRecord {
+  version: 1 | 2
+  username: string
+  role?: AdminRole
+  disabled?: boolean
+  password_hash: string
+  salt: string
+  iterations: number
+  password_algorithm?: PasswordAlgorithm
+  created_at: string
+  updated_at: string
+}
 
 export interface AdminUserStore {
   get: (username: string) => Promise<AdminUserRecord | null>

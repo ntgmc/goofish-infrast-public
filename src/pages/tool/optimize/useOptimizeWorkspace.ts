@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, type Dispatch, type SetStateAction } fr
 import type { AuthSuccessResponse, LicenseConfig, OptimizeResult, UpgradeSuggestion, UserWorkspace, WorkspaceResultHistoryItem, WorkspaceResultHistorySummary, WorkspaceSavedConfig, WorkspaceSavedConfigAction } from '../../../lib/types'
 import { normalizeUpgradeSuggestions } from './workflow-utils'
 import type { WorkspacePatch } from '../useToolSession'
-import type { OptimizePhase, OptimizeSection } from './types'
+import type { OptimizeSection } from './types'
 import { copy } from '../../../copy/index'
 import { apiJson } from '../../../lib/api-client'
 import { useQueryClient } from '@tanstack/react-query'
@@ -25,7 +25,6 @@ type UseOptimizeWorkspaceOptions = {
   setFinalResult: Setter<OptimizeResult | null>
   setHistoryItem: Setter<WorkspaceResultHistoryItem | null>
   setSuggestions: Setter<UpgradeSuggestion[]>
-  setPhase: Setter<OptimizePhase>
   setLastGeneratedSignature: Setter<string | null>
   setInlineError: Setter<{ scope: 'generate' | 'apply'; message: string } | null>
   setWorkspaceNotice: Setter<string | null>
@@ -49,7 +48,6 @@ export function useOptimizeWorkspace({
   setFinalResult,
   setHistoryItem,
   setSuggestions,
-  setPhase,
   setLastGeneratedSignature,
   setInlineError,
   setWorkspaceNotice,
@@ -127,7 +125,6 @@ export function useOptimizeWorkspace({
     setFinalResult(null)
     setHistoryItem(null)
     setSuggestions([])
-    setPhase('idle')
     setLastGeneratedSignature(null)
     setInlineError(null)
     setWorkspaceNotice(`${copy.workspace.pages_tool_optimize_useOptimizeWorkspace_007}${config.name}${copy.workspace.pages_tool_optimize_useOptimizeWorkspace_008}`)
@@ -136,7 +133,7 @@ export function useOptimizeWorkspace({
       type: 'touch',
       id: config.id,
     }, `${copy.workspace.pages_tool_optimize_useOptimizeWorkspace_009}${config.name}”。`)
-  }, [invalidateHistoryRequest, isConfigReadOnly, normalizeAllowedConfigOverride, runSavedConfigAction, setConfigOverride, setCurrentResult, setFinalResult, setHistoryItem, setInlineError, setLastGeneratedSignature, setPhase, setSection, setSuggestions, setWorkspaceNotice])
+  }, [invalidateHistoryRequest, isConfigReadOnly, normalizeAllowedConfigOverride, runSavedConfigAction, setConfigOverride, setCurrentResult, setFinalResult, setHistoryItem, setInlineError, setLastGeneratedSignature, setSection, setSuggestions, setWorkspaceNotice])
 
   const loadHistoryDetail = useCallback(async (item: WorkspaceResultHistorySummary) => {
     invalidateHistoryRequest()
@@ -164,11 +161,10 @@ export function useOptimizeWorkspace({
     setFinalResult(null)
     setSuggestions(normalizeUpgradeSuggestions(item.result.upgrade_suggestions))
     setHistoryItem(item)
-    setPhase('history')
     setLastGeneratedSignature(null)
     setInlineError(null)
     setSection('result')
-  }, [profileId, loadHistoryDetail, setCurrentResult, setFinalResult, setHistoryItem, setInlineError, setLastGeneratedSignature, setPhase, setSection, setSuggestions])
+  }, [profileId, loadHistoryDetail, setCurrentResult, setFinalResult, setHistoryItem, setInlineError, setLastGeneratedSignature, setSection, setSuggestions])
 
   const handleUseHistoryConfig = useCallback(async (summary: WorkspaceResultHistorySummary) => {
     if (isConfigReadOnly?.()) return
@@ -184,12 +180,11 @@ export function useOptimizeWorkspace({
     setFinalResult(null)
     setHistoryItem(item)
     setSuggestions(normalizeUpgradeSuggestions(item.result.upgrade_suggestions))
-    setPhase('history')
     setLastGeneratedSignature(null)
     setInlineError(null)
     setWorkspaceNotice(`${copy.workspace.pages_tool_optimize_useOptimizeWorkspace_011}${item.name}${copy.workspace.pages_tool_optimize_useOptimizeWorkspace_012}`)
     setSection('config')
-  }, [profileId, isConfigReadOnly, loadHistoryDetail, normalizeAllowedConfigOverride, setConfigOverride, setCurrentResult, setFinalResult, setHistoryItem, setInlineError, setLastGeneratedSignature, setPhase, setSection, setSuggestions, setWorkspaceError, setWorkspaceNotice])
+  }, [profileId, isConfigReadOnly, loadHistoryDetail, normalizeAllowedConfigOverride, setConfigOverride, setCurrentResult, setFinalResult, setHistoryItem, setInlineError, setLastGeneratedSignature, setSection, setSuggestions, setWorkspaceError, setWorkspaceNotice])
 
   const handleDownloadHistory = useCallback((item: WorkspaceResultHistorySummary) => {
     if (!item.maa_exportable) {

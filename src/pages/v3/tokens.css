@@ -1,0 +1,61 @@
+/* [data-ui-version|="3"] matches both editions. Alpha inherits the base indigo palette. */
+:root[data-ui-version="3-alpha"] {
+  --radius-v2-panel: 12px;
+  --radius-v2-control: 8px;
+  --v2-rail-width: 14.5rem;
+  --text-v2-title: clamp(1.375rem, 1.1rem + .72vw, 1.875rem);
+  --text-v2-metric: clamp(1.5rem, 1.2rem + .82vw, 2.25rem);
+}
+
+/* Beta keeps neutral reading surfaces across portals. */
+:root[data-ui-version="3"] {
+  --color-v2-canvas: #f7f7f4;
+  --color-v2-surface: #ffffff;
+  --color-v2-inset: #efefeb;
+  --color-v2-hover: #e8e9e5;
+  --color-v2-ink: #212522;
+  --color-v2-secondary: #434a48;
+  --color-v2-muted: #5e6663;
+  --color-v2-line: #dddfda;
+  --color-v2-control: #787f7a;
+  --color-v2-accent: #205f58;
+  --color-v2-accent-hover: #114c48;
+  --color-v2-accent-soft: #e4f0ec;
+  --color-v2-accent-ink: #ffffff;
+  --color-v2-focus: #a44012;
+  --color-v2-console: #292e2d;
+  --color-v2-rail: #202422;
+  --color-v2-rail-accent: #ffb980;
+  --color-v2-rail-muted: #d0d5d1;
+  --v3-marker: #b44719;
+  --v3-strong: #252927;
+  --v3-on-strong: #ffffff;
+  --shadow-v2-panel: none;
+  --radius-v2-panel: 8px;
+  --radius-v2-control: 6px;
+  --v2-rail-width: 13.5rem;
+  --text-v2-title: clamp(1.375rem, 1.1rem + .72vw, 1.875rem);
+  --text-v2-metric: clamp(1.375rem, 1.2rem + .6vw, 1.875rem);
+}
+
+:root.dark[data-ui-version="3"] {
+  --color-v2-canvas: #161817;
+  --color-v2-surface: #202221;
+  --color-v2-inset: #2a2d2b;
+  --color-v2-hover: #343836;
+  --color-v2-ink: #f5f4ef;
+  --color-v2-secondary: #d3d6d1;
+  --color-v2-muted: #afb7b2;
+  --color-v2-line: #3c413e;
+  --color-v2-control: #858e89;
+  --color-v2-accent: #86d6c3;
+  --color-v2-accent-hover: #b3ebda;
+  --color-v2-accent-soft: #223e36;
+  --color-v2-accent-ink: #102823;
+  --color-v2-focus: #ffad79;
+  --color-v2-console: #282b29;
+  --color-v2-rail: #131514;
+  --v3-marker: #ffaf79;
+  --v3-strong: #efece3;
+  --v3-on-strong: #222422;
+}

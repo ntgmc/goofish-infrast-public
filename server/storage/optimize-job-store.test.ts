@@ -293,6 +293,18 @@ describe('optimization job submission admission', () => {
     ))
   })
 
+  it('measures retry delays at admission even when a submission has an earlier timestamp', async () => {
+    vi.stubEnv('OPTIMIZE_QUEUE_MAX_AGE_MS', '60000')
+    vi.stubEnv('OPTIMIZE_GLOBAL_WORKER_CONCURRENCY', '1')
+    const store = createMemoryOptimizeJobStore()
+    const ready = await store.createJob({ ...input(), payload_json: { estimate: { estimated_duration_ms: 5_000 } } })
+    store.records.get(ready.id)!.next_attempt_at = new Date().toISOString()
+    await expect(store.admitJob({
+      ...admissionInput(`license:${randomUUID()}`, 'account_profile', 5_000),
+      created_at: new Date(Date.now() - 55_000).toISOString(),
+    })).resolves.toHaveProperty('job')
+  })
+
   it('accounts for per-owner serialization when estimating queue wait', async () => {
     vi.stubEnv('OPTIMIZE_QUEUE_MAX_AGE_MS', '60000')
     vi.stubEnv('OPTIMIZE_GLOBAL_WORKER_CONCURRENCY', '2')

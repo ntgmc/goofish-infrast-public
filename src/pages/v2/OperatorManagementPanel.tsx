@@ -1,5 +1,5 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
-import { NextIcon as ArrowRight, RefreshIcon, SearchIcon, UploadIcon } from '../../components/icons'
+import { NextIcon as ArrowRight, RefreshIcon, SearchIcon, UploadIcon, CloseIcon } from '../../components/icons'
 import GuestAccountLink from '../../components/GuestAccountLink'
 import SklandBindingDialog, { type SklandPayload } from '../../components/SklandBindingDialog'
 import SklandIcon from '../../components/SklandIcon'
@@ -8,6 +8,9 @@ import { ApiError, apiJson } from '../../lib/api-client'
 import { useSklandSnapshot } from '../../hooks/useSklandSnapshot'
 import { recordSklandSnapshotError, notifySklandAuthorization } from '../../lib/skland-snapshot-client'
 import { filterSearch } from '../../lib/search'
+import { operatorBuildingSkills } from '../../components/result-panel/building-skills'
+import { ROOM_LABELS } from '../../components/result-panel/labels'
+import { useInterfaceVersion } from '../../lib/theme'
 import { useSiteFeatures } from '../../lib/site-feature-context'
 import type { LicenseConfig, LicenseOperator } from '../../lib/types'
 import { extensibleLicenseOperatorsSchema } from '../../lib/workspace-validation'
@@ -29,7 +32,11 @@ export default function OperatorManagementPanel({ session, config, operators, bu
   onManageProfiles: () => void
 }) {
   const { features } = useSiteFeatures()
+  const version = useInterfaceVersion()
+  const modern = version !== '2.5'
   const [search, setSearch] = useState('')
+  const [stage, setStage] = useState('')
+  const searchInput = useRef<HTMLInputElement>(null)
   const [sklandOpen, setSklandOpen] = useState(false)
   const [action, setAction] = useState<'refresh' | 'file' | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
@@ -48,7 +55,22 @@ export default function OperatorManagementPanel({ session, config, operators, bu
     .sort((left, right) => Number(right.own !== false) - Number(left.own !== false)), [operators])
   const ownedCount = useMemo(() => countOwnedOperators(operators), [operators])
   const deferredSearch = useDeferredValue(search)
-  const filtered = useMemo(() => filterSearch(sortedOperators, deferredSearch, (operator) => operator.name), [sortedOperators, deferredSearch])
+  const filtered = useMemo(() => {
+    const matches = filterSearch(sortedOperators, deferredSearch, (operator) => {
+      if (version !== '3') return operator.name
+      const skills = operatorBuildingSkills(operator).filter(skill => skill.state === 'active' || skill.state === 'unknown')
+      return [operator.name, ...skills.map(skill => `${ROOM_LABELS[skill.room]} ${skill.name}`)].join(' ')
+    })
+    if (!stage) return matches
+    if (stage === 'missing') return matches.filter((operator) => operator.own === false)
+    return matches.filter((operator) => operator.own !== false && (stage === 'owned' || String(operator.elite) === stage))
+  }, [sortedOperators, deferredSearch, stage, version])
+
+  function clearFilters() {
+    setSearch('')
+    setStage('')
+    searchInput.current?.focus()
+  }
 
   function openBinding() {
     setNotice(null)
@@ -161,13 +183,27 @@ export default function OperatorManagementPanel({ session, config, operators, bu
       </div>}
       <section className="v2-operator-list" aria-label={text.list}>
         <div className="v2-operator-list-toolbar">
-          <div className="v2-operator-section-heading"><h3>{text.list}</h3><span className="v2-muted">{deferredSearch.trim() ? text.matchingCount(filtered.length) : text.ownedCount(ownedCount)}</span></div>
-          <label className="v2-search-label"><span className="sr-only">{copy.v2.searchOperators}</span><span className="v2-search"><SearchIcon size={17} aria-hidden="true" /><input value={search} placeholder={text.searchPlaceholder} onChange={(event) => setSearch(event.target.value)} aria-label={copy.v2.searchOperators} /></span></label>
+          <div className="v2-operator-section-heading">
+            <h3>{text.list}</h3>
+            <span className="v2-muted" aria-live="polite">{stage || deferredSearch.trim() ? text.matchingCount(filtered.length) : text.ownedCount(ownedCount)}</span>
+            {modern && <select className="tool-field" aria-label={text.filterStage} value={stage} onChange={(event) => setStage(event.target.value)}>
+              <option value="">{text.allOperators}</option>
+              <option value="owned">{copy.v2.ownedLabel}</option>
+              {[2, 1, 0].map((level) => <option value={level} key={level}>{copy.v2.elite(level)}</option>)}
+              {(ownedCount < operators.length || stage === 'missing') && <option value="missing">{copy.v2.notOwnedLabel}</option>}
+            </select>}
+          </div>
+          <div className="v2-search">
+            {modern && (stage || search)
+              ? <button type="button" className="v2-icon-button" aria-label={stage ? text.resetFilters : text.clearSearch} onClick={clearFilters}><CloseIcon size={16} aria-hidden="true" /></button>
+              : <SearchIcon size={17} aria-hidden="true" />}
+            <input ref={searchInput} value={search} placeholder={version === '3' ? text.searchSkills : text.searchPlaceholder} onChange={(event) => setSearch(event.target.value)} aria-label={copy.v2.searchOperators} />
+          </div>
         </div>
         <div className="v2-operator-rows" aria-busy={search !== deferredSearch}>
           <OperatorRows operators={filtered} roster={operators} config={config} reveal={!search.trim() && !deferredSearch.trim()} />
           {filtered.length === 0 && <div className="v2-operator-empty"><p className="v2-muted">{operators.length ? copy.v2.noOperators : text.empty}</p>
-            {deferredSearch && <button type="button" className="v2-text-button" onClick={() => setSearch('')}>{text.clearSearch}</button>}
+            {!modern && deferredSearch && <button type="button" className="v2-text-button" onClick={clearFilters}>{text.clearSearch}</button>}
           </div>}
         </div>
       </section>

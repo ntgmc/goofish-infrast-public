@@ -9,14 +9,14 @@ const PRODUCT_ICONS: Record<string, readonly [label: string, icon: string]> = {
   'Orirock Cube': [copy.common.components_ConfigEditor_080, 'MTL_SL_G2'],
 }
 
-export function getProductIconSrc(product: string): string | undefined {
+export function getProductIconSrc(product: string, format: 'png' | 'webp' = 'png'): string | undefined {
   const icon = PRODUCT_ICONS[product]?.[1]
     ?? Object.values(PRODUCT_ICONS).find(([label]) => label === product)?.[1]
-  return icon ? `/assets/products/${icon}.png` : undefined
+  return icon ? `/assets/products/${icon}.${format}` : undefined
 }
 
 export default function ProductIcon({ product, size = 32 }: { product: string; size?: number }) {
-  const src = getProductIconSrc(product)
+  const src = getProductIconSrc(product, 'webp')
   if (!src) return null
   return (
     <img

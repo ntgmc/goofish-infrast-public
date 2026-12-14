@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { webcrypto } from 'node:crypto'
+import { scheduleOperatorDigest } from '../../../lib/crypto'
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '../../../test/query-render'
 import { MemoryRouter } from 'react-router'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -6,7 +8,6 @@ import { CONFIG_PRESETS, normalizeConfig } from '../../../lib/config'
 import { getFacilityIds } from '../../../lib/facility-layout'
 import type { AuthSuccessResponse, OptimizeJobAccepted, UserGameAccount, UserWorkspace, WorkspaceResultHistoryItem, WorkspaceResultHistorySummary } from '../../../lib/types'
 import { copy } from '../../../copy'
-import { SCHEDULE_PROGRESS_COMPLETION_DURATION_MS } from '../../../components/ScheduleProgress'
 import { useToolSession } from '../useToolSession'
 import { createAccountLicense } from '../tool-utils'
 import Comparison from '../../v2/pages/Comparison'
@@ -27,10 +28,10 @@ const payload = (stored = config): AuthSuccessResponse => ({ user: { id: profile
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } })
 function deferred<T>() { let resolve!: (value: T) => void; const promise = new Promise<T>((done) => { resolve = done }); return { promise, resolve } }
 function propsFor(selected = profile): Props {
-  return { profileId: selected.id, profile: selected, license: createAccountLicense(selected, operators, config), workspace, setLicense: vi.fn(),
+  return { profileId: selected.id, profile: selected, license: createAccountLicense(selected, operators, config), workspace,
     eliteOverrides: {}, configOverride: null, setConfigOverride: vi.fn(), configSyncStatus: 'idle', flushConfigSave: vi.fn(async () => true),
-    retryConfigSave: vi.fn(), onWorkspacePatch: vi.fn(), onWorkspaceUpdated: vi.fn(), section: 'plans', onSectionChange: vi.fn(),
-    onReset: vi.fn(), onLogout: vi.fn(), announcement: null, redeemedNotice: null, onProfileUpgraded: vi.fn() }
+    retryConfigSave: vi.fn(), onWorkspacePatch: vi.fn(), onWorkspaceUpdated: vi.fn(), onSectionChange: vi.fn(),
+    }
 }
 function detail(id: string): WorkspaceResultHistoryItem & WorkspaceResultHistorySummary {
   return { id, name: id, created_at: '2026-10-01T00:00:00Z', operator_count: 1, source: 'generated', archived: false,
@@ -59,28 +60,29 @@ it.each(['late', 'ordered', 'view', 'leave'])('keeps the latest history choice a
   await waitFor(() => expect(result.current.session.authStatus).toBe('authenticated'))
   vi.useFakeTimers()
   let first!: Promise<void>, second!: Promise<void>
-  act(() => { first = result.current.workflow.handleUseHistoryConfig(detail('older')) })
+  act(() => { first = result.current.workflow.commands.handleUseHistoryConfig(detail('older')) })
   if (mode === 'ordered') await act(async () => { older.resolve(json({ item: detail('older') })); await first })
   if (mode === 'leave') rerender({ id: 'other-profile' })
   else {
-    act(() => { second = mode === 'view' ? result.current.workflow.handleViewHistory(detail('newer')) : result.current.workflow.handleUseHistoryConfig(detail('newer')) })
+    act(() => { second = mode === 'view' ? result.current.workflow.commands.handleViewHistory(detail('newer')) : result.current.workflow.commands.handleUseHistoryConfig(detail('newer')) })
     await act(async () => { newer.resolve(json({ item: detail('newer') })); await second })
   }
   if (mode !== 'ordered') await act(async () => { older.resolve(json({ item: detail('older') })); await first })
   await act(async () => { await vi.advanceTimersByTimeAsync(700) })
   if (mode === 'leave') {
     expect(result.current.session.configOverride).toBeNull()
-    expect(result.current.workflow.historyItem).toBeNull()
+    expect(result.current.workflow.state.historyItem).toBeNull()
     expect(patches).toEqual([])
   } else {
-    expect(result.current.workflow.historyItem?.id).toBe('newer')
+    expect(result.current.workflow.state.historyItem?.id).toBe('newer')
     expect(patches.map((patch) => patch.config.desc)).toEqual(mode === 'view' ? [] : ['newer'])
-    expect(result.current.workflow.activeConfig.desc).toBe(mode === 'view' ? config.desc : 'newer')
+    expect(result.current.workflow.state.activeConfig.desc).toBe(mode === 'view' ? config.desc : 'newer')
   }
 })
 
 it('compares changes with the displayed result and keeps missing configuration separate from a change', async () => {
-  const matching = { ...detail('older'), config: { ...config, allow_product_rebalance: false, auto_balance_source: 'limited_config' } }
+  vi.stubGlobal('crypto', webcrypto)
+  const matching = { ...detail('older'), operator_digest: await scheduleOperatorDigest(operators), config: { ...config, allow_product_rebalance: false, auto_balance_source: 'limited_config' } }
   const unknown = { ...detail('legacy'), config: null }
   vi.stubGlobal('fetch', vi.fn(async (input) => {
     const path = String(input)
@@ -90,28 +92,33 @@ it('compares changes with the displayed result and keeps missing configuration s
   }))
   const props: Props = { ...propsFor(), workspace: { ...workspace, latest_result: detail('newer') } }
   const hook = renderHook((input) => useOptimizeWorkflow(input), { initialProps: props })
-  await act(async () => { await hook.result.current.handleViewHistory(matching) })
-  expect(hook.result.current.configDiffRows).toEqual([])
-  expect(hook.result.current.resultConfigChanged).toBe(false)
+  await act(async () => { await hook.result.current.commands.handleViewHistory(matching) })
+  expect(hook.result.current.view.configDiffRows).toEqual([])
+  expect(hook.result.current.view.resultConfigChanged).toBe(false)
+  await waitFor(() => expect(hook.result.current.view.resultIsCurrent).toBe(true))
+  hook.rerender({ ...props, eliteOverrides: { [operators[0].id]: 1 } })
+  expect(hook.result.current.view.resultIsCurrent).toBe(false)
   const changed = { ...config, Fiammetta: { enable: !config.Fiammetta?.enable } }
   hook.rerender({ ...props, configOverride: changed })
-  expect(hook.result.current.resultConfigChanged).toBe(true)
+  expect(hook.result.current.view.resultConfigChanged).toBe(true)
+  expect(hook.result.current.view.resultIsCurrent).toBe(false)
   hook.rerender({ ...props, license: createAccountLicense(profile, operators, changed) })
-  expect(hook.result.current.resultConfigChanged).toBe(true)
+  expect(hook.result.current.view.resultConfigChanged).toBe(true)
   hook.rerender({ ...props, license: createAccountLicense(profile, operators, { ...config, calculation_mode: 'quick' }) })
-  expect(hook.result.current.configDiffRows).toEqual([])
-  expect(hook.result.current.resultConfigChanged).toBe(true)
+  expect(hook.result.current.view.configDiffRows).toEqual([])
+  expect(hook.result.current.view.resultConfigChanged).toBe(true)
   hook.rerender(props)
-  expect(hook.result.current.resultConfigChanged).toBe(false)
-  await act(async () => { await hook.result.current.handleViewHistory(unknown) })
-  expect(hook.result.current.resultConfigChanged).toBe(false)
+  expect(hook.result.current.view.resultConfigChanged).toBe(false)
+  await act(async () => { await hook.result.current.commands.handleViewHistory(unknown) })
+  expect(hook.result.current.view.resultConfigChanged).toBe(false)
+  expect(hook.result.current.view.resultIsCurrent).toBe(false)
 })
 
 it('waits for comparison allowance before allowing an included calculation', async () => {
   const fetch = vi.fn(async () => json({ stacks: [], capacities: [], jobs: [] }))
   vi.stubGlobal('fetch', fetch)
-  const hook = renderHook(() => useOptimizeWorkflow({ ...propsFor({ ...profile, permission: 'advanced' }), section: 'lab' as const }))
-  await waitFor(() => expect(hook.result.current.inventoryLoaded).toBe(true))
+  const hook = renderHook(() => useOptimizeWorkflow({ ...propsFor({ ...profile, permission: 'advanced' }) }))
+  await waitFor(() => expect(hook.result.current.queries.inventoryLoaded).toBe(true))
   render(<MemoryRouter><Comparison workflow={hook.result.current as V2Workflow} onConfig={() => {}} /></MemoryRouter>)
   expect(await screen.findByRole('button', { name: copy.v2.comparison.run })).toBeDisabled()
 })
@@ -126,10 +133,10 @@ it('requires explicit coupon selection and preserves included entitlements', asy
       }
       return json({ stacks: [{ item: { code: 'scenario_simulation_coupon' }, quantity: 1 }], capacities: [{ profile_id: profile.id, scenario_comparison_remaining: null }], balances: [], jobs: [] })
     }))
-    const props = { ...propsFor({ ...profile, permission }), section: 'lab' as const }
+    const props = { ...propsFor({ ...profile, permission }) }
     const hook = renderHook(() => useOptimizeWorkflow(props))
-    await waitFor(() => expect(hook.result.current.inventoryLoaded).toBe(true))
-    expect(hook.result.current.scenarioCouponRequired).toBe(permission === 'recommended')
+    await waitFor(() => expect(hook.result.current.queries.inventoryLoaded).toBe(true))
+    expect(hook.result.current.queries.scenarioCouponRequired).toBe(permission === 'recommended')
     const page = render(<MemoryRouter><Comparison workflow={hook.result.current as V2Workflow} onConfig={() => {}} /></MemoryRouter>)
     const run = await screen.findByRole('button', { name: copy.v2.comparison.run })
     if (permission === 'recommended') {
@@ -159,25 +166,25 @@ it('shares priority inventory reads, clears unsafe selections, and refreshes onc
   })
   vi.stubGlobal('fetch', submit)
   const hook = renderHook((props) => useOptimizeWorkflow(props), { initialProps: propsFor() })
-  await waitFor(() => expect(hook.result.current.priorityCouponBalance?.available).toBe(1))
-  act(() => hook.result.current.setUsePriorityCoupon(true))
+  await waitFor(() => expect(hook.result.current.queries.priorityCouponBalance?.available).toBe(1))
+  act(() => hook.result.current.commands.setUsePriorityCoupon(true))
   inventoryAvailable = false
-  await act(async () => { await hook.result.current.refreshInventory() })
-  await waitFor(() => expect(hook.result.current.usePriorityCoupon).toBe(false))
-  expect(hook.result.current.inventoryError).toBe('Inventory unavailable')
-  expect(hook.result.current.priorityCouponBalance?.available).toBe(1)
+  await act(async () => { await hook.result.current.commands.refreshInventory() })
+  await waitFor(() => expect(hook.result.current.state.usePriorityCoupon).toBe(false))
+  expect(hook.result.current.queries.inventoryError).toBe('Inventory unavailable')
+  expect(hook.result.current.queries.priorityCouponBalance?.available).toBe(1)
   inventoryAvailable = true
-  await act(async () => { await hook.result.current.refreshInventory() })
-  act(() => hook.result.current.setUsePriorityCoupon(true))
-  await act(async () => { await hook.result.current.handleGenerate() })
+  await act(async () => { await hook.result.current.commands.refreshInventory() })
+  act(() => hook.result.current.commands.setUsePriorityCoupon(true))
+  await act(async () => { await hook.result.current.commands.handleGenerate() })
   const submissions = submit.mock.calls.filter(([url, init]) => url === '/api/optimization/jobs' && init?.method === 'POST')
   expect(submissions).toHaveLength(1)
   expect(JSON.parse(String(submissions[0][1]?.body)).use_items).toEqual(['priority_compute_coupon'])
   expect(submit.mock.calls.filter(([url]) => url === '/api/user/inventory')).toHaveLength(4)
   expect(submit.mock.calls.some(([url]) => String(url).includes('priority-coupon-balance'))).toBe(false)
-  act(() => hook.result.current.setUsePriorityCoupon(true))
+  act(() => hook.result.current.commands.setUsePriorityCoupon(true))
   hook.rerender(propsFor({ ...profile, id: 'another-profile' }))
-  expect(hook.result.current.usePriorityCoupon).toBe(false)
+  expect(hook.result.current.state.usePriorityCoupon).toBe(false)
 })
 
 const accepted: OptimizeJobAccepted = { job_id: 'race-job', status: 'queued', priority: 'paid', priority_label: 'paid', queue_position: 1,
@@ -195,26 +202,26 @@ it.each(['handleGenerate', 'handleIncrementalRecompute'] as const)('waits for co
   const submit = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => json({ stacks: [], capacities: [], balances: [] }))
   vi.stubGlobal('fetch', submit)
   const hook = renderHook((current) => useOptimizeWorkflow(current), { initialProps: props })
-  await waitFor(() => expect(hook.result.current.licenseSyncing).toBe(false))
+  await waitFor(() => expect(hook.result.current.state.licenseSyncing).toBe(false))
   let generation!: Promise<void>
   act(() => {
-    generation = hook.result.current[action]()
-    void hook.result.current[action]()
+    generation = hook.result.current.commands[action]()
+    void hook.result.current.commands[action]()
   })
   await waitFor(() => expect(props.flushConfigSave).toHaveBeenCalledOnce())
-  expect(hook.result.current.loading).toBe(true)
-  expect(hook.result.current.progress).toBeNull()
+  expect(hook.result.current.state.loading).toBe(true)
+  expect(hook.result.current.state.progress).toBeNull()
   expect(submit.mock.calls.some(([url, options]) => url === '/api/optimization/jobs' && options?.method === 'POST')).toBe(false)
   await act(async () => { save.resolve(false); await generation })
   hook.rerender({ ...props, configSyncStatus: 'failed' })
-  expect(hook.result.current.inlineError).toEqual({ scope: 'generate', message: copy.optimize.generation.save_failed, retry: 'save' })
-  expect(hook.result.current.loading).toBe(false)
-  expect(hook.result.current.progress).toBeNull()
-  expect(hook.result.current.activeConfig.desc).toBe('Unsaved draft')
+  expect(hook.result.current.view.inlineError).toEqual({ scope: 'generate', message: copy.optimize.generation.save_failed, retry: 'save' })
+  expect(hook.result.current.state.loading).toBe(false)
+  expect(hook.result.current.state.progress).toBeNull()
+  expect(hook.result.current.state.activeConfig.desc).toBe('Unsaved draft')
   expect(props.setConfigOverride).not.toHaveBeenCalled()
   expect(submit.mock.calls.some(([url, options]) => url === '/api/optimization/jobs' && options?.method === 'POST')).toBe(false)
   hook.rerender({ ...props, configSyncStatus: 'idle' })
-  expect(hook.result.current.inlineError).toBeNull()
+  expect(hook.result.current.view.inlineError).toBeNull()
 })
 
 it('does not submit a task when the profile changes while its configuration is saving', async () => {
@@ -223,19 +230,19 @@ it('does not submit a task when the profile changes while its configuration is s
   const requests: string[] = []
   vi.stubGlobal('fetch', vi.fn(async (input) => { requests.push(String(input)); return json({ stacks: [], capacities: [], balances: [] }) }))
   const hook = renderHook((current) => useOptimizeWorkflow(current), { initialProps: props })
-  await waitFor(() => expect(hook.result.current.licenseSyncing).toBe(false))
+  await waitFor(() => expect(hook.result.current.state.licenseSyncing).toBe(false))
   let generation!: Promise<void>
-  act(() => { generation = hook.result.current.handleGenerate() })
+  act(() => { generation = hook.result.current.commands.handleGenerate() })
   await waitFor(() => expect(props.flushConfigSave).toHaveBeenCalledOnce())
   hook.rerender(propsFor({ ...profile, id: 'other-profile' }))
   await act(async () => { save.resolve(true); await generation })
   expect(requests).not.toContain('/api/optimization/jobs')
-  expect(hook.result.current.loading).toBe(false)
-  expect(hook.result.current.inlineError).toBeNull()
+  expect(hook.result.current.state.loading).toBe(false)
+  expect(hook.result.current.view.inlineError).toBeNull()
 })
 
-it.each(['restore', 'generate'])('stops %s callbacks if the workflow leaves during completion or workspace refresh', async (source) => {
-  for (const leave of ['unmount', 'profile', 'refresh', 'none']) {
+it.each(['restore', 'generate'])('unlocks %s immediately and discards superseded background workspace reads', async (source) => {
+  for (const leave of ['unmount', 'profile', 'edit', 'none']) {
     vi.useFakeTimers()
     const props = propsFor()
     if (source === 'restore') writeActiveOptimizeJob(buildOptimizeJobStorageKey(profile.id, props.license.order_hash, buildOptimizeSignature(operators, config), 'generate'), accepted)
@@ -253,18 +260,18 @@ it.each(['restore', 'generate'])('stops %s callbacks if the workflow leaves duri
     }))
     const hook = renderHook((current) => useOptimizeWorkflow(current), { initialProps: props })
     await act(async () => { await vi.advanceTimersByTimeAsync(0) })
-    if (source === 'generate') act(() => { void hook.result.current.handleGenerate() })
+    if (source === 'generate') act(() => { void hook.result.current.commands.handleGenerate() })
     await act(async () => { await vi.advanceTimersByTimeAsync(500) })
-    expect(hook.result.current.progress?.estimatePhase).toBe('completed')
-    expect(props.onSectionChange).not.toHaveBeenCalled()
+    expect(hook.result.current.state.progress?.estimatePhase).toBe('completed')
+    expect(hook.result.current.state.loading).toBe(false)
+    expect(hook.result.current.state.currentResult).toEqual(SAMPLE_RESULT)
+    expect(props.onSectionChange).toHaveBeenCalledExactlyOnceWith('result')
     if (leave === 'unmount') hook.unmount()
     if (leave === 'profile') hook.rerender(propsFor({ ...profile, id: 'other' }))
-    await act(async () => { await vi.advanceTimersByTimeAsync(SCHEDULE_PROGRESS_COMPLETION_DURATION_MS + 500) })
-    if (leave === 'refresh') hook.unmount()
+    if (leave === 'edit') hook.rerender({ ...props, workspace: { ...workspace, updated_at: '2026-10-02T00:00:00Z' } })
     await act(async () => { refresh.resolve(json(payload())); await vi.advanceTimersByTimeAsync(0) })
-    expect(props.onSectionChange).toHaveBeenCalledTimes(leave === 'none' || leave === 'refresh' ? 1 : 0)
     expect(props.onWorkspaceUpdated).toHaveBeenCalledTimes(leave === 'none' ? 1 : 0)
-    expect(reads.filter((path) => path.startsWith('/api/user/workspace'))).toHaveLength(leave === 'none' || leave === 'refresh' ? 1 : 0)
+    expect(reads.filter((path) => path.startsWith('/api/user/workspace'))).toHaveLength(1)
     hook.unmount(); sessionStorage.clear(); vi.useRealTimers()
   }
 })

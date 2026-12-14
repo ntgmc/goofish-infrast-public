@@ -15,7 +15,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../../storage/optimize-job-store', () => ({
   OptimizeJobAdmissionError: class OptimizeJobAdmissionError extends Error {},
   getOptimizeJobStore: () => ({
-    getJob: mocks.getJob,
+    getJobForPoll: mocks.getJob,
     requestCancel: mocks.requestCancel,
     findIdempotentJob: mocks.findIdempotentJob,
     listJobsByProfile: mocks.listJobsByProfile,
@@ -83,6 +83,15 @@ describe('optimization job result projection', () => {
     expect(response.status).toBe(200)
     expect((await response.json()).queuePosition).toBeNull()
     expect(mocks.getQueuePosition).not.toHaveBeenCalled()
+  })
+
+  it('slows unavailable jobs and restores normal polling when execution starts', async () => {
+    mocks.listJobsByProfile.mockResolvedValue([{ job: { ...jobSummary(), status: 'queued' }, serviceUnavailable: true }])
+    const response = await listOptimizationJobs(new Request('http://localhost/api/optimization/jobs?profile_id=profile-1'))
+    expect((await response.json()).jobs[0]).toMatchObject({ pollAfterMs: 15_000, estimate: { serviceUnavailable: true } })
+    mocks.getJob.mockResolvedValue({ ...jobRecord(), status: 'running' })
+    const running = await getOptimizationJob(request(), 'job-1')
+    expect((await running.json()).pollAfterMs).toBe(1_500)
   })
 
   it('still estimates a queued job', async () => {

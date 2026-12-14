@@ -1,10 +1,10 @@
 import type { QueryClient } from '../storage/postgres'
 import { createHash, createHmac, randomUUID } from 'node:crypto'
 import QRCode from 'qrcode'
-import { isSklandRegion, type SklandRegion } from '../../src/lib/skland-region'
+import { isSklandRegion, type SklandRegion } from '../../shared/skland-region'
 import { getSklandRegionOptions } from '../skland-transport'
-import type { AuthSuccessResponse, LicenseConfig, SklandCredentialInvalidReason } from '../../src/lib/types'
-import { normalizeDroneAutoStrategy } from '../../src/lib/config'
+import type { AuthSuccessResponse, SklandCredentialInvalidReason } from '../../src/lib/types'
+import { resolveSklandImportConfig } from './skland-import-config'
 import {
   emptyWorkspace,
   deleteFreePreviewPendingClaim,
@@ -48,12 +48,8 @@ import {
   normalizePermissionMode,
   recordOperatorFingerprint,
   recordSoftBlockedRiskEvent,
-  resolveConfigForPermission,
-  resolveFreePreviewConfig,
-  validateConfig,
   validateOperators,
 } from './license-utils'
-import { getEffectiveProfilePermission, isFreePreviewTrialActive } from '../free-preview-trial'
 import { getValidatedJsonRecord } from '../security/request-validation'
 import { reserveSklandAttemptLayered } from '../security/layered-auth-rate-limit'
 import { RateLimitStoreError } from '../security/persistent-rate-limit'
@@ -78,7 +74,7 @@ import {
 import { buildAuthPayload, jsonResponse, requireUserSession, scheduleInvitationSettlement } from './user-auth'
 import { getSklandSnapshot, seedSklandSnapshot, SklandSnapshotError } from '../skland-snapshot'
 import { readSklandFacilityConfig, readSklandFacilityRooms } from './skland-facilities'
-import { sklandResourceState } from '../../src/lib/skland-snapshot'
+import { sklandResourceState } from '../../shared/skland-snapshot'
 import { recordUsageEvent } from './usage-stats'
 import type { UsageReasonCode } from '../storage/usage-store'
 import { CURRENT_PERSONAL_USE_DECLARATION, isCurrentPersonalUseDeclarationEffective } from '../personal-use-declaration'
@@ -108,21 +104,6 @@ const PENDING_BINDING_TTL_MS = 10 * 60 * 1000
 const UID_MISMATCH_FREEZE_THRESHOLD = 3
 const MAX_CREDENTIAL_TEXT_LENGTH = 16 * 1024
 const MAX_CREDENTIAL_JSON_DEPTH = 8
-
-const DEFAULT_SKLAND_CONFIG: LicenseConfig = {
-  layout: '2-4-3',
-  desc: '243 均衡流 (2赤金/2经验)',
-  schedule_mode: 'maa',
-  dormitory_rule: 'fixed',
-  trading_stations_count: 2,
-  manufacturing_stations_count: 4,
-  product_requirements: {
-    trading_stations: { LMD: 2 },
-    manufacturing_stations: { 'Pure Gold': 2, 'Battle Record': 2 },
-  },
-  Fiammetta: { enable: true },
-  drones: { enable: true, auto: true, order: 'pre', targets: ['LMD', 'Pure Gold', 'LMD'] },
-}
 
 type HandlerResponse = AuthSuccessResponse & { skland_import?: SklandImportSummary }
 type AuthPayloadUser = Parameters<typeof buildAuthPayload>[0]
@@ -1810,69 +1791,6 @@ async function saveSklandImport(
     credential_verified_at: snapshot.credentialVerification?.profileId === profile.id ? snapshot.credentialVerification.verifiedAt : null,
     ...(snapshot.errors.game && { refresh_warning: snapshot.errors.game }),
   }
-}
-
-function resolveSklandImportConfig(
-  profile: UserGameAccountRecord,
-  existingConfig: LicenseConfig | null,
-  inventory: IntermediateInventory | undefined,
-): { config: LicenseConfig | null; warning?: string } {
-  if (!inventory) return { config: null }
-
-  const candidates = [
-    ...(existingConfig ? [existingConfig] : []),
-    DEFAULT_SKLAND_CONFIG,
-  ]
-  let lastMessage = ''
-  for (const candidate of candidates) {
-    const next = applyIntermediateInventoryToConfig(cloneConfig(candidate), inventory)
-    const configCheck = validateConfig(next)
-    if (!configCheck.ok) {
-      lastMessage = configCheck.message
-      continue
-    }
-    const permissionCheck = isFreePreviewProfile(profile) && !isFreePreviewTrialActive(profile)
-      ? resolveFreePreviewConfig(configCheck.config)
-      : resolveConfigForPermission(getEffectiveProfilePermission(profile), configCheck.config)
-    if (permissionCheck.ok) return { config: permissionCheck.config }
-    lastMessage = permissionCheck.message
-  }
-
-  return {
-    config: null,
-    warning: lastMessage
-      ? `森空岛库存已读取，但基建配置未自动保存：${lastMessage}`
-      : '森空岛库存已读取，但基建配置未自动保存。',
-  }
-}
-
-function applyIntermediateInventoryToConfig(config: LicenseConfig, inventory: IntermediateInventory): LicenseConfig {
-  config.intermediate_inventory = {
-    'Originium Shard': normalizeInventoryCount(inventory['Originium Shard']),
-    'Pure Gold': normalizeInventoryCount(inventory['Pure Gold']),
-    'Orirock Cube': normalizeInventoryCount(inventory['Orirock Cube']),
-    LMD: normalizeInventoryCount(inventory.LMD),
-  }
-  config.auto_balance_source = 'intermediate_inventory'
-  config.drones = {
-    ...(config.drones ?? { order: 'pre', targets: [] }),
-    enable: true,
-    auto: true,
-    auto_strategy: normalizeDroneAutoStrategy(config.drones?.auto_strategy ?? 'inventory_balance'),
-    auto_target_product: undefined,
-    order: config.drones?.order ?? 'pre',
-    targets: Array.isArray(config.drones?.targets) ? config.drones.targets : [],
-  }
-  return config
-}
-
-function cloneConfig(config: LicenseConfig): LicenseConfig {
-  return JSON.parse(JSON.stringify(config)) as LicenseConfig
-}
-
-function normalizeInventoryCount(value: unknown): number {
-  const count = Number(value)
-  return Number.isFinite(count) ? Math.max(0, Math.round(count * 100) / 100) : 0
 }
 
 async function buildPayloadWithImport(

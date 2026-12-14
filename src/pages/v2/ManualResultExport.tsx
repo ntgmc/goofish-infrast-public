@@ -18,16 +18,16 @@ export default function ManualResultExport({ result, resultId, prepared, shift, 
 }) {
   const { features } = useSiteFeatures()
   const [open, setOpen] = useState(false)
-  const busy = workflow.loading || Boolean(workflow.workspaceBusyAction?.startsWith('download'))
-  const failure = workflow.exportFailure?.resultId === resultId ? workflow.exportFailure : null
+  const busy = workflow.state.loading || Boolean(workflow.state.workspaceBusyAction?.startsWith('download'))
+  const failure = workflow.view.exportFailure?.resultId === resultId ? workflow.view.exportFailure : null
   return <>
     <button type="button" className="tool-primary-action" disabled={busy} onClick={() => setOpen(true)}>
       <ExportIcon size={16} aria-hidden="true" />{copy.v2.export}
     </button>
     <ResultExportDrawer open={open} onOpenChange={setOpen} result={result} prepared={prepared} shift={shift} busy={busy}
-      failure={failure} exportNotice={workflow.workspaceNotice ?? getMaaExportNotice(result.schedule_mode, features.maa_export, workflow)}
+      failure={failure} exportNotice={workflow.view.workspaceNotice ?? getMaaExportNotice(result.schedule_mode, features.maa_export, workflow?.queries)}
       onRecover={(action) => { setOpen(false); onRecover(action) }}
-      onDownloadMaa={features.maa_export ? () => void workflow.downloadMaaResult(resultId) : undefined}
-      onDownloadFullResult={features.full_result_export && workflow.userCanDownloadFullResult ? () => void workflow.downloadFullResult(resultId) : undefined} />
+      onDownloadMaa={features.maa_export ? () => void workflow.commands.downloadMaaResult(resultId) : undefined}
+      onDownloadFullResult={features.full_result_export && workflow.queries.userCanDownloadFullResult ? () => void workflow.commands.downloadFullResult(resultId) : undefined} />
   </>
 }

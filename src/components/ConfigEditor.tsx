@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { DormitoryIcon as BedDouble, ManufactureIcon as Factory, FiammettaIcon as Flame, TradingStationIcon as Store, PowerPlantIcon as Zap, DroneIcon, SelectedIcon as Check, ConfigIcon, NextIcon as ArrowRight, ExpandIcon as ChevronDown, ErrorIcon, ServiceOverloadedIcon, SuccessIcon, FacilitiesIcon, InventoryIcon, RecyclingStationIcon } from './icons'
 import { Tabs } from './ui/tabs'
+import { useInterfaceVersion } from '../lib/theme'
 import {
   CONFIG_PRESETS,
   allowsInventoryProductRebalance,
@@ -147,7 +148,10 @@ export default function ConfigEditor({
   validation, onUpdate, note, embedded = false, hideHeader = false,
   hidePresetActions = false, hideValidation = false, guideSklandImport = false,
 }: ConfigEditorProps) {
+  const version = useInterfaceVersion()
+  const modern = version !== '2.5'
   const [section, setSection] = useState('common')
+  const [presetsOpen, setPresetsOpen] = useState(false)
   const [reviewedOrundumKey, setReviewedOrundumKey] = useState('')
   const [importing, setImporting] = useState(false)
   const [importFeedback, setImportFeedback] = useState<{ kind: 'imported'; previousDataTime?: string } | { kind: 'error'; message: string } | null>(null)
@@ -311,6 +315,7 @@ export default function ConfigEditor({
   return (
     <Tabs.Root value={activeSection} onValueChange={(value) => {
       setSection(value)
+      if (modern) roomsTabRef.current?.closest('.v2-drawer-body')?.scrollTo?.({ top: 0 })
       if (value === 'orundum') setReviewedOrundumKey(orundumKey)
     }} className={`config-editor min-w-0 ${embedded ? '' : 'tool-panel p-5 sm:p-6'}`}>
       {!hideHeader && <header className="config-editor-header">
@@ -326,11 +331,11 @@ export default function ConfigEditor({
       {hideHeader && note && <p className="config-help">{note}</p>}
       {readOnly && <p className="tool-alert tool-alert--info" role="status">{readOnlyMessage}</p>}
       <Tabs.List className="config-task-tabs" aria-label={text.navigation}>
-        <Tabs.Trigger value="common">{text.common}</Tabs.Trigger>
-        <Tabs.Trigger ref={roomsTabRef} value="rooms">{text.rooms}{needsLayout && <span className="config-task-pending" aria-label={text.needsLayout} />}</Tabs.Trigger>
-        <Tabs.Trigger value="inventory">{text.inventory}</Tabs.Trigger>
-        {showOrundum && <Tabs.Trigger ref={orundumTabRef} value="orundum">{text.orundum}{reviewedOrundumKey !== orundumKey && <span className="config-task-pending config-task-pending--orundum" aria-label={text.needsOrundumReview} />}</Tabs.Trigger>}
-        <Tabs.Trigger value="strategy">{text.strategy}</Tabs.Trigger>
+        <Tabs.Trigger value="common">{modern && <ConfigIcon size={17} aria-hidden="true" />}{text.common}</Tabs.Trigger>
+        <Tabs.Trigger ref={roomsTabRef} value="rooms">{modern && <FacilitiesIcon size={17} aria-hidden="true" />}{text.rooms}{needsLayout && <span className="config-task-pending" aria-label={text.needsLayout} />}</Tabs.Trigger>
+        <Tabs.Trigger value="inventory">{modern && <InventoryIcon size={17} aria-hidden="true" />}{text.inventory}</Tabs.Trigger>
+        {showOrundum && <Tabs.Trigger ref={orundumTabRef} value="orundum">{modern && <ProductIcon product="Orundum" size={17} />}{text.orundum}{reviewedOrundumKey !== orundumKey && <span className="config-task-pending config-task-pending--orundum" aria-label={text.needsOrundumReview} />}</Tabs.Trigger>}
+        <Tabs.Trigger value="strategy">{modern && <DroneIcon size={17} aria-hidden="true" />}{text.strategy}</Tabs.Trigger>
       </Tabs.List>
       {profileId && <div className={guideSklandImport ? 'config-skland-import' : 'config-field mt-4'} data-imported={guideSklandImport && imported ? true : undefined}>
         {!sklandAuthorizationMessage && <button type="button" className="tool-secondary-action min-h-11 px-4 config-skland-trigger" disabled={readOnly || (!guideSklandImport && importing)}
@@ -353,8 +358,20 @@ export default function ConfigEditor({
         <Tabs.Content value="common" forceMount hidden={activeSection !== 'common'} className="config-task-panel config-task-panel--common">
           <h3 className="sr-only">{text.commonTitle}</h3>
           {!hidePresetActions && <section className="config-field config-preset-section" data-tour-target="config-preset-actions" aria-label={copy.v2.configPreset}>
-            <h4>{copy.v2.configPreset}</h4>
-            <div className="config-preset-groups">
+            {version === '3' ? <div className="v3-config-current">
+              <button type="button" onClick={showRooms}>
+                <span>{text.productionMix}</span>
+                <span>{[config.product_requirements.trading_stations, config.product_requirements.manufacturing_stations].flatMap(group =>
+                  Object.entries(group).filter(([, count]) => count > 0).map(([product, count]) => <strong key={product}>
+                    <ProductIcon product={product} size={20} />{PRODUCT_LABELS[product] ?? product} × {count}
+                  </strong>))}</span>
+                <ArrowRight size={16} aria-hidden="true" />
+              </button>
+              <button type="button" aria-expanded={presetsOpen} onClick={() => setPresetsOpen(open => !open)}>
+                <span>{text.choosePreset}</span><strong>{presetId ? CONFIG_PRESETS[presetId].desc : copy.v2.configCustomPreset}</strong><ChevronDown size={16} aria-hidden="true" />
+              </button>
+            </div> : <h4>{copy.v2.configPreset}</h4>}
+            {(version !== '3' || presetsOpen) && <div className="config-preset-groups">
               {PRESET_GROUPS.map((group) => <div key={group.label} className="config-preset-group" role="group" aria-label={group.label}>
                 <span>{group.label}</span>
                 <div>{group.presets.map(([id, label, tone, products]) => <button key={id} type="button"
@@ -375,8 +392,8 @@ export default function ConfigEditor({
                   {!presetId && <Check size={16} aria-hidden="true" />}
                 </button></div>
               </div>}
-            </div>
-            <p className="config-help" role="status">{text.currentPreset(presetId ? CONFIG_PRESETS[presetId].desc : copy.v2.configCustomPreset)}</p>
+            </div>}
+            <p className={version === '3' ? 'sr-only' : 'config-help'} role="status">{text.currentPreset(presetId ? CONFIG_PRESETS[presetId].desc : copy.v2.configCustomPreset)}</p>
           </section>}
           <div className="config-execution-settings">
             <section aria-labelledby="config-calculation-heading" className="config-field">

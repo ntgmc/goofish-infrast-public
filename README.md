@@ -42,9 +42,9 @@ pnpm run start:server
 | `pnpm test` | 运行普通测试，不含 PostgreSQL 集成测试 |
 | `pnpm run test:postgres` | 运行 PostgreSQL 集成测试，需要 Docker |
 | `pnpm run check:lint` / `pnpm run check:types` | 检查代码与类型 |
-| `pnpm run check:architecture` / `pnpm run check:dead-code` | 每次文件修改都要执行的仓库检查 |
+| `pnpm run check:architecture` / `pnpm run check:dead-code` | 代码、测试、规则数据、依赖、构建输入或验证配置变动时执行的仓库检查 |
 
-按改动范围选择其他检查，见[验证规范](docs/agent-validation.md)。
+按改动范围选择检查，见[验证规范](docs/agent-validation.md)。
 
 ## 技术栈
 

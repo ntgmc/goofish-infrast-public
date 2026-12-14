@@ -8,6 +8,7 @@
     <meta name="color-scheme" content="light dark" />
     <script src="/theme-init.js"></script>
     <link rel="stylesheet" href="/deployment-refresh.css" />
+    <link rel="stylesheet" href="/src/index.css" />
     <meta name="description" content="导入森空岛或 MAA 干员数据，生成明日方舟基建排班，查看预计日产出、等效理智、培养建议和仓库估值。" />
     <meta name="robots" content="index, follow" />
     <link rel="canonical" href="https://maatool.com/" />
@@ -48,8 +49,20 @@
         <span class="deployment-refresh-track" aria-hidden="true"></span>
       </div>
     </dialog>
+    <div id="root">
+      <template id="workspace-startup">
+        <div class="v2-app v2-loading-screen" role="status" aria-busy="true">
+          <img class="v2-loading-brand" src="/assets/maatool-v2-icon.svg" width="64" height="64" alt="MaaTool" />
+          <div class="v2-data-activity">
+            <div class="v2-data-state">
+              <span class="v2-data-mark" aria-hidden="true"></span>
+              <div class="v2-data-label"><strong>正在加载排班…</strong></div>
+            </div>
+          </div>
+        </div>
+      </template>
+    </div>
     <script src="/deployment-refresh.js"></script>
-    <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -6,6 +6,7 @@ import { cleanup, render as renderScoped, screen, waitFor } from '../../../test/
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../../lib/api-client'
+import { v3Wrapper } from '../../../test/interface-version'
 import { DEFAULT_SITE_FEATURE_SETTINGS, computeEffectiveSiteFeatures } from '../../../lib/site-features'
 
 const { adminApiJson } = vi.hoisted(() => ({ adminApiJson: vi.fn() }))
@@ -94,15 +95,20 @@ describe('FeatureSettingsSection', () => {
 
   it('requires a public pause reason and saves pause and hidden states separately', async () => {
     const user = userEvent.setup()
-    render(<FeatureSettingsSection />)
-    await user.click(await screen.findByRole('tab', { name: '公开工具' }))
+    renderScoped(<MemoryRouter><FeatureSettingsSection /></MemoryRouter>, { wrapper: v3Wrapper('3') })
+    const search = await screen.findByRole('searchbox', { name: '搜索功能开关' })
+    await user.type(search, '养成项目')
     await user.selectOptions(screen.getByRole('combobox', { name: '养成项目' }), 'paused')
+    await user.clear(search)
+    await user.type(search, '比较已有排班')
     await user.selectOptions(screen.getByRole('combobox', { name: '比较已有排班' }), 'hidden')
-    const reason = screen.getByRole('textbox', { name: '养成项目的暂停说明' })
+    expect(screen.queryByRole('textbox', { name: '养成项目的暂停说明' })).toBeNull()
     const save = screen.getByRole('button', { name: '保存功能开关' })
     await user.type(screen.getByLabelText('修改原因'), '灰度测试')
     await user.click(save)
     expect(screen.getByRole('alert')).toHaveTextContent('请填写暂停说明后再保存。')
+    expect(search).toHaveValue('')
+    const reason = screen.getByRole('textbox', { name: '养成项目的暂停说明' })
     await waitFor(() => expect(reason).toHaveFocus())
     expect(adminApiJson).toHaveBeenCalledTimes(1)
     await user.type(reason, '正在更新数据，请稍后再来。')

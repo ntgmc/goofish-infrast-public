@@ -5,7 +5,9 @@ import type { SiteFeatureKey } from '../lib/site-features'
 
 const GITHUB_REPOSITORY_URL = 'https://github.com/ntgmc/goofish-infrast-public'
 
-const footerLinks: Array<{ to: string; label: string; feature?: SiteFeatureKey }> = [
+const publicLinks: Array<{ to: string; label: string; feature?: SiteFeatureKey }> = [
+  { to: '/faq', label: copy.public.components_PublicFooter_009, feature: 'faq' },
+  { to: '/support', label: copy.feedback.title, feature: 'support' },
   { to: '/status', label: copy.status.pages_StatusPage_002, feature: 'service_status' },
   { to: '/pricing', label: copy.public.components_PublicFooter_012, feature: 'pricing' },
   { to: '/changelog', label: copy.public.components_PublicFooter_014, feature: 'changelog' },
@@ -19,8 +21,13 @@ interface PublicFooterProps {
   className?: string
 }
 
-export default function PublicFooter({ className = '' }: PublicFooterProps) {
+export function usePublicLinks() {
   const { features } = useSiteFeatures()
+  return publicLinks.filter((link) => !link.feature || features[link.feature])
+}
+
+export default function PublicFooter({ className = '' }: PublicFooterProps) {
+  const links = usePublicLinks()
   const linkClassName = 'inline-flex min-h-11 items-center text-sm text-ink-secondary underline-offset-4 transition-colors hover:text-ink-primary hover:underline'
   const iconLinkClassName = 'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-ink-secondary transition-colors hover:bg-surface-2 hover:text-ink-primary'
   return (
@@ -30,9 +37,7 @@ export default function PublicFooter({ className = '' }: PublicFooterProps) {
           <p className="mt-1 text-xs leading-5 text-ink-muted">{copy.public.components_PublicFooter_007}</p>
         </div>
         <nav className="flex flex-wrap items-center gap-x-5 gap-y-3" aria-label={copy.public.components_PublicFooter_008}>
-          {features.faq && <Link className={linkClassName} to="/faq">{copy.public.components_PublicFooter_009}</Link>}
-          {features.support && <Link className={linkClassName} to="/support">{copy.feedback.title}</Link>}
-          {footerLinks.filter((link) => !link.feature || features[link.feature]).map((link) => (
+          {links.map((link) => (
             <Link key={link.to} className={linkClassName} to={link.to}>
               {link.label}
             </Link>

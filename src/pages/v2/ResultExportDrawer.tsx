@@ -6,6 +6,7 @@ import type { PreparedResult } from '../../components/result-panel/formatters'
 import { copy } from '../../copy'
 import { Loading } from './components/WorkspaceUI'
 import type { OptimizeResult } from '../../lib/types'
+import { useOptionalTheme } from '../../lib/theme'
 import { ApiError, getApiErrorMessage } from '../../lib/api-client'
 import type { ResultExportFailure } from '../tool/optimize/useResultDownloads'
 
@@ -34,7 +35,9 @@ export default function ResultExportDrawer({ open, onOpenChange, result, prepare
   const imageLock = useRef(false)
   const opener = useRef<HTMLElement | null>(null)
   const isRotationMode = result.schedule_mode === 'rotation'
-  const selected = Math.min(shift, Math.max(prepared.plans.length - 1, 0))
+  const chooseShift = useOptionalTheme()?.version === '3' && prepared.plans.length > 1
+  const [imageShift, setImageShift] = useState<number | null>(null)
+  const selected = Math.min(chooseShift ? imageShift ?? shift : shift, Math.max(prepared.plans.length - 1, 0))
 
   async function exportImage(allPlans: boolean) {
     if (imageLock.current) return
@@ -63,7 +66,11 @@ export default function ResultExportDrawer({ open, onOpenChange, result, prepare
 
   return <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogContent className="v2-drawer" showCloseButton closeLabel={text.close}
-      onOpenAutoFocus={() => { opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null }}
+      onOpenAutoFocus={() => {
+        opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+        setImageShift(null)
+        setImageError(null)
+      }}
       onCloseAutoFocus={(event) => { event.preventDefault(); if (opener.current?.isConnected) opener.current.focus({ preventScroll: true }) }}>
       <div className="v2-drawer-heading">
         <DialogTitle>{text.exportTitle}</DialogTitle>
@@ -80,10 +87,14 @@ export default function ResultExportDrawer({ open, onOpenChange, result, prepare
         </section>
         <section>
           <h3>{text.scheduleImages}</h3><p>{text.scheduleImagesDescription}</p>
-          <p className="v2-muted">{text.imageShift(prepared.plans[selected]?.name || text.shift(selected + 1))}</p>
+          {chooseShift ? <label className="v3-export-shift">{text.exportShift}
+            <select className="v2-input" value={selected} disabled={imageExporting} onChange={event => { setImageShift(Number(event.target.value)); setImageError(null) }}>
+              {prepared.plans.map((plan, index) => <option key={index} value={index}>{plan.name || text.shift(index + 1)}</option>)}
+            </select>
+          </label> : <p className="v2-muted">{text.imageShift(prepared.plans[selected]?.name || text.shift(selected + 1))}</p>}
           <div className="v2-export-actions" aria-busy={imageExporting}>
             <button type="button" className="v2-button v2-button-secondary" disabled={busy || imageExporting || !prepared.plans.length} onClick={() => void exportImage(false)}>
-              <ExportImageIcon size={16} aria-hidden="true" />{imageCopy.current}
+              <ExportImageIcon size={16} aria-hidden="true" />{selected === shift ? imageCopy.current : text.exportSelected}
             </button>
             <button type="button" className="v2-button v2-button-secondary" disabled={busy || imageExporting || !prepared.plans.length} onClick={() => void exportImage(true)}>
               <ExportImageIcon size={16} aria-hidden="true" />{imageCopy.all}

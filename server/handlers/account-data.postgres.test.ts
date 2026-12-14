@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import accountDataHandler from './account-data'
+import { mergeDuplicateSklandProfiles } from '../storage/profile-merge-store'
 import userProfilesHandler from './user-profiles'
 import { closePool, getPool, query } from '../storage/postgres'
 import { ensureDatabaseSchema } from '../storage/schema'
@@ -162,7 +163,7 @@ describe('account data concurrent mutations and complete exports', () => {
         created_at: now.toISOString(), updated_at: now.toISOString(), last_used_at: null })) }))
     await query(`insert into profile_entitlement_balances (profile_id, entitlement_type, units, updated_at)
       values ($1, 'plan_slots', 1, now())`, [target.id])
-    await listProfilesForUser(user.id)
+    await mergeDuplicateSklandProfiles(user.id, await listProfilesForUser(user.id))
     expect((await getProfileById(source.id))?.merged_into_profile_id).toBe(target.id)
     const token = await seedSession(user.id, now)
     const response = await accountDataHandler(userRequest(token, 'data/export'))

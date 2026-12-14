@@ -1,5 +1,14 @@
+/* Reserve the workspace gutter before the lazy page stylesheet arrives. */
+@supports (scrollbar-gutter: stable) {
+  html:has(.v2-app) { scrollbar-gutter: stable; }
+
+  /* The gutter already reserves the scrollbar width during modal scroll locking. */
+  body[data-scroll-locked]:has(.v2-app) { margin-right: 0 !important; }
+}
+
 .v2-loading-screen {
   min-height: 100dvh;
+  line-height: 1.6;
   display: flex;
   flex-direction: column;
   align-items: center;

@@ -51,7 +51,6 @@ describe('useOptimizeWorkspace history mutations', () => {
       setFinalResult: vi.fn(),
       setHistoryItem: vi.fn(),
       setSuggestions: vi.fn(),
-      setPhase: vi.fn(),
       setLastGeneratedSignature: vi.fn(),
       setInlineError: vi.fn(),
       setWorkspaceNotice: vi.fn(),
@@ -86,7 +85,7 @@ describe('useOptimizeWorkspace history mutations', () => {
       isConfigReadOnly: () => readOnly, normalizeAllowedConfigOverride: (config) => config,
       onWorkspacePatch, onWorkspaceUpdated: vi.fn(), refreshInventory: vi.fn(),
       setConfigOverride, setCurrentResult, setFinalResult: vi.fn(), setHistoryItem: vi.fn(),
-      setSuggestions: vi.fn(), setPhase: vi.fn(), setLastGeneratedSignature: vi.fn(), setInlineError: vi.fn(),
+      setSuggestions: vi.fn(), setLastGeneratedSignature: vi.fn(), setInlineError: vi.fn(),
       setWorkspaceNotice: vi.fn(), setWorkspaceError: vi.fn(), setWorkspaceBusyAction: vi.fn(), setSection: vi.fn(),
       onDownloadMaaResult: vi.fn(),
     }))
@@ -132,7 +131,7 @@ describe('useOptimizeWorkspace history mutations', () => {
       onWorkspaceUpdated,
       refreshInventory: vi.fn(),
       setConfigOverride: vi.fn(), setCurrentResult: vi.fn(), setFinalResult: vi.fn(), setHistoryItem,
-      setSuggestions: vi.fn(), setPhase: vi.fn(), setLastGeneratedSignature: vi.fn(), setInlineError: vi.fn(),
+      setSuggestions: vi.fn(), setLastGeneratedSignature: vi.fn(), setInlineError: vi.fn(),
       setWorkspaceNotice: vi.fn(), setWorkspaceError: vi.fn(), setWorkspaceBusyAction: vi.fn(), setSection: vi.fn(),
       onDownloadMaaResult: vi.fn(),
     }))

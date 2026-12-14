@@ -2,13 +2,24 @@ import { useId } from 'react'
 import ThemeSwitcher from '../../components/ThemeSwitcher'
 import { copy } from '../../copy'
 import { useMotionPreference } from '../../lib/motion-preference'
+import { useOptionalTheme } from '../../lib/theme'
 import GenerationProgressDemo from './GenerationProgressDemo'
 
 export default function AppearanceSettings() {
+  const theme = useOptionalTheme()
   const preference = useMotionPreference()
   const id = useId()
   const text = copy.v2.appearance
   return <div className="v2-appearance-settings">
+    {theme && <section className="v2-appearance-theme">
+      <h3 id={`${id}-version`}>{text.version}</h3>
+      <div className="v2-motion-options v2-version-options" role="radiogroup" aria-labelledby={`${id}-version`}>
+        {(['2.5', '3-alpha', '3'] as const).map((version) => <label key={version}>
+          <input className="sr-only" type="radio" name={`${id}-version`} value={version} checked={version === theme.version} onChange={() => theme.setVersion(version)} />
+          <span><span aria-hidden="true" className="v2-motion-check">✓</span>{text.versions[version]}</span>
+        </label>)}
+      </div>
+    </section>}
     <section className="v2-appearance-theme">
       <h3>{copy.v2.appearance.theme}</h3>
       <ThemeSwitcher />

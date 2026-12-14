@@ -6,6 +6,8 @@ import { ScheduleSimulationProgress, scheduleSimulationStage, type ScheduleSimul
 import { OperatorAvatarTile } from '../../../components/result-panel/OperatorAvatarStrip'
 import { ROOM_LABELS } from '../../../components/result-panel/labels'
 import { copy, CURRENT_LOCALE } from '../../../copy'
+import { filterSearch } from '../../../lib/search'
+import { useOptionalTheme } from '../../../lib/theme'
 import { canonicalJson } from '../../../lib/crypto'
 import { CONFIG_PRESETS, normalizeConfig } from '../../../lib/config'
 import { mergeOperators } from '../../../lib/license'
@@ -280,14 +282,18 @@ function ProductionComparison({ outputs, names }: { outputs: (OptimizeResult | n
 
 function OperatorComparison({ differences, operators }: { differences: ReturnType<typeof compareScheduleOperators>; operators: LicenseOperator[] }) {
   const [showUnchanged, setShowUnchanged] = useState(false)
-  const visible = differences.filter((item) => showUnchanged || item.status !== 'unchanged')
+  const modern = useOptionalTheme()?.version === '3'
+  const [search, setSearch] = useState('')
+  const visible = modern && search.trim() ? filterSearch(differences, search, item => item.name)
+    : differences.filter((item) => showUnchanged || item.status !== 'unchanged')
   const assignment = (entries: ScheduleAssignment[]) => entries.length ? <ul>{entries.map((entry, index) => <li key={index}>{text.assignment(entry.start, entry.end,
     entry.roomType === 'fiammetta' ? text.fiammetta : entry.roomType === 'fiammetta-target' ? manual.fiammettaTarget : `${ROOM_LABELS[entry.roomType] ?? entry.roomType} ${entry.roomIndex + 1}`)}</li>)}</ul> : text.notAssigned
   return <section className="v2-schedule-comparison-results" aria-label={text.operators}>
     <SectionTitle title={text.operators} description={text.operatorHint} />
     <Facts items={(['added', 'removed', 'changed', 'unchanged'] as const).map((status) => [text.statuses[status], differences.filter((item) => item.status === status).length])} />
-    <label className="v2-schedule-comparison-toggle"><input type="checkbox" checked={showUnchanged} onChange={(event) => setShowUnchanged(event.target.checked)} />{text.showUnchanged}</label>
-    {!visible.length ? <Notice>{text.unchanged}</Notice> : <div className="v2-comparison-table v2-schedule-comparison-operators" role="region" aria-label={`${text.operators} · ${text.operator}`} tabIndex={0}><table>
+    {modern && <input type="search" className="v2-input" aria-label={copy.v2.searchOperators} placeholder={copy.v2.searchOperators} value={search} onChange={event => setSearch(event.target.value)} />}
+    {(!modern || !search.trim()) && <label className="v2-schedule-comparison-toggle"><input type="checkbox" checked={showUnchanged} onChange={(event) => setShowUnchanged(event.target.checked)} />{text.showUnchanged}</label>}
+    {!visible.length ? <Notice>{modern && search.trim() ? copy.v2.noMatches : text.unchanged}</Notice> : <div className="v2-comparison-table v2-schedule-comparison-operators" role="region" aria-label={`${text.operators} · ${text.operator}`} tabIndex={0}><table>
       <thead><tr><th scope="col">{text.operator}</th><th scope="col">{text.status}</th><th scope="col">{text.before}</th><th scope="col">{text.after}</th></tr></thead>
       <tbody>{visible.map((item) => <tr key={item.name}><th scope="row"><OperatorAvatarTile operator={operators.find((operator) => operator.name === item.name) ?? { name: item.name }} compact showFullNames /></th><td>{text.statuses[item.status]}</td><td>{assignment(item.before)}</td><td>{assignment(item.after)}</td></tr>)}</tbody>
     </table></div>}

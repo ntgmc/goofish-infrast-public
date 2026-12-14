@@ -1,5 +1,8 @@
 export const toolsCopy = {
   directory: {
+    search: '按工具名称或用途搜索',
+    categories: '工具分类',
+    noMatch: '没有找到匹配的工具，试试其他关键词。',
     groups: { base: '基建', cultivation: '干员养成', materials: '材料与仓库' },
     descriptions: {
       manualSchedule: '手动安排干员与无人机，模拟心情和产量。',

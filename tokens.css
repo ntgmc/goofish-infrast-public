@@ -35,8 +35,8 @@
   --share-panel: oklch(0.965 0.010 285 / 0.10);
   --share-panel-subtle: oklch(0.965 0.010 285 / 0.075);
 
-  --font-display: "Noto Sans SC Variable", "Microsoft YaHei", sans-serif;
-  --font-body: "Geist Variable", "Noto Sans SC Variable", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-display: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC", system-ui, "Noto Sans SC Variable", sans-serif;
+  --font-body: "Geist Variable", var(--font-display);
   --font-mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
 
   --space-3xs: 0.25rem;
@@ -72,26 +72,28 @@
   --radius-pill: 999px;
   --nav-height: 5rem;
 
-  --color-v2-canvas: oklch(0.967 0.007 75);
-  --color-v2-surface: oklch(0.993 0.003 75);
-  --color-v2-inset: oklch(0.953 0.006 75);
-  --color-v2-hover: oklch(0.928 0.009 75);
-  --color-v2-ink: oklch(0.265 0.025 255);
-  --color-v2-secondary: oklch(0.440 0.018 255);
-  --color-v2-muted: oklch(0.495 0.012 255);
-  --color-v2-line: oklch(0.865 0.008 75);
-  --color-v2-control: oklch(0.625 0.012 255);
-  --color-v2-accent: oklch(0.490 0.120 45);
-  --color-v2-accent-hover: oklch(0.430 0.110 45);
-  --color-v2-accent-ink: oklch(0.993 0.003 75);
-  --color-v2-accent-soft: oklch(0.945 0.025 60);
-  --color-v2-focus: oklch(0.490 0.120 45);
-  --color-v2-rail: oklch(0.255 0.025 255);
-  --color-v2-rail-hover: oklch(0.325 0.026 255);
-  --color-v2-rail-ink: oklch(0.950 0.008 75);
-  --color-v2-rail-muted: oklch(0.740 0.016 255);
-  --color-v2-rail-line: oklch(0.405 0.020 255);
-  --color-v2-rail-accent: oklch(0.770 0.125 60);
+  --color-v2-canvas: #f5f6fa;
+  --color-v2-surface: #ffffff;
+  --color-v2-inset: #eff1f8;
+  --color-v2-hover: #e7ebf6;
+  --color-v2-ink: #182039;
+  --color-v2-secondary: #404d68;
+  --color-v2-muted: #56627a;
+  --color-v2-line: #dce1ec;
+  --color-v2-control: #77839c;
+  --color-v2-accent: #4944c8;
+  --color-v2-accent-hover: #3832a3;
+  --color-v2-accent-ink: #ffffff;
+  --color-v2-accent-soft: #ececff;
+  --color-v2-focus: var(--color-v2-accent);
+  --color-v2-rail: #181e36;
+  --color-v2-rail-hover: #283b52;
+  --color-v2-rail-ink: #f8faff;
+  --color-v2-rail-muted: #c2c9e2;
+  --color-v2-rail-line: #34465d;
+  --color-v2-rail-accent: #c7ceff;
+  --color-v2-console: #303968;
+  --shadow-v2-panel: 0 2px 5px rgb(30 39 83 / 4%);
   --color-v2-trading: oklch(0.455 0.075 250);
   --color-v2-trading-soft: oklch(0.942 0.015 250);
   --color-v2-manufacturing: oklch(0.470 0.095 65);
@@ -112,10 +114,10 @@
   --color-rating-d: #bbc5d1;
   --color-rating-plate: #17212d;
   --color-rating-glint: #fff9e9;
-  --radius-v2-panel: 8px;
-  --radius-v2-control: 6px;
-  --text-v2-title: clamp(1.5rem, 2.2vw, 2rem);
-  --text-v2-metric: clamp(1.75rem, 2.6vw, 2.25rem);
+  --radius-v2-panel: 14px;
+  --radius-v2-control: 9px;
+  --text-v2-title: clamp(1.5rem, 1.15rem + .8vw, 2rem);
+  --text-v2-metric: clamp(1.625rem, .75rem + 1.5vw, 2.25rem);
   --v2-rail-width: 13.5rem;
   --z-v2-scrim: 29;
   --z-v2-navigation: 30;
@@ -142,21 +144,22 @@
   --product-orundum: #d18aa4;
   --menu-shadow: rgb(0 0 0 / 0.4);
 
-  --color-v2-canvas: oklch(0.205 0.016 255);
-  --color-v2-surface: oklch(0.248 0.018 255);
-  --color-v2-inset: oklch(0.282 0.020 255);
-  --color-v2-hover: oklch(0.325 0.022 255);
-  --color-v2-ink: oklch(0.940 0.008 75);
-  --color-v2-secondary: oklch(0.800 0.012 255);
-  --color-v2-muted: oklch(0.730 0.014 255);
-  --color-v2-line: oklch(0.375 0.018 255);
-  --color-v2-control: oklch(0.560 0.018 255);
-  --color-v2-accent: oklch(0.770 0.125 45);
-  --color-v2-accent-hover: oklch(0.830 0.105 45);
-  --color-v2-accent-ink: oklch(0.220 0.020 255);
-  --color-v2-accent-soft: oklch(0.310 0.025 45);
-  --color-v2-focus: oklch(0.770 0.125 45);
-  --color-v2-rail: oklch(0.175 0.019 255);
+  --color-v2-canvas: #10121c;
+  --color-v2-surface: #191d2b;
+  --color-v2-inset: #212739;
+  --color-v2-hover: #2b3248;
+  --shadow-v2-panel: none;
+  --color-v2-ink: #f1f3fc;
+  --color-v2-secondary: #c8cfe3;
+  --color-v2-muted: #a7b3cd;
+  --color-v2-line: #333b51;
+  --color-v2-control: #75839f;
+  --color-v2-accent: #b4b5ff;
+  --color-v2-accent-hover: #d1d3ff;
+  --color-v2-accent-ink: #151638;
+  --color-v2-accent-soft: #303257;
+  --color-v2-rail: #111425;
+  --color-v2-console: #272e53;
   --color-v2-trading: oklch(0.770 0.075 250);
   --color-v2-trading-soft: oklch(0.310 0.028 250);
   --color-v2-manufacturing: oklch(0.790 0.095 65);
@@ -265,4 +268,55 @@ body:has(.admin-app) [data-slot="popover-content"] {
   --border: var(--color-v2-line);
   --input: var(--color-v2-control);
   --ring: var(--color-v2-focus);
+}
+
+/* V2.5 keeps the larger surfaces neutral. Gold marks the main action and current position. */
+:root[data-ui-version="2.5"] {
+  --color-v2-canvas: #f6f6f4;
+  --color-v2-inset: #f1f1ef;
+  --color-v2-hover: #e9e9e6;
+  --color-v2-ink: #242526;
+  --color-v2-secondary: #484b4f;
+  --color-v2-muted: #606367;
+  --color-v2-line: #dfe0de;
+  --color-v2-control: #808285;
+  --color-v2-accent: #414650;
+  --color-v2-accent-hover: #22252a;
+  --color-v2-accent-soft: #efede7;
+  --color-v2-link: #485595;
+  --color-v2-focus: var(--color-v2-link);
+  --color-v2-action: #ffce59;
+  --color-v2-action-hover: #ffbe32;
+  --color-v2-action-ink: #2e2414;
+  --color-v2-marker: #a96308;
+  --color-v2-rail: #26272b;
+  --color-v2-rail-hover: #393b40;
+  --color-v2-rail-ink: #faf9f6;
+  --color-v2-rail-muted: #d3d4d6;
+  --color-v2-rail-line: #494b50;
+  --color-v2-rail-accent: var(--color-v2-action);
+  --color-v2-console: #34363a;
+  --shadow-v2-panel: 0 2px 5px rgb(34 33 28 / 4%);
+}
+
+:root.dark[data-ui-version="2.5"] {
+  --color-v2-canvas: #161719;
+  --color-v2-surface: #202124;
+  --color-v2-inset: #2a2b2e;
+  --color-v2-hover: #343538;
+  --color-v2-ink: #f4f4f2;
+  --color-v2-secondary: #d0d0ce;
+  --color-v2-muted: #b0b1b3;
+  --color-v2-line: #3c3d40;
+  --color-v2-control: #85878a;
+  --color-v2-accent: #dedfe4;
+  --color-v2-accent-hover: #faf9f6;
+  --color-v2-accent-ink: #1b1c1e;
+  --color-v2-accent-soft: #36342f;
+  --color-v2-link: #b7c1fa;
+  --color-v2-action-hover: #ffda82;
+  --color-v2-marker: var(--color-v2-action);
+  --color-v2-rail: #171719;
+  --color-v2-console: #2c2d30;
+  --shadow-v2-panel: none;
 }

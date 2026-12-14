@@ -9,6 +9,7 @@
     "ignoreUnknown": true,
     "includes": [
       "src/**",
+      "shared/**",
       "server/**",
       "scripts/**",
       "*.ts",

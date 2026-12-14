@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { attendanceDay, attendanceDayStart, type AttendanceAward } from '../src/lib/skland-attendance'
-import { computeEffectiveSiteFeatures, computeFeatureAccess, sklandAttendanceChannelFeature } from '../src/lib/site-features'
+import { computeEffectiveSiteFeatures, computeFeatureAccess, sklandAttendanceChannelFeature } from '../shared/site-features'
 import { hasCapability } from '../src/lib/product-catalog'
 import { resolveProfileAuthorization } from './handlers/profile-authorization'
 import { SklandClientError } from './handlers/skland-client'

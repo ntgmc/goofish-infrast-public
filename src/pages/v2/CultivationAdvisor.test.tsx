@@ -50,6 +50,23 @@ it('opens one AI form with candidate names and only reads availability until exp
   expect(await screen.findByRole('button', { name: copy.cultivationProjects.importSuggestion })).toBeVisible()
 })
 
+it('defers the project advisor until opened and restores a submitted question on return', async () => {
+  const projects = <MemoryRouter><CultivationAdvisor scope={{ userId: 'u', profileId: 'p' }} rows={rows} defaultOpen={false} /></MemoryRouter>
+  const view = render(projects)
+  expect(screen.getByLabelText(text.question)).not.toBeVisible()
+  expect(mocks.read).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByText(text.cultivation))
+  const submit = await screen.findByRole('button', { name: copy.balance.paid_action(text.ask, '2') })
+  expect(mocks.ask).not.toHaveBeenCalled()
+  fireEvent.change(screen.getByLabelText(text.question), { target: { value: '优先现有材料够用的目标' } })
+  fireEvent.click(submit)
+  await screen.findByRole('heading', { name: text.cultivationResults })
+  view.unmount()
+  render(projects)
+  expect(await screen.findByRole('heading', { name: text.cultivationResults })).toBeVisible()
+  expect(mocks.ask).toHaveBeenCalledTimes(1)
+})
+
 it('sends only the selected candidates after editing without generating during selection', async () => {
   mount()
   await waitFor(() => expect(mocks.read).toHaveBeenCalledTimes(1))

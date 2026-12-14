@@ -1,5 +1,5 @@
 import type { AdminAiUsageDetail, AdminAiUsagePage, AiCallDiagnostics, AiUsageFilters, AiUsageRecord, AiUsageTotals } from '../../src/lib/ai-usage'
-import { buildAdminPagination } from '../handlers/admin-pagination'
+import { buildAdminPagination } from '../admin-pagination'
 import { query, withTransaction } from './postgres'
 import { ensureDatabaseSchema } from './schema'
 

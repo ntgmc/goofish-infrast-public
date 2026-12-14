@@ -22,7 +22,7 @@ const selectComparison = `select c.*, h.name as baseline_name,
 export async function readPersonalValueClock(profileId: string) {
   await ensureDatabaseSchema()
   return withTransaction(async (client) => {
-    await syncValueClockHistory(client)
+    await syncValueClockHistory(client, { profileId })
     const settings = await client.query<{ revision: number; active_id: string | null }>('select * from value_clock_comparison_settings where profile_id = $1', [profileId])
     const current = await currentInterval(client, profileId)
     const activeId = settings.rows[0]?.active_id
@@ -46,7 +46,7 @@ export async function verifyPersonalValueClock(input: Extract<ValueClockComparis
   if (!current || !baseline || !currentJob || !baselineJob) throw new ValueClockComparisonError('原排班或核算记录已失效，请重新选择并核算。')
   const proof = verifyValueClockComparison(input.profile_id, current, baseline, [currentJob, baselineJob], importedAt)
   return withTransaction(async (client) => {
-    await syncValueClockHistory(client)
+    await syncValueClockHistory(client, { profileId: input.profile_id })
     const existing = await client.query<ComparisonRow>(`${selectComparison} where c.profile_id = $1 and c.request_id = $2`, [input.profile_id, input.request_id])
     if (existing.rows[0]) return verifiedRetry(existing.rows[0], input)
     const interval = await currentInterval(client, input.profile_id)
@@ -81,7 +81,7 @@ export async function verifyPersonalValueClock(input: Extract<ValueClockComparis
 export async function activatePersonalValueClock(input: Extract<ValueClockComparisonRequest, { action: 'activate' }>) {
   await ensureDatabaseSchema()
   await withTransaction(async (client) => {
-    await syncValueClockHistory(client)
+    await syncValueClockHistory(client, { profileId: input.profile_id })
     await client.query('insert into value_clock_comparison_settings(profile_id) values ($1) on conflict do nothing', [input.profile_id])
     const settings = await client.query<{ revision: number; active_id: string | null }>('select * from value_clock_comparison_settings where profile_id = $1 for update', [input.profile_id])
     if (settings.rows[0].active_id === input.comparison_id) return
@@ -95,7 +95,7 @@ export async function activatePersonalValueClock(input: Extract<ValueClockCompar
     await client.query('update value_clock_comparisons set confirmed_at = now() where id = $1 and identity = $2', [row.id, identity.rows[0].identity])
     await client.query('update value_clock_comparison_settings set revision = revision + 1, active_id = $2 where profile_id = $1', [input.profile_id, row.id])
     await client.query('insert into value_clock_pending(identity) values ($1) on conflict do nothing', [identity.rows[0].identity])
-    await syncValueClockHistory(client)
+    await syncValueClockHistory(client, { profileId: input.profile_id })
   })
   return readPersonalValueClock(input.profile_id)
 }

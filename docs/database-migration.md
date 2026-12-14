@@ -36,8 +36,10 @@
 
 - 修改 schema SQL、自用声明校验输入或最低应用版本时，必须发布新的未使用版本 `YYYY-MM-DD.sequence`；同日继续递增序号。
 - 保留所有历史 `goofish_schema_migrations` 行与校验和，不删除旧行，也不覆盖历史 checksum 来使发布通过。
-- 新版本执行现有幂等迁移阶段，验证成功后记录自己的完成行。
-- `DATABASE_SCHEMA_CHECKSUM` 根据完整 schema SQL、当前自用声明及最低应用版本计算；不能只看某个功能表是否已存在。
+- [基线](../server/storage/schema-baseline.ts) 固定在 `2026-12-09.1`。空库和更早的库先应用基线并回填价值时钟。已完成基线的库只执行后续增量。历史 SQL、引用的子模块、声明及动作集合都属于不可变输入。
+- 在 `schema.ts` 的 `migrations` 末尾按发布顺序追加版本、最低应用版本和可重试的 SQL，同步更新契约。新增表和列沿用 `CREATE TABLE IF NOT EXISTS`、`ADD COLUMN IF NOT EXISTS`，并检查 API 和 Worker 的启动校验。更换声明时保留旧版本的声明输入，按迁移版本选择对应文档。
+- `DATABASE_SCHEMA_CHECKSUM` 覆盖截至目标版本的全部 SQL、声明和最低应用版本。执行前校验已有版本，缺少前置版本或校验和不符时停止。失败后重试从未完成的版本开始。
+- 迁移窗口需预留在 `user_game_accounts` 建立价值时钟身份索引的时间，普通建索引会等待并阻塞该表写入。
 
 ## 迁移失败时
 

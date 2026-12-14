@@ -84,6 +84,7 @@ interface OptimizationEstimateSnapshot {
   bucket: OptimizeEstimateBucket;
   source: OptimizeEstimateSource;
   sampleCount: number;
+  serviceUnavailable?: boolean;
   remainingMs: number | null;
   totalMs: number | null;
   phase: OptimizationEstimatePhase;

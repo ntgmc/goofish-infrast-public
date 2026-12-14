@@ -24,7 +24,7 @@ export interface AuthDataMaintenanceResult {
 }
 
 let initialized = false
-let running = false
+let running: Promise<void> | null = null
 let timer: ReturnType<typeof setInterval> | null = null
 
 export async function initializeAuthDataMaintenance(): Promise<void> {
@@ -35,10 +35,11 @@ export async function initializeAuthDataMaintenance(): Promise<void> {
   void runSafely()
 }
 
-export function shutdownAuthDataMaintenance(): void {
+export async function shutdownAuthDataMaintenance(): Promise<void> {
   if (timer) clearInterval(timer)
   timer = null
   initialized = false
+  await running
 }
 
 export async function runAuthDataMaintenance(now = new Date()): Promise<AuthDataMaintenanceResult> {
@@ -54,18 +55,16 @@ export async function runAuthDataMaintenance(now = new Date()): Promise<AuthData
   return { expiredSessions, passwordResetTokens, emailVerificationTokens, freePreviewWorkspaces, sklandPendingBindings, sklandSnapshots: snapshots.rowCount ?? 0 }
 }
 
-async function runSafely(): Promise<void> {
+function runSafely(): void {
   if (running) return
-  running = true
-  try {
-    await runAuthDataMaintenance()
-  } catch (error) {
-    console.warn('[auth-data-maintenance] batch skipped', {
-      error: error instanceof Error ? error.name : typeof error,
+  running = runAuthDataMaintenance()
+    .then(() => undefined)
+    .catch((error) => {
+      console.warn('[auth-data-maintenance] batch skipped', {
+        error: error instanceof Error ? error.name : typeof error,
+      })
     })
-  } finally {
-    running = false
-  }
+    .finally(() => { running = null })
 }
 
 async function deleteExpiredSessions(now: string): Promise<number> {

@@ -49,7 +49,7 @@ describe('result board', () => {
     expect(screen.getByText('贸易1')).toBeInTheDocument()
     expect(screen.queryByText('贸易2')).not.toBeInTheDocument()
     expect(container.querySelector('img[src^="/webp96/"]')).toHaveAttribute('width', '72')
-    expect(container.querySelector('img[src="/assets/products/GOLD.png"]')).toHaveAttribute('width', '20')
+    expect(container.querySelector('img[src="/assets/products/GOLD.webp"]')).toHaveAttribute('width', '20')
     fireEvent.error(container.querySelector('img[src^="/webp96/"]')!)
     expect(container.querySelector('img[src^="/webp96/"]')).toBeNull()
     expect(screen.getByText('贸易1')).toBeInTheDocument()
@@ -160,8 +160,8 @@ it.each(['maa', 'rotation'] as const)('keeps product icons and labels together i
   result.plans[1].rooms.trading[0].product = 'Orundum'
   const { container } = render(<ResultDetail isRotationMode={mode === 'rotation'} prepared={prepareResult(result, mode === 'rotation', false, [])} />)
   expect(container.querySelectorAll('img[src^="/assets/products/"]')).toHaveLength(mode === 'maa' ? 4 : 2)
-  expect(container.querySelector('img[src="/assets/products/GOLD.png"]')).toBeInTheDocument()
-  expect(container.querySelector('img[src="/assets/products/DIAMOND_SHD.png"]')).toBeInTheDocument()
+  expect(container.querySelector('img[src="/assets/products/GOLD.webp"]')).toBeInTheDocument()
+  expect(container.querySelector('img[src="/assets/products/DIAMOND_SHD.webp"]')).toBeInTheDocument()
   expect(screen.getAllByText(mode === 'maa' ? '龙门币' : '龙门币 / 合成玉').length).toBeGreaterThan(0)
 })
 

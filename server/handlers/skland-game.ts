@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { SklandGame, SklandRoom } from '../../src/lib/skland-game'
+import type { SklandGame, SklandRoom } from '../../shared/skland-game'
 
 const count = z.number().finite().nonnegative()
 const optionalCount = count.nullish().catch(null)

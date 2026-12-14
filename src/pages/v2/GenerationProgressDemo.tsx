@@ -9,7 +9,7 @@ import V2GenerationProgress from './V2GenerationProgress'
 
 const text = copy.v2.progressDemo
 const stages = {
-  queued: { duration: 1800, progress: { queueStatus: 'queued', queuePosition: 3, observedRunning: false, estimatePhase: 'queued', executionPhase: 'initial_queue', percentFloor: 2 } },
+  queued: { duration: 1800, progress: { queueStatus: 'queued', queuePosition: 3, observedRunning: false, estimatePhase: 'queued', executionPhase: 'initial_queue', percentFloor: 0 } },
   schedule: { duration: 4500, progress: { calculationStage: 'generating_schedule', percentFloor: 22 } },
   suggestions: { duration: 3500, progress: { calculationStage: 'simulating_upgrades', percentFloor: 74 } },
   saving: { duration: 1600, progress: { calculationStage: 'persisting_result', executionPhase: 'settling', percentFloor: 95 } },

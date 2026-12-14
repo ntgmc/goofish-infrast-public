@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { SklandPayload } from '../../components/SklandBindingDialog'
 import { copy } from '../../copy'
+import { v3Wrapper } from '../../test/interface-version'
 import { ApiError, apiJson } from '../../lib/api-client'
 import { syncSklandSnapshotSession } from '../../lib/skland-snapshot-client'
 import { DEFAULT_SITE_FEATURES } from '../../lib/site-features'
@@ -99,6 +100,16 @@ it('reports retained operators and partial inventory failures without claiming a
   expect(screen.getByRole('status')).toHaveTextContent(text.inventoryWarning)
 })
 
+it('finds an operator by facility and skill only after that skill unlocks', async () => {
+  const amiya = { ...SAMPLE_OPERATORS[0], id: 'char_002_amiya', name: '阿米娅', own: true, elite: 0, level: 1 }
+  const page = render(panel([amiya]), { wrapper: v3Wrapper('3') })
+  const input = screen.getByRole('textbox', { name: copy.v2.searchOperators })
+  fireEvent.change(input, { target: { value: '宿舍 小提琴' } })
+  expect(await screen.findByText(copy.v2.noOperators)).toBeVisible()
+  page.rerender(panel([{ ...amiya, elite: 2, level: 80 }]))
+  expect(await screen.findByRole('button', { name: text.details(amiya.name) })).toBeVisible()
+})
+
 it('keeps search results and counts in sync with imported operators and restores owned-first order when cleared', async () => {
   const user = userEvent.setup()
   const operators = [
@@ -106,13 +117,21 @@ it('keeps search results and counts in sync with imported operators and restores
     { ...SAMPLE_OPERATORS[1], own: false, elite: 2, level: 90 },
     { ...SAMPLE_OPERATORS[2], own: true, elite: 2, level: 80 },
   ]
-  const page = render(panel(operators))
+  const page = render(panel(operators), { wrapper: v3Wrapper('3-alpha') })
   const list = screen.getByRole('region', { name: text.list })
   const names = () => Array.from(list.querySelectorAll('.v2-operator-row > strong'), (node) => node.textContent)
   expect(names()).toEqual([operators[2].name, operators[0].name, operators[1].name])
   expect(within(list).getByText(text.ownedCount(2))).toBeInTheDocument()
 
   const search = screen.getByRole('textbox', { name: copy.v2.searchOperators })
+  const stage = screen.getByRole('combobox', { name: text.filterStage })
+  await user.selectOptions(stage, '2')
+  expect(names()).toEqual([operators[2].name])
+  await user.type(search, operators[0].name)
+  await waitFor(() => expect(names()).toEqual([]))
+  await user.click(within(list).getByRole('button', { name: text.resetFilters }))
+  expect(search).toHaveFocus()
+  expect(stage).toHaveValue('')
   await user.type(search, operators[0].name)
   await waitFor(() => expect(names()).toEqual([operators[0].name]))
   expect(within(list).getByText(text.matchingCount(1))).toBeInTheDocument()
@@ -123,7 +142,7 @@ it('keeps search results and counts in sync with imported operators and restores
   ]
   page.rerender(panel(imported))
   await waitFor(() => expect(names()).toEqual([imported[0].name]))
-  expect(within(list).getByText(copy.v2.notOwnedLabel)).toBeInTheDocument()
+  expect(within(within(list).getByRole('list')).getByText(copy.v2.notOwnedLabel)).toBeInTheDocument()
   expect(within(list).getByText(copy.v2.operatorLevel(90))).toBeInTheDocument()
 
   await user.clear(search)

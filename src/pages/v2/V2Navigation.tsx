@@ -1,4 +1,6 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { filterSearch } from '../../lib/search'
+import { useOptionalTheme } from '../../lib/theme'
 import { AnnouncementIcon, CollapsedIcon, ComparisonIcon, EditIcon, FacilitiesIcon, GenerateIcon, HelpIcon, MoreIcon, OperatorsIcon, OverviewIcon, PreferencesIcon, PricingIcon, ProjectsIcon, ReleasesIcon, ResultHistoryIcon, ServiceStatusIcon, SiteBenchmarkIcon, SupportIcon, ToolsIcon, UploadIcon } from '../../components/icons'
 import Link from '../../components/InternalLink'
 import { useLocation } from 'react-router'
@@ -6,7 +8,7 @@ import FeedbackButton from '../../components/FeedbackDialog'
 import { copy } from '../../copy'
 import { useSiteFeatures } from '../../lib/site-feature-context'
 import type { OptionPanel, V2Session } from './OptionsDrawer'
-import { sectionLabels, v2Path, v2SectionAvailable, v2SectionFeature, v2SectionPauseNotice, type V2Section } from './navigation'
+import { accountSections, sectionLabels, toolSections, V2_GUEST_SECTIONS, v2Path, v2SectionAvailable, v2SectionFeature, v2SectionPauseNotice, type V2Section } from './navigation'
 
 const text = copy.v2
 const workspaceEntries = ['overview', 'generation', 'plans', 'lab'] as const
@@ -14,7 +16,7 @@ const utilityEntries = ['cultivation-projects', 'tools'] as const
 const supportEntries = ['help', 'support'] as const
 const productEntries = ['announcements', 'updates', 'benchmarks', 'pricing'] as const
 const moreEntries = [...supportEntries, ...productEntries, 'status'] as const
-const toolSections: V2Section[] = ['tools', 'manual-tool', 'schedule-comparison', 'building-ratings', 'cultivation', 'thanks-recruitment', 'training-ratio', 'material-demand', 'depot']
+const destinations: V2Section[] = [...workspaceEntries, 'tools', ...toolSections, ...accountSections, ...moreEntries, 'purchase', 'terms', 'privacy', 'disclaimer']
 const icons = {
   overview: OverviewIcon, generation: GenerateIcon, plans: ResultHistoryIcon, lab: ComparisonIcon, 'cultivation-projects': ProjectsIcon, tools: ToolsIcon,
   announcements: AnnouncementIcon, pricing: PricingIcon, help: HelpIcon, support: SupportIcon, status: ServiceStatusIcon, updates: ReleasesIcon, benchmarks: SiteBenchmarkIcon,
@@ -30,6 +32,10 @@ export default function V2Navigation({ section, session, operatorCount, sampleOp
 }) {
   const { features, pauseNotices, access, grayFeatures } = useSiteFeatures()
   const location = useLocation()
+  const modern = useOptionalTheme()?.version === '3'
+  const [query, setQuery] = useState('')
+  const searching = modern && Boolean(query.trim())
+  const searchResults = useRef<HTMLDivElement>(null)
   const more = useRef<HTMLDetailsElement>(null)
   useEffect(() => {
     function closeOutside(event: PointerEvent) {
@@ -41,27 +47,38 @@ export default function V2Navigation({ section, session, operatorCount, sampleOp
     return () => document.removeEventListener('pointerdown', closeOutside, true)
   }, [])
   function closeNavigation() {
+    setQuery('')
     if (more.current) more.current.open = false
     onClose()
   }
   const signedIn = session.authStatus === 'authenticated' && Boolean(session.user)
   const moreCurrent = moreEntries.some((entry) => entry === section)
-  function item(entry: typeof workspaceEntries[number] | typeof utilityEntries[number] | typeof moreEntries[number], label = sectionLabels[entry]) {
+  function item(entry: V2Section, label = sectionLabels[entry]) {
     const pause = v2SectionPauseNotice(entry, pauseNotices)
     const feature = v2SectionFeature(entry)
     if (feature && access?.[feature] === false) return null
     if (!pause && !v2SectionAvailable(entry, features)) return null
-    const Icon = icons[entry]
+    const Icon = icons[entry as keyof typeof icons] ?? (toolSections.includes(entry) ? ToolsIcon : MoreIcon)
     const current = section === entry
-    const active = current || entry === 'tools' && (toolSections.includes(section) || !signedIn && section === 'cultivation-projects')
+    const active = current || entry === 'tools' && !searching && toolSections.includes(section) && (!signedIn || section !== 'cultivation-projects')
     const contents = <><Icon size={19} aria-hidden="true" /><span>{label}</span>{pause ? <small className="v2-feature-pause-badge">{copy.features.paused_title}</small> : feature && grayFeatures?.includes(feature) ? <small className="v2-feature-pause-badge">{copy.features.rollout.badge}</small> : null}
       {entry === 'announcements' && session.announcementUnreadCount > 0 && <small>{session.announcementUnreadCount}</small>}</>
     return <Link key={entry} className={`v2-nav-item ${active ? 'v2-nav-active' : ''}`} to={v2Path(entry, session.activeProfile?.id)}
       state={{ authBackTo: `${location.pathname}${location.search}${location.hash}` }}
       aria-current={current ? 'page' : active ? 'location' : undefined} onClick={closeNavigation}>{contents}</Link>
   }
+  const results = searching ? filterSearch(destinations.filter(entry => (signedIn || V2_GUEST_SECTIONS.includes(entry))
+    && (!toolSections.includes(entry) || features.tools || entry === 'cultivation-projects')), query, entry => sectionLabels[entry])
+    .map(entry => item(entry)).filter(Boolean) : []
   return <nav aria-label={text.navigation}>
     <div className="v2-nav-scroll">
+      {modern && <input className="v3-nav-search" type="search" aria-label={text.jump} placeholder={text.jump} value={query} onChange={event => setQuery(event.target.value)}
+        onKeyDown={event => {
+          if (event.nativeEvent.isComposing) return
+          if (event.key === 'Escape' && query) { event.stopPropagation(); event.preventDefault(); setQuery('') }
+          if (event.key === 'Enter' && results.length === 1) searchResults.current?.querySelector('a')?.click()
+        }} />}
+      {searching ? <div ref={searchResults} className="v2-nav-section">{results.length ? results : <p className="v2-muted" role="status">{text.noMatches}</p>}</div> : <>
       <div className="v2-nav-section" role="group" aria-label={signedIn ? text.sidebar.schedule : text.guestNavigation.title}>
         <p className="v2-nav-label" aria-hidden="true">{signedIn ? text.sidebar.schedule : text.guestNavigation.title}</p>
         {signedIn ? workspaceEntries.map((entry) => item(entry)) : <>
@@ -84,6 +101,7 @@ export default function V2Navigation({ section, session, operatorCount, sampleOp
           <button type="button" className="v2-nav-item v2-config-shortcut" aria-haspopup="dialog" onClick={() => onPanel('config')}><FacilitiesIcon size={19} aria-hidden="true" /><span>{text.sidebar.editConfig}</span><EditIcon className="v2-nav-edit" size={14} aria-hidden="true" /></button>
         </div>
       </div>
+      </>}
     </div>
     <div className="v2-sidebar-bottom">
       <button type="button" className="v2-nav-item" aria-haspopup="dialog" onClick={() => onPanel('settings')}><PreferencesIcon size={19} aria-hidden="true" /><span>{text.appearance.title}</span></button>
