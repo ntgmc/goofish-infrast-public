@@ -65,7 +65,8 @@ export function useOptimizationTaskCenter(
       if (active.length && !untracked.length) {
         // Progress broadcasts update the cache and restart the timer, but do not discover other jobs.
         const lastRead = current.state.data?.pages[0]?.fetchedAt ?? Date.now()
-        return Math.max(1000, 30_000 - (Date.now() - lastRead))
+        // Leave room for network and rendering within the 30-second discovery target.
+        return Math.max(1000, 25_000 - (Date.now() - lastRead))
       }
       if (untracked.length && untracked.every((job) => job.status === 'queued' && job.estimate?.serviceUnavailable)) return 30_000
       return dialogOpen || active.length ? 10_000 : 30_000

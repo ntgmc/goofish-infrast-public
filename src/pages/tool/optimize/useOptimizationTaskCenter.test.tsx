@@ -115,7 +115,7 @@ describe('useOptimizationTaskCenter', () => {
     act(() => broadcastListener?.({ ...event, progress: { ...event.progress!, stageUpdatedAt: '2026-07-10T00:00:04Z' } }))
     expect(listOptimizationJobs).toHaveBeenCalledTimes(1)
     vi.mocked(listOptimizationJobs).mockResolvedValue({ jobs: [job, { ...job, id: 'other' }], nextCursor: null })
-    await act(async () => { await vi.advanceTimersByTimeAsync(10_000) })
+    await act(async () => { await vi.advanceTimersByTimeAsync(5_000) })
     expect(listOptimizationJobs).toHaveBeenCalledTimes(2)
     await act(async () => { await vi.advanceTimersByTimeAsync(1) })
     expect(result.current.jobs[0].calculationStage).toBe('generating_schedule')
