@@ -89,8 +89,8 @@ export default function V2Dashboard(props: DashboardProps) {
   const [manualDirty, setManualDirty] = useState(false)
   const [toolDirty, setToolDirty] = useState(false)
   useEffect(() => { onManualDirtyChange?.(manualDirty) }, [manualDirty, onManualDirtyChange])
-  const firstSchedule = sample && !workflow?.hasResult && !workflow?.latestWorkspaceResult && !session.workspace?.latest_result
-    && !workflow?.archivedResults?.length && !session.workspace?.archived_results?.length && !session.workspace?.free_schedule_entitlement?.first_generated_at
+  const firstSchedule = sample && !workflow?.view.hasResult && !workflow?.queries.latestWorkspaceResult && !session.workspace?.latest_result
+    && !workflow?.queries.archivedResults?.length && !session.workspace?.archived_results?.length && !session.workspace?.free_schedule_entitlement?.first_generated_at
   const confirmationKey = `maatool:first-schedule:config:${session.user?.id}:${session.activeProfile?.id}`
   const [confirmedConfig, setConfirmedConfig] = useState(() => {
     try { return window.sessionStorage.getItem(confirmationKey) } catch { return null }
@@ -270,8 +270,8 @@ export default function V2Dashboard(props: DashboardProps) {
               </div>
               <div className="v2-banner-actions">
                 <button type="button" className="v2-button v2-button-white" aria-label={text.configure} title={text.configure} onClick={() => openPanel('config')}><Settings2 size={16} aria-hidden="true" /><span>{text.configure}</span></button>
-                {workflow?.resultIsCurrent && !workflow.historyItem && !busy ? <button type="button" className="v2-button v2-button-secondary" onClick={() => navigateSection('plans')}>{text.history}</button> :
-                <button type="button" className={`v2-button ${workflow?.resultIsCurrent ? 'v2-button-secondary' : 'v2-button-primary'}`} disabled={busy || loadingResult || Boolean(startDisabledReason)}
+                {workflow?.view.resultIsCurrent && !workflow.state.historyItem && !busy ? <button type="button" className="v2-button v2-button-secondary" onClick={() => navigateSection('plans')}>{text.history}</button> :
+                <button type="button" className={`v2-button ${workflow?.view.resultIsCurrent ? 'v2-button-secondary' : 'v2-button-primary'}`} disabled={busy || loadingResult || Boolean(startDisabledReason)}
                   aria-describedby={sample && startDisabledReason ? 'v2-start-unavailable' : undefined} title={startDisabledReason ?? undefined}
                   onClick={() => sample ? navigateSection('generation') : onGenerate?.()}>{busy ? <LoadingIcon size={16} className="v2-spin" aria-hidden="true" /> : <GenerateIcon size={16} aria-hidden="true" />}{busy ? text.generating : sample ? text.generateMine : text.regenerate}</button>}
               </div>
@@ -289,7 +289,7 @@ export default function V2Dashboard(props: DashboardProps) {
       {children}
       <OptionsDrawer panel={panel} onClose={closePanel} onOpenProfile={openProfile} onNavigate={navigateSection} session={guardedSession} config={config} operators={session.workspace?.operators ?? session.license?.operators ?? operators}
         onUpdateConfig={onUpdateConfig} permission={permission} canEditConfig={canEditConfig} canUseIntermediateConfig={canUseIntermediateConfig}
-        sample={sample} busy={busy} configReadOnly={workflow?.loading} onImportOperators={onImportOperators} configDiffRows={workflow?.configDiffRows} hasPreviousResult={Boolean(workflow?.latestWorkspaceResult)}
+        sample={sample} busy={busy} configReadOnly={workflow?.state.loading} onImportOperators={onImportOperators} configDiffRows={workflow?.view.configDiffRows} hasPreviousResult={Boolean(workflow?.queries.latestWorkspaceResult)}
         onAccount={() => openPanel('account')} error={navigationError ?? error}
         onConfirmConfig={firstSchedule && section === 'generation' && session.license ? confirmConfig : undefined} confirmingConfig={confirmingConfig} />
       {signedIn && features.announcements && section !== 'announcements' && <AnnouncementPopup announcements={session.popups ?? []} userId={session.user?.id} onUnreadCountChange={session.setAnnouncementUnreadCount} announcementsPath={v2Path('announcements', session.activeProfile?.id)} />}

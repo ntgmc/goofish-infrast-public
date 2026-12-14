@@ -1,35 +1,31 @@
-import { useState, useCallback, useEffect, useMemo, useRef, type FormEvent } from 'react'
-import type { Announcement, AuthSuccessResponse, LicenseConfig, LicenseFile, OptimizeJobStatusResponse, OptimizeResult, UpgradeSuggestion, UserGameAccount, UserWorkspace, WorkspaceResultHistoryItem } from '../../../lib/types'
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react'
+import type { AuthSuccessResponse, LicenseConfig, LicenseFile, OptimizeJobStatusResponse, OptimizeResult, UpgradeSuggestion, UserGameAccount, UserWorkspace, WorkspaceResultHistoryItem } from '../../../lib/types'
 import type { SystemItemCode } from '../../../lib/inventory-contracts'
-import { getPermissionMode, mergeOperators } from '../../../lib/license'
-import { canonicalJson, scheduleOperatorDigest } from '../../../lib/crypto'
+import { mergeOperators } from '../../../lib/license'
+import { canonicalJson } from '../../../lib/crypto'
 import { apiJson } from '../../../lib/api-client'
-import { normalizeConfig, validateConfig, validateScheduleConfig, normalizeScheduleMode, normalizeDormitoryRule, resolveConfigLayout, allowsInventoryProductRebalance } from '../../../lib/config'
+import { normalizeConfig, validateConfig, validateScheduleConfig, normalizeScheduleMode, normalizeDormitoryRule, resolveConfigLayout } from '../../../lib/config'
 import type { ScheduleProgressState } from '../../../components/ScheduleProgress'
-import { describeConfigDiff } from '../../../lib/workspace-history'
 import { mergeOptimizeJobProgress, buildOptimizeJobStorageKey, writeActiveOptimizeJob, readActiveOptimizeJob, isActiveOptimizeJob, clearActiveOptimizeJob, clearLegacyOptimizeJobStorage, isOptimizeJobPollCancelled } from './job-progress'
 import { getOptimizationFailureJobId, getOptimizationFailureRecovery, isOptimizationJobCancelledError, useOptimizationJob } from './useOptimizationJob'
-import type { OptimizePhase, OptimizeSection } from './types'
-import { hasFreePreviewAccess, isFreePreviewTrialActive } from '../tool-utils'
+import type { OptimizeSection } from './types'
 import type { ConfigSyncStatus, WorkspacePatch } from '../useToolSession'
 import { useLicenseSync } from './useLicenseSync'
 import { useOptimizeWorkspace } from './useOptimizeWorkspace'
 import { buildOptimizeSignature, formatConfigPresetLabel, formatOptimizeError, normalizeUpgradeSuggestions } from './workflow-utils'
-import { useInventoryBalances } from './useInventoryBalances'
 import { copy } from '../../../copy/index'
-import { hasCapability, isProfileExpired } from '../../../lib/product-catalog'
+import { isProfileExpired } from '../../../lib/product-catalog'
 import { usePersonalUseDeclaration } from '../../../hooks/usePersonalUseDeclaration'
-import { upgradeProfileWithCdk } from '../profile-redemption'
 import { useResultDownloads } from './useResultDownloads'
-import { submitWithMeteredBillingQuote, useMeteredBillingQuote } from './useMeteredBillingQuote'
-import { useResultHistoryPagination } from './useResultHistoryPagination'
-import { METERED_BILLING_AVAILABLE } from '../../../lib/site-features'
+import { submitWithMeteredBillingQuote } from './useMeteredBillingQuote'
+import { useOptimizeQueries } from './useOptimizeQueries'
+import { useScheduleResultView } from './useScheduleResultView'
+
 export interface Props {
   profileId: string;
   profile: UserGameAccount;
   license: LicenseFile;
   workspace: UserWorkspace | null;
-  setLicense: (v: LicenseFile) => void;
   eliteOverrides: Record<string, number>;
   configOverride: LicenseConfig | null;
   setConfigOverride: (v: LicenseConfig | null) => void;
@@ -38,48 +34,31 @@ export interface Props {
   retryConfigSave: () => void;
   onWorkspacePatch: (patch: WorkspacePatch) => Promise<AuthSuccessResponse | void>;
   onWorkspaceUpdated: (profileId: string, workspace: UserWorkspace) => void;
-  section: OptimizeSection;
   onSectionChange: (section: OptimizeSection) => void;
-  onReset: () => void;
-  onLogout: () => void;
-  announcement: Announcement | null;
-  redeemedNotice: string | null;
-  onProfileUpgraded: (payload: AuthSuccessResponse) => void;
 }
 
 export function useOptimizeWorkflow(props: Props) {
   const {
-  profileId,
-  profile,
-  license,
-  workspace,
-  eliteOverrides,
-  configOverride,
-  setConfigOverride,
-  configSyncStatus,
-  flushConfigSave,
-  retryConfigSave,
-  onWorkspacePatch,
-  onWorkspaceUpdated,
-  section,
-  onSectionChange,
-  onReset,
-  announcement,
-  redeemedNotice,
-  onProfileUpgraded,
-} = props
+    profileId, profile, license, workspace, eliteOverrides, configOverride, setConfigOverride, configSyncStatus,
+    flushConfigSave, retryConfigSave, onWorkspacePatch, onWorkspaceUpdated, onSectionChange: setSection,
+  } = props
+  const { queries, commands: queryCommands, incremental } = useOptimizeQueries(profile, profileId, license, workspace)
+  const {
+    isPreviewProfile, userCanEditConfig, userCanUseIntermediateAutoConfig, userCanExportMaaWithoutCoupon,
+    userCanUseUpgradeFeatures, billingQuote, billingQuoteError, scenarioQuoteRequired: addOnQuoteRequired,
+    itemBalances, priorityCouponBalance, inventoryError, latestWorkspaceResult,
+  } = queries
+  const { refreshBillingQuote: loadBillingQuote, refreshInventory } = queryCommands
+  const { quote: incrementalBillingQuote, error: incrementalBillingQuoteError, refresh: refreshIncrementalBillingQuote } = incremental
   const [suggestions, setSuggestions] = useState<UpgradeSuggestion[]>([])
   const [currentResult, setCurrentResult] = useState<OptimizeResult | null>(null)
   const [finalResult, setFinalResult] = useState<OptimizeResult | null>(null)
   const [historyItem, setHistoryItem] = useState<WorkspaceResultHistoryItem | null>(null)
   const [loading, setLoading] = useState(false)
   const [progress, setProgress] = useState<ScheduleProgressState | null>(null)
-  const [phase, setPhase] = useState<OptimizePhase>('idle')
-  const setSection = onSectionChange
 
   const {
     syncing: licenseSyncing,
-    status: licenseSyncStatus,
     flushPendingSync: flushPendingLicenseSync,
   } = useLicenseSync(profileId, license.order_hash)
 
@@ -91,22 +70,6 @@ export function useOptimizeWorkflow(props: Props) {
   const [workspaceNotice, setWorkspaceNotice] = useState<string | null>(null)
   const [workspaceError, setWorkspaceError] = useState<string | null>(null)
   const [workspaceBusyAction, setWorkspaceBusyAction] = useState<string | null>(null)
-  const { quote: billingQuote, loading: billingQuoteLoading, error: billingQuoteError, refresh: loadBillingQuote } = useMeteredBillingQuote(profile.kind, profileId)
-  const addOnQuoteRequired = METERED_BILLING_AVAILABLE && (profile.kind === 'metered_personal' || profile.kind === 'metered_commercial')
-  const scenarioQuoteRequired = METERED_BILLING_AVAILABLE && (profile.kind === 'metered_personal' || profile.kind === 'metered_commercial')
-  const { quote: incrementalBillingQuote, loading: incrementalBillingQuoteLoading, error: incrementalBillingQuoteError, refresh: refreshIncrementalBillingQuote } = useMeteredBillingQuote(profile.kind, profileId, 'incremental_recompute', addOnQuoteRequired)
-  const { quote: scenarioBillingQuote, loading: scenarioBillingQuoteLoading, error: scenarioBillingQuoteError, refresh: refreshScenarioBillingQuote } = useMeteredBillingQuote(profile.kind, profileId, 'scenario_comparison', scenarioQuoteRequired)
-
-  const [upgradeCdk, setUpgradeCdk] = useState('')
-  const [upgradeLoading, setUpgradeLoading] = useState(false)
-  const [upgradeError, setUpgradeError] = useState<string | null>(null)
-  const upgradeRequestRef = useRef<{ cdk: string; idempotencyKey: string } | null>(null)
-  const handleUpgradeCdkChange = useCallback((value: string) => {
-    upgradeRequestRef.current = null
-    setUpgradeCdk(value)
-  }, [])
-
-  const { balances: itemBalances, priorityCouponBalance, capacity: profileCapacity, loaded: inventoryLoaded, loading: inventoryLoading, error: inventoryError, refresh: refreshInventory } = useInventoryBalances(profile.user_id, profileId)
   const [usePriorityCoupon, setUsePriorityCoupon] = useState(false)
   const [useTrainingDiagnosisCoupon, setUseTrainingDiagnosisCoupon] = useState(false)
 
@@ -127,9 +90,6 @@ export function useOptimizeWorkflow(props: Props) {
   const configToastTimerRef = useRef<number | null>(null)
   const configToastIdRef = useRef(0)
 
-  const isPreviewProfile = hasFreePreviewAccess(profile)
-  const isPreviewTrial = isFreePreviewTrialActive(profile)
-  const isRestrictedPreview = isPreviewProfile && !isPreviewTrial
   const { guard: guardPersonalUseDeclaration, declarationDialog } = usePersonalUseDeclaration({
     enabled: isPreviewProfile || profile.kind === 'metered_personal',
     profileId,
@@ -138,21 +98,6 @@ export function useOptimizeWorkflow(props: Props) {
   const guardGeneratedResultExport = useCallback(async (run: () => void | Promise<void>, onError: (message: string) => void) => {
     await guardPersonalUseDeclaration('generated_result_export', run, profileId, onError)
   }, [guardPersonalUseDeclaration, profileId])
-
-  const permission = isProfileExpired(profile) ? 'recommended' : getPermissionMode(license)
-  const userCanEditConfig = hasCapability({ permission }, 'edit_full_config')
-  const userCanUseIntermediateAutoConfig = isPreviewProfile || hasCapability({ permission }, 'use_intermediate_auto_config')
-  const userCanDownloadFullResult = hasCapability({ kind: profile.kind, permission }, 'export_full_result_json')
-  const userCanExportMaaWithoutCoupon = hasCapability({ kind: profile.kind, permission }, 'export_maa_json')
-  const userCanViewFullData = hasCapability({ kind: profile.kind, permission }, 'view_full_data')
-  const userCanApplyConfigOverride = true
-  const userCanUseUpgradeFeatures = !isRestrictedPreview && hasCapability({ permission }, 'view_upgrade_suggestions')
-  const userHasScenarioLabCapability = !isRestrictedPreview && hasCapability({ permission }, 'run_scenario_comparison')
-  const scenarioCouponRequired = !userHasScenarioLabCapability && !scenarioQuoteRequired
-  const userCanUseScenarioLab = userHasScenarioLabCapability
-    || profile.kind === 'metered_personal'
-    || profile.kind === 'metered_commercial'
-    || (itemBalances.scenario_simulation_coupon ?? 0) > 0
 
   useEffect(() => {
       progressRef.current = progress
@@ -178,33 +123,6 @@ export function useOptimizeWorkflow(props: Props) {
   const configValidationMessage = configValidation.ok === false ? configValidation.message : null
 
   const configPresetLabel = useMemo(() => formatConfigPresetLabel(activeConfig), [activeConfig])
-
-  const savedConfigs = workspace?.saved_configs ?? []
-
-  const {
-    resultHistory,
-    archivedResults,
-    resultHistoryHasMore,
-    archivedResultsHasMore,
-    loadingScope: resultHistoryLoadingScope,
-    error: resultHistoryError,
-    loadMoreResultHistory,
-    loadMoreArchivedResults,
-  } = useResultHistoryPagination(profileId, workspace, profile.user_id)
-
-  const latestWorkspaceResult = workspace?.latest_result ?? resultHistory[0] ?? null
-
-  const resultConfig = currentResult || finalResult ? generatedConfig : historyItem?.config
-  const comparedConfigs = useMemo(() => ({
-    current: normalizeResultConfig(activeConfig, userCanEditConfig),
-    previous: resultConfig ? normalizeResultConfig(resultConfig, userCanEditConfig) : null,
-  }), [activeConfig, resultConfig, userCanEditConfig])
-  const configDiffRows = useMemo(
-      () => describeConfigDiff(comparedConfigs.current, comparedConfigs.previous),
-      [comparedConfigs]
-    )
-  const resultConfigChanged = Boolean(comparedConfigs.previous
-    && canonicalJson(comparedConfigs.current) !== canonicalJson(comparedConfigs.previous))
 
   const normalizeAllowedConfigOverride = useCallback((nextConfig: LicenseConfig): LicenseConfig => {
       const next = normalizeConfig(nextConfig)
@@ -259,13 +177,9 @@ export function useOptimizeWorkflow(props: Props) {
       setFinalResult(null)
       setHistoryItem(null)
       setProgress(null)
-      setPhase('idle')
       setInlineError(null)
       setLastGeneratedSignature(null)
       setGeneratedConfig(null)
-      upgradeRequestRef.current = null
-      setUpgradeCdk('')
-      setUpgradeError(null)
       setUsePriorityCoupon(false)
       setUseTrainingDiagnosisCoupon(false)
   }, [profileId, workspace?.profile_id])
@@ -288,24 +202,14 @@ export function useOptimizeWorkflow(props: Props) {
       [activeConfig, mergedOperators]
     )
 
-  const hasResult = Boolean(finalResult || currentResult || historyItem)
-
-  const historyDigest = historyItem?.source === 'generated' && historyItem.config && !resultConfigChanged
-    ? historyItem.operator_digest : undefined
-  const [verifiedHistory, setVerifiedHistory] = useState<{ signature: string; digest: string } | null>(null)
-  useEffect(() => {
-    if (!historyDigest) return
-    let active = true
-    void scheduleOperatorDigest(mergedOperators).then((digest) => {
-      if (active && digest === historyDigest) setVerifiedHistory({ signature: optimizeSignature, digest })
-    }).catch(() => { /* Without Web Crypto the history remains available for manual selection. */ })
-    return () => { active = false }
-  }, [historyDigest, mergedOperators, optimizeSignature])
-  const resultIsCurrent = hasResult && (lastGeneratedSignature === optimizeSignature
-    || (verifiedHistory?.signature === optimizeSignature && verifiedHistory.digest === historyDigest))
+  const resultView = useScheduleResultView({
+    currentResult, finalResult, historyItem, activeConfig, generatedConfig, userCanEditConfig,
+    mergedOperators, optimizeSignature, lastGeneratedSignature,
+  })
+  const { hasResult } = resultView
 
   const updateConfig = useCallback((mutate: (config: LicenseConfig) => void) => {
-      if (!userCanApplyConfigOverride || isConfigReadOnly()) return
+      if (isConfigReadOnly()) return
       const draft = normalizeConfig(activeConfig)
       mutate(draft)
       draft.layout = resolveConfigLayout(draft)
@@ -318,7 +222,7 @@ export function useOptimizeWorkflow(props: Props) {
         showConfigValidationToast(nextValidation.message)
       }
       setInlineError(null)
-    }, [activeConfig, clearConfigValidationToast, isConfigReadOnly, normalizeAllowedConfigOverride, setConfigOverride, showConfigValidationToast, userCanApplyConfigOverride])
+    }, [activeConfig, clearConfigValidationToast, isConfigReadOnly, normalizeAllowedConfigOverride, setConfigOverride, showConfigValidationToast])
 
   const handleApplyScenarioConfig = useCallback((scenarioConfig: LicenseConfig) => {
     if (isConfigReadOnly()) return
@@ -358,19 +262,7 @@ export function useOptimizeWorkflow(props: Props) {
     setWorkspaceBusyAction,
   })
 
-  const {
-    handleSaveCurrentConfig,
-    handleRenameSavedConfig,
-    handleDeleteSavedConfig,
-    handleUseSavedConfig,
-    handleViewHistory,
-    handleUseHistoryConfig,
-    handleDownloadHistory,
-    handleRenameArchivedHistory,
-    handleArchiveHistory,
-    handleUnarchiveHistory,
-    handleDeleteHistory,
-  } = useOptimizeWorkspace({
+  const workspaceCommands = useOptimizeWorkspace({
     userId: profile.user_id,
     profileId,
     activeConfig,
@@ -384,7 +276,6 @@ export function useOptimizeWorkflow(props: Props) {
     setFinalResult,
     setHistoryItem,
     setSuggestions,
-    setPhase,
     setLastGeneratedSignature,
     setInlineError,
     setWorkspaceNotice,
@@ -457,14 +348,12 @@ export function useOptimizeWorkflow(props: Props) {
           setGeneratedConfig(restoredConfig)
           if (active.mode === 'apply') {
             setFinalResult(result)
-            setPhase('final')
           } else {
             const current = result
             setCurrentResult(current)
             setFinalResult(null)
             setHistoryItem(null)
             setSuggestions(normalizeUpgradeSuggestions(result.upgrade_suggestions))
-            setPhase('suggestions')
           }
           setSection('result')
           setLastGeneratedSignature(optimizeSignature)
@@ -553,7 +442,6 @@ export function useOptimizeWorkflow(props: Props) {
         setLoading(false)
         return
       }
-      setPhase('idle')
       const startedAt = Date.now()
       const initialProgress: ScheduleProgressState = {
         mode: 'generate',
@@ -595,7 +483,6 @@ export function useOptimizeWorkflow(props: Props) {
           lastUpdatedAt: Date.now(),
         }))
         setSuggestions(upgradeList)
-        setPhase('suggestions')
         setSection('result')
         setLastGeneratedSignature(optimizeSignature)
         refreshWorkspaceResults()
@@ -637,40 +524,20 @@ export function useOptimizeWorkflow(props: Props) {
       void downloadFullResult(resultId)
     }, [currentResult, downloadFullResult, finalResult, historyItem?.id, latestWorkspaceResult?.id, progress?.historyResultId, progress?.jobId])
 
-  const handleUpgradePreviewProfile = useCallback(async (event: FormEvent) => {
-      event.preventDefault()
-      if (!isPreviewProfile || upgradeLoading) return
-      const normalizedCdk = upgradeCdk.trim()
-      const pendingRequest = upgradeRequestRef.current?.cdk === normalizedCdk
-        ? upgradeRequestRef.current
-        : { cdk: normalizedCdk, idempotencyKey: crypto.randomUUID() }
-      upgradeRequestRef.current = pendingRequest
-      setUpgradeLoading(true)
-      setUpgradeError(null)
-      try {
-        const data = await upgradeProfileWithCdk({
-          profileId,
-          cdk: upgradeCdk,
-          idempotencyKey: pendingRequest.idempotencyKey,
-          fallbackMessage: copy.optimize.pages_tool_optimize_useOptimizeWorkflow_023,
-        })
-        upgradeRequestRef.current = null
-        setUpgradeCdk('')
-        onProfileUpgraded(data)
-      } catch (error) {
-        setUpgradeError((error as Error).message)
-      } finally {
-        setUpgradeLoading(false)
-      }
-    }, [isPreviewProfile, onProfileUpgraded, profileId, upgradeCdk, upgradeLoading])
-
-  return { license, progress, profile, onReset, announcement, redeemedNotice, permission, billingQuote, billingQuoteLoading, billingQuoteError, refreshBillingQuote: loadBillingQuote, addOnQuoteRequired, incrementalBillingQuote, incrementalBillingQuoteLoading, incrementalBillingQuoteError, refreshIncrementalBillingQuote, scenarioQuoteRequired, scenarioCouponRequired, scenarioBillingQuote, scenarioBillingQuoteLoading, scenarioBillingQuoteError, refreshScenarioBillingQuote, suggestions, currentResult, finalResult, historyItem, loading, phase, section, setSection, licenseSyncing, licenseSyncStatus, configSyncStatus, retryConfigSave, inlineError, configToast, workspaceNotice, workspaceError, workspaceBusyAction, upgradeCdk, setUpgradeCdk: handleUpgradeCdkChange, upgradeLoading, upgradeError, priorityCouponBalance, usePriorityCoupon, setUsePriorityCoupon, itemBalances, profileCapacity, inventoryLoaded, inventoryLoading, inventoryError, useTrainingDiagnosisCoupon, setUseTrainingDiagnosisCoupon, refreshInventory, isPreviewProfile, isRestrictedPreview, userCanEditConfig, userCanUseIntermediateAutoConfig, userCanUseUpgradeFeatures, userCanDownloadFullResult, userCanExportMaaWithoutCoupon, userCanViewFullData, userHasScenarioLabCapability, userCanUseScenarioLab, activeConfig, configChanged, configValidation, configPresetLabel, savedConfigs, resultHistory, archivedResults, resultHistoryHasMore, archivedResultsHasMore, resultHistoryLoadingScope, resultHistoryError, loadMoreResultHistory, loadMoreArchivedResults, latestWorkspaceResult, configDiffRows, resultConfigChanged, mergedOperators, hasResult, resultIsCurrent, updateConfig, handleApplyScenarioConfig, handleSaveCurrentConfig, handleRenameSavedConfig, handleDeleteSavedConfig, handleUseSavedConfig, handleViewHistory, handleUseHistoryConfig, handleDownloadHistory, handleRenameArchivedHistory, handleArchiveHistory, handleUnarchiveHistory, handleDeleteHistory, handleGenerate, handleIncrementalRecompute, handleDownloadMAA, handleDownloadFullResult, downloadMaaResult, downloadFullResult, exportFailure, handleUpgradePreviewProfile, declarationDialog }
-}
-
-function normalizeResultConfig(config: LicenseConfig, canEditConfig: boolean): LicenseConfig {
-  const normalized = normalizeConfig(config)
-  // Saved results include inventory defaults resolved by the server.
-  normalized.allow_product_rebalance = allowsInventoryProductRebalance(normalized, canEditConfig)
-  normalized.auto_balance_source = normalized.allow_product_rebalance ? 'intermediate_inventory' : 'limited_config'
-  return normalized
+  return {
+    queries,
+    commands: {
+      ...workspaceCommands, updateConfig, retryConfigSave, handleApplyScenarioConfig, handleGenerate, handleIncrementalRecompute,
+      handleDownloadMAA, handleDownloadFullResult, downloadMaaResult, downloadFullResult,
+      setUsePriorityCoupon, setUseTrainingDiagnosisCoupon, ...queryCommands,
+    },
+    state: {
+      progress, suggestions, currentResult, finalResult, historyItem, loading, licenseSyncing, configSyncStatus,
+      workspaceBusyAction, usePriorityCoupon, useTrainingDiagnosisCoupon, activeConfig, mergedOperators,
+    },
+    view: {
+      inlineError, configToast, workspaceNotice, workspaceError, configChanged, configValidation, configPresetLabel,
+      ...resultView, exportFailure, declarationDialog,
+    },
+  }
 }

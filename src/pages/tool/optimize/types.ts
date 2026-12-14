@@ -4,7 +4,6 @@ import { copy } from '../../../copy/index'
 
 export type { OptimizeSection } from '../../../lib/app-routes'
 
-export type OptimizePhase = 'idle' | 'history' | 'suggestions' | 'final'
 
 export const OPTIMIZE_SECTIONS: Array<{
   id: OptimizeSection;

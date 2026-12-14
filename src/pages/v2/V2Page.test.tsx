@@ -384,22 +384,63 @@ function connect() {
     license: { version: 2, order_hash: 'order', operators: SAMPLE_OPERATORS, config: SAMPLE_CONFIG, issued_at: '', sig: '' },
   }
   const workflow = {
-    profile, savedConfigs: [], archivedResults: [], suggestions: [], itemBalances: {} as Partial<Record<import('../../lib/inventory-contracts').SystemItemCode, number>>,
-    userCanExportMaaWithoutCoupon: true, inventoryLoaded: true, inventoryError: null as string | null,
-    latestWorkspaceResult: summary, handleViewHistory: vi.fn(async () => undefined),
-    currentResult: null as OptimizeResult | null, finalResult: null, historyItem: { result: SAMPLE_RESULT },
-    activeConfig: SAMPLE_CONFIG, mergedOperators: SAMPLE_OPERATORS, configDiffRows: [], resultConfigChanged: false,
-    updateConfig: vi.fn(), handleGenerate: vi.fn(async () => undefined), handleDownloadMAA: vi.fn(),
-    downloadMaaResult: vi.fn(), downloadFullResult: vi.fn(),
-    permission: 'ultimate', userCanEditConfig: true, userCanUseIntermediateAutoConfig: true, userCanUseUpgradeFeatures: true,
-    userCanUseScenarioLab: true, refreshInventory: vi.fn(async () => undefined),
-    userCanViewFullData: true, userCanDownloadFullResult: true, handleDownloadFullResult: vi.fn(),
-    configValidation: { ok: true } as ReturnType<typeof validateScheduleConfig>, configPresetLabel: '2-5-2', hasResult: true, resultIsCurrent: false,
-    resultHistory: [summary], loading: false, isRestrictedPreview: false, workspaceError: null, inlineError: null,
-    workspaceNotice: null, declarationDialog: null, exportFailure: null as ResultExportFailure | null, configToast: null as { message: string } | null,
-    billingQuote: null as { charge: string; available: string; tier: number | null; sufficient: boolean } | null,
-    billingQuoteLoading: false, billingQuoteError: null as string | null, refreshBillingQuote: vi.fn(async () => undefined),
-    progress: null as import('../../components/ScheduleProgress').ScheduleProgressState | null,
+    queries: {
+      profile,
+      savedConfigs: [],
+      archivedResults: [],
+      itemBalances: {} as Partial<Record<import('../../lib/inventory-contracts').SystemItemCode, number>>,
+      userCanExportMaaWithoutCoupon: true,
+      inventoryLoaded: true,
+      inventoryError: null as string | null,
+      latestWorkspaceResult: summary,
+      permission: 'ultimate',
+      userCanEditConfig: true,
+      userCanUseIntermediateAutoConfig: true,
+      userCanUseUpgradeFeatures: true,
+      userCanUseScenarioLab: true,
+      userCanViewFullData: true,
+      userCanDownloadFullResult: true,
+      resultHistory: [summary],
+      isRestrictedPreview: false,
+      billingQuote: null as { charge: string; available: string; tier: number | null; sufficient: boolean } | null,
+      billingQuoteLoading: false,
+      billingQuoteError: null as string | null,
+    },
+    commands: {
+      handleViewHistory: vi.fn(async () => undefined),
+      updateConfig: vi.fn(),
+      handleGenerate: vi.fn(async () => undefined),
+      handleDownloadMAA: vi.fn(),
+      downloadMaaResult: vi.fn(),
+      downloadFullResult: vi.fn(),
+      refreshInventory: vi.fn(async () => undefined),
+      handleDownloadFullResult: vi.fn(),
+      refreshBillingQuote: vi.fn(async () => undefined),
+    },
+    state: {
+      suggestions: [],
+      currentResult: null as OptimizeResult | null,
+      finalResult: null,
+      historyItem: { result: SAMPLE_RESULT },
+      activeConfig: SAMPLE_CONFIG,
+      mergedOperators: SAMPLE_OPERATORS,
+      loading: false,
+      progress: null as import('../../components/ScheduleProgress').ScheduleProgressState | null,
+    },
+    view: {
+      configDiffRows: [],
+      resultConfigChanged: false,
+      configValidation: { ok: true } as ReturnType<typeof validateScheduleConfig>,
+      configPresetLabel: '2-5-2',
+      hasResult: true,
+      resultIsCurrent: false,
+      workspaceError: null,
+      inlineError: null,
+      workspaceNotice: null,
+      declarationDialog: null,
+      exportFailure: null as ResultExportFailure | null,
+      configToast: null as { message: string } | null,
+    },
   }
   mocks.workflow.mockImplementation(() => workflow)
   return workflow
@@ -452,9 +493,9 @@ describe('V2 results-first workspace', () => {
     const guest = session
     const workflow = connect()
     const readySession = session
-    workflow.latestWorkspaceResult = null as unknown as typeof summary
-    workflow.historyItem = null as unknown as typeof workflow.historyItem
-    workflow.hasResult = false
+    workflow.queries.latestWorkspaceResult = null as unknown as typeof summary
+    workflow.state.historyItem = null as unknown as typeof workflow.state.historyItem
+    workflow.view.hasResult = false
     session = guest
     const loginPayload = { user: readySession.user!, profiles: [], active_profile: null, workspace: null }
     const accountPayload = { ...loginPayload, profiles: readySession.profiles, active_profile: readySession.activeProfile,
@@ -514,24 +555,24 @@ describe('V2 results-first workspace', () => {
     vi.mocked(session.flushConfigSave).mockResolvedValueOnce(false)
     await user.click(screen.getByRole('button', { name: copy.v2.firstSchedule.confirmConfig }))
     expect(await within(screen.getByRole('dialog')).findByRole('alert')).toHaveTextContent(copy.v2.firstSchedule.configFailed)
-    expect(workflow.handleGenerate).not.toHaveBeenCalled()
+    expect(workflow.commands.handleGenerate).not.toHaveBeenCalled()
     await user.click(screen.getByRole('button', { name: copy.v2.firstSchedule.confirmConfig }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     await screen.findByText(copy.v2.prepare)
     expect(guide().querySelector('[aria-current="step"]')).toHaveTextContent(copy.v2.firstSchedule.generate)
     page.unmount()
     // Server snapshots may return the same configuration with a different key order.
-    workflow.activeConfig = normalizeConfig(Object.fromEntries(Object.entries(SAMPLE_CONFIG).reverse()) as typeof SAMPLE_CONFIG)
+    workflow.state.activeConfig = normalizeConfig(Object.fromEntries(Object.entries(SAMPLE_CONFIG).reverse()) as typeof SAMPLE_CONFIG)
     page = mount('/v2?section=generation&profile_id=profile-1')
     await screen.findByText(copy.v2.prepare)
     expect(guide().querySelector('[aria-current="step"]')).toHaveTextContent(copy.v2.firstSchedule.generate)
     expect(screen.getByTestId('route-location')).toHaveTextContent('section=generation&profile_id=profile-1')
-    expect(workflow.handleGenerate).not.toHaveBeenCalled()
+    expect(workflow.commands.handleGenerate).not.toHaveBeenCalled()
     expect(fetch.mock.calls.some(([url]) => String(url).includes('/api/optimization/jobs'))).toBe(false)
     await user.click(screen.getByRole('button', { name: copy.v2.execute }))
-    await waitFor(() => expect(workflow.handleGenerate).toHaveBeenCalledOnce())
-    workflow.currentResult = SAMPLE_RESULT
-    workflow.hasResult = true
+    await waitFor(() => expect(workflow.commands.handleGenerate).toHaveBeenCalledOnce())
+    workflow.state.currentResult = SAMPLE_RESULT
+    workflow.view.hasResult = true
     page.rerender(<MemoryRouter initialEntries={['/']}><V2Page /><RouteLocation /></MemoryRouter>)
     expect(screen.queryByRole('complementary', { name: copy.v2.firstSchedule.title })).not.toBeInTheDocument()
     expect(window.localStorage.getItem(FIRST_SCHEDULE_INTENT_KEY)).toBeNull()
@@ -640,9 +681,9 @@ describe('V2 results-first workspace', () => {
     expect(navigation.queryByRole('button', { name: copy.v2.settings })).not.toBeInTheDocument()
 
     const workflow = connect()
-    workflow.mergedOperators = [{ ...SAMPLE_OPERATORS[0], own: true }]
-    workflow.historyItem = null as unknown as typeof workflow.historyItem
-    workflow.latestWorkspaceResult = null as unknown as typeof summary
+    workflow.state.mergedOperators = [{ ...SAMPLE_OPERATORS[0], own: true }]
+    workflow.state.historyItem = null as unknown as typeof workflow.state.historyItem
+    workflow.queries.latestWorkspaceResult = null as unknown as typeof summary
     page.rerender(<MemoryRouter><V2Page /></MemoryRouter>)
     const personalNavigation = within(screen.getByRole('navigation', { name: copy.v2.navigation }))
     expect(personalNavigation.queryByRole('link', { name: copy.v2.guestNavigation.example })).not.toBeInTheDocument()
@@ -785,24 +826,24 @@ describe('V2 results-first workspace', () => {
 
   it('offers preparation before generating when the personal workspace has no previous result', async () => {
     const workflow = connect()
-    workflow.latestWorkspaceResult = null as unknown as typeof summary
-    workflow.historyItem = null as unknown as typeof workflow.historyItem
-    workflow.resultHistory = []
+    workflow.queries.latestWorkspaceResult = null as unknown as typeof summary
+    workflow.state.historyItem = null as unknown as typeof workflow.state.historyItem
+    workflow.queries.resultHistory = []
     mount()
     expect(screen.getByText(copy.v2.sampleSource)).toBeInTheDocument()
     expect(screen.getByRole('status')).toHaveTextContent(copy.v2.dataPending)
     await userEvent.click(screen.getByRole('button', { name: copy.v2.generateMine }))
     await screen.findByText(copy.v2.prepare)
     expect(screen.getByTestId('route-location')).toHaveTextContent('section=generation&profile_id=profile-1')
-    expect(workflow.handleViewHistory).not.toHaveBeenCalled()
-    expect(workflow.handleGenerate).not.toHaveBeenCalled()
+    expect(workflow.commands.handleViewHistory).not.toHaveBeenCalled()
+    expect(workflow.commands.handleGenerate).not.toHaveBeenCalled()
   })
 
   it('keeps restored task progress and cancellation available while the first result is pending', async () => {
     const workflow = connect()
-    workflow.historyItem = null as unknown as typeof workflow.historyItem
-    workflow.loading = true
-    workflow.progress = { mode: 'generate', startedAt: Date.now(), jobId: 'running-job', estimatePhase: 'running' }
+    workflow.state.historyItem = null as unknown as typeof workflow.state.historyItem
+    workflow.state.loading = true
+    workflow.state.progress = { mode: 'generate', startedAt: Date.now(), jobId: 'running-job', estimatePhase: 'running' }
     const job = { id: 'running-job', canCancel: true, cancellationRequested: false }
     const cancel = vi.fn(async () => undefined)
     mocks.tasks.mockReturnValue({ jobs: [job], cancel, busyJobId: null, error: null, notice: null })
@@ -811,13 +852,13 @@ describe('V2 results-first workspace', () => {
     expect(screen.queryByText(copy.v2.sampleSource)).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: copy.v2.stopSchedule }))
     expect(cancel).toHaveBeenCalledWith(job)
-    expect(workflow.handleGenerate).not.toHaveBeenCalled()
+    expect(workflow.commands.handleGenerate).not.toHaveBeenCalled()
   })
 
   it('shows inventory depletion warnings without analysis access and opens configuration from the warning', async () => {
     const workflow = connect()
-    workflow.userCanViewFullData = false
-    workflow.historyItem = { result: { ...SAMPLE_RESULT,
+    workflow.queries.userCanViewFullData = false
+    workflow.state.historyItem = { result: { ...SAMPLE_RESULT,
       inventory_warnings: [{ product: 'Pure Gold', days_remaining: 0 }],
     } }
     mount()
@@ -826,7 +867,7 @@ describe('V2 results-first workspace', () => {
     expect(warning).toHaveTextContent('请补充库存或调整生产配置')
     await userEvent.click(within(warning).getByRole('button', { name: copy.v2.configure }))
     expect(await screen.findByRole('dialog', { name: copy.v2.facilities })).toBeInTheDocument()
-    expect(workflow.handleGenerate).not.toHaveBeenCalled()
+    expect(workflow.commands.handleGenerate).not.toHaveBeenCalled()
   })
 
   it.each([
@@ -836,8 +877,8 @@ describe('V2 results-first workspace', () => {
     [null, copy.v2.goldInventoryUnknown],
   ])('keeps gold consumption, inventory duration (%s days), and configuration together without requiring analysis access', async (days, hint) => {
     const workflow = connect()
-    workflow.userCanViewFullData = false
-    workflow.historyItem = { result: { ...SAMPLE_RESULT, inventory_warnings: undefined,
+    workflow.queries.userCanViewFullData = false
+    workflow.state.historyItem = { result: { ...SAMPLE_RESULT, inventory_warnings: undefined,
       intermediate_depletion: [{ product: 'Pure Gold', stock: 772, net_per_day: -5.98, days_remaining: days }],
     } }
     mount()
@@ -846,12 +887,12 @@ describe('V2 results-first workspace', () => {
     expect(gold.getByText(hint)).toBeInTheDocument()
     await userEvent.click(gold.getByRole('button', { name: new RegExp(copy.v2.adjustProduction) }))
     expect(await screen.findByRole('dialog', { name: copy.v2.facilities })).toBeInTheDocument()
-    expect(workflow.handleGenerate).not.toHaveBeenCalled()
+    expect(workflow.commands.handleGenerate).not.toHaveBeenCalled()
   })
 
   it('uses normalized backend station output and drone consumption without rescaling or averaging', async () => {
     const workflow = connect()
-    workflow.historyItem = { result: { ...SAMPLE_RESULT, daily_production: {
+    workflow.state.historyItem = { result: { ...SAMPLE_RESULT, daily_production: {
       hours: 24, source_hours: 16, normalization_factor: 1.5,
       support: { Clue: 2, 'Recruitment Refresh': 3 },
       manufacturing: { 'Pure Gold': 20, 'Battle Record': 32.4 }, trading: { LMD: 3000 }, consumption: { 'Pure Gold': 6 },
@@ -893,7 +934,7 @@ describe('V2 results-first workspace', () => {
     expect(calculation).toHaveTextContent('32,400 × 0.003600 ≈ 116.64')
     expect(calculation).toHaveTextContent(copy.v2.battleRecordEquivalent('32.4'))
     expect(calculation).toHaveTextContent(copy.v2.supportIncomeNote)
-    expect(workflow.handleGenerate).not.toHaveBeenCalled()
+    expect(workflow.commands.handleGenerate).not.toHaveBeenCalled()
   })
 
   it('shows the selected room and shift output with the same units and drone amounts as income analysis', async () => {
@@ -908,7 +949,7 @@ describe('V2 results-first workspace', () => {
       { shift: '早班', room_type: 'trading', room_index: 1, product: 'LMD', amount: 2500 },
       { shift: '晚班', room_type: 'manufacture', room_index: 1, product: 'Battle Record', amount: 7.5 },
     ] }
-    workflow.historyItem = { result }
+    workflow.state.historyItem = { result }
     const user = userEvent.setup()
     mount('/v2', '3')
     await user.click(screen.getAllByRole('button', { name: /制造站/ })[0])
@@ -932,15 +973,15 @@ describe('V2 results-first workspace', () => {
     await dismissDrawer(user)
     await user.click(screen.getAllByRole('button', { name: /贸易站/ })[0])
     expect(within(await screen.findByRole('dialog')).queryByText(copy.v2.estimatedAmount)).not.toBeInTheDocument()
-    expect(workflow.handleGenerate).not.toHaveBeenCalled()
+    expect(workflow.commands.handleGenerate).not.toHaveBeenCalled()
   })
 
   it.each(['free', 'preview', 'sample', 'missing'] as const)('hides room production for %s results', async (restriction) => {
     if (restriction !== 'sample') {
       const workflow = connect()
-      if (restriction === 'free') workflow.userCanViewFullData = false
-      if (restriction === 'preview') workflow.historyItem = { result: { ...SAMPLE_RESULT, preview_limit: { room_limit: 1, hidden_room_count: 1, notice: 'Preview' } } }
-      if (restriction === 'missing') workflow.historyItem = { result: { ...SAMPLE_RESULT, daily_production: undefined } }
+      if (restriction === 'free') workflow.queries.userCanViewFullData = false
+      if (restriction === 'preview') workflow.state.historyItem = { result: { ...SAMPLE_RESULT, preview_limit: { room_limit: 1, hidden_room_count: 1, notice: 'Preview' } } }
+      if (restriction === 'missing') workflow.state.historyItem = { result: { ...SAMPLE_RESULT, daily_production: undefined } }
     }
     mount()
     await userEvent.click(screen.getAllByRole('button', { name: /制造站/ })[0])
@@ -951,10 +992,10 @@ describe('V2 results-first workspace', () => {
     const workflow = connect()
     const older = { ...summary, id: 'older', name: 'Older plan', created_at: '2026-09-30T10:00:00Z' }
     const newer = { ...summary, id: 'newer', created_at: '2026-10-02T10:00:00Z' }
-    workflow.resultHistory = [newer, summary, older]
-    workflow.latestWorkspaceResult = newer
-    Object.assign(workflow.historyItem, { id: summary.id, config: SAMPLE_CONFIG })
-    workflow.activeConfig = normalizeConfig({ ...SAMPLE_CONFIG, layout: 'unsaved-draft' })
+    workflow.queries.resultHistory = [newer, summary, older]
+    workflow.queries.latestWorkspaceResult = newer
+    Object.assign(workflow.state.historyItem, { id: summary.id, config: SAMPLE_CONFIG })
+    workflow.state.activeConfig = normalizeConfig({ ...SAMPLE_CONFIG, layout: 'unsaved-draft' })
     const priorConfig = normalizeConfig({ ...SAMPLE_CONFIG, drones: { ...SAMPLE_CONFIG.drones!, enable: false } })
     const priorResult = { ...SAMPLE_RESULT, daily_production: {
       trading: { LMD: 51000 }, manufacturing: { 'Battle Record': 30 }, net: { 'Pure Gold': -1 },
@@ -988,25 +1029,25 @@ describe('V2 results-first workspace', () => {
     const delayedNew = new Promise<Response>((resolve) => { finishNew = resolve })
     fetch.mockImplementation(async (url) => String(url).startsWith(`/api/user/results/${summary.id}?`)
       ? delayedNew : new Response(JSON.stringify({ notifications: [], unread_count: 0, next_cursor: null }), { status: 200 }))
-    Object.assign(workflow.historyItem, { id: newer.id })
+    Object.assign(workflow.state.historyItem, { id: newer.id })
     page.rerender(<MemoryRouter initialEntries={['/v2']}><V2Page /><RouteLocation /></MemoryRouter>)
     await waitFor(() => expect(fetch).toHaveBeenCalledWith(`/api/user/results/${summary.id}?profile_id=profile-1`, expect.anything()))
     expect(screen.queryByRole('region', { name: copy.v2.productionChanges })).not.toBeInTheDocument()
-    Object.assign(workflow.historyItem, { id: older.id, result: priorResult })
+    Object.assign(workflow.state.historyItem, { id: older.id, result: priorResult })
     page.rerender(<MemoryRouter initialEntries={['/v2']}><V2Page /><RouteLocation /></MemoryRouter>)
     expect(screen.getByText(copy.v2.noPreviousProduction)).toBeInTheDocument()
     await act(async () => finishNew(Response.json({ item: { ...summary, result: SAMPLE_RESULT } })))
     expect(screen.queryByRole('region', { name: copy.v2.productionChanges })).not.toBeInTheDocument()
     await dismissDrawer(userEvent.setup())
     expect(screen.getByRole('region', { name: copy.v2.goldNetChange })).toHaveTextContent(copy.v2.goldInventoryDuration('129'))
-    expect(workflow.handleGenerate).not.toHaveBeenCalled()
+    expect(workflow.commands.handleGenerate).not.toHaveBeenCalled()
   })
 
   it('keeps yield comparisons available when reading the current saved configuration fails and retries the read', async () => {
     const workflow = connect()
     const older = { ...summary, id: 'older', created_at: '2026-09-30T10:00:00Z' }
-    workflow.resultHistory = [summary, older]
-    Object.assign(workflow.historyItem, { id: summary.id })
+    workflow.queries.resultHistory = [summary, older]
+    Object.assign(workflow.state.historyItem, { id: summary.id })
     let configReads = 0
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
       if (String(url).startsWith(`/api/user/results/${summary.id}?`)) {
@@ -1023,14 +1064,14 @@ describe('V2 results-first workspace', () => {
     await userEvent.click(within(screen.getByRole('region', { name: copy.v2.resultConfigChanges })).getByRole('button', { name: copy.v2.retry }))
     await screen.findByText(copy.v2.resultConfigUnchanged)
     expect(configReads).toBe(2)
-    expect(workflow.handleGenerate).not.toHaveBeenCalled()
+    expect(workflow.commands.handleGenerate).not.toHaveBeenCalled()
   })
 
   it('retries a failed previous-result read and keeps missing production data distinct from zero yield', async () => {
     const workflow = connect()
     const older = { ...summary, id: 'older', created_at: '2026-09-30T10:00:00Z' }
-    workflow.resultHistory = [summary, older]
-    Object.assign(workflow.historyItem, { id: summary.id, config: SAMPLE_CONFIG })
+    workflow.queries.resultHistory = [summary, older]
+    Object.assign(workflow.state.historyItem, { id: summary.id, config: SAMPLE_CONFIG })
     let historyReads = 0
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
       if (String(url).startsWith('/api/user/results/older?')) {
@@ -1048,13 +1089,13 @@ describe('V2 results-first workspace', () => {
     expect(historyReads).toBe(2)
     expect(screen.queryByRole('region', { name: copy.v2.productionChanges })).toHaveTextContent(copy.v2.previousProductionUnavailable)
     await dismissDrawer(userEvent.setup())
-    workflow.historyItem = { result: { ...SAMPLE_RESULT, daily_production: undefined } }
+    workflow.state.historyItem = { result: { ...SAMPLE_RESULT, daily_production: undefined } }
     page.rerender(<MemoryRouter initialEntries={['/v2']}><V2Page /><RouteLocation /></MemoryRouter>)
     expect(screen.getByRole('region', { name: copy.v2.lmd })).toHaveTextContent('—')
     expect(screen.getByRole('region', { name: copy.v2.exp })).toHaveTextContent('—')
     expect(screen.getByRole('region', { name: copy.v2.goldNetChange })).toHaveTextContent(copy.v2.goldNetUnavailable)
     expect(screen.getByRole('region', { name: copy.v2.sanity })).toHaveTextContent('—')
-    expect(workflow.handleGenerate).not.toHaveBeenCalled()
+    expect(workflow.commands.handleGenerate).not.toHaveBeenCalled()
   })
 
   it('reads facility levels and operator moods from the chosen result and resolves skills using saved training', async () => {
@@ -1067,7 +1108,7 @@ describe('V2 results-first workspace', () => {
     room.mood = { 但书: { start: 21.5, end: 7.2 } }
     result.plans[0].mood_assumptions = { max_mood: 30 }
     room.overflow = { time: '7h', equivalent: { equivalent_efficiency: 304.2 } }
-    workflow.historyItem = { result }
+    workflow.state.historyItem = { result }
     const user = userEvent.setup()
     mount()
     const card = screen.getByRole('button', { name: /贸易站.*推进之王/ })
@@ -1103,7 +1144,7 @@ describe('V2 results-first workspace', () => {
     await user.click(within(skillPanel).getByRole('link', { name: copy.buildingRatings.detailsLink }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(await screen.findByRole('searchbox', { name: copy.buildingRatings.search })).toBeVisible()
-    expect(workflow.handleGenerate).not.toHaveBeenCalled()
+    expect(workflow.commands.handleGenerate).not.toHaveBeenCalled()
   })
 
   it.each([false, true])('omits V1 navigation for signed-in state %s', (signedIn) => {
@@ -1133,7 +1174,7 @@ describe('V2 results-first workspace', () => {
     const workflow = connect()
     const actual = SAMPLE_OPERATORS.map((operator) => operator.name === '但书' ? { ...operator, elite: 0, level: 1 } : operator)
     session.workspace = { operators: actual, config: SAMPLE_CONFIG } as V2Session['workspace']
-    workflow.mergedOperators = SAMPLE_OPERATORS
+    workflow.state.mergedOperators = SAMPLE_OPERATORS
     const user = userEvent.setup()
     mount('/v2?profile_id=profile-1&panel=operators')
     const drawer = within(await screen.findByRole('dialog'))
@@ -1146,7 +1187,7 @@ describe('V2 results-first workspace', () => {
     await user.selectOptions(stage, '1')
     expect(details.getByText('违约索赔·β').closest('.v2-skill')).toHaveClass('v2-skill-locked')
     expect(session.persistWorkspacePatch).not.toHaveBeenCalled()
-    expect(workflow.handleGenerate).not.toHaveBeenCalled()
+    expect(workflow.commands.handleGenerate).not.toHaveBeenCalled()
   })
 
   it('closes both operator dialogs when a skill link opens the public ratings section', async () => {
@@ -1171,14 +1212,14 @@ describe('V2 results-first workspace', () => {
     if (panel === 'operators') await user.type(within(dialog).getByRole('textbox', { name: copy.v2.searchOperators }), '但书')
     else {
       await user.click(await within(dialog).findByRole('button', { name: copy.common.components_ConfigEditor_007 }))
-      expect(workflow.updateConfig).toHaveBeenCalledOnce()
+      expect(workflow.commands.updateConfig).toHaveBeenCalledOnce()
     }
     expect(dialog.querySelector('input, select, textarea')).not.toBeNull()
     await user.click(document.querySelector('[data-slot="dialog-overlay"]')!)
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     await waitFor(() => expect(screen.getByTestId('route-location')).not.toHaveTextContent('panel='))
     expect(session.setConfigOverride).not.toHaveBeenCalled()
-    expect(workflow.handleGenerate).not.toHaveBeenCalled()
+    expect(workflow.commands.handleGenerate).not.toHaveBeenCalled()
   })
 
   it('refreshes cached teams and open skill details when saved training and the result change', async () => {
@@ -1194,11 +1235,11 @@ describe('V2 results-first workspace', () => {
     await user.click(skillDetails.getByRole('tab', { name: copy.v2.operatorManagement.skillTab }))
     expect((await skillDetails.findByText('违约索赔·β')).closest('.v2-skill')).toHaveClass('v2-skill-active')
 
-    workflow.mergedOperators = SAMPLE_OPERATORS.map((operator) => operator.name === '但书' ? { ...operator, elite: 0, level: 1 } : operator)
-    session.license = { ...session.license!, operators: workflow.mergedOperators }
+    workflow.state.mergedOperators = SAMPLE_OPERATORS.map((operator) => operator.name === '但书' ? { ...operator, elite: 0, level: 1 } : operator)
+    session.license = { ...session.license!, operators: workflow.state.mergedOperators }
     const nextResult = structuredClone(SAMPLE_RESULT)
     nextResult.plans[0].rooms.trading[0].level = 2
-    workflow.historyItem = { result: nextResult }
+    workflow.state.historyItem = { result: nextResult }
     page.rerender(<MemoryRouter initialEntries={['/v2']}><V2Page /><RouteLocation /></MemoryRouter>)
     expect(skillDetails.getByText('违约索赔·β').closest('.v2-skill')).toHaveClass('v2-skill-locked')
     expect(skillDetails.getByText('违约索赔·α').closest('.v2-skill')).toHaveClass('v2-skill-active')
@@ -1208,7 +1249,7 @@ describe('V2 results-first workspace', () => {
     const card = screen.getByRole('button', { name: /贸易站.*推进之王/ })
     expect(card).toHaveTextContent('Lv.2')
     expect(card.querySelector('[data-operator-name="但书"]')).toHaveAttribute('data-operator-elite', '0')
-    expect(workflow.handleGenerate).not.toHaveBeenCalled()
+    expect(workflow.commands.handleGenerate).not.toHaveBeenCalled()
     expect(session.persistWorkspacePatch).not.toHaveBeenCalled()
   })
 
@@ -1247,7 +1288,7 @@ describe('V2 results-first workspace', () => {
     result.plans[0].Fiammetta = { enable: true, target: ' 但书 ', order: 'pre' }
     result.plans[1].Fiammetta = { enable: true, target: '德克萨斯', order: 'post' }
     result.plans[2].Fiammetta = { enable: false, target: '但书', order: 'pre' }
-    workflow.historyItem = { result }
+    workflow.state.historyItem = { result }
     const user = userEvent.setup()
     const page = mount()
     expect(within(screen.getByRole('tabpanel')).getByText('菲亚梅塔 → 但书')).toBeInTheDocument()
@@ -1288,10 +1329,10 @@ describe('V2 results-first workspace', () => {
     await waitFor(() => expect(screen.getByRole('tabpanel')).toBeVisible())
     expect(within(screen.getByRole('tabpanel')).getByText('菲亚梅塔 → 德克萨斯')).toBeInTheDocument()
     result.schedule_mode = 'rotation'
-    workflow.historyItem = { result: { ...result } }
+    workflow.state.historyItem = { result: { ...result } }
     page.rerender(<MemoryRouter initialEntries={['/v2']}><V2Page /><RouteLocation /></MemoryRouter>)
     expect(within(screen.getByRole('tabpanel')).queryByText(/菲亚梅塔 →/)).not.toBeInTheDocument()
-    expect(workflow.handleGenerate).not.toHaveBeenCalled()
+    expect(workflow.commands.handleGenerate).not.toHaveBeenCalled()
   })
 
   it('filters the displayed shift by facility and operator without changing the schedule', async () => {
@@ -1311,7 +1352,7 @@ describe('V2 results-first workspace', () => {
     await user.click(board.getByRole('button', { name: copy.v2.operatorManagement.clearSearch }))
     expect(search).toHaveFocus()
     expect(board.getByRole('button', { name: /贸易站.*巫恋/ })).toBeVisible()
-    expect(workflow.handleGenerate).not.toHaveBeenCalled()
+    expect(workflow.commands.handleGenerate).not.toHaveBeenCalled()
   })
 
   it('compares the first shift with the last and finds departing operators without editing the result', async () => {
@@ -1326,7 +1367,7 @@ describe('V2 results-first workspace', () => {
     expect(within(room).getAllByText(copy.v2.starting).length).toBeGreaterThan(0)
     await user.click(board.getByRole('button', { name: copy.v2.handover }))
     expect(board.getByText(copy.v2.matchedRooms(0))).toBeVisible()
-    expect(workflow.handleGenerate).not.toHaveBeenCalled()
+    expect(workflow.commands.handleGenerate).not.toHaveBeenCalled()
   })
 
   it('exposes only the current team during rapid shift changes and keeps keyboard focus on the selected tab', async () => {
@@ -1452,14 +1493,14 @@ describe('V2 results-first workspace', () => {
     const dialog = within(await screen.findByRole('dialog', { name: copy.v2.exportTitle }))
     expect(dialog.getByText(copy.v2.imageShift(SAMPLE_RESULT.plans[1].name))).toBeInTheDocument()
     await user.click(dialog.getByRole('button', { name: copy.v2.exportMaa }))
-    expect(workflow.handleDownloadMAA).toHaveBeenCalledOnce()
+    expect(workflow.commands.handleDownloadMAA).toHaveBeenCalledOnce()
     await user.click(dialog.getByRole('button', { name: copy.domain.components_result_panel_ResultPanel_039 }))
-    expect(workflow.handleDownloadFullResult).toHaveBeenCalledOnce()
+    expect(workflow.commands.handleDownloadFullResult).toHaveBeenCalledOnce()
     expect(dialog.queryByRole('tablist')).not.toBeInTheDocument()
     await dismissDrawer(user)
     await waitFor(() => expect(opener).toHaveFocus())
     expect(screen.getByRole('tab', { name: /第2班/ })).toHaveAttribute('aria-selected', 'true')
-    expect(workflow.handleGenerate).not.toHaveBeenCalled()
+    expect(workflow.commands.handleGenerate).not.toHaveBeenCalled()
   })
 
   it.each([
@@ -1472,18 +1513,18 @@ describe('V2 results-first workspace', () => {
     { name: 'rotation with export rights', direct: true, balance: 1, loaded: true, error: null, enabled: true, mode: 'rotation', message: copy.optimize.maa_export.rotation, available: false },
   ] as const)('explains $name exports before generation and inside the export drawer', async ({ direct, balance, loaded, error, enabled, mode, message, available }) => {
     const workflow = connect()
-    workflow.userCanExportMaaWithoutCoupon = direct
-    workflow.itemBalances = { maa_export_trial_coupon: balance }
-    workflow.inventoryLoaded = loaded
-    workflow.inventoryError = error
-    workflow.activeConfig = { ...SAMPLE_CONFIG, schedule_mode: mode }
-    workflow.historyItem = { result: { ...SAMPLE_RESULT, schedule_mode: mode } }
+    workflow.queries.userCanExportMaaWithoutCoupon = direct
+    workflow.queries.itemBalances = { maa_export_trial_coupon: balance }
+    workflow.queries.inventoryLoaded = loaded
+    workflow.queries.inventoryError = error
+    workflow.state.activeConfig = { ...SAMPLE_CONFIG, schedule_mode: mode }
+    workflow.state.historyItem = { result: { ...SAMPLE_RESULT, schedule_mode: mode } }
     mocks.features.mockReturnValue({ status: 'ready', features: { ...DEFAULT_SITE_FEATURES, maa_export: enabled }, retry: vi.fn() })
     const user = userEvent.setup()
     mount('/v2?section=generation')
     const generation = await screen.findByRole('region', { name: copy.v2.generation })
     expect(await within(generation).findByText(message)).toBeVisible()
-    expect(workflow.handleGenerate).not.toHaveBeenCalled()
+    expect(workflow.commands.handleGenerate).not.toHaveBeenCalled()
     await user.click(screen.getByRole('link', { name: copy.v2.overview }))
     await user.click(screen.getByRole('button', { name: copy.v2.export }))
     const dialog = within(await screen.findByRole('dialog', { name: copy.v2.exportTitle }))
@@ -1495,10 +1536,10 @@ describe('V2 results-first workspace', () => {
       expect(download).toBeEnabled()
       if (available) {
         await user.click(download!)
-        expect(workflow.handleDownloadMAA).toHaveBeenCalledOnce()
+        expect(workflow.commands.handleDownloadMAA).toHaveBeenCalledOnce()
       }
     }
-    if (!available) expect(workflow.handleDownloadMAA).not.toHaveBeenCalled()
+    if (!available) expect(workflow.commands.handleDownloadMAA).not.toHaveBeenCalled()
     expect(dialog.getByRole('button', { name: copy.domain.result_image.all })).toBeEnabled()
     expect(session.persistWorkspacePatch).not.toHaveBeenCalled()
   })
@@ -1515,7 +1556,7 @@ describe('V2 results-first workspace', () => {
     await user.click(panel.getByRole('button', { name: help.openExport }))
     expect(await screen.findByRole('dialog', { name: copy.v2.exportTitle })).toBeVisible()
     expect(screen.queryByRole('dialog', { name: help.helpTitles.result })).not.toBeInTheDocument()
-    expect(workflow.handleDownloadMAA).not.toHaveBeenCalled()
+    expect(workflow.commands.handleDownloadMAA).not.toHaveBeenCalled()
     expect(mocks.image).not.toHaveBeenCalled()
     await user.keyboard('{Escape}')
     await waitFor(() => expect(trigger).toHaveFocus())
@@ -1523,7 +1564,7 @@ describe('V2 results-first workspace', () => {
 
   it.each(['maa', 'full'] as const)('shows %s failures inside the drawer and retries the same export without losing the selected shift', async (format) => {
     const workflow = connect()
-    workflow.exportFailure = { format, resultId: summary.id, error: new Error('连接中断，请检查网络。') }
+    workflow.view.exportFailure = { format, resultId: summary.id, error: new Error('连接中断，请检查网络。') }
     const user = userEvent.setup()
     const page = mount()
     await user.click(screen.getByRole('tab', { name: /第2班/ }))
@@ -1532,8 +1573,8 @@ describe('V2 results-first workspace', () => {
     expect(dialog.getByRole('alert')).toHaveTextContent('连接中断，请检查网络。')
     expect(dialog.getByRole('alert')).toHaveTextContent(copy.v2.exportRetryHelp)
     await user.click(dialog.getByRole('button', { name: copy.v2.exportRetry }))
-    expect(format === 'maa' ? workflow.handleDownloadMAA : workflow.handleDownloadFullResult).toHaveBeenCalledOnce()
-    workflow.exportFailure = null
+    expect(format === 'maa' ? workflow.commands.handleDownloadMAA : workflow.commands.handleDownloadFullResult).toHaveBeenCalledOnce()
+    workflow.view.exportFailure = null
     page.rerender(<MemoryRouter initialEntries={['/v2']}><V2Page /><RouteLocation /></MemoryRouter>)
     expect(dialog.queryByRole('alert')).not.toBeInTheDocument()
     expect(dialog.getByText(copy.v2.imageShift(SAMPLE_RESULT.plans[1].name))).toBeInTheDocument()
@@ -1547,7 +1588,7 @@ describe('V2 results-first workspace', () => {
     ['login_required', 401, 'generation', copy.v2.exportLoginAction],
   ] as const)('offers recovery for %s without submitting another export', async (code, status, section, label) => {
     const workflow = connect()
-    workflow.exportFailure = { format: 'maa', resultId: summary.id, error: new ApiError('本次导出失败', status, { code }, '/api/user/maa-export') }
+    workflow.view.exportFailure = { format: 'maa', resultId: summary.id, error: new ApiError('本次导出失败', status, { code }, '/api/user/maa-export') }
     const user = userEvent.setup()
     mount()
     await user.click(screen.getByRole('button', { name: copy.v2.export }))
@@ -1561,13 +1602,13 @@ describe('V2 results-first workspace', () => {
       expect(screen.getByTestId('route-location')).toHaveAttribute('data-pathname', '/login')
       expect(session.retryAuth).not.toHaveBeenCalled()
     }
-    expect(workflow.handleDownloadMAA).not.toHaveBeenCalled()
-    expect(workflow.handleGenerate).not.toHaveBeenCalled()
+    expect(workflow.commands.handleDownloadMAA).not.toHaveBeenCalled()
+    expect(workflow.commands.handleGenerate).not.toHaveBeenCalled()
   })
 
   it('keeps failures attached to their original saved result when another result opens', async () => {
     const workflow = connect()
-    workflow.exportFailure = { format: 'maa', resultId: 'another-result', error: new Error('另一份结果失败') }
+    workflow.view.exportFailure = { format: 'maa', resultId: 'another-result', error: new Error('另一份结果失败') }
     const user = userEvent.setup()
     mount()
     await user.click(screen.getByRole('button', { name: copy.v2.export }))
@@ -1578,21 +1619,21 @@ describe('V2 results-first workspace', () => {
   it.each(['service', 'permission', 'analysis', 'preview'] as const)('keeps complete calculation exports gated by %s', async (restriction) => {
     const workflow = connect()
     if (restriction === 'service') mocks.features.mockReturnValue({ status: 'ready', features: { ...DEFAULT_SITE_FEATURES, full_result_export: false }, retry: vi.fn() })
-    if (restriction === 'permission') workflow.userCanDownloadFullResult = false
-    if (restriction === 'analysis') workflow.userCanViewFullData = false
-    if (restriction === 'preview') workflow.historyItem = { result: { ...SAMPLE_RESULT, preview_limit: { room_limit: 1, hidden_room_count: 1, notice: 'Preview' } } }
+    if (restriction === 'permission') workflow.queries.userCanDownloadFullResult = false
+    if (restriction === 'analysis') workflow.queries.userCanViewFullData = false
+    if (restriction === 'preview') workflow.state.historyItem = { result: { ...SAMPLE_RESULT, preview_limit: { room_limit: 1, hidden_room_count: 1, notice: 'Preview' } } }
     const user = userEvent.setup()
     mount()
     await user.click(screen.getByRole('button', { name: copy.v2.export }))
     const dialog = within(await screen.findByRole('dialog', { name: copy.v2.exportTitle }))
     expect(dialog.queryByRole('button', { name: copy.domain.components_result_panel_ResultPanel_039 })).not.toBeInTheDocument()
     expect(dialog.getByRole('button', { name: copy.domain.result_image.current })).toBeEnabled()
-    expect(workflow.handleDownloadFullResult).not.toHaveBeenCalled()
+    expect(workflow.commands.handleDownloadFullResult).not.toHaveBeenCalled()
   })
 
   it('keeps image exports and execution guidance available when MAA export is unavailable', async () => {
     const workflow = connect()
-    workflow.historyItem = { result: { ...SAMPLE_RESULT, schedule_mode: 'rotation' } }
+    workflow.state.historyItem = { result: { ...SAMPLE_RESULT, schedule_mode: 'rotation' } }
     const user = userEvent.setup()
     const page = mount()
     await user.click(screen.getByRole('button', { name: copy.v2.export }))
@@ -1604,7 +1645,7 @@ describe('V2 results-first workspace', () => {
     mocks.features.mockReturnValue({ status: 'ready', features: { ...DEFAULT_SITE_FEATURES, maa_export: false }, retry: vi.fn() })
     page.rerender(<MemoryRouter initialEntries={['/v2']}><V2Page /><RouteLocation /></MemoryRouter>)
     expect(dialog.queryByRole('button', { name: copy.v2.exportMaa })).not.toBeInTheDocument()
-    expect(workflow.handleDownloadMAA).not.toHaveBeenCalled()
+    expect(workflow.commands.handleDownloadMAA).not.toHaveBeenCalled()
   })
 
   it('retries failed image exports and locks concurrent downloads without losing the selected shift', async () => {
@@ -1732,36 +1773,36 @@ describe('V2 results-first workspace', () => {
     const user = userEvent.setup()
     mount('/v2?section=help')
     await screen.findByRole('searchbox', { name: copy.public.faq_search_label })
-    expect(workflow.handleViewHistory).not.toHaveBeenCalled()
+    expect(workflow.commands.handleViewHistory).not.toHaveBeenCalled()
     expect(screen.queryByText(copy.v2.ownSource)).not.toBeInTheDocument()
     const navigation = screen.getByRole('navigation', { name: copy.v2.navigation })
     await user.click(within(navigation).getByRole('link', { name: sectionLabels.overview }))
-    await waitFor(() => expect(workflow.handleViewHistory).toHaveBeenCalledOnce())
+    await waitFor(() => expect(workflow.commands.handleViewHistory).toHaveBeenCalledOnce())
     expect(screen.getByText(copy.v2.ownSource)).toBeInTheDocument()
   })
 
   it('opens an existing personal result automatically but submits no new calculation on entry', async () => {
     const workflow = connect()
     mount()
-    await waitFor(() => expect(workflow.handleViewHistory).toHaveBeenCalledOnce())
-    expect(workflow.handleViewHistory).toHaveBeenCalledWith(summary)
+    await waitFor(() => expect(workflow.commands.handleViewHistory).toHaveBeenCalledOnce())
+    expect(workflow.commands.handleViewHistory).toHaveBeenCalledWith(summary)
     expect(screen.getByText(copy.v2.ownSource)).toBeInTheDocument()
-    expect(workflow.handleGenerate).not.toHaveBeenCalled()
+    expect(workflow.commands.handleGenerate).not.toHaveBeenCalled()
   })
 
   it('lets a CDK profile generate without displaying or depending on a legacy billing quote', async () => {
     const workflow = connect()
     const user = userEvent.setup()
-    workflow.billingQuoteLoading = true
-    workflow.billingQuote = { charge: '3', available: '2', tier: null, sufficient: false }
+    workflow.queries.billingQuoteLoading = true
+    workflow.queries.billingQuote = { charge: '3', available: '2', tier: null, sufficient: false }
     mount()
-    await waitFor(() => expect(workflow.handleViewHistory).toHaveBeenCalledOnce())
+    await waitFor(() => expect(workflow.commands.handleViewHistory).toHaveBeenCalledOnce())
     expect(screen.queryByText(/积分/)).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: copy.metered.quote.go_to_balance })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: copy.v2.regenerate })).not.toBeDisabled()
     await user.click(screen.getByRole('button', { name: copy.v2.regenerate }))
-    await waitFor(() => expect(workflow.handleGenerate).toHaveBeenCalledOnce())
-    expect(workflow.refreshBillingQuote).not.toHaveBeenCalled()
+    await waitFor(() => expect(workflow.commands.handleGenerate).toHaveBeenCalledOnce())
+    expect(workflow.commands.refreshBillingQuote).not.toHaveBeenCalled()
   })
 
   it.each(['metered_personal', 'metered_commercial'] as const)('does not connect the scheduler or list a retired %s profile', async (kind) => {
@@ -1776,28 +1817,28 @@ describe('V2 results-first workspace', () => {
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).queryByRole('button', { name: /Retired profile/ })).not.toBeInTheDocument()
     expect(within(dialog).getByText(copy.v2.accountDrawer.empty)).toBeInTheDocument()
-    expect(workflow.handleGenerate).not.toHaveBeenCalled()
+    expect(workflow.commands.handleGenerate).not.toHaveBeenCalled()
   })
 
   it('shows workflow validation errors on the page and inside the configuration drawer', async () => {
     const workflow = connect()
-    workflow.configToast = { message: 'Invalid schedule configuration' }
+    workflow.view.configToast = { message: 'Invalid schedule configuration' }
     const user = userEvent.setup()
     mount()
     expect(screen.getByRole('alert')).toHaveTextContent('Invalid schedule configuration')
     await user.click(screen.getByRole('button', { name: copy.v2.sidebar.editConfig }))
     expect(within(await screen.findByRole('dialog')).getByRole('alert')).toHaveTextContent('Invalid schedule configuration')
-    expect(workflow.handleGenerate).not.toHaveBeenCalled()
+    expect(workflow.commands.handleGenerate).not.toHaveBeenCalled()
   })
 
   it('keeps incomplete configuration feedback in the drawer without a validation toast', async () => {
     const workflow = connect()
-    workflow.activeConfig = normalizeConfig(SAMPLE_CONFIG)
-    workflow.activeConfig.product_requirements.manufacturing_stations['Pure Gold'] += 1
-    workflow.configValidation = validateScheduleConfig(workflow.activeConfig)
-    if (workflow.configValidation.ok) throw new Error('Expected an incomplete configuration')
-    const message = workflow.configValidation.message
-    workflow.configToast = { message }
+    workflow.state.activeConfig = normalizeConfig(SAMPLE_CONFIG)
+    workflow.state.activeConfig.product_requirements.manufacturing_stations['Pure Gold'] += 1
+    workflow.view.configValidation = validateScheduleConfig(workflow.state.activeConfig)
+    if (workflow.view.configValidation.ok) throw new Error('Expected an incomplete configuration')
+    const message = workflow.view.configValidation.message
+    workflow.view.configToast = { message }
     session.configSyncStatus = 'pending'
     const user = userEvent.setup()
     mount()
@@ -1875,8 +1916,8 @@ describe('V2 results-first workspace', () => {
 
   it.each(['overview', 'generation'])('cancels the current job from %s through the existing task controller while retaining the result', async (section) => {
     const workflow = connect()
-    workflow.loading = true
-    workflow.progress = { mode: 'generate', startedAt: Date.now(), jobId: 'running-job', estimatePhase: 'running' }
+    workflow.state.loading = true
+    workflow.state.progress = { mode: 'generate', startedAt: Date.now(), jobId: 'running-job', estimatePhase: 'running' }
     const job = { id: 'running-job', canCancel: true, cancellationRequested: false }
     const cancel = vi.fn(async () => undefined)
     mocks.tasks.mockReturnValue({ jobs: [job], cancel, busyJobId: null, error: null, notice: null })
@@ -1895,17 +1936,17 @@ describe('V2 results-first workspace', () => {
     expect(cancel).toHaveBeenCalledOnce()
     if (section === 'generation') await user.click(screen.getByRole('link', { name: copy.v2.overview }))
     await waitFor(() => expect(within(screen.getByRole('region', { name: copy.v2.lmd })).getByText('53,595')).toBeInTheDocument())
-    expect(workflow.handleGenerate).not.toHaveBeenCalled()
+    expect(workflow.commands.handleGenerate).not.toHaveBeenCalled()
   })
 
   it('retains the last personal result while generating instead of replacing it with demo data', async () => {
     const workflow = connect()
-    workflow.historyItem = { result: { ...SAMPLE_RESULT, daily_production: { trading: { LMD: 12345 } } } }
+    workflow.state.historyItem = { result: { ...SAMPLE_RESULT, daily_production: { trading: { LMD: 12345 } } } }
     const { rerender } = mount()
-    await waitFor(() => expect(workflow.handleViewHistory).toHaveBeenCalledOnce())
+    await waitFor(() => expect(workflow.commands.handleViewHistory).toHaveBeenCalledOnce())
     expect(within(screen.getByRole('region', { name: copy.v2.lmd })).getByText('12,345')).toBeInTheDocument()
-    workflow.historyItem = null as unknown as typeof workflow.historyItem
-    workflow.loading = true
+    workflow.state.historyItem = null as unknown as typeof workflow.state.historyItem
+    workflow.state.loading = true
     await act(async () => rerender(<MemoryRouter initialEntries={['/v2']}><V2Page /></MemoryRouter>))
     expect(within(screen.getByRole('region', { name: copy.v2.lmd })).getByText('12,345')).toBeInTheDocument()
     expect(screen.queryByText(copy.v2.sampleSource)).not.toBeInTheDocument()
@@ -1914,11 +1955,11 @@ describe('V2 results-first workspace', () => {
 
   it('shows personal ownership, elite stages and levels without allowing manual edits', async () => {
     const workflow = connect()
-    workflow.mergedOperators = [
+    workflow.state.mergedOperators = [
       { ...SAMPLE_OPERATORS[0], own: true, elite: 2, level: 90 },
       { ...SAMPLE_OPERATORS[1], own: false, elite: 0, level: 0 },
     ]
-    session.license = { ...session.license!, operators: workflow.mergedOperators }
+    session.license = { ...session.license!, operators: workflow.state.mergedOperators }
     const user = userEvent.setup()
     mount('/v2', '3-alpha')
     await user.click(screen.getByRole('button', { name: copy.v2.sidebar.editOperators }))
@@ -1938,7 +1979,7 @@ describe('V2 results-first workspace', () => {
     expect(within(dialog).getByText('但书')).toBeInTheDocument()
     expect(within(dialog).queryByText('推进之王')).not.toBeInTheDocument()
     expect(session.persistWorkspacePatch).not.toHaveBeenCalled()
-    expect(workflow.handleGenerate).not.toHaveBeenCalled()
+    expect(workflow.commands.handleGenerate).not.toHaveBeenCalled()
     await dismissDrawer(user)
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
   })
@@ -1961,7 +2002,7 @@ describe('V2 results-first workspace', () => {
     }))
     expect(session.flushConfigSave).toHaveBeenCalledOnce()
     expect(vi.mocked(session.flushConfigSave).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(session.persistWorkspacePatch).mock.invocationCallOrder[0])
-    expect(workflow.handleGenerate).not.toHaveBeenCalled()
+    expect(workflow.commands.handleGenerate).not.toHaveBeenCalled()
     await dismissDrawer(user)
     expect(screen.getByRole('status')).toHaveTextContent(copy.v2.configChanged)
   })
@@ -1983,7 +2024,7 @@ describe('V2 results-first workspace', () => {
     const cards = within(within(dialog).getByRole('list', { name: copy.v2.operatorManagement.list }))
     expect(cards.getByText(copy.v2.ownedLabel)).toBeInTheDocument()
     expect(cards.getByText(copy.v2.elite(2))).toBeInTheDocument()
-    expect(workflow.handleGenerate).not.toHaveBeenCalled()
+    expect(workflow.commands.handleGenerate).not.toHaveBeenCalled()
     await dismissDrawer(user)
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
     expect(within(screen.getByRole('region', { name: copy.v2.lmd })).getByText('53,595')).toBeInTheDocument()
@@ -1996,20 +2037,20 @@ describe('V2 results-first workspace', () => {
     await user.click(screen.getByRole('button', { name: copy.v2.sidebar.editConfig }))
     const dialog = await screen.findByRole('dialog')
     await user.click(await within(dialog).findByRole('button', { name: copy.common.components_ConfigEditor_007 }))
-    expect(workflow.updateConfig).toHaveBeenCalledOnce()
+    expect(workflow.commands.updateConfig).toHaveBeenCalledOnce()
     const draft = normalizeConfig(SAMPLE_CONFIG)
-    workflow.updateConfig.mock.calls[0][0](draft)
+    workflow.commands.updateConfig.mock.calls[0][0](draft)
     expect(draft.schedule_mode).toBe('rotation')
-    expect(workflow.handleGenerate).not.toHaveBeenCalled()
+    expect(workflow.commands.handleGenerate).not.toHaveBeenCalled()
   })
 
   it('keeps free preset controls while preventing custom configuration and calculation detail access', async () => {
     const workflow = connect()
     session.activeProfile!.kind = 'free_preview'
-    workflow.permission = 'growth'
-    workflow.userCanEditConfig = false
-    workflow.userCanViewFullData = false
-    workflow.userCanUseUpgradeFeatures = false
+    workflow.queries.permission = 'growth'
+    workflow.queries.userCanEditConfig = false
+    workflow.queries.userCanViewFullData = false
+    workflow.queries.userCanUseUpgradeFeatures = false
     const user = userEvent.setup()
     mount()
     await user.click(screen.getByRole('button', { name: copy.v2.sidebar.editConfig }))
@@ -2062,9 +2103,9 @@ describe('V2 results-first workspace', () => {
 
   it('shows orundum and shards in free aggregate output while keeping precise calculations gated', async () => {
     const workflow = connect()
-    workflow.userCanViewFullData = false
-    workflow.activeConfig = normalizeConfig(CONFIG_PRESETS['243-1'])
-    workflow.historyItem = { result: { ...SAMPLE_RESULT, daily_production: {
+    workflow.queries.userCanViewFullData = false
+    workflow.state.activeConfig = normalizeConfig(CONFIG_PRESETS['243-1'])
+    workflow.state.historyItem = { result: { ...SAMPLE_RESULT, daily_production: {
       manufacturing: { 'Originium Shard': 41.25 }, trading: { Orundum: 103.5 },
     } } }
     const user = userEvent.setup()
@@ -2080,7 +2121,7 @@ describe('V2 results-first workspace', () => {
     expect(panel.getByText('合成玉')).toBeInTheDocument()
     expect(panel.getByText('103.5')).toBeInTheDocument()
     expect(panel.getByText('源石碎片')).toBeInTheDocument()
-    workflow.historyItem = { result: { ...SAMPLE_RESULT, daily_production: {
+    workflow.state.historyItem = { result: { ...SAMPLE_RESULT, daily_production: {
       manufacturing: { 'Originium Shard': 41.25, 'Battle Record': 1 }, trading: { Orundum: 103.5 },
     } } }
     page.rerender(<MemoryRouter initialEntries={['/v2']}><V2Page /><RouteLocation /></MemoryRouter>)
@@ -2143,11 +2184,11 @@ describe('V2 feature continuity', () => {
     await user.click(await screen.findByRole('button', { name: copy.v2.export }))
     const dialog = within(await screen.findByRole('dialog', { name: copy.v2.exportTitle }))
     await user.click(dialog.getByRole('button', { name: copy.v2.exportMaa }))
-    expect(workflow.downloadMaaResult).toHaveBeenCalledWith('manual-simulation')
-    expect(workflow.handleDownloadMAA).not.toHaveBeenCalled()
+    expect(workflow.commands.downloadMaaResult).toHaveBeenCalledWith('manual-simulation')
+    expect(workflow.commands.handleDownloadMAA).not.toHaveBeenCalled()
     await user.click(dialog.getByRole('button', { name: copy.domain.components_result_panel_ResultPanel_039 }))
-    expect(workflow.downloadFullResult).toHaveBeenCalledWith('manual-simulation')
-    expect(workflow.handleDownloadFullResult).not.toHaveBeenCalled()
+    expect(workflow.commands.downloadFullResult).toHaveBeenCalledWith('manual-simulation')
+    expect(workflow.commands.handleDownloadFullResult).not.toHaveBeenCalled()
     await user.click(dialog.getByRole('button', { name: copy.domain.result_image.current }))
     await waitFor(() => expect(mocks.image).toHaveBeenCalledWith(expect.objectContaining({
       title: 'Manual simulation', manual: true, planIndex: 0,
@@ -2160,7 +2201,7 @@ describe('V2 feature continuity', () => {
     const workflow = connect()
     const result: OptimizeResult = { ...structuredClone(SAMPLE_RESULT), schedule_source: 'manual', dormitory_rule: 'maa_pure_autofill' }
     result.plans[0].rooms.dormitory = [{ operators: ['杜林'], autofill: false }, { operators: ['安赛尔'], autofill: false }]
-    workflow.historyItem = { result }
+    workflow.state.historyItem = { result }
     mount()
     const dormitories = document.querySelectorAll('.v2-room-dormitory')
     expect(dormitories).toHaveLength(2)
@@ -2172,7 +2213,7 @@ describe('V2 feature continuity', () => {
   it('retains manual changes across tabs and pages and uses the selected history baseline', async () => {
     const workflow = connect()
     const baseline = normalizeConfig({ ...SAMPLE_CONFIG, desc: 'saved baseline' })
-    Object.assign(workflow.historyItem, { id: summary.id, config: baseline })
+    Object.assign(workflow.state.historyItem, { id: summary.id, config: baseline })
     mocks.manual.mockImplementation(ManualDraftStub)
     const user = userEvent.setup()
     mount()
@@ -2239,13 +2280,13 @@ describe('V2 feature continuity', () => {
     await user.click(await screen.findByRole('button', { name: 'Edit draft: original' }))
     await user.click(screen.getByRole('button', { name: copy.v2.regenerate }))
     expect(confirm).toHaveBeenCalledWith(copy.v2.discardManual)
-    expect(workflow.handleGenerate).not.toHaveBeenCalled()
+    expect(workflow.commands.handleGenerate).not.toHaveBeenCalled()
     expect(confirm).toHaveBeenCalledOnce()
     expect(session.flushConfigSave).not.toHaveBeenCalled()
     expect(screen.getByTestId('route-location')).toHaveAttribute('data-pathname', '/v2')
     confirm.mockReturnValue(true)
     await user.click(screen.getByRole('button', { name: copy.v2.regenerate }))
-    expect(workflow.handleGenerate).toHaveBeenCalledOnce()
+    expect(workflow.commands.handleGenerate).toHaveBeenCalledOnce()
   })
 
   it('protects a manual result draft when generation is started from the full generation page', async () => {
@@ -2259,7 +2300,7 @@ describe('V2 feature continuity', () => {
     await user.click(screen.getByRole('link', { name: copy.v2.generation }))
     await user.click(await screen.findByRole('button', { name: copy.v2.regenerate }, { timeout: 3000 }))
     expect(confirm).toHaveBeenCalledWith(copy.v2.discardManual)
-    expect(workflow.handleGenerate).not.toHaveBeenCalled()
+    expect(workflow.commands.handleGenerate).not.toHaveBeenCalled()
     await user.click(screen.getByRole('link', { name: copy.v2.overview }))
     expect(await screen.findByRole('button', { name: 'Edit draft: edited' })).toBeInTheDocument()
   })
@@ -2267,10 +2308,10 @@ describe('V2 feature continuity', () => {
   it('keeps free-preview upload and manual-edit restrictions while allowing the standalone tool', async () => {
     const workflow = connect()
     session.activeProfile = { ...session.activeProfile!, kind: 'free_preview', permission: 'growth' }
-    workflow.permission = 'growth'
-    workflow.userCanEditConfig = false
-    workflow.userCanUseUpgradeFeatures = false
-    workflow.activeConfig = normalizeConfig({ ...SAMPLE_CONFIG, schedule_mode: 'maa' })
+    workflow.queries.permission = 'growth'
+    workflow.queries.userCanEditConfig = false
+    workflow.queries.userCanUseUpgradeFeatures = false
+    workflow.state.activeConfig = normalizeConfig({ ...SAMPLE_CONFIG, schedule_mode: 'maa' })
     mocks.manual.mockClear()
     const user = userEvent.setup()
     mount()
@@ -2284,8 +2325,8 @@ describe('V2 feature continuity', () => {
     await user.click(screen.getByRole('button', { name: copy.v2.trainingTab }))
     expect(screen.getByRole('button', { name: copy.v2.trainingTab })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByText(copy.optimize.pages_tool_optimize_ResultSection_017)).toBeInTheDocument()
-    expect(workflow.handleGenerate).not.toHaveBeenCalled()
-    expect(workflow.updateConfig).not.toHaveBeenCalled()
+    expect(workflow.commands.handleGenerate).not.toHaveBeenCalled()
+    expect(workflow.commands.updateConfig).not.toHaveBeenCalled()
     await user.click(screen.getByRole('button', { name: copy.v2.sidebar.editOperators }))
     const dialog = within(await screen.findByRole('dialog'))
     expect(dialog.getByRole('button', { name: copy.v2.operatorManagement.chooseFile })).toBeDisabled()
@@ -2299,7 +2340,7 @@ describe('V2 feature continuity', () => {
     expect(fixedHours).toBeEnabled()
     expect(configDialog.getByRole('option', { name: copy.common.components_ConfigEditor_091 })).toBeDisabled()
     await user.selectOptions(fixedHours, '12x3')
-    expect(workflow.updateConfig).toHaveBeenCalledOnce()
+    expect(workflow.commands.updateConfig).toHaveBeenCalledOnce()
     await dismissDrawer(user)
     await user.click(screen.getByRole('link', { name: copy.v2.tools }))
     expect(await screen.findByRole('link', { name: new RegExp(copy.tools.manualSchedule.title) })).toHaveAttribute('href', expect.stringContaining('section=manual-tool'))
@@ -2317,7 +2358,7 @@ describe('V2 feature continuity', () => {
     await user.click(screen.getByRole('link', { name: copy.public.pricing_choice.manage_action }))
     expect(await screen.findByRole('heading', { name: sectionLabels.profiles, level: 1 })).toBeInTheDocument()
     expect(screen.getByTestId('route-location')).toHaveTextContent('section=profiles&profile_id=profile-1')
-    expect(workflow.handleGenerate).not.toHaveBeenCalled()
+    expect(workflow.commands.handleGenerate).not.toHaveBeenCalled()
   })
 
   it.each(['free_preview', 'skland', 'schedule_generation'] as const)('disables free start on pricing when %s is closed', async (feature) => {
@@ -2346,7 +2387,7 @@ describe('V2 feature continuity', () => {
     expect(screen.getByTestId('route-location')).toHaveTextContent('section=add-account&profile_id=profile-1&mode=upgrade')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(fetch.mock.calls.some(([url]) => String(url).includes('/cdk/redeem'))).toBe(false)
-    expect(workflow.handleGenerate).not.toHaveBeenCalled()
+    expect(workflow.commands.handleGenerate).not.toHaveBeenCalled()
   })
 
   it.each(['term', 'expired'] as const)('continues from a purchase dialog to renew the same %s profile while keeping new-profile redemption explicit', async (state) => {
@@ -2391,8 +2432,8 @@ describe('V2 feature continuity', () => {
   it.each([copy.v2.trainingTab, copy.v2.analysisTab])('explains expired access only after clicking %s and renews the same profile', async (feature) => {
     const workflow = connect()
     session.activeProfile!.expires_at = '2020-01-01T00:00:00Z'
-    workflow.userCanUseUpgradeFeatures = false
-    workflow.userCanViewFullData = false
+    workflow.queries.userCanUseUpgradeFeatures = false
+    workflow.queries.userCanViewFullData = false
     const user = userEvent.setup()
     mount('/v2?profile_id=profile-1')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -2430,10 +2471,10 @@ describe('V2 feature continuity', () => {
   it.each([0, 1])('keeps image and coupon exports usable while explaining expired paid exports (coupons: %s)', async (coupons) => {
     const workflow = connect()
     session.activeProfile!.expires_at = '2020-01-01T00:00:00Z'
-    workflow.userCanExportMaaWithoutCoupon = false
-    workflow.userCanDownloadFullResult = false
-    workflow.userCanViewFullData = false
-    workflow.itemBalances = { maa_export_trial_coupon: coupons }
+    workflow.queries.userCanExportMaaWithoutCoupon = false
+    workflow.queries.userCanDownloadFullResult = false
+    workflow.queries.userCanViewFullData = false
+    workflow.queries.itemBalances = { maa_export_trial_coupon: coupons }
     const user = userEvent.setup()
     mount('/v2?profile_id=profile-1')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -2443,15 +2484,15 @@ describe('V2 feature continuity', () => {
     expect(mocks.image).toHaveBeenCalledOnce()
     await user.click(exports.getByRole('button', { name: copy.domain.components_result_panel_ResultPanel_039 }))
     expect(await screen.findByRole('dialog', { name: copy.dashboard.profile_expiry.feature_title(copy.v2.calculationFile) })).toBeInTheDocument()
-    expect(workflow.handleDownloadFullResult).not.toHaveBeenCalled()
+    expect(workflow.commands.handleDownloadFullResult).not.toHaveBeenCalled()
     await user.click(screen.getByRole('button', { name: copy.dashboard.profile_expiry.later }))
     await user.click(exports.getByRole('button', { name: copy.v2.exportMaa }))
     if (coupons) {
-      expect(workflow.handleDownloadMAA).toHaveBeenCalledOnce()
+      expect(workflow.commands.handleDownloadMAA).toHaveBeenCalledOnce()
       expect(screen.queryByRole('dialog', { name: copy.dashboard.profile_expiry.feature_title(copy.v2.maaFile) })).not.toBeInTheDocument()
     } else {
       expect(await screen.findByRole('dialog', { name: copy.dashboard.profile_expiry.feature_title(copy.v2.maaFile) })).toBeInTheDocument()
-      expect(workflow.handleDownloadMAA).not.toHaveBeenCalled()
+      expect(workflow.commands.handleDownloadMAA).not.toHaveBeenCalled()
     }
   })
 
@@ -2567,7 +2608,7 @@ describe('V2 feature continuity', () => {
     expect(screen.getByRole('button', { name: copy.v2.accountCreation.cdkTitle })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByTestId('route-location')).toHaveTextContent('mode=cdk')
     expect(fetch.mock.calls.some(([url]) => String(url).includes('/cdk/redeem'))).toBe(false)
-    expect(workflow.handleGenerate).not.toHaveBeenCalled()
+    expect(workflow.commands.handleGenerate).not.toHaveBeenCalled()
   })
 
   it('keeps redemption availability separate from purchase availability', async () => {

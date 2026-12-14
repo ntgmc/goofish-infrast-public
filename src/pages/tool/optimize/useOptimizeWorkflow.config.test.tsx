@@ -25,15 +25,14 @@ it.each(['cdk', 'free_preview'] as const)('retains explicit inventory balance se
   const setConfigOverride = vi.fn()
   const props: Props = {
     profileId: profile.id, profile, license: createAccountLicense(profile, [], config), workspace: null,
-    setLicense: vi.fn(), eliteOverrides: {}, configOverride: null, setConfigOverride,
+    eliteOverrides: {}, configOverride: null, setConfigOverride,
     configSyncStatus: 'idle', flushConfigSave: vi.fn(async () => true), retryConfigSave: vi.fn(),
-    onWorkspacePatch: vi.fn(), onWorkspaceUpdated: vi.fn(), section: 'config', onSectionChange: vi.fn(),
-    onReset: vi.fn(), onLogout: vi.fn(), announcement: null, redeemedNotice: null, onProfileUpgraded: vi.fn(),
+    onWorkspacePatch: vi.fn(), onWorkspaceUpdated: vi.fn(), onSectionChange: vi.fn(),
   }
   const { result } = renderHook(() => useOptimizeWorkflow(props))
-  await waitFor(() => expect(result.current.licenseSyncing).toBe(false))
+  await waitFor(() => expect(result.current.state.licenseSyncing).toBe(false))
   for (const enabled of [true, false]) {
-    act(() => result.current.updateConfig((draft) => {
+    act(() => result.current.commands.updateConfig((draft) => {
       draft.allow_product_rebalance = enabled
       draft.auto_balance_source = enabled ? 'intermediate_inventory' : 'limited_config'
       draft.intermediate_inventory = { 'Pure Gold': 20 }
@@ -54,23 +53,22 @@ it('downgrades expired profiles with a cached paid license and restores rights a
   }
   const props: Props = {
     profileId: profile.id, profile, license: createAccountLicense(profile, [], normalizeConfig(CONFIG_PRESETS['243'])),
-    workspace: null, setLicense: vi.fn(), eliteOverrides: {}, configOverride: null, setConfigOverride: vi.fn(),
+    workspace: null, eliteOverrides: {}, configOverride: null, setConfigOverride: vi.fn(),
     configSyncStatus: 'idle', flushConfigSave: vi.fn(async () => true), retryConfigSave: vi.fn(),
-    onWorkspacePatch: vi.fn(), onWorkspaceUpdated: vi.fn(), section: 'config', onSectionChange: vi.fn(),
-    onReset: vi.fn(), onLogout: vi.fn(), announcement: null, redeemedNotice: null, onProfileUpgraded: vi.fn(),
+    onWorkspacePatch: vi.fn(), onWorkspaceUpdated: vi.fn(), onSectionChange: vi.fn(),
   }
   const { result, rerender } = renderHook((input: Props) => useOptimizeWorkflow(input), { initialProps: props })
-  await waitFor(() => expect(result.current.licenseSyncing).toBe(false))
-  expect(result.current.userCanDownloadFullResult).toBe(true)
+  await waitFor(() => expect(result.current.state.licenseSyncing).toBe(false))
+  expect(result.current.queries.userCanDownloadFullResult).toBe(true)
   rerender({ ...props, profile: { ...profile, expires_at: '2020-01-01' } })
-  expect(result.current).toMatchObject({
+  expect(result.current.queries).toMatchObject({
     permission: 'recommended', isPreviewProfile: true, isRestrictedPreview: true,
     userCanEditConfig: false, userCanDownloadFullResult: false, userCanExportMaaWithoutCoupon: false,
     userCanViewFullData: false, userCanUseUpgradeFeatures: false, userHasScenarioLabCapability: false,
   })
   rerender(props)
-  expect(result.current.userCanDownloadFullResult).toBe(true)
-  expect(result.current.userCanUseUpgradeFeatures).toBe(true)
+  expect(result.current.queries.userCanDownloadFullResult).toBe(true)
+  expect(result.current.queries.userCanUseUpgradeFeatures).toBe(true)
 })
 
 it.each(['243', '333', '252', '252-1', '252-full'])('retains the %s preset and map selected by a free preview profile', async (preset) => {
@@ -83,16 +81,15 @@ it.each(['243', '333', '252', '252-1', '252-full'])('retains the %s preset and m
   const setConfigOverride = vi.fn()
   const props: Props = {
     profileId: profile.id, profile, license: createAccountLicense(profile, [], config),
-    workspace: null, setLicense: vi.fn(), eliteOverrides: {}, configOverride: null,
+    workspace: null, eliteOverrides: {}, configOverride: null,
     setConfigOverride, configSyncStatus: 'idle', flushConfigSave: vi.fn(async () => true),
     retryConfigSave: vi.fn(), onWorkspacePatch: vi.fn(), onWorkspaceUpdated: vi.fn(),
-    section: 'config', onSectionChange: vi.fn(), onReset: vi.fn(), onLogout: vi.fn(),
-    announcement: null, redeemedNotice: null, onProfileUpgraded: vi.fn(),
+    onSectionChange: vi.fn(),
   }
   const { result } = renderHook(() => useOptimizeWorkflow(props))
-  await waitFor(() => expect(result.current.licenseSyncing).toBe(false))
+  await waitFor(() => expect(result.current.state.licenseSyncing).toBe(false))
   const facility_layout = getFacilityIds(CONFIG_PRESETS[preset]).reverse()
-  act(() => result.current.updateConfig((draft) => Object.assign(draft, CONFIG_PRESETS[preset], { facility_layout })))
+  act(() => result.current.commands.updateConfig((draft) => Object.assign(draft, CONFIG_PRESETS[preset], { facility_layout })))
   expect(setConfigOverride).toHaveBeenLastCalledWith(expect.objectContaining({
     layout: CONFIG_PRESETS[preset].layout,
     facility_layout,

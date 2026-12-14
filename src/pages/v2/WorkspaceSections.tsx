@@ -103,7 +103,7 @@ export default function WorkspaceSections({ section, session, workflow, generati
   const operatorsReady = Boolean(session.license?.operators.some((operator) => operator.own))
   const step = !signedIn ? 0 : !workflow || !operatorsReady ? 1 : !configConfirmed ? 2 : 3
   return <section hidden={section === 'overview'} className={`v2-feature-content v2-page-section${guided ? ' v2-first-schedule-layout' : ''}`} data-v2-section={section} aria-label={guided ? copy.v2.firstSchedule.title : title}>
-    <div className="v2-section-heading"><div><h1>{guided ? copy.v2.firstSchedule.title : title}</h1>{!guided && !upgrading && !renewalRequested && !(section === 'generation' && workflow?.resultIsCurrent) && descriptions[section] && <p>{descriptions[section]}</p>}</div>
+    <div className="v2-section-heading"><div><h1>{guided ? copy.v2.firstSchedule.title : title}</h1>{!guided && !upgrading && !renewalRequested && !(section === 'generation' && workflow?.view.resultIsCurrent) && descriptions[section] && <p>{descriptions[section]}</p>}</div>
       {destinations.length > 0 && <CompactHeaderMenu ariaLabel={menuLabel} triggerLabel={menuLabel} className="v3-section-menu"
         items={destinations.map(entry => ({ type: 'link', id: entry, label: entry === 'tools' ? copy.v2.backToTools : sectionLabels[entry], to: v2Path(entry, session.activeProfile?.id) }))} />}
       {!modern && toolPage && <Link className="v2-button v2-button-secondary" to={v2Path('tools', session.activeProfile?.id)}><ArrowLeft size={16} />{copy.v2.backToTools}</Link>}
@@ -113,7 +113,7 @@ export default function WorkspaceSections({ section, session, workflow, generati
         {v2SectionAvailable('add-account', features) && <button type="button" className="v2-button v2-button-primary" onClick={() => onNavigate('add-account')}>{copy.v2.addAccount}<ArrowRight size={16} /></button>}
       </div>}
     </div>
-    {guided && !workflow?.loading && <FirstScheduleGuide step={step} />}
+    {guided && !workflow?.state.loading && <FirstScheduleGuide step={step} />}
     <div className="v2-section-body">
       <Suspense fallback={<V2SectionLoading label={section === 'inventory' ? copy.inventory.loading : undefined} />}>
         {grayFeatures?.includes(v2SectionFeature(section)!) && available ? <p className="v2-muted">{copy.features.rollout.badge}</p> : null}
@@ -164,7 +164,7 @@ export default function WorkspaceSections({ section, session, workflow, generati
       <Suspense fallback={<V2SectionLoading />}>
         {tool === 'manual-tool' && v2SectionAvailable(tool, features) && <ManualTool session={session} workflow={workflow} onDirtyChange={onToolDirtyChange} onOpenProfile={onOpenProfile} onNavigate={onNavigate} />}
         {tool === 'schedule-comparison' && v2SectionAvailable(tool, features) && <ScheduleComparison session={session} onOpenProfile={onOpenProfile} />}
-        {tool === 'cultivation' && v2SectionAvailable(tool, features) && <Cultivation session={session} upgradeSuggestions={workflow?.suggestions} />}
+        {tool === 'cultivation' && v2SectionAvailable(tool, features) && <Cultivation session={session} upgradeSuggestions={workflow?.state.suggestions} />}
         {tool === 'thanks-recruitment' && v2SectionAvailable(tool, features) && <ThanksRecruitment session={session} />}
         {tool === 'cultivation-projects' && v2SectionAvailable(tool, features) && <CultivationProjects session={session} onConfig={onConfig} />}
         {tool === 'training-ratio' && v2SectionAvailable(tool, features) && <TrainingRatio session={session} />}

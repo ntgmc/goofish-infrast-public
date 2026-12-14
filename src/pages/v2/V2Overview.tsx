@@ -99,18 +99,18 @@ function OverviewContent({ session, workflow, generationProgress, result, operat
     && hasCapability({ kind: session.activeProfile.kind, permission }, 'edit_full_config') && result.plans.length)
   const showSampleManual = sample && (features.manual_schedule || Boolean(pauseNotices?.manual_schedule))
   const showManual = showSampleManual || canManual || (!sample && features.manual_schedule && restrictedPreview)
-  const canViewTraining = Boolean(!isProfileExpired(session.activeProfile ?? {}) && (workflow?.userCanUseUpgradeFeatures || workflow?.suggestions?.length))
+  const canViewTraining = Boolean(!isProfileExpired(session.activeProfile ?? {}) && (workflow?.queries.userCanUseUpgradeFeatures || workflow?.state.suggestions?.length))
   const lockedView = !sample && (
     view === 'analysis' && !canViewAnalysis ? [text.previewAnalysisTitle, text.previewAnalysis] :
     view === 'manual' && showManual && !canManual ? [copy.optimize.paid_preview.manual_title, copy.optimize.paid_preview.manual_description] :
     view === 'training' && !canViewTraining ? [copy.optimize.pages_tool_optimize_ResultSection_016, copy.optimize.pages_tool_optimize_ResultSection_017] : null
   )
   const manualKey = useMemo(() => manualSourceKey(result), [result])
-  const exportResultId = workflow?.currentResult || workflow?.finalResult ? workflow.progress?.historyResultId ?? workflow.progress?.jobId : workflow?.historyItem?.id ?? workflow?.latestWorkspaceResult?.id
+  const exportResultId = workflow?.state.currentResult || workflow?.state.finalResult ? workflow.state.progress?.historyResultId ?? workflow.state.progress?.jobId : workflow?.state.historyItem?.id ?? workflow?.queries.latestWorkspaceResult?.id
   const resultContent = useRef<HTMLDivElement>(null)
   const arrivalKey = exportResultId ?? manualKey
-  const previousResult = exportResultId && workflow?.latestWorkspaceResult?.id === exportResultId
-    ? workflow.resultHistory?.find((item) => item.id !== exportResultId && item.source !== 'manual' && Date.parse(item.created_at) <= Date.parse(workflow.latestWorkspaceResult!.created_at))
+  const previousResult = exportResultId && workflow?.queries.latestWorkspaceResult?.id === exportResultId
+    ? workflow.queries.resultHistory?.find((item) => item.id !== exportResultId && item.source !== 'manual' && Date.parse(item.created_at) <= Date.parse(workflow.queries.latestWorkspaceResult!.created_at))
     : undefined
   const lastArrival = useRef(arrivalKey)
   const revealedCharts = useMemo(() => new Set<string>(), [arrivalKey])
@@ -118,18 +118,18 @@ function OverviewContent({ session, workflow, generationProgress, result, operat
     if (section !== 'overview') return
     const changed = lastArrival.current !== arrivalKey
     lastArrival.current = arrivalKey
-    if (!changed || reduceMotion || !(workflow?.currentResult || workflow?.finalResult)) return
+    if (!changed || reduceMotion || !(workflow?.state.currentResult || workflow?.state.finalResult)) return
     const animations = [...(resultContent.current?.querySelectorAll<HTMLElement>('.v2-overview-metrics, .v2-room-group') ?? [])]
       .filter((element) => typeof element.animate === 'function')
       .map((element, index) => element.animate([{ opacity: 0.6, transform: 'translateY(6px)' }, { opacity: 1, transform: 'translateY(0)' }],
         { duration: 280, delay: index * 60, fill: 'backwards', easing: 'cubic-bezier(0.16, 1, 0.3, 1)' }))
     return () => { for (const animation of animations) animation.cancel() }
-  }, [arrivalKey, reduceMotion, section, workflow?.currentResult, workflow?.finalResult])
-  const exportFailure = !sample && workflow?.exportFailure?.resultId === exportResultId ? workflow?.exportFailure : null
-  const exportNotice = getMaaExportNotice(sample ? config.schedule_mode : result.schedule_mode, features.maa_export, workflow)
-  const simulationBaseline = workflow?.historyItem?.config ? { id: workflow.historyItem.id, config: workflow.historyItem.config }
-    : workflow?.progress?.historyResultId || workflow?.progress?.jobId || workflow?.latestWorkspaceResult?.id
-      ? { id: workflow.progress?.historyResultId ?? workflow.progress?.jobId ?? workflow.latestWorkspaceResult!.id, config } : undefined
+  }, [arrivalKey, reduceMotion, section, workflow?.state.currentResult, workflow?.state.finalResult])
+  const exportFailure = !sample && workflow?.view.exportFailure?.resultId === exportResultId ? workflow?.view.exportFailure : null
+  const exportNotice = getMaaExportNotice(sample ? config.schedule_mode : result.schedule_mode, features.maa_export, workflow?.queries)
+  const simulationBaseline = workflow?.state.historyItem?.config ? { id: workflow.state.historyItem.id, config: workflow.state.historyItem.config }
+    : workflow?.state.progress?.historyResultId || workflow?.state.progress?.jobId || workflow?.queries.latestWorkspaceResult?.id
+      ? { id: workflow.state.progress?.historyResultId ?? workflow.state.progress?.jobId ?? workflow.queries.latestWorkspaceResult!.id, config } : undefined
   useEffect(() => { setShift(0); setManualOpened(false); setManualDirty(false) }, [manualKey, setManualDirty])
   useEffect(() => { if (!showManual && view === 'manual') setView('schedule') }, [showManual, view])
   function downloadSample() {
@@ -151,12 +151,12 @@ function OverviewContent({ session, workflow, generationProgress, result, operat
     {feedback && <FeedbackRegion key="feedback" immediate={Boolean(error)}>
     <div className={`v2-feedback ${error ? 'v2-feedback-error' : loadingResult ? 'tool-loading-status' : ''}`} role={error ? 'alert' : 'status'} aria-busy={loadingResult && !error} aria-live="polite">
       {feedback}
-      {error && (workflow?.inlineError?.retry === 'save'
+      {error && (workflow?.view.inlineError?.retry === 'save'
         ? <button type="button" disabled={busy || session.configSyncStatus === 'pending' || session.configSyncStatus === 'saving'} onClick={session.retryConfigSave}>{session.configSyncStatus === 'pending' || session.configSyncStatus === 'saving' ? copy.optimize.generation.saving : copy.optimize.generation.retry_save}</button>
         : onRetryResult && <button type="button" onClick={onRetryResult}>{text.retry}</button>)}
-      {error === workflow?.inlineError?.message && workflow?.inlineError?.jobId && <FeedbackButton key={workflow.inlineError.jobId} failureJobId={workflow.inlineError.jobId} className="v2-button v2-button-secondary" />}
+      {error === workflow?.view.inlineError?.message && workflow?.view.inlineError?.jobId && <FeedbackButton key={workflow.view.inlineError.jobId} failureJobId={workflow.view.inlineError.jobId} className="v2-button v2-button-secondary" />}
     </div></FeedbackRegion>}
-    {configChanged && !workflow?.loading && !loadingResult && <FeedbackRegion key="config-changed">
+    {configChanged && !workflow?.state.loading && !loadingResult && <FeedbackRegion key="config-changed">
       <div className="v2-feedback v2-overview-stale" role={feedback && !error ? undefined : 'status'}>
         <Settings2 size={16} aria-hidden="true" />{sample ? text.demoConfigChanged : text.configChanged}
       </div>
@@ -165,17 +165,17 @@ function OverviewContent({ session, workflow, generationProgress, result, operat
     {generationProgress}
     <div ref={resultContent}>
     <div className="v2-overview-metrics"><ProductionSummary result={result} prepared={prepared} sample={sample} userId={session.user?.id} profileId={session.activeProfile?.id} resultId={exportResultId}
-      resultConfig={workflow?.historyItem?.result === result ? workflow.historyItem.config : undefined}
-      history={[...(workflow?.resultHistory ?? []), ...(workflow?.archivedResults ?? [])]} newResult={Boolean(workflow?.currentResult || workflow?.finalResult)} onConfigure={() => openPanel('config')} /></div>
+      resultConfig={workflow?.state.historyItem?.result === result ? workflow.state.historyItem.config : undefined}
+      history={[...(workflow?.queries.resultHistory ?? []), ...(workflow?.queries.archivedResults ?? [])]} newResult={Boolean(workflow?.state.currentResult || workflow?.state.finalResult)} onConfigure={() => openPanel('config')} /></div>
     <div className="v2-result-toolbar">
     <div className="v2-content-tabs" role="group" aria-label={text.resultTabs}>
-      {([['schedule', text.scheduleTab, ManualScheduleIcon], ['analysis', text.analysisTab, RevenueIcon], ...(showManual ? [['manual', text.manualTab, EditIcon] as const] : []), ...(sample || restrictedPreview || workflow?.suggestions?.length || result.upgrade_suggestions_status ? [['training', text.trainingTab, CultivationIcon] as const] : [])] as const).map(([id, label, Icon]) => <button type="button" key={id} aria-pressed={view === id} onClick={() => selectResultView(id, label)}>
+      {([['schedule', text.scheduleTab, ManualScheduleIcon], ['analysis', text.analysisTab, RevenueIcon], ...(showManual ? [['manual', text.manualTab, EditIcon] as const] : []), ...(sample || restrictedPreview || workflow?.state.suggestions?.length || result.upgrade_suggestions_status ? [['training', text.trainingTab, CultivationIcon] as const] : [])] as const).map(([id, label, Icon]) => <button type="button" key={id} aria-pressed={view === id} onClick={() => selectResultView(id, label)}>
         <Icon size={17} aria-hidden="true" />{label}{view === id && <MotionNavIndicator layoutId="result-tab" variant="underline" />}
       </button>)}
     </div>
     {(sample || lockedView ? view === 'schedule' : view !== 'manual') && <div className="v2-result-actions" role="group" aria-label={text.result}>
       <button className="v2-button v2-button-secondary" type="button" disabled={busy || loadingResult} onClick={() => setExportOpen(true)}><Download size={16} aria-hidden="true" />{text.export}</button>
-      {displayedSection === 'overview' && !sample && view === 'schedule' && session.activeProfile && <PageHelp key={`${session.activeProfile.id}:${arrivalKey}`} page="result" profileId={session.activeProfile.id} maaAvailable={features.maa_export && result.schedule_mode !== 'rotation' && Boolean(exportResultId)} maaDirect={workflow?.userCanExportMaaWithoutCoupon} inventoryIssue={Boolean(workflow?.inventoryError)} couponBalance={workflow?.inventoryLoaded && !workflow.inventoryError ? workflow.itemBalances.maa_export_trial_coupon ?? 0 : undefined} onOpenExport={() => setExportOpen(true)} />}
+      {displayedSection === 'overview' && !sample && view === 'schedule' && session.activeProfile && <PageHelp key={`${session.activeProfile.id}:${arrivalKey}`} page="result" profileId={session.activeProfile.id} maaAvailable={features.maa_export && result.schedule_mode !== 'rotation' && Boolean(exportResultId)} maaDirect={workflow?.queries.userCanExportMaaWithoutCoupon} inventoryIssue={Boolean(workflow?.queries.inventoryError)} couponBalance={workflow?.queries.inventoryLoaded && !workflow.queries.inventoryError ? workflow.queries.itemBalances.maa_export_trial_coupon ?? 0 : undefined} onOpenExport={() => setExportOpen(true)} />}
       {displayedSection === 'overview' && <ScheduleExplanation userId={session.user?.id} profileId={session.activeProfile?.id} resultId={exportResultId} sample={sample} result={result} />}
     </div>}
     </div>
@@ -195,7 +195,7 @@ function OverviewContent({ session, workflow, generationProgress, result, operat
           <Suspense fallback={<Loading label={text.loading} />}>
             {!sample && <UpgradeSuggestionStatusNotice result={result} />}
             {sample ? <UpgradeSuggestions suggestions={sampleSuggestions} description={text.advancedSample.training} sortByCost={false} embedded />
-              : <LiveUpgradeSuggestions suggestions={workflow?.suggestions ?? []} session={session} resultId={exportResultId} />}
+              : <LiveUpgradeSuggestions suggestions={workflow?.state.suggestions ?? []} session={session} resultId={exportResultId} />}
           </Suspense>
         </section>
       ) : view === 'analysis' ? (
@@ -219,8 +219,8 @@ function OverviewContent({ session, workflow, generationProgress, result, operat
       <ResultExportDrawer key={`${session.activeProfile?.id ?? 'sample'}:${exportResultId ?? manualKey}`} open={exportOpen} onOpenChange={setExportOpen} result={result} prepared={prepared} shift={shift} busy={busy} failure={exportFailure} exportNotice={exportNotice}
         onRecover={(action) => { setExportOpen(false); if (action === 'login') void navigate(authPath('login', returnTo)); else navigateSection(action) }}
         onDownloadMaa={!sample && features.maa_export ? onExport : undefined} onDownloadSample={sample ? downloadSample : undefined}
-        onDownloadFullResult={!sample && canViewAnalysis && !result.preview_limit && features.full_result_export && workflow?.userCanDownloadFullResult ? workflow.handleDownloadFullResult : undefined}
-        onRenewMaa={renewalProfile && features.maa_export && hasCapability({ permission: renewalProfile.permission }, 'export_maa_json') && workflow?.inventoryLoaded && !workflow.inventoryError && !workflow.userCanExportMaaWithoutCoupon && !(workflow.itemBalances.maa_export_trial_coupon ?? 0) ? () => setRenewalFeature(text.maaFile) : undefined}
+        onDownloadFullResult={!sample && canViewAnalysis && !result.preview_limit && features.full_result_export && workflow?.queries.userCanDownloadFullResult ? workflow.commands.handleDownloadFullResult : undefined}
+        onRenewMaa={renewalProfile && features.maa_export && hasCapability({ permission: renewalProfile.permission }, 'export_maa_json') && workflow?.queries.inventoryLoaded && !workflow.queries.inventoryError && !workflow.queries.userCanExportMaaWithoutCoupon && !(workflow.queries.itemBalances.maa_export_trial_coupon ?? 0) ? () => setRenewalFeature(text.maaFile) : undefined}
         onRenewFullResult={renewalProfile && features.full_result_export && hasCapability({ permission: renewalProfile.permission }, 'export_full_result_json') ? () => setRenewalFeature(text.calculationFile) : undefined} />
       {renewalProfile?.expires_at && <ProfileRenewalDialog feature={renewalFeature} name={renewalProfile.display_name || text.account} expiresAt={renewalProfile.expires_at}
         onDismiss={() => setRenewalFeature(null)} onRenew={() => { setRenewalFeature(null); setExportOpen(false); void openProfile(renewalProfile, 'add-account', 'renew') }} />}
