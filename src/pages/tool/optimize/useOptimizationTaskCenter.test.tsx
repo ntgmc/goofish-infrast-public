@@ -98,6 +98,29 @@ describe('useOptimizationTaskCenter', () => {
     expect(listOptimizationJobs).toHaveBeenCalledTimes(4)
   })
 
+  it('shares the polled job version, ignores late stages and keeps other jobs refreshed', async () => {
+    const job = { id: 'local', status: 'running', attemptCount: 1, timestamps: { stageUpdatedAt: '2026-07-10T00:00:01Z' } } as OptimizationJobListItem
+    vi.mocked(listOptimizationJobs).mockResolvedValue({ jobs: [job], nextCursor: null })
+    const { result } = renderHook(() => useUserTaskCenter('user', 'profile-1', true, job.id))
+    await flushPromises()
+    const event: OptimizationJobBroadcast = {
+      type: 'job-updated', profileId: 'profile-1', jobId: job.id, status: 'running', kind: 'schedule', at: Date.now(),
+      progress: { queuePosition: null, calculationStage: 'generating_schedule', stageUpdatedAt: '2026-07-10T00:00:03Z' },
+    }
+    act(() => {
+      broadcastListener?.(event)
+      broadcastListener?.({ ...event, progress: { queuePosition: null, calculationStage: 'starting', stageUpdatedAt: '2026-07-10T00:00:02Z' } })
+    })
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
+    expect(result.current.jobs[0].calculationStage).toBe('generating_schedule')
+    expect(listOptimizationJobs).toHaveBeenCalledTimes(1)
+    vi.mocked(listOptimizationJobs).mockResolvedValue({ jobs: [job, { ...job, id: 'other' }], nextCursor: null })
+    await act(async () => { await result.current.refresh() })
+    await flushPromises()
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000) })
+    expect(listOptimizationJobs).toHaveBeenCalledTimes(3)
+  })
+
   it('drops a queued refresh when the active profile changes', async () => {
     const { rerender } = renderHook(
       ({ profileId }) => useOptimizationTaskCenter(profileId, false),

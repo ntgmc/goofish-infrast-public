@@ -74,7 +74,7 @@ export function useOptimizationJob({
       if (cancelled()) throw new OptimizeJobPollCancelledError()
     }
     throwIfCancelled()
-    let latestJob = job
+    let latestJob: OptimizeJobStatusResponse = job
     const updateProgress = (
       next: OptimizeJobAccepted | OptimizeJobStatusResponse,
       connection?: Pick<ScheduleProgressState, 'connectionStatus' | 'consecutivePollFailures'>,
@@ -93,10 +93,11 @@ export function useOptimizationJob({
       progressRef.current = nextProgress
       setProgress(nextProgress)
       writeActiveOptimizeJob(storageKey, next, nextProgress)
-      publishLegacyOptimizationJobUpdate(profileId, next)
+      if (!connection && unchangedPolls === 0) publishLegacyOptimizationJobUpdate(profileId, next)
       return nextProgress
     }
 
+    let unchangedPolls = 0
     let terminalRefreshRequested = false
     const unsubscribe = subscribeOptimizationJobUpdates((event) => {
       if (
@@ -142,6 +143,13 @@ export function useOptimizationJob({
           continue
         }
 
+        const unchanged = status.status === latestJob.status && status.queue_position === latestJob.queue_position
+          && status.calculation_stage === latestJob.calculation_stage
+          && status.calculation_stage_updated_at === latestJob.calculation_stage_updated_at
+          && status.service_unavailable === latestJob.service_unavailable
+          && status.attempt_count === latestJob.attempt_count && status.execution_phase === latestJob.execution_phase
+          && status.cancellation_requested === latestJob.cancellation_requested
+        unchangedPolls = unchanged && !consecutivePollFailures ? unchangedPolls + 1 : 0
         latestJob = status
         consecutivePollFailures = 0
         if (status.status === 'succeeded') {
@@ -157,6 +165,10 @@ export function useOptimizationJob({
         }
         updateProgress(status)
         pollAfterMs = status.poll_after_ms || (status.status === 'queued' ? 3_000 : 1_500)
+        if (unchangedPolls >= 2 && !status.cancellation_requested
+          && status.calculation_stage !== 'persisting_result' && status.calculation_stage !== 'formatting_result') {
+          pollAfterMs = Math.max(pollAfterMs, 3_000)
+        }
       }
     } finally {
       unsubscribe()

@@ -33,6 +33,7 @@ export function useOptimizationTaskCenter(
   userId: string,
   profileId: string,
   dialogOpen: boolean,
+  polledJobId?: string,
 ): OptimizationTaskCenterController {
   const queryClient = useQueryClient()
   const [error, setError] = useState<string | null>(null)
@@ -48,8 +49,12 @@ export function useOptimizationTaskCenter(
     getNextPageParam: (page) => page.nextCursor ?? undefined,
     enabled: Boolean(userId && profileId),
     refetchOnWindowFocus: 'always',
-    refetchInterval: (current) => dialogOpen || current.state.data?.pages.some((page) =>
-      page.jobs.some((job) => job.status === 'queued' || job.status === 'running')) ? 10_000 : 30_000,
+    refetchInterval: (current) => {
+      const active = current.state.data?.pages.flatMap((page) => page.jobs)
+        .filter((job) => job.status === 'queued' || job.status === 'running') ?? []
+      if (active.length && active.every((job) => job.id === polledJobId)) return false
+      return dialogOpen || active.length ? 10_000 : 30_000
+    },
   })
   const { refetch, fetchNextPage, hasNextPage, isFetching } = query
   const jobs = useMemo(() => dedupeJobs(query.data?.pages.flatMap((page) => page.jobs) ?? []), [query.data])
@@ -81,12 +86,20 @@ export function useOptimizationTaskCenter(
       if (job && (status === 'running' || status === 'queued')) {
         if (job.status !== 'running' && job.status !== 'queued') return
         if (progress) {
+          const attemptCount = progress.attemptCount ?? job.attemptCount
+          const stageUpdatedAt = progress.stageUpdatedAt ?? job.timestamps?.stageUpdatedAt
+          if (attemptCount < job.attemptCount || (attemptCount === job.attemptCount && stageUpdatedAt
+            && job.timestamps?.stageUpdatedAt && stageUpdatedAt < job.timestamps.stageUpdatedAt)) return
           const next: OptimizationJobListItem = {
-            ...job, status, queuePosition: progress.queuePosition, calculationStage: progress.calculationStage,
+            ...job, status, attemptCount, queuePosition: progress.queuePosition, calculationStage: progress.calculationStage,
+            timestamps: { ...job.timestamps, stageUpdatedAt },
+            estimate: { ...job.estimate, serviceUnavailable: progress.serviceUnavailable },
             executionPhase: progress.executionPhase ?? job.executionPhase,
-            cancellationRequested: progress.cancellationRequested ?? job.cancellationRequested,
+            cancellationRequested: job.cancellationRequested || Boolean(progress.cancellationRequested),
           }
           if (job.status === status && job.queuePosition === next.queuePosition && job.calculationStage === next.calculationStage
+            && job.attemptCount === attemptCount && job.timestamps?.stageUpdatedAt === stageUpdatedAt
+            && job.estimate?.serviceUnavailable === progress.serviceUnavailable
             && job.executionPhase === next.executionPhase && job.cancellationRequested === next.cancellationRequested) return
           queryClient.setQueryData<InfiniteData<OptimizationJobListResponse>>(queryKey, (data) => data && ({
             ...data, pages: data.pages.map((page) => ({

@@ -19,7 +19,8 @@ export interface OptimizationJobBroadcast {
   status: OptimizationJobSnapshot<unknown>['status'];
   kind: OptimizationJobKind;
   at: number;
-  progress?: Pick<OptimizationJobSnapshot, 'queuePosition' | 'calculationStage'>
+  progress?: { stageUpdatedAt?: string | null; serviceUnavailable?: boolean; attemptCount?: number }
+    & Pick<OptimizationJobSnapshot, 'queuePosition' | 'calculationStage'>
     & Partial<Pick<OptimizationJobSnapshot, 'executionPhase' | 'cancellationRequested'>>;
 }
 
@@ -32,7 +33,10 @@ class OptimizationSubmissionLockedError extends Error {
 
 export function publishOptimizationJobUpdate(profileId: string, job: OptimizationJobSnapshot<unknown>): void {
   const { queuePosition, calculationStage, executionPhase, cancellationRequested } = job
-  publishJobEvent(profileId, job.id, job.status, job.kind, { queuePosition, calculationStage, executionPhase, cancellationRequested })
+  publishJobEvent(profileId, job.id, job.status, job.kind, {
+    queuePosition, calculationStage, executionPhase, cancellationRequested,
+    stageUpdatedAt: job.timestamps.stageUpdatedAt, attemptCount: job.attemptCount, serviceUnavailable: job.estimate.serviceUnavailable,
+  })
 }
 
 export function publishLegacyOptimizationJobUpdate(
@@ -42,6 +46,8 @@ export function publishLegacyOptimizationJobUpdate(
   const kind = 'job_kind' in job && job.job_kind ? job.job_kind : 'schedule'
   publishJobEvent(profileId, job.job_id, job.status, kind, {
     queuePosition: job.queue_position, calculationStage: job.calculation_stage,
+    stageUpdatedAt: job.calculation_stage_updated_at, serviceUnavailable: job.service_unavailable,
+    attemptCount: 'attempt_count' in job ? job.attempt_count : undefined,
     executionPhase: 'execution_phase' in job ? job.execution_phase : undefined,
     cancellationRequested: 'cancellation_requested' in job ? job.cancellation_requested : undefined,
   })
