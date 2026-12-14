@@ -1,7 +1,7 @@
 # Agent validation
 
 Use this guide when changing repository files, as required by `AGENTS.md`.
-Choose targeted tests and additional checks for the affected area below; every file change also requires the two mandatory repository checks. Setup prerequisites are in [local development](development.md), and the full topic map is in the [documentation index](README.md).
+Select tests and checks for the affected areas below. Setup prerequisites are in [local development](development.md), and the full topic map is in the [documentation index](README.md).
 
 ## Test-writing policy
 
@@ -9,17 +9,9 @@ Choose targeted tests and additional checks for the affected area below; every f
 - Add or retain necessary tests for complex coupling or high-impact failures: cross-module or cross-layer workflows, asynchronous races, critical state transitions, authentication and authorization, billing, idempotency, data-loss prevention, revision conflicts, and database transactions. Assess coupling and failure consequences rather than function length.
 - Run relevant existing tests and the required checks below. For simple, isolated, low-risk changes without existing tests, use applicable build or static checks and focused manual verification; a missing test alone does not justify creating one.
 
-## Required sequence
+## Validation scope
 
-1. Inspect the affected code and existing tests.
-2. State a short implementation plan before editing.
-3. Make the smallest focused change.
-4. Run the closest targeted tests from the matrix below.
-5. Run both mandatory repository checks from the repository root.
-6. Inspect the final diff and working tree before reporting completion.
-
-The mandatory checks are required after every repository file change, including
-documentation-only changes:
+For changes to executable code, tests, rule data, dependencies, build inputs or validation configuration, run both mandatory checks from the repository root.
 
 ```sh
 pnpm run check:architecture
@@ -28,8 +20,8 @@ pnpm run check:dead-code
 
 Run the commands for every matching row when a change spans multiple areas. A
 test file changed alongside its implementation counts as an implementation
-change. If a later edit occurs after validation, rerun the affected targeted
-tests and both mandatory checks.
+change. A passing broader check covers its included checks for the same inputs.
+Rerun checks affected by later edits. Review the final diff and working tree.
 
 ## Targeted test selection
 
@@ -211,9 +203,7 @@ unused symbols.
 ### Documentation and agent instruction files
 
 For `AGENTS.md`, `docs/**`, README files, or other documentation-only changes,
-run `git diff --check`, inspect links and headings manually, and run the two
-mandatory checks. No application test is required unless the document is an
-operational contract:
+run `git diff --check`, verify links, headings and consistency with the implementation, and check instruction loading where relevant. Pure prose changes need no application tests or architecture and dead-code checks. For documents used as build inputs or operational contracts, apply the relevant checks as well.
 
 - `docs/database-migration.md`: use the migration/storage validation above.
 - `docs/admin-operations.md`: use the affected admin tests and API checks.
@@ -231,7 +221,7 @@ gate:
 pnpm run check:local
 ```
 
-`check:local` includes catalog, generators, migration-verifier unit tests, backup contracts, release tests, workflow contracts, the ordinary Vitest suite, build, architecture, copy, API, and route checks. It does not run `test:postgres` or verify a live migrated database; run those separately when the change requires them. Report unavailable prerequisites separately.
+`check:local` includes catalog, generators, migration-verifier unit tests, backup contracts, release tests, workflow contracts, the ordinary Vitest suite, build, architecture, dead-code, copy, API, and route checks. It does not run `test:postgres` or verify a live migrated database; run those separately when the change requires them. Report unavailable prerequisites separately.
 
 ### Historical service-status changes
 
