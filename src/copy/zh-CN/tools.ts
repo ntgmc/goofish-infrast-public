@@ -5,8 +5,9 @@ export const toolsCopy = {
     noMatch: '没有找到匹配的工具，试试其他关键词。',
     groups: { base: '基建', cultivation: '干员养成', materials: '材料与仓库' },
     descriptions: {
-      manualSchedule: '手动安排干员与无人机，模拟心情和产量。',
-      scheduleComparison: '对比两张已有排班的产出和干员安排。',
+      scenarioComparison: '换布局或调整产物，哪种更划算？用当前干员比较多种配置，开始前核对权益与消耗。',
+      manualSchedule: '换人后心情够用吗？导入排班或从空白开始，调整干员与无人机，模拟心情和产量。',
+      scheduleComparison: '两张排班哪张产量更高？选择历史方案或导入排班 JSON，比较日产量和人员差异。',
       cultivationProjects: '设定养成目标，规划材料与准备进度。',
       cultivation: '对照作业要求，找到值得培养的干员。',
       trainingRatio: '结合培养目标与库存，安排龙门币和经验。',
