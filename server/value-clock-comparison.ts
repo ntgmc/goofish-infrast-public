@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { canonicalJson } from '../src/lib/crypto'
+import { canonicalJson } from '../shared/crypto'
 import { createManualPlans, manualResult } from '../src/lib/manual-schedule'
 import { VALUE_CLOCK_METRICS, type ValueClockVector } from '../src/lib/value-clock'
 import type { WorkspaceResultHistoryExportItem } from '../src/lib/types'

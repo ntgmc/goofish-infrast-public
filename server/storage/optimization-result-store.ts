@@ -1,6 +1,6 @@
 import type { QueryClient } from './postgres'
 import { Buffer } from 'node:buffer'
-import { scheduleOperatorDigest } from '../../src/lib/crypto'
+import { scheduleOperatorDigest } from '../../shared/crypto'
 import type {
   WorkspaceResultHistoryExportItem,
   WorkspaceResultHistoryItem,
