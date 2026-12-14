@@ -22,8 +22,10 @@ live in [V2 workspace](docs/v2-workspace.md).
   routes, state and components.
   Map both themes to the shared semantic tokens at the root and within
   `.v2-app`, `.v2-drawer`, `.admin-app` and `.admin-dialog`.
-- Keep Noto Sans SC display, Geist body and the existing monospace stack. Use
-  tabular numbers for production, prices, efficiency and time.
+- Use system fonts for Chinese headings and body text. Keep Geist first for
+  Latin body text and the existing monospace stack. When local fonts lack a
+  glyph, load the corresponding bundled Noto Sans SC subset. Use tabular
+  numbers for production, prices, efficiency and time.
 - Pair selection color with a check, marker or weight change. Destructive
   actions use semantic red. Secondary actions use a quiet surface and visible boundary.
 - Use one primary containment layer. `.tool-inset` is a ruled region inside

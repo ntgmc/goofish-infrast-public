@@ -6,7 +6,7 @@
 /* Hallmark · macrostructure: Workbench · tone: utilitarian · anchor hue: gold
  * genre: modern-minimal · design-system: design.md · designed-as-app
  * theme: custom · vibe: "result-led, composed, legible, precise"
- * display: Noto Sans SC Variable · body: Geist Variable
+ * display: system fonts · body: Geist Variable + system fonts
  * axes: light / geometric-sans / gold · nav: existing side rail · footer: Ft2
  * context: Arknights players reviewing and exporting base schedules
  * Hallmark · pre-emit critique: P5 H5 E4 S5 R5 V4 */
@@ -1020,6 +1020,7 @@ html:has(.v2-page-transition[data-page-entering="native"]) {
   to { opacity: 1; transform: none; }
 }
 
+.v2-main:has(> .v2-page-transition > :not([hidden]) > .v2-section-loading-region) .v2-footer,
 .v2-main:has(> .v2-page-transition > .v2-feature-content:not([hidden]) > .v2-section-body:not([hidden]) > .v2-section-loading-region) .v2-footer {
   display: none;
 }

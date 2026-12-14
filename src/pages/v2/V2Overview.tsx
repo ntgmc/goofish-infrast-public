@@ -4,12 +4,12 @@ import { useNavigate } from 'react-router'
 import type V2Dashboard from './V2Dashboard'
 import type { V2Section } from './navigation'
 import type { OptionPanel, V2Session } from './OptionsDrawer'
-import { normalizeScheduleMode, SCHEDULE_MODE_LABELS } from '../../lib/config'
+import { normalizeScheduleMode } from '../../lib/config'
 import { hasFreePreviewAccess, isFreePreviewTrialActive } from '../tool/tool-utils'
 import V2Transition from './V2Transition'
 import { useAppReducedMotion } from '../../lib/motion-preference'
 import { authPath } from '../../lib/auth-navigation'
-import { NextIcon as ArrowRight, ExportIcon as Download, GenerateIcon, LoadingIcon, ConfigIcon as Settings2, InfoIcon as Sparkles, ManualScheduleIcon, RevenueIcon, EditIcon, CultivationIcon } from '../../components/icons'
+import { NextIcon as ArrowRight, ExportIcon as Download, ConfigIcon as Settings2, InfoIcon as Sparkles, ManualScheduleIcon, RevenueIcon, EditIcon, CultivationIcon } from '../../components/icons'
 import FeedbackButton from '../../components/FeedbackDialog'
 import { copy } from '../../copy'
 import { Loading } from './components/WorkspaceUI'
@@ -24,7 +24,6 @@ import ScheduleBoard from './ScheduleBoard'
 import ScheduleContext from './ScheduleContext'
 import ProductionSummary from './ProductionSummary'
 import ScheduleExplanation from './ScheduleExplanation'
-import ResultChanges from './ResultChanges'
 import PageHelp from './pages/PageHelp'
 import ResultExportDrawer from './ResultExportDrawer'
 import ManualResultExport from './ManualResultExport'
@@ -34,6 +33,7 @@ import { ProfileUpgradeEntry } from './ProfileUpgrade'
 import { normalizeUpgradeSuggestions } from '../tool/optimize/workflow-utils'
 
 const text = copy.v2
+const ResultChanges = lazy(() => import('./ResultChanges'))
 const IncomeAnalysis = lazy(() => import('./IncomeAnalysis'))
 type View = 'schedule' | 'analysis' | 'manual' | 'training'
 const ManualScheduleEditor = lazy(() => import('../../components/result-panel/ManualScheduleEditor'))
@@ -62,11 +62,10 @@ export default function V2Overview(props: Props) {
 }
 
 function OverviewContent({ session, workflow, generationProgress, result, operators, config, sample, configChanged,
-  onGenerate, onExport, sampleOperators = false, busy = false, loadingResult = false, generationDisabledReason, onRetryResult, error, notice,
+  onExport, sampleOperators = false, busy = false, loadingResult = false, onRetryResult, error, notice,
   permission, canViewAnalysis = true, section, displayedSection, openPanel, navigateSection, openProfile, setManualDirty, owned, returnTo }: Props & { result: NonNullable<Props['result']> }) {
   const { features, pauseNotices } = useSiteFeatures()
   const navigate = useNavigate()
-  const startDisabledReason = generationDisabledReason ?? (!features.profiles || !features.schedule_generation ? copy.features.schedule_read_only : null)
   const [manualOpened, setManualOpened] = useState(false)
   const [view, setView] = useState<View>('schedule')
   const [expanded, setExpanded] = useState(false)
@@ -146,18 +145,6 @@ function OverviewContent({ session, workflow, generationProgress, result, operat
   }
 
   return <>
-    <div className="v2-page-title v2-overview-heading">
-      <div className="v2-overview-title"><h1>{sample ? text.exampleSchedule : text.title}</h1><span className="v2-ready-tag">{sample ? text.sampleSource : SCHEDULE_MODE_LABELS[resultMode]}</span>
-        {!sample && <span className="sr-only">{text.ownSource}</span>}
-      </div>
-      <div className="v2-banner-actions">
-        <button type="button" className="v2-button v2-button-white" aria-label={text.configure} title={text.configure} onClick={() => openPanel('config')}><Settings2 size={16} aria-hidden="true" /><span>{text.configure}</span></button>
-        <button type="button" className="v2-button v2-button-primary" disabled={busy || loadingResult || Boolean(sample ? startDisabledReason : generationDisabledReason)}
-          aria-describedby={sample && startDisabledReason ? 'v2-start-unavailable' : undefined} title={sample ? startDisabledReason ?? undefined : generationDisabledReason ?? undefined}
-          onClick={() => sample ? navigateSection('generation') : onGenerate?.()}>{busy ? <LoadingIcon size={16} className="v2-spin" aria-hidden="true" /> : <GenerateIcon size={16} aria-hidden="true" />}{busy ? text.generating : sample ? text.generateMine : text.regenerate}</button>
-      </div>
-      {sample && startDisabledReason && <p id="v2-start-unavailable" role="status">{startDisabledReason}</p>}
-    </div>
     {session.activeProfile && <ProfileUpgradeEntry profile={session.activeProfile} />}
     <InventoryDepletionWarning result={result} className="v2-inventory-warning" action={<button type="button" className="v2-button v2-button-secondary" onClick={() => openPanel('config')}><Settings2 size={16} aria-hidden="true" />{text.configure}</button>} />
     <AnimatePresence initial={false}>
@@ -226,7 +213,7 @@ function OverviewContent({ session, workflow, generationProgress, result, operat
     </div>
     {view === 'schedule' && <ScheduleContext result={result} prepared={prepared} config={config} operators={owned} sampleOperators={sampleOperators}
       onConfigure={() => openPanel('config')} onOperators={() => openPanel('operators')} />}
-    {!sample && session.user && session.activeProfile && previousResult && <ResultChanges key={`${arrivalKey}:${previousResult.id}`} userId={session.user.id} profileId={session.activeProfile.id} result={result} previous={previousResult} />}
+    {!sample && session.user && session.activeProfile && previousResult && <Suspense fallback={<Loading label={text.loading} />}><ResultChanges key={`${arrivalKey}:${previousResult.id}`} userId={session.user.id} profileId={session.activeProfile.id} result={result} previous={previousResult} /></Suspense>}
     </div>
     <div className="v2-sample-notice"><span className="v2-notice-icon"><Sparkles size={16} /></span><p>{text.estimateNotice}</p>{sample && signedIn && <button type="button" onClick={() => openPanel('account')}>{text.account}<ArrowRight size={14} /></button>}</div>
       <ResultExportDrawer key={`${session.activeProfile?.id ?? 'sample'}:${exportResultId ?? manualKey}`} open={exportOpen} onOpenChange={setExportOpen} result={result} prepared={prepared} shift={shift} busy={busy} failure={exportFailure} exportNotice={exportNotice}

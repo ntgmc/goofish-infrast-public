@@ -35,8 +35,8 @@
   --share-panel: oklch(0.965 0.010 285 / 0.10);
   --share-panel-subtle: oklch(0.965 0.010 285 / 0.075);
 
-  --font-display: "Noto Sans SC Variable", "Microsoft YaHei", sans-serif;
-  --font-body: "Geist Variable", "Noto Sans SC Variable", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-display: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC", system-ui, "Noto Sans SC Variable", sans-serif;
+  --font-body: "Geist Variable", var(--font-display);
   --font-mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
 
   --space-3xs: 0.25rem;

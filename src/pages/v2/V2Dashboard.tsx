@@ -3,11 +3,11 @@ import { AnimatePresence, LayoutGroup, motion } from 'motion/react'
 import { useAppReducedMotion } from '../../lib/motion-preference'
 import { authPath } from '../../lib/auth-navigation'
 import './auth.css'
-import { ExpandIcon as ChevronDown, BreadcrumbIcon, MenuIcon as Menu, CloseIcon as X } from '../../components/icons'
+import { ExpandIcon as ChevronDown, BreadcrumbIcon, MenuIcon as Menu, CloseIcon as X, GenerateIcon, LoadingIcon, ConfigIcon as Settings2 } from '../../components/icons'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import Link from '../../components/InternalLink'
 import { copy } from '../../copy'
-import { Loading } from './components/WorkspaceUI'
+import { V2SectionLoading } from './V2LoadingScreen'
 import { motionTokens } from '../../components/MotionPrimitives'
 import { FIRST_SCHEDULE_INTENT_KEY } from '../../lib/first-schedule'
 import { canonicalJson } from '../../lib/crypto'
@@ -17,7 +17,7 @@ import WorkspaceSections, { type V2Workflow } from './WorkspaceSections'
 import { sectionLabels, V2_GUEST_SECTIONS, v2Path, v2Section, v2SectionAvailable, type V2Section } from './navigation'
 import V2Navigation from './V2Navigation'
 import V2TopbarTools from './V2TopbarTools'
-import { validateScheduleConfig } from '../../lib/config'
+import { normalizeScheduleMode, SCHEDULE_MODE_LABELS, validateScheduleConfig } from '../../lib/config'
 import type { AuthSuccessResponse, LicenseConfig, LicenseOperator, OptimizeResult, PermissionMode } from '../../lib/types'
 import OptionsDrawer, { type OptionPanel, type V2Session } from './OptionsDrawer'
 import { sortOperatorsForPreview } from '../tool/tool-utils'
@@ -62,9 +62,10 @@ type DashboardProps = {
 
 export default function V2Dashboard(props: DashboardProps) {
   const { session, workflow, taskCenterAction, generationProgress, operators, config, sample, onUpdateConfig,
-    onImportOperators, sampleOperators = false, busy = false, generationDisabledReason, error, permission,
+    onImportOperators, sampleOperators = false, busy = false, loadingResult, generationDisabledReason, onGenerate, error, permission,
     onManualDirtyChange, canEditConfig = true, canUseIntermediateConfig = true, children } = props
   const { features } = useSiteFeatures()
+  const startDisabledReason = generationDisabledReason ?? (sample && (!features.profiles || !features.schedule_generation) ? copy.features.schedule_read_only : null)
   const [params, setParams] = useSearchParams()
   const { hash, pathname } = useLocation()
   const navigate = useNavigate()
@@ -262,7 +263,19 @@ export default function V2Dashboard(props: DashboardProps) {
           <WorkspaceSections section={displayedSection} session={guardedSession} workflow={workflow} generationProgress={generationProgress} onAccountAdded={accountAdded} onToolDirtyChange={setToolDirty} onOpenProfile={(profile) => openProfile(profile, section === 'skland' ? 'skland' : section === 'manual-tool' ? 'manual-tool' : 'overview')} onUpgradeProfile={(profile) => openProfile(profile, 'add-account')} onNavigate={navigateSection} onConfig={() => openPanel('config')} onOperators={() => openPanel('operators')} generationDisabledReason={generationDisabledReason}
             firstSchedule={firstSchedule} configConfirmed={configConfirmed} />
           {overviewOpened && <div hidden={displayedSection !== 'overview'}>
-            <Suspense fallback={<Loading label={text.loading} />}>
+            <div className="v2-page-title v2-overview-heading">
+              <div className="v2-overview-title"><h1>{sample ? text.exampleSchedule : text.title}</h1><span className="v2-ready-tag">{sample ? text.sampleSource : SCHEDULE_MODE_LABELS[normalizeScheduleMode(props.result?.schedule_mode)]}</span>
+                {!sample && <span className="sr-only">{text.ownSource}</span>}
+              </div>
+              <div className="v2-banner-actions">
+                <button type="button" className="v2-button v2-button-white" aria-label={text.configure} title={text.configure} onClick={() => openPanel('config')}><Settings2 size={16} aria-hidden="true" /><span>{text.configure}</span></button>
+                <button type="button" className="v2-button v2-button-primary" disabled={busy || loadingResult || Boolean(startDisabledReason)}
+                  aria-describedby={sample && startDisabledReason ? 'v2-start-unavailable' : undefined} title={startDisabledReason ?? undefined}
+                  onClick={() => sample ? navigateSection('generation') : onGenerate?.()}>{busy ? <LoadingIcon size={16} className="v2-spin" aria-hidden="true" /> : <GenerateIcon size={16} aria-hidden="true" />}{busy ? text.generating : sample ? text.generateMine : text.regenerate}</button>
+              </div>
+              {sample && startDisabledReason && <p id="v2-start-unavailable" role="status">{startDisabledReason}</p>}
+            </div>
+            <Suspense fallback={<V2SectionLoading label={text.loading} />}>
               <V2Overview {...props} section={section} displayedSection={displayedSection} openPanel={openPanel} navigateSection={navigateSection}
                 openProfile={openProfile} owned={owned} setManualDirty={setManualDirty} returnTo={returnTo} />
             </Suspense>
