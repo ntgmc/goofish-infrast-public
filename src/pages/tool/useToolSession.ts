@@ -18,6 +18,8 @@ import { usePublicAnnouncementsQuery } from '../../lib/announcement-query'
 import { copy } from '../../copy/index'
 import { resetSklandProfileSnapshot, syncSklandSnapshotSession } from '../../lib/skland-snapshot-client'
 import { useTaskDraft } from '../../lib/task-drafts'
+import { licenseConfigSchema } from '../../lib/workspace-validation'
+import { USER_LOGOUT_EVENT } from '../../lib/auth-navigation'
 import { canonicalJson } from '../../lib/crypto'
 import { notifyFeatureSession } from '../../lib/feature-session'
 import { useSiteFeatures } from '../../lib/site-feature-context'
@@ -31,7 +33,19 @@ export type WorkspacePatch = {
   saved_config_action?: WorkspaceSavedConfigAction
 }
 export type ConfigSyncStatus = 'idle' | 'pending' | 'saving' | 'failed' | 'conflict'
-type ConfigDraft = { config: LicenseConfig; base: LicenseConfig | null }
+type ConfigDraft = { config: LicenseConfig; base: LicenseConfig | null; conflict?: boolean }
+
+function restoreConflict(key: string | null): ConfigDraft | null {
+  if (!key) return null
+  try {
+    const raw = sessionStorage.getItem(key)
+    if (!raw) return null
+    const value = JSON.parse(raw)
+    const config = licenseConfigSchema.parse(value.config)
+    const base = licenseConfigSchema.nullable().parse(value.base)
+    return { config, base, conflict: true }
+  } catch { return null }
+}
 export type AuthStatus = 'loading' | 'authenticated' | 'anonymous' | 'error'
 
 const CONFIG_SAVE_DEBOUNCE_MS = 600
@@ -50,7 +64,19 @@ export function useToolSession(requestedProfileId?: string | null, rememberLastP
   const visibleWorkspace = useMemo(() => access ? projectFeatureWorkspace(workspace, access) : workspace, [workspace, access])
   const [license, setLicense] = useState<LicenseFile | null>(null)
   const [eliteOverrides, setEliteOverridesState] = useState<Record<string, number>>({})
-  const [draft, setConfigOverrideState] = useTaskDraft<ConfigDraft | null>(`workspace:${user?.id ?? 'guest'}:${activeProfile?.id ?? 'none'}:config`, null)
+  const draftKey = `workspace:${user?.id ?? 'guest'}:${activeProfile?.id ?? 'none'}:config`
+  const conflictKey = user && activeProfile ? `${draftKey}:conflict` : null
+  const [draft, setConfigOverrideState] = useTaskDraft<ConfigDraft | null>(draftKey, () => restoreConflict(conflictKey))
+  const [conflictConfig, setConflictConfig] = useState<LicenseConfig | null>(null)
+  useEffect(() => {
+    if (!conflictKey) return
+    const clear = () => { try { sessionStorage.removeItem(conflictKey) } catch { /* Tab storage is optional. */ } }
+    if (!draft) clear()
+    if (!draft?.conflict) return
+    try { sessionStorage.setItem(conflictKey, JSON.stringify(draft)) } catch { /* Preserve the in-memory draft. */ }
+    window.addEventListener(USER_LOGOUT_EVENT, clear)
+    return () => window.removeEventListener(USER_LOGOUT_EVENT, clear)
+  }, [conflictKey, draft])
   const configOverride = draft?.config ?? null
   const savedConfig = useRef<LicenseConfig | null>(null)
   const announcements = usePublicAnnouncementsQuery(loadAnnouncementPopups)
@@ -311,7 +337,15 @@ export function useToolSession(requestedProfileId?: string | null, rememberLastP
       } catch (error) {
         const latest = pendingConfigRef.current
         if (latest?.profileId === pending.profileId && latest.generation === pending.generation) {
-          setConfigSyncStatus(getApiErrorCode(error) === 'config_conflict' ? 'conflict' : 'failed')
+          if (getApiErrorCode(error) === 'config_conflict') {
+            latest.conflict = true
+            setConfigOverrideState({ config: latest.config, base: latest.base, conflict: true })
+            setConflictConfig(null)
+            setConfigSyncStatus('conflict')
+            void apiJson<AuthSuccessResponse>(`/api/user/workspace?profile_id=${encodeURIComponent(latest.profileId)}`).then(data => {
+              if (pendingConfigRef.current === latest && data.active_profile?.id === latest.profileId) setConflictConfig(data.workspace?.config ?? null)
+            }).catch(() => { /* Reload remains available if the comparison cannot be read. */ })
+          } else setConfigSyncStatus('failed')
         }
         if (getApiErrorCode(error) !== 'config_conflict') console.error(error)
       } finally {
@@ -340,11 +374,12 @@ export function useToolSession(requestedProfileId?: string | null, rememberLastP
   const setConfigOverride = useCallback((next: LicenseConfig | null) => {
     const profile = activeProfileRef.current
     const base = pendingConfigRef.current ? pendingConfigRef.current.base : savedConfig.current
-    setConfigOverrideState(next && { config: next, base })
+    const conflict = pendingConfigRef.current?.conflict
+    setConfigOverrideState(next && { config: next, base, conflict })
     const nextConfig = next ?? licenseRef.current?.config ?? null
     if (!profile || !nextConfig) return
     const generation = ++configGenerationRef.current
-    pendingConfigRef.current = { profileId: profile.id, generation, config: nextConfig, base }
+    pendingConfigRef.current = { profileId: profile.id, generation, config: nextConfig, base, conflict }
     setConfigSyncStatus('pending')
     if (configSaveTimerRef.current !== null) window.clearTimeout(configSaveTimerRef.current)
     configSaveTimerRef.current = window.setTimeout(() => {
@@ -369,7 +404,8 @@ export function useToolSession(requestedProfileId?: string | null, rememberLastP
       return
     }
     pendingConfigRef.current = { profileId: activeProfile.id, generation: ++configGenerationRef.current, ...draft }
-    setConfigSyncStatus('failed')
+    if (draft.conflict) setConflictConfig(workspace?.config ?? null)
+    setConfigSyncStatus(draft.conflict ? 'conflict' : 'failed')
   }, [authStatus, activeProfile, configOverride, draft, workspace?.config, setConfigOverrideState])
 
   const retryConfigSave = useCallback(() => {
@@ -414,6 +450,7 @@ export function useToolSession(requestedProfileId?: string | null, rememberLastP
     configOverride,
     setConfigOverride,
     configSyncStatus,
+    conflictConfig: configSyncStatus === 'conflict' ? conflictConfig : null,
     flushConfigSave,
     retryConfigSave,
     banner,

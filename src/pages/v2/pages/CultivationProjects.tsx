@@ -156,7 +156,9 @@ function ProjectWorkspace({ session, profile, onConfig }: { session: V2Session; 
           {m.temporaryId && m.plans && <Notice>{m.plans.useTemporary ? m.plans.gain === null ? text.temporaryReady(m.plans.alternative!.rows[0].estimatedDate!) : text.temporaryBetter(m.plans.gain) : m.plans.gain === null ? text.compareUnknown : text.keepNormal}{m.plans.useTemporary && route?.switchDate && <p>{text.switchBack(route.switchDate)}</p>}</Notice>}
           {m.production?.temporary?.config && m.plans?.useTemporary && <><div className="v2-actions"><button className="v2-button v2-button-secondary" disabled={!session.license || !canEditConfig(session.license)} onClick={() => applyConfig(true)}>{text.apply}</button>{m.production.normal?.config && <button className="v2-text-button" disabled={!session.license || !canEditConfig(session.license)} onClick={() => applyConfig(false)}>{text.applyNormal}</button>}</div><p className="v2-muted">{text.applyHint}</p>{session.license && !canEditConfig(session.license) && <p className="v2-muted">{text.configUnavailable}</p>}</>}
           {proposedConfig && canConfigure && <><button className="v2-button v2-button-secondary" onClick={() => { session.setConfigOverride(proposedConfig); onConfig() }}>{route?.focus === 'exp' ? text.prepareExp : text.prepareLmd}</button><p className="v2-muted">{text.prepareHint}</p></>}
-          {applied && <Notice error={session.configSyncStatus === 'failed'}>{session.configSyncStatus === 'failed' ? copy.common.pages_tool_useToolSession_002 : text.applied}</Notice>}
+          {applied && (session.configSyncStatus === 'conflict'
+            ? <Notice error>{copy.workspace.config_conflict}</Notice>
+            : <Notice error={session.configSyncStatus === 'failed'}>{session.configSyncStatus === 'failed' ? copy.common.pages_tool_useToolSession_002 : text.applied}</Notice>)}
           </div>
           </div>
         </details>

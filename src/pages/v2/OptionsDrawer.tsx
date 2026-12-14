@@ -1,6 +1,6 @@
 import { lazy, Suspense, useRef, useState } from 'react'
 import GuestAccountLink from '../../components/GuestAccountLink'
-import type { ConfigDiffItem } from '../../lib/workspace-history'
+import { describeConfigDiff, type ConfigDiffItem } from '../../lib/workspace-history'
 import { NotificationIcon, BalanceIcon, BillingIcon, InventoryIcon, LoadingIcon, NextIcon as ArrowRight, SelectedIcon as Check, SettingsIcon, LogoutIcon as LogOut, AccountIcon as UserRound, SuccessIcon } from '../../components/icons'
 import SklandIcon from '../../components/SklandIcon'
 import AppearanceSettings from './AppearanceSettings'
@@ -77,6 +77,7 @@ export default function OptionsDrawer({ panel, onClose, onOpenProfile, onNavigat
   const isAccount = shownPanel === 'account'
   const availableProfiles = session.cdkProfiles.filter((profile) => (METERED_BILLING_AVAILABLE && featureState.features.metered_billing) || !profile.kind.startsWith('metered_'))
   const validation = validateScheduleConfig(config)
+  const differences = isConfig && session.conflictConfig ? describeConfigDiff(config, session.conflictConfig) : []
   const exampleData = sample && !session.license
   const description = shownPanel === 'settings' ? text.appearance.description : isConfig ? exampleData ? text.demoConfigDescription : text.configDescription
     : shownPanel === 'operators' ? exampleData ? text.sampleOperatorDescription : text.operatorDescription
@@ -101,6 +102,10 @@ export default function OptionsDrawer({ panel, onClose, onOpenProfile, onNavigat
         <Suspense fallback={<Loading label={text.loading} />}>
         {isConfig && (
           <>
+            {differences.length > 0 && <details open className="v2-config-changes">
+              <summary>{copy.workspace.config_compare_conflict}</summary>
+              <dl>{differences.map(row => <div key={row.label}><dt>{row.label}</dt><dd>{copy.workspace.config_conflict_values(row.before, row.after)}</dd></div>)}</dl>
+            </details>}
             <ConfigCapabilityPreview config={config} enabled={!canEditConfig}>
             <ConfigEditor guideSklandImport showOrundumPreference profileId={session.activeProfile?.id}
               sklandAuthorizationMessage={authorization.needsAuthorization ? session.activeProfile?.skland_binding ? copy.skland.authorizationExpired : copy.skland.bindFirst : undefined}
