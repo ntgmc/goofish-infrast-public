@@ -5,7 +5,6 @@ import { routesCopy } from '../../copy/zh-CN/routes'
 import { useSiteFeatures } from '../../lib/site-feature-context'
 import { sectionLabels, v2Path, v2SectionAvailable } from './navigation'
 import { DataActivity } from './components/DataActivity'
-import './V2LoadingScreen.css'
 
 export function V2SectionLoading({ label = copy.common.pages_tool_AccountDashboard_015 }: { label?: string }) {
   return <div className="v2-section-loading-region"><DataActivity label={label} /></div>

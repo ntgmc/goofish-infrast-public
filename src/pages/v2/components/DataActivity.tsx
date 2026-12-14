@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import { SuccessIcon } from '../../../components/icons'
 import { copy } from '../../../copy'
 import { useAppReducedMotion } from '../../../lib/motion-preference'
-import './data-activity.css'
 
 export function DataActivity({ label, description, skeleton }: {
   label: string
