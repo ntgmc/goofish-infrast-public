@@ -5,7 +5,7 @@ import { CloseIcon, PreviewIcon } from '../../components/icons'
 import { copy } from '../../copy'
 import { Switch } from '../../components/ui/switch'
 import { createAnimationPreview, observePageAnimations, type CapturedAnimation } from './animation-inspector'
-import { useAdminPreviewSession } from './useAdminPreviewSession'
+import { AdminPreviewSession, useAdminPreviewSession } from './useAdminPreviewSession'
 import './animation-inspector.css'
 
 const text = copy.v2.animationInspector
@@ -17,7 +17,9 @@ export default function AnimationInspector({ userId, children }: { userId: strin
 }
 
 function InspectorSession({ userId, children }: { userId: string | null; children: ReactNode }) {
-  const authorized = useAdminPreviewSession()
+  const location = useLocation()
+  const section = new URLSearchParams(location.search).get('section')
+  const authorized = useAdminPreviewSession(section === 'settings' || section === 'generation' ? location.key : undefined)
   const storageKey = `maatool-animation-inspector:${userId}`
   const [enabled, setEnabled] = useState(() => {
     try { return Boolean(userId) && localStorage.getItem(storageKey) === 'true' } catch { return false }
@@ -35,7 +37,7 @@ function InspectorSession({ userId, children }: { userId: string | null; childre
     return () => window.removeEventListener('storage', sync)
   }, [storageKey])
   return <InspectorPreference.Provider value={authorized && userId ? { enabled, change, error } : null}>
-    {children}
+    <AdminPreviewSession.Provider value={authorized}>{children}</AdminPreviewSession.Provider>
     {authorized && userId && enabled && <Inspector />}
   </InspectorPreference.Provider>
 }
