@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { ZodError } from 'zod'
 import { hasCapability } from '../../src/lib/product-catalog'
+import { APP_BUILD_META } from '../../src/lib/build-meta'
 import { projectOptimizeResultForCapabilities } from '../../src/lib/optimize-result-projection'
 import { getUpgradePaybackDays } from '../../src/lib/upgrade-suggestion-roi'
 import { attachTrainingCostsToUpgradeSuggestions } from './training-cost'
@@ -110,7 +111,12 @@ export async function handleUserResultsRequest(
           roi: { ...suggestion.roi, payback_days: getUpgradePaybackDays(suggestion) },
         } : suggestion)
       }
-      return jsonResponse({ item: { ...stored, result } })
+      // Check before projection strips build metadata for restricted results.
+      const matchable = stored.source === 'generated' && stored.operator_digest
+        && parsed.build_meta?.data_version === APP_BUILD_META.data_version
+        && parsed.build_meta.backend_version === APP_BUILD_META.backend_version
+      return jsonResponse({ item: { ...stored, result, operator_digest: matchable ? stored.operator_digest : undefined,
+        match_data_version: matchable ? APP_BUILD_META.data_version : undefined } })
     }
 
     if (req.method !== 'POST') return jsonResponse({ error: '方法不允许。' }, 405)

@@ -11,6 +11,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { v3Wrapper } from '../../test/interface-version'
 import { apiJson } from '../../lib/api-client'
 import { copy } from '../../copy'
+import { APP_BUILD_META } from '../../lib/build-meta'
 import { FIRST_SCHEDULE_INTENT_KEY } from '../../lib/first-schedule'
 import { MotionPreferenceProvider } from '../../lib/motion-preference'
 import type { OptimizationJobSnapshot } from '../../lib/optimization-contracts'
@@ -406,16 +407,20 @@ it.each(['2.5', '3-alpha', '3'] as const)('opens verified history without submit
   const operator_digest = await scheduleOperatorDigest(SAMPLE_OPERATORS)
   vi.mocked(apiJson).mockImplementation(async (url) => {
     if (url === '/api/auth/me') return auth
-    if (url.startsWith('/api/user/results/previous-result?')) return { item: { ...previous, config: SAMPLE_CONFIG, result: SAMPLE_RESULT, operator_digest } }
+    if (url.startsWith('/api/user/results/previous-result?')) return { item: { ...previous, config: SAMPLE_CONFIG, result: SAMPLE_RESULT, operator_digest, match_data_version: APP_BUILD_META.data_version } }
     if (url.startsWith('/api/optimization/jobs?')) return { jobs: [], nextCursor: null }
     if (url === '/api/user/inventory') return { stacks: [], capacities: [], recent_events: [] }
     if (url.startsWith('/api/user/status?')) return {}
     throw new Error(`Unexpected API request: ${url}`)
   })
   render(<MemoryRouter initialEntries={['/v2?section=generation']}><MotionPreferenceProvider><V2Page /></MotionPreferenceProvider></MemoryRouter>, version === '2.5' ? {} : { wrapper: v3Wrapper(version) })
-  const view = await screen.findByRole('button', { name: copy.v2.generationPage.viewCurrent })
+  await screen.findByRole('button', { name: copy.v2.generationPage.viewCurrent })
   expect(screen.queryByRole('button', { name: copy.v2.regenerate })).toBeNull()
-  view.focus()
+  if (version === '3') {
+    await userEvent.click(screen.getByRole('button', { name: copy.v2.generationPage.prepareRecompute }))
+    expect(screen.getByRole('button', { name: copy.v2.regenerate })).toBeEnabled()
+  }
+  screen.getByRole('button', { name: copy.v2.generationPage.viewCurrent }).focus()
   await userEvent.keyboard('{Enter}')
   await waitFor(() => expect(screen.getByRole('region', { name: copy.v2.lmd })).toBeVisible())
   expect(vi.mocked(apiJson).mock.calls.some(([url]) => url === '/api/optimization/jobs')).toBe(false)

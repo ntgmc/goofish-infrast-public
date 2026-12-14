@@ -8,6 +8,7 @@ import { CONFIG_PRESETS, normalizeConfig } from '../../../lib/config'
 import { getFacilityIds } from '../../../lib/facility-layout'
 import type { AuthSuccessResponse, OptimizeJobAccepted, UserGameAccount, UserWorkspace, WorkspaceResultHistoryItem, WorkspaceResultHistorySummary } from '../../../lib/types'
 import { copy } from '../../../copy'
+import { APP_BUILD_META } from '../../../lib/build-meta'
 import { useToolSession } from '../useToolSession'
 import { createAccountLicense } from '../tool-utils'
 import Comparison from '../../v2/pages/Comparison'
@@ -82,7 +83,7 @@ it.each(['late', 'ordered', 'view', 'leave'])('keeps the latest history choice a
 
 it('compares changes with the displayed result and keeps missing configuration separate from a change', async () => {
   vi.stubGlobal('crypto', webcrypto)
-  const matching = { ...detail('older'), operator_digest: await scheduleOperatorDigest(operators), config: { ...config, allow_product_rebalance: false, auto_balance_source: 'limited_config' } }
+  const matching = { ...detail('older'), match_data_version: APP_BUILD_META.data_version, operator_digest: await scheduleOperatorDigest(operators), config: { ...config, allow_product_rebalance: false, auto_balance_source: 'limited_config' } }
   const unknown = { ...detail('legacy'), config: null }
   vi.stubGlobal('fetch', vi.fn(async (input) => {
     const path = String(input)

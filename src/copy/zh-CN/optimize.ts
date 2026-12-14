@@ -262,7 +262,6 @@ export const optimizeCopy = {
   // src/pages/tool/optimize/GenerateControlBar.tsx
   // src/pages/tool/optimize/GenerateControlBar.tsx
   // src/pages/tool/optimize/GenerateControlBar.tsx
-  pages_tool_optimize_GenerateControlBar_031: "修改配置或干员数据后，才需要重新计算。",
   // src/pages/tool/optimize/GenerateControlBar.tsx
   pages_tool_optimize_GenerateControlBar_032: "编辑当前配置",
   // src/pages/tool/optimize/OptimizeShell.tsx

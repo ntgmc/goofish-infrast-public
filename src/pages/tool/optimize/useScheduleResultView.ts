@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { LicenseConfig, LicenseOperator, OptimizeResult, WorkspaceResultHistoryItem } from '../../../lib/types'
 import { allowsInventoryProductRebalance, normalizeConfig } from '../../../lib/config'
 import { canonicalJson, scheduleOperatorDigest } from '../../../lib/crypto'
+import { APP_BUILD_META } from '../../../lib/build-meta'
 import { describeConfigDiff } from '../../../lib/workspace-history'
 
 export function useScheduleResultView({
@@ -33,6 +34,7 @@ export function useScheduleResultView({
   const hasResult = Boolean(finalResult || currentResult || historyItem)
 
   const historyDigest = historyItem?.source === 'generated' && historyItem.config && !resultConfigChanged
+    && historyItem.match_data_version === APP_BUILD_META.data_version
     ? historyItem.operator_digest : undefined
   const [verifiedHistory, setVerifiedHistory] = useState<{ signature: string; digest: string } | null>(null)
   useEffect(() => {

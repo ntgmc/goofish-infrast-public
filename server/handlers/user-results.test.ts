@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { APP_BUILD_META } from '../../src/lib/build-meta'
 import { createHash } from 'node:crypto'
 import type { IncomingMessage } from 'node:http'
 import { inspectIncomingRequest } from '../security/http-boundary'
@@ -291,6 +292,19 @@ describe('result history reads', () => {
       cursor: 'cursor-1',
       limit: 20,
     })
+  })
+
+  it.each(['same', 'missing', 'rules', 'backend'] as const)('only supplies matching evidence for a verified build (%s)', async mode => {
+    const stored = storedHistoryItem()
+    const build_meta = mode === 'missing' ? undefined : { ...APP_BUILD_META,
+      ...(mode === 'rules' && { data_version: 'data.000000000000' }),
+      ...(mode === 'backend' && { backend_version: '1.0.0' }) }
+    mocks.getProfileOptimizationResult.mockResolvedValue({ ...stored, operator_digest: 'abc', result: { ...stored.result, build_meta } })
+    const response = await userResultsHandler(new Request('http://localhost/api/user/results/result-1?profile_id=profile-1'))
+    expect(response.status).toBe(200)
+    const { item } = await response.json()
+    expect(item.operator_digest).toBe(mode === 'same' ? 'abc' : undefined)
+    expect(item.match_data_version).toBe(mode === 'same' ? APP_BUILD_META.data_version : undefined)
   })
 
   it('loads one capability-projected detail by profile and result ID', async () => {

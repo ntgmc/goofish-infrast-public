@@ -422,8 +422,8 @@ export function useOptimizeWorkflow(props: Props) {
         setInlineError({ scope: 'generate', message: copy.optimize.pages_tool_optimize_useOptimizeWorkflow_024 })
         return
       }
-      if (hasResult && lastGeneratedSignature === optimizeSignature) {
-        if (billingOperation === 'incremental_recompute') setInlineError({ scope: 'generate', message: copy.optimize.pages_tool_optimize_useOptimizeWorkflow_025 })
+      if (billingOperation === 'incremental_recompute' && hasResult && lastGeneratedSignature === optimizeSignature) {
+        setInlineError({ scope: 'generate', message: copy.optimize.pages_tool_optimize_useOptimizeWorkflow_025 })
         return
       }
       if (configValidationMessage) {

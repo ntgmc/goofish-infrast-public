@@ -42,11 +42,12 @@ export default function Generation({ session, workflow: w, progress: progressCon
   const needsAuthorization = error?.retry !== 'save' && ((!authorizationRecovered && (error?.recoveryAction === 'reauthorize' || error?.code === 'skland_credential_invalid'))
     || Boolean(session.activeProfile?.skland_binding && authorization.needsAuthorization))
   const busy = w.state.loading || w.state.licenseSyncing || (error?.retry === 'save' && saving)
-  const current = w.view.resultIsCurrent && !busy
+  const [recompute, setRecompute] = useState(false)
+  const current = w.view.resultIsCurrent && !busy && !recompute
   const disabled = busy || !w.view.configValidation.ok || Boolean(disabledReason) || w.state.workspaceBusyAction?.startsWith('detail:')
   const progress = w.state.progress?.mode === 'generate' ? w.state.progress : null
   const latest = w.queries.latestWorkspaceResult
-  const readyLabel = w.view.resultIsCurrent ? text.pages_tool_optimize_GenerateControlBar_001 : w.view.hasResult ? text.pages_tool_optimize_GenerateControlBar_002 : text.pages_tool_optimize_GenerateControlBar_003
+  const readyLabel = current ? text.pages_tool_optimize_GenerateControlBar_001 : w.view.hasResult ? text.pages_tool_optimize_GenerateControlBar_002 : text.pages_tool_optimize_GenerateControlBar_003
   const busyLabel = saving ? text.generation.saving
     : w.state.licenseSyncing ? text.pages_tool_optimize_GenerateControlBar_004
       : progress?.completedAt ? text.pages_tool_optimize_GenerateControlBar_006
@@ -89,7 +90,8 @@ export default function Generation({ session, workflow: w, progress: progressCon
         {w.queries.billingQuote?.sufficient === false && <button className="v2-text-button" onClick={() => onNavigate('balance')}>{copy.metered.quote.go_to_balance}</button>}
         <Notice>{disabledReason}</Notice>
         {!busy && !disabledReason && <GenerationAvailability />}</>}
-        {current && <p className="v2-muted">{text.pages_tool_optimize_GenerateControlBar_031}</p>}
+        {current && <button type="button" className="v2-text-button" onClick={() => setRecompute(true)}>{copy.v2.generationPage.prepareRecompute}</button>}
+        {recompute && !busy && w.view.resultIsCurrent && <button type="button" className="v2-text-button" onClick={() => onNavigate('overview')}>{copy.v2.generationPage.viewCurrent}</button>}
         <div ref={action} className="v2-generation-action">
         {current ? <button className="v2-button v2-button-primary v2-generate-submit" onClick={() => onNavigate('overview')}>{copy.v2.generationPage.viewCurrent}<ArrowRight size={18} aria-hidden="true" /></button> : <>
         {w.queries.billingQuote && <p className="v2-generation-quote">{copy.metered.quote.summary(w.queries.billingQuote.charge, w.queries.billingQuote.available, w.queries.billingQuote.tier, w.queries.billingQuote.sufficient)}</p>}
