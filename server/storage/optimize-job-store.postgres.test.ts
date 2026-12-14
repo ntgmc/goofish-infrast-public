@@ -29,7 +29,7 @@ import { recordOperatorFingerprintInTransaction } from './cdk-store'
 import { SettingsConflictError } from './settings-conflict'
 import { grantItem } from './inventory-store'
 import { saveUserSession } from './user-store'
-import { getOptimizationJob, submitOptimizationJob } from '../optimization/jobs/job-status'
+import { buildOptimizeJobAccepted, getOptimizationJob, submitOptimizationJob } from '../optimization/jobs/job-status'
 import userResultsHandler from '../handlers/user-results'
 import {
   getLatestProfileOptimizationResult,
@@ -131,6 +131,41 @@ describe('PostgreSQL optimization job read projections', () => {
     }
   })
 
+  it('withholds the ETA until a live worker can take queued jobs, then uses its actual concurrency', async () => {
+    const now = Date.now() - 10_000
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now)
+    vi.stubEnv('OPTIMIZE_GLOBAL_WORKER_CONCURRENCY', '4')
+    const store = createPostgresOptimizeJobStore()
+    const profileId = await seedProfile()
+    const job = await store.createJob({ ...input(), profile_id: profileId, created_at: new Date(now).toISOString() })
+    const worker = randomUUID()
+    try {
+      const unavailable = { phase: 'queued', serviceUnavailable: true, remainingMs: null, totalMs: null }
+      expect((await buildOptimizeJobAccepted(job)).estimate).toMatchObject(unavailable)
+      expect((await store.listJobsByProfile(profileId))[0]).toMatchObject({ serviceUnavailable: true, queueWaitMs: null })
+      await query(`insert into optimize_worker_registry
+        (worker_id, concurrency, heartbeat_interval_ms, stale_after_ms, capabilities, build_sha, started_at, heartbeat_at, draining)
+        values ($1, 1, 10000, 30000, '{optimize_jobs}', 'test', now(), now() - interval '1 minute', false)`, [worker])
+      clock.mockReturnValue(now + 1000)
+      expect((await buildOptimizeJobAccepted(job)).estimate).toMatchObject(unavailable)
+      await query('update optimize_worker_registry set heartbeat_at = now(), draining = true where worker_id = $1', [worker])
+      clock.mockReturnValue(now + 2000)
+      expect((await buildOptimizeJobAccepted(job)).estimate).toMatchObject(unavailable)
+      await query('update optimize_worker_registry set draining = false where worker_id = $1', [worker])
+      clock.mockReturnValue(now + 3000)
+      const recovered = await buildOptimizeJobAccepted(job)
+      expect(recovered.estimate).toMatchObject({ phase: 'queued', remainingMs: recovered.estimate.durationMs })
+      expect(recovered.estimate.serviceUnavailable).toBeUndefined()
+      expect(await store.getQueueEstimate!(legacyJobId)).toMatchObject({ queuePosition: 2, estimatedWaitMs: 60_000 })
+      expect((await store.getJob(job.id))?.attempt_count).toBe(0)
+    } finally {
+      clock.mockRestore()
+      vi.unstubAllEnvs()
+      await query('delete from optimize_worker_registry where worker_id = $1', [worker])
+      await query('delete from optimize_jobs where id = $1', [job.id])
+    }
+  })
+
   it('predicts the same fairness turn as both stores after three paid claims', async () => {
     const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() - 2_000)
     vi.stubEnv('OPTIMIZE_GLOBAL_WORKER_CONCURRENCY', '4')
@@ -140,6 +175,9 @@ describe('PostgreSQL optimization job read projections', () => {
     }))
     try {
       await query('update optimize_dispatch_state set prioritized_streak = 0 where id = true')
+      await query(`insert into optimize_worker_registry
+        (worker_id, concurrency, heartbeat_interval_ms, stale_after_ms, capabilities, build_sha, started_at, heartbeat_at, draining)
+        values ('queue-test', 4, 10000, 30000, '{optimize_jobs}', 'test', now(), now(), false)`)
       const postgres = createPostgresOptimizeJobStore()
       for (const store of [createMemoryOptimizeJobStore(), postgres]) {
         const claim = () => store.claimNextJob('queue-test', randomUUID(), new Date(Date.now() + 60_000).toISOString(), 3, 4)
@@ -161,6 +199,7 @@ describe('PostgreSQL optimization job read projections', () => {
     } finally {
       clock.mockRestore()
       vi.unstubAllEnvs()
+      await query("delete from optimize_worker_registry where worker_id = 'queue-test'")
       await query('delete from optimize_jobs where id = any($1::text[])', [jobs.map((job) => job.id)])
     }
   })
@@ -178,7 +217,7 @@ describe('PostgreSQL optimization job read projections', () => {
       await store.getQueueEstimate!(first.id)
       await store.createJob(blocker)
       // The display snapshot predates the blocker, but admission must still see it.
-      await expect(store.getQueueEstimate!(blocker.id)).resolves.toEqual({ queuePosition: null, estimatedWaitMs: null })
+      await expect(store.getQueueEstimate!(blocker.id)).resolves.toEqual({ queuePosition: null, estimatedWaitMs: null, serviceUnavailable: true })
       await expect(store.admitJob(input())).rejects.toMatchObject({ code: 'queue_wait_capacity_exceeded' })
     } finally {
       clock.mockRestore()

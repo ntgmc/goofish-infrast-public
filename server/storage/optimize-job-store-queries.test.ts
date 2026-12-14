@@ -19,7 +19,7 @@ afterEach(() => {
 
 const queued = {
   id: 'queued', status: 'queued', priority: 0, owner_key: 'owner', estimated_duration_ms: 5_000,
-  created_at: '2026-10-27T00:00:00.000Z', started_at: null,
+  created_at: '2026-10-27T00:00:00.000Z', started_at: null, registered_concurrency: '1',
 }
 
 function deferred<T>() {

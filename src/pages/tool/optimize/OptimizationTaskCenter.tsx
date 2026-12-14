@@ -210,6 +210,7 @@ function JobRow({ job, busy, onCancel, onRetrySchedule, onOpenScenario, onOpenRe
 }
 
 function statusLabel(job: OptimizationJobListItem): string {
+  if (job.status === 'queued' && job.estimate?.serviceUnavailable) return copy.common.scheduleProgressUnavailable
   if (job.status === 'queued') return job.executionPhase === 'retry_wait' ? copy.optimize.pages_tool_optimize_OptimizationTaskCenter_010 : copy.optimize.pages_tool_optimize_OptimizationTaskCenter_009
   if (job.status === 'running') return job.cancellationRequested ? copy.optimize.pages_tool_optimize_OptimizationTaskCenter_012 : copy.optimize.pages_tool_optimize_OptimizationTaskCenter_011
   if (job.status === 'succeeded') return copy.optimize.pages_tool_optimize_OptimizationTaskCenter_013

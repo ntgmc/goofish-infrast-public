@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('./prepare-job', () => ({ prepareOptimizeJob: mocks.prepareOptimizeJob }))
-vi.mock('../../lifecycle', () => ({ getServiceLifecycleState: vi.fn(() => 'running') }))
+vi.mock('../../lifecycle', () => ({ getServiceLifecycleState: vi.fn(() => 'ready'), isServiceReady: () => true }))
 vi.mock('../../storage/optimize-job-store', () => ({
   OptimizeJobAdmissionError: class OptimizeJobAdmissionError extends Error {},
   getOptimizeJobStore: () => ({

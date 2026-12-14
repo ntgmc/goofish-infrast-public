@@ -19,6 +19,8 @@ type ScheduleEstimatePhase = 'queued' | 'running' | 'overdue' | 'completed' | 'f
 export interface ScheduleProgressState {
   mode: 'generate' | 'apply' | 'scenario';
   startedAt: number;
+  calculationStartedAt?: number;
+  serviceUnavailable?: boolean;
   completedAt?: number;
   estimatedDurationMs?: number;
   estimatedRemainingMs?: number | null;
@@ -76,7 +78,7 @@ export default function ScheduleProgress({ progress, className = '', variant = '
   const percent = Math.max(0, Math.min(100, Math.round(meterPercent)))
   const compact = variant === 'embedded'
   const reduceMotion = useAppReducedMotion()
-  const animating = !isScheduleProgressPaused(progress) && task.status !== 'completed'
+  const animating = !isScheduleProgressPaused(progress) && task.status !== 'completed' && !progress.serviceUnavailable
   const symbol = task.status === 'completed' || task.status === 'failed' || task.status === 'cancelled' ? task.status
     : progress.connectionStatus === 'reconnecting' ? 'reconnecting'
       : !animating ? 'paused' : task.status === 'finishing' ? 'finishing'
@@ -233,7 +235,6 @@ function TaskStep({ label, detail, state, index, animated, stageMotion, reduced 
 
 
 const formatPercent = (value: number) => String(Math.round(value))
-const ESTIMATED_DURATION_MS = 10_000
 const PROGRESS_REFRESH_INTERVAL_MS = 250
 
 const TASK_STEPS: Record<Exclude<ScheduleProgressState['mode'], 'generate'>, TaskStepDefinition[]> = {
@@ -270,21 +271,24 @@ function getTaskView(progress: ScheduleProgressState, percent: number, now: numb
   const reconnecting = progress.connectionStatus === 'reconnecting'
     && status !== 'completed' && status !== 'failed' && status !== 'cancelled'
   const aheadCount = typeof progress.queuePosition === 'number' ? Math.max(0, progress.queuePosition - 1) : null
+  const unavailable = progress.serviceUnavailable && (status === 'queued' || status === 'retrying')
   const queueLabel = getQueueLabel(progress, aheadCount)
   const priorityLabel = progress.priority === 'priority_coupon' ? copy.common.components_ScheduleProgress_032 : progress.priority === 'paid' ? copy.common.components_ScheduleProgress_033 : progress.priority === 'analysis' ? copy.common.components_ScheduleProgress_034 : copy.common.components_ScheduleProgress_035
   const priorityClass = progress.priority === 'priority_coupon' || progress.priority === 'paid' || progress.priority === 'analysis'
     ? 'bg-brand-600/15 text-brand-300 ring-1 ring-brand-500/25'
     : 'bg-surface-2 text-ink-secondary ring-1 ring-surface-3'
   const jobLabel = progress.jobId ? `${copy.common.components_ScheduleProgress_036}${progress.jobId.slice(0, 8)}` : null
-  const title = reconnecting ? copy.common.components_ScheduleProgress_037 : getStatusTitle(progress, status)
-  const remainingLabel = getRemainingLabel(progress, status, now)
+  const title = reconnecting ? copy.common.components_ScheduleProgress_037
+    : unavailable ? copy.common.scheduleProgressUnavailable : getStatusTitle(progress, status)
+  const remainingLabel = unavailable || reconnecting || status === 'preparing'
+    ? copy.common.scheduleProgressUnknown : getRemainingLabel(progress, status, now)
   const estimate = getRemainingDescription(status, remainingLabel)
-  const detail = reconnecting
-    ? copy.common.components_ScheduleProgress_038
-    : getStatusDetail(progress, status, queueLabel, estimate)
+  const detail = reconnecting ? copy.common.components_ScheduleProgress_038
+    : unavailable ? (status === 'retrying' ? copy.common.scheduleProgressRetryWaiting : copy.common.scheduleProgressWaiting)
+      : getStatusDetail(progress, status, queueLabel, estimate)
   const adjustmentLabel = reconnecting
     ? `${copy.common.components_ScheduleProgress_039}${Math.max(1, progress.consecutivePollFailures ?? 1)}${copy.common.components_ScheduleProgress_040}`
-    : getAdjustmentLabel(progress, status)
+    : unavailable ? undefined : getAdjustmentLabel(progress, status)
   const syncAt = reconnecting ? progress.lastSuccessfulSyncAt : progress.lastUpdatedAt
   const syncLabel = syncAt ? formatSyncAge(now - syncAt) : copy.common.components_ScheduleProgress_041
   const elapsedLabel = formatElapsed(now - progress.startedAt)
@@ -310,7 +314,7 @@ function getTaskView(progress: ScheduleProgressState, percent: number, now: numb
     remainingLabel,
     footer,
     steps: getTaskSteps(progress),
-    ariaText: [title, estimate, priorityLabel, queueLabel].filter(Boolean).join('，'),
+    ariaText: [title, unavailable || reconnecting ? detail : estimate, priorityLabel, queueLabel].filter(Boolean).join('，'),
   }
 }
 
@@ -320,14 +324,13 @@ function getTaskStatus(progress: ScheduleProgressState, percent: number, now: nu
   if (progress.completedAt || percent >= 100 || progress.estimatePhase === 'completed') return 'completed'
   if (progress.cancellationRequested) return 'cancelling'
   if (progress.executionPhase === 'retry_wait') return 'retrying'
-  if (progress.observedRunning && getCurrentRemainingMs(progress, now) === 0) return 'overdue'
-  if (progress.estimatePhase === 'overdue') return 'overdue'
-  const isRunning = progress.observedRunning || progress.queueStatus === 'running' || progress.estimatePhase === 'running'
-  if (isRunning && (progress.calculationStage === 'formatting_result' || progress.calculationStage === 'persisting_result')) return 'finishing'
-  if (isRunning && progress.calculationStage) return 'running'
-  if (isRunning) return 'running'
-  if (progress.queueStatus === 'queued' || progress.estimatePhase === 'queued') return 'queued'
-  return 'preparing'
+  if (progress.queueStatus === 'queued' || progress.executionPhase === 'initial_queue') return 'queued'
+  if (!progress.observedRunning && progress.queueStatus !== 'running' && progress.executionPhase !== 'executing') {
+    return progress.estimatePhase === 'queued' ? 'queued' : 'preparing'
+  }
+  if (progress.estimatePhase === 'overdue' || getCurrentRemainingMs(progress, now) === 0) return 'overdue'
+  if (progress.calculationStage === 'formatting_result' || progress.calculationStage === 'persisting_result') return 'finishing'
+  return 'running'
 }
 
 function getStatusTitle(progress: ScheduleProgressState, status: TaskStatus): string {
@@ -362,13 +365,13 @@ function getStatusDetail(
   queueLabel: string,
   estimate: string,
 ): string {
-  if (status === 'cancelled') return copy.common.components_ScheduleProgress_107
+  if (status === 'cancelled') return progress.observedRunning ? copy.common.scheduleProgressCancelledAfterStart : copy.common.components_ScheduleProgress_107
   if (status === 'failed') return METERED_BILLING_AVAILABLE && progress.billing?.status === 'released'
     ? copy.metered.progress.failed_released
     : copy.metered.progress.failed
   if (status === 'cancelling') return copy.common.components_ScheduleProgress_103
   if (status === 'retrying') {
-    const attempt = Math.max(1, progress.attemptCount ?? 1)
+    const attempt = (progress.attemptCount ?? 0) + 1
     return `${copy.common.components_ScheduleProgress_104}${attempt}${copy.common.components_ScheduleProgress_105}`
   }
   if (status === 'completed') return copy.common.components_ScheduleProgress_060
@@ -383,7 +386,8 @@ function getQueueLabel(progress: ScheduleProgressState, aheadCount: number | nul
   if (progress.estimatePhase === 'cancelled') return copy.common.components_ScheduleProgress_109
   if (progress.estimatePhase === 'failed') return copy.metered.progress.ended
   if (progress.completedAt || progress.estimatePhase === 'completed') return copy.common.components_ScheduleProgress_072
-  if (progress.observedRunning || progress.queueStatus === 'running') return copy.common.components_ScheduleProgress_071
+  if (progress.executionPhase === 'retry_wait') return copy.common.components_ScheduleProgress_102
+  if (progress.queueStatus === 'running') return copy.common.components_ScheduleProgress_071
   if (aheadCount === null) return progress.queueStatus === 'queued' ? copy.common.components_ScheduleProgress_073 : copy.common.components_ScheduleProgress_074
   if (aheadCount <= 0) return copy.common.components_ScheduleProgress_075
   return `${copy.common.components_ScheduleProgress_076}${aheadCount}${copy.common.components_ScheduleProgress_077}`
@@ -406,12 +410,13 @@ function getRemainingLabel(progress: ScheduleProgressState, status: TaskStatus, 
   const currentRemainingMs = getCurrentRemainingMs(progress, now)
   if (currentRemainingMs === 0) return copy.common.components_ScheduleProgress_082
   if (currentRemainingMs !== null) return `${copy.common.components_ScheduleProgress_084}${formatDuration(currentRemainingMs, 'ceil')}`
-  const fallbackRemainingMs = Math.max(0, (progress.estimatedDurationMs ?? ESTIMATED_DURATION_MS) - Math.max(0, now - progress.startedAt))
-  return `${copy.common.components_ScheduleProgress_085}${formatDuration(fallbackRemainingMs, 'ceil')}`
+  return copy.common.components_ScheduleProgress_082
 }
 
 function getCurrentRemainingMs(progress: ScheduleProgressState, now: number): number | null {
+  if (progress.estimatedRemainingMs === null) return null
   if (typeof progress.estimatedRemainingMs === 'number' && Number.isFinite(progress.estimatedRemainingMs)) {
+    if (progress.queueStatus === 'queued') return progress.estimatedRemainingMs
     const updatedAt = parseEstimateUpdatedAt(progress)
     const elapsedSinceUpdate = updatedAt === null ? 0 : Math.max(0, now - updatedAt)
     return Math.max(0, progress.estimatedRemainingMs - elapsedSinceUpdate)
@@ -429,7 +434,7 @@ function parseEstimateUpdatedAt(progress: ScheduleProgressState): number | null 
 }
 
 function getRemainingDescription(status: TaskStatus, remainingLabel: string): string {
-  if (status === 'cancelled' || status === 'failed' || status === 'completed') return ''
+  if (status === 'cancelled' || status === 'failed' || status === 'completed' || status === 'preparing') return ''
   if (remainingLabel === copy.common.components_ScheduleProgress_082) return copy.common.scheduleProgressEstimating
   if (status === 'finishing') return remainingLabel
   return `${status === 'queued' ? copy.common.scheduleProgressQueueEstimate : copy.common.components_ScheduleProgress_005}${remainingLabel}`

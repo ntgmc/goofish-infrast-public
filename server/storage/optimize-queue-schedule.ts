@@ -57,9 +57,12 @@ function duration(job: OptimizeQueueCapacityJob): number {
 }
 
 // Advance to the next eligible start before applying the same priority rule as a normal claim.
-export function simulateQueue(active: OptimizeQueueCapacityJob[], nowMs: number, newOwner?: string) {
+export function simulateQueue(active: OptimizeQueueCapacityJob[], nowMs: number, options: { newOwner?: string; registeredConcurrency?: number } = {}) {
+  const { newOwner, registeredConcurrency } = options
   const estimates = new Map<string, OptimizeJobQueueEstimate>()
-  const workers = Array<number>(getOptimizeGlobalWorkerConcurrency()).fill(0)
+  const limit = getOptimizeGlobalWorkerConcurrency()
+  // With no live capacity we can still order the queue, but cannot predict start times.
+  const workers = Array<number>(registeredConcurrency ? Math.min(limit, registeredConcurrency) : limit).fill(0)
   const owners = new Map<string, number>()
   const commercial = new Map<string, number[]>()
   const queued = active.filter((job) => job.status === 'queued')
@@ -95,7 +98,7 @@ export function simulateQueue(active: OptimizeQueueCapacityJob[], nowMs: number,
       }
     }
     const [job] = queued.splice(index, 1)
-    estimates.set(job.id, { queuePosition: estimates.size + 1, estimatedWaitMs: start })
+    estimates.set(job.id, { queuePosition: estimates.size + 1, estimatedWaitMs: registeredConcurrency === 0 ? null : start })
     occupy(job, start + duration(job))
     streak = nextPriorityStreak(streak, job.priority)
     time = start

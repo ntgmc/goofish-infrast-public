@@ -47,7 +47,11 @@ export default function Generation({ session, workflow: w, progress: progressCon
   const progress = w.progress?.mode === 'generate' ? w.progress : null
   const latest = w.latestWorkspaceResult
   const readyLabel = w.resultIsCurrent ? text.pages_tool_optimize_GenerateControlBar_001 : w.hasResult ? text.pages_tool_optimize_GenerateControlBar_002 : text.pages_tool_optimize_GenerateControlBar_003
-  const busyLabel = saving ? text.generation.saving : w.licenseSyncing ? text.pages_tool_optimize_GenerateControlBar_004 : progress?.queueStatus === 'queued' ? text.pages_tool_optimize_GenerateControlBar_005 : progress?.completedAt ? text.pages_tool_optimize_GenerateControlBar_006 : text.pages_tool_optimize_GenerateControlBar_007
+  const busyLabel = saving ? text.generation.saving
+    : w.licenseSyncing ? text.pages_tool_optimize_GenerateControlBar_004
+      : progress?.completedAt ? text.pages_tool_optimize_GenerateControlBar_006
+        : progress?.queueStatus === 'queued' ? text.pages_tool_optimize_GenerateControlBar_005
+          : progress?.queueStatus === 'running' ? text.pages_tool_optimize_GenerateControlBar_007 : copy.common.components_ScheduleProgress_059
   const canUseTrainingCoupon = !isProfileExpired(w.profile) && !w.userCanUseUpgradeFeatures && (w.itemBalances.training_diagnosis_coupon ?? 0) > 0
   const hasCoupons = (w.priorityCouponBalance?.available ?? 0) > 0 || canUseTrainingCoupon
   const configLabel = <>{SCHEDULE_MODE_LABELS[normalizeScheduleMode(w.activeConfig.schedule_mode)]} · {w.userCanEditConfig

@@ -216,6 +216,7 @@ interface OptimizeJobProgress {
   estimate_bucket: OptimizeEstimateBucket;
   estimate_source: OptimizeEstimateSource;
   estimate_sample_count: number;
+  service_unavailable?: boolean;
   estimated_remaining_ms: number | null;
   estimated_total_ms: number | null;
   estimate_phase: OptimizeRuntimeEstimatePhase;

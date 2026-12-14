@@ -436,7 +436,7 @@ export const commonCopy = {
   // src/components/ScheduleProgress.tsx
   components_ScheduleProgress_037: "连接恢复中",
   // src/components/ScheduleProgress.tsx
-  components_ScheduleProgress_038: "暂时无法获取进度，任务仍在后台执行。连接恢复后会自动更新，无需重新提交。",
+  components_ScheduleProgress_038: "暂时无法确认任务进度。连接恢复后会自动更新，无需重新提交。",
   // src/components/ScheduleProgress.tsx
   components_ScheduleProgress_039: "正在尝试第 ",
   // src/components/ScheduleProgress.tsx
@@ -485,6 +485,10 @@ export const commonCopy = {
   components_ScheduleProgress_061: "计算时间已超过预估，完成后会自动显示结果。",
   // src/components/ScheduleProgress.tsx
   components_ScheduleProgress_062: "后台计算已进入收尾阶段，结果完成后会自动展示。",
+  scheduleProgressUnavailable: "计算服务暂不可用",
+  scheduleProgressWaiting: "任务已排队，尚未开始计算。服务恢复后会按顺序处理，无需重新提交。可离开此页，稍后在「后台计算」查看进度或取消任务。",
+  scheduleProgressRetryWaiting: "任务已中断，服务恢复后会自动重试，无需重新提交。可离开此页，稍后在「后台计算」查看进度或取消任务。",
+  scheduleProgressUnknown: "暂无法估计",
   scheduleProgressQueueEstimate: "排队和计算还需",
   scheduleProgressEstimating: "正在估算剩余时间",
   // src/components/ScheduleProgress.tsx
@@ -498,7 +502,7 @@ export const commonCopy = {
   // src/components/ScheduleProgress.tsx
   components_ScheduleProgress_074: "等待提交",
   // src/components/ScheduleProgress.tsx
-  components_ScheduleProgress_075: "即将开始",
+  components_ScheduleProgress_075: "当前排在第 1 位",
   // src/components/ScheduleProgress.tsx
   components_ScheduleProgress_076: "前方还有 ",
   // src/components/ScheduleProgress.tsx
@@ -513,8 +517,6 @@ export const commonCopy = {
   components_ScheduleProgress_083: "即将完成",
   // src/components/ScheduleProgress.tsx
   components_ScheduleProgress_084: "约 ",
-  // src/components/ScheduleProgress.tsx
-  components_ScheduleProgress_085: "约 ",
   // src/components/ScheduleProgress.tsx
   components_ScheduleProgress_091: " 秒",
   // src/components/ScheduleProgress.tsx
@@ -736,6 +738,7 @@ export const commonCopy = {
   components_ScheduleProgress_106: "任务已取消",
   // src/components/ScheduleProgress.tsx
   components_ScheduleProgress_107: "任务已在开始计算前取消，不会继续执行。",
+  scheduleProgressCancelledAfterStart: "任务已停止，不会继续计算。",
   // src/components/ScheduleProgress.tsx
   components_ScheduleProgress_108: "已取消",
   // src/components/ScheduleProgress.tsx

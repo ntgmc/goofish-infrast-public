@@ -12,9 +12,9 @@ const running: ScheduleProgressState = {
 }
 
 describe('schedule progress model', () => {
-  it('keeps even an hour in queue below the first calculation milestone', () => {
+  it('keeps even an hour in queue at zero', () => {
     const progress: ScheduleProgressState = { mode: 'generate', startedAt: START, queueStatus: 'queued' }
-    expect(getScheduleProgressPercent(progress, START + 3_600_000)).toBeLessThan(8)
+    expect(getScheduleProgressPercent(progress, START + 3_600_000)).toBe(0)
   })
 
   it('advances beyond the expected duration without crossing the real stage boundary', () => {

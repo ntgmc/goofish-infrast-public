@@ -54,12 +54,14 @@ interface OptimizeJobListRecord {
   resultAvailable: boolean
   queuePosition: number | null
   queueWaitMs?: number | null
+  serviceUnavailable?: boolean
   historyResultId?: string | null
 }
 
 export interface OptimizeJobQueueEstimate {
   queuePosition: number | null
   estimatedWaitMs: number | null
+  serviceUnavailable?: boolean
 }
 
 export interface OptimizeJobRecord<TPayload = unknown, TResult = unknown> {
@@ -214,19 +216,34 @@ declare global {
   var __maaOptimizeJobStoreForTesting: OptimizeJobStore | undefined
 }
 
-let queueEstimateCache: { estimates: Map<string, OptimizeJobQueueEstimate>; expiresAt: number } | null = null
-let queueEstimateInFlight: Promise<Map<string, OptimizeJobQueueEstimate>> | null = null
+const LIVE_WORKERS_SQL = `from optimize_worker_registry
+  where draining = false and heartbeat_at + stale_after_ms * interval '1 millisecond' > transaction_timestamp()`
 
-async function getPostgresQueueEstimates(): Promise<Map<string, OptimizeJobQueueEstimate>> {
+type QueueEstimateLookup = (jobId: string) => OptimizeJobQueueEstimate
+let queueEstimateCache: { lookup: QueueEstimateLookup; expiresAt: number } | null = null
+let queueEstimateInFlight: Promise<QueueEstimateLookup> | null = null
+
+async function getPostgresQueueEstimates(): Promise<QueueEstimateLookup> {
   if (queueEstimateInFlight) return queueEstimateInFlight
-  if (queueEstimateCache && Date.now() < queueEstimateCache.expiresAt) return queueEstimateCache.estimates
+  if (queueEstimateCache && Date.now() < queueEstimateCache.expiresAt) return queueEstimateCache.lookup
   queueEstimateInFlight = (async () => {
     await ensureSchema()
-    const result = await query<OptimizeQueueCapacityJob>(OPTIMIZE_QUEUE_CAPACITY_SELECT)
-    const { estimates } = simulateQueue(result.rows, Date.now())
+    const result = await query<OptimizeQueueCapacityJob & { registered_concurrency: string }>(
+      `select active.*, (select coalesce(sum(concurrency), 0) ${LIVE_WORKERS_SQL}) as registered_concurrency
+         from (${OPTIMIZE_QUEUE_CAPACITY_SELECT}) active`,
+    )
+    const registeredConcurrency = Number(result.rows[0]?.registered_concurrency ?? 0)
+    const { estimates } = simulateQueue(result.rows, Date.now(), { registeredConcurrency })
+    // A newly submitted job can be absent from a cached snapshot even when capacity is known.
+    const unavailable = result.rows.length > 0 && registeredConcurrency === 0
+    const lookup: QueueEstimateLookup = (id) => {
+      const estimate = estimates.get(id)
+      if (unavailable) return { queuePosition: estimate?.queuePosition ?? null, estimatedWaitMs: null, serviceUnavailable: true }
+      return estimate ?? { queuePosition: null, estimatedWaitMs: null }
+    }
     // shortcut: display estimates may lag by one second; revisit shared caching if multiple API instances make this a hotspot.
-    queueEstimateCache = { estimates, expiresAt: Date.now() + 1_000 }
-    return estimates
+    queueEstimateCache = { lookup, expiresAt: Date.now() + 1_000 }
+    return lookup
   })()
   try {
     return await queueEstimateInFlight
@@ -254,9 +271,7 @@ export async function getOptimizeQueueLoad(): Promise<OptimizeQueueLoad> {
     select
       (select count(*) from optimize_jobs where status = 'queued')::text as queued,
       (select count(*) from optimize_jobs where status = 'running')::text as running,
-      (select count(*) from optimize_worker_registry
-        where draining = false
-          and heartbeat_at + stale_after_ms * interval '1 millisecond' > transaction_timestamp())::text
+      (select count(*) ${LIVE_WORKERS_SQL})::text
         as worker_instances
   `)
   const row = result.rows[0]
@@ -541,16 +556,18 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
           new Date(Date.now() - OPTIMIZE_JOB_HISTORY_RETENTION_MS).toISOString(),
         ],
       )
-      const queueEstimates = result.rows.some((row) => row.status === 'queued')
-        ? await getPostgresQueueEstimates()
-        : new Map<string, OptimizeJobQueueEstimate>()
-      return result.rows.map((row) => ({
-        job: fromSummaryRow(row),
-        resultAvailable: row.result_available,
-        queuePosition: row.status === 'queued' ? queueEstimates.get(row.id)?.queuePosition ?? null : null,
-        queueWaitMs: row.status === 'queued' ? queueEstimates.get(row.id)?.estimatedWaitMs ?? null : null,
-        historyResultId: row.history_result_id,
-      }))
+      const lookup = result.rows.some((row) => row.status === 'queued') ? await getPostgresQueueEstimates() : null
+      return result.rows.map((row) => {
+        const queue = row.status === 'queued' ? lookup?.(row.id) : null
+        return {
+          job: fromSummaryRow(row),
+          resultAvailable: row.result_available,
+          queuePosition: queue?.queuePosition ?? null,
+          queueWaitMs: queue?.estimatedWaitMs ?? null,
+          serviceUnavailable: queue?.serviceUnavailable,
+          historyResultId: row.history_result_id,
+        }
+      })
     },
     findActiveByOwnerKey: async (ownerKey) => {
       await ensureSchema()
@@ -562,9 +579,8 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
       ].join(' '), [ownerKey, ['queued', 'running']])
       return result.rows[0] ? fromRow(result.rows[0]) : null
     },
-    getQueuePosition: async (id) => (await getPostgresQueueEstimates()).get(id)?.queuePosition ?? null,
-    getQueueEstimate: async (id) => (await getPostgresQueueEstimates()).get(id)
-      ?? { queuePosition: null, estimatedWaitMs: null },
+    getQueuePosition: async (id) => (await getPostgresQueueEstimates())(id).queuePosition,
+    getQueueEstimate: async (id) => (await getPostgresQueueEstimates())(id),
     claimNextJob: async (workerId, lockToken, lockExpiresAt, maxFailures, maxGlobalRunning = Number.MAX_SAFE_INTEGER, claimPriority = 0) => {
       await ensureSchema()
       const now = new Date().toISOString()
@@ -663,9 +679,7 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
         const capacity = (await client.query<{ running: string; registered_concurrency: string }>(
           `select
              (select count(*) from optimize_jobs where status = 'running')::text as running,
-             (select coalesce(sum(concurrency), 0) from optimize_worker_registry
-               where draining = false
-                 and heartbeat_at + stale_after_ms * interval '1 millisecond' > transaction_timestamp())::text
+             (select coalesce(sum(concurrency), 0) ${LIVE_WORKERS_SQL})::text
                as registered_concurrency`,
         )).rows[0]
         const running = Number(capacity?.running ?? 0)
@@ -1954,7 +1968,7 @@ function assertOptimizeQueueWaitCapacity(
   const maximumAgeMs = queueMaxAgeMs()
   const admissionHeadroomMs = Math.min(60_000, Math.floor(maximumAgeMs / 20))
   const maximumWaitMs = maximumAgeMs - admissionHeadroomMs
-  const { waitMs: estimatedWaitMs } = simulateQueue(activeJobs, Date.now(), ownerKey)
+  const { waitMs: estimatedWaitMs } = simulateQueue(activeJobs, Date.now(), { newOwner: ownerKey })
   if (estimatedWaitMs >= maximumWaitMs) {
     throw new OptimizeJobAdmissionError(
       'queue_wait_capacity_exceeded',
@@ -2078,9 +2092,7 @@ export async function getAdminOptimizationQueueSnapshot(
               )::text as billable_worker_instances,
               max(heartbeat_interval_ms)::text as heartbeat_interval_ms,
               max(stale_after_ms)::text as stale_after_ms
-         from optimize_worker_registry
-        where draining = false
-          and heartbeat_at + stale_after_ms * interval '1 millisecond' > transaction_timestamp()`,
+         ${LIVE_WORKERS_SQL}`,
     )).rows[0]
     const active = await client.query<AdminOptimizationQueueRow & OptimizeQueueCapacityJob>(
       `${adminOptimizationQueueSelect(true)}
@@ -2097,13 +2109,13 @@ export async function getAdminOptimizationQueueSnapshot(
     )
 
     const snapshotAt = normalizeTimestamp(snapshotResult.rows[0]?.snapshot_at ?? null) ?? new Date().toISOString()
-    const { estimates } = simulateQueue(active.rows, Date.parse(snapshotAt))
+    const registeredConcurrency = Number(workerCapacity?.worker_concurrency ?? 0)
+    const { estimates } = simulateQueue(active.rows, Date.parse(snapshotAt), { registeredConcurrency })
     const queuedRows = new Map(active.rows.filter((row) => row.status === 'queued').map((row) => [row.id, row]))
     const queuedJobs = Array.from(estimates, ([id, estimate]) => toAdminOptimizationQueueJob(queuedRows.get(id)!, estimate.queuePosition))
     const runningJobs = active.rows.filter((row) => row.status === 'running').map((row) => toAdminOptimizationQueueJob(row, null))
     const recentJobs = recent.rows.map((row) => toAdminOptimizationQueueJob(row, null))
     const readyQueue = summarizeReadyOptimizationQueue(queuedJobs, snapshotAt)
-    const registeredConcurrency = Number(workerCapacity?.worker_concurrency ?? 0)
     const workerInstances = Number(workerCapacity?.worker_instances ?? 0)
     const billableWorkerInstances = Number(workerCapacity?.billable_worker_instances ?? workerInstances)
     const useFallback = workerInstances === 0 && configuredFallbackConcurrency !== undefined

@@ -9,11 +9,10 @@ import { requireUserSession } from "../../handlers/user-auth";
 import { authenticateAdminRequest } from '../../handlers/admin-auth';
 import { getOptimizeJobStore, OptimizeJobAdmissionError, type OptimizeJobPriority, type OptimizeJobQueueEstimate, type OptimizeJobPollRecord, type OptimizeJobRecord, type OptimizeJobSummaryRecord, type OptimizeJobStore } from "../../storage/optimize-job-store";
 import { requestOptimizeJobCancellation, requestOptimizeJobProcessing } from "../../optimize-job-signals";
-import type { OptimizeDurationEstimate, OptimizeRuntimeEstimate } from './shared';
 import { getOptimizeJobEstimate, getOptimizeRuntimeEstimate } from './job-estimates';
 import { jsonResponse } from './http-core';
 import { prepareOptimizeJob } from './prepare-job';
-import { getServiceLifecycleState } from '../../lifecycle';
+import { getServiceLifecycleState, isServiceReady } from '../../lifecycle';
 import { getSecretKeyring } from '../../handlers/license-utils';
 import { recordRequestBehaviorEvent } from '../../behavior-risk/service';
 import { getRequestClientIp } from '../../security/client-ip';
@@ -198,7 +197,7 @@ export async function getOptimizationJob(req: Request, rawJobId: string): Promis
 
   const queueEstimate = await getOptimizeJobQueueEstimate(store, job);
   return jsonResponse(await projectOptimizeJobSnapshot(
-    formatOptimizeJobStatus(job, queueEstimate.queuePosition, queueEstimate.estimatedWaitMs),
+    formatOptimizeJobStatus(job, queueEstimate),
     access.subject,
   ));
 }
@@ -221,13 +220,11 @@ export async function listOptimizationJobs(req: Request): Promise<Response> {
   const featureAccess = await currentFeatureAccess(auth.user.id)
   const visiblePage = featureAccess ? page.filter(({ job }) => featureAccess[optimizationFeature(job)]) : page
   const response: OptimizationJobListResponse = {
-    jobs: visiblePage.map(({ job, queuePosition, queueWaitMs, resultAvailable, historyResultId }) => {
-      const estimate = getOptimizeJobEstimate(job)
-      const runtimeEstimate = getOptimizeRuntimeEstimate(job, queuePosition, estimate, new Date(), queueWaitMs ?? null)
-      return toOptimizationJobListItem(
-        formatOptimizationJobSummary(job, queuePosition, estimate, runtimeEstimate), resultAvailable, historyResultId,
-      )
-    }),
+    jobs: visiblePage.map(({ job, queuePosition, queueWaitMs, serviceUnavailable, resultAvailable, historyResultId }) =>
+      toOptimizationJobListItem(
+        formatOptimizationJobSummary(job, { queuePosition, estimatedWaitMs: queueWaitMs ?? null, serviceUnavailable }),
+        resultAvailable, historyResultId,
+      )),
     nextCursor: jobs.length > limit && page.at(-1)
       ? encodeOptimizationJobCursor(page.at(-1)!.job)
       : null,
@@ -266,7 +263,7 @@ export async function cancelOptimizationJob(req: Request, rawJobId: string): Pro
   requestOptimizeJobCancellation(jobId)
   return jsonResponse(
     { job: await projectOptimizeJobSnapshot(
-      formatOptimizeJobStatus(cancelled, (await getOptimizeJobQueueEstimate(store, cancelled)).queuePosition), access.subject,
+      formatOptimizeJobStatus(cancelled, await getOptimizeJobQueueEstimate(store, cancelled)), access.subject,
     ) },
     cancelled.status === 'cancelled' ? 200 : 202,
   )
@@ -306,12 +303,7 @@ export async function buildOptimizeJobAccepted(
   subject: CapabilitySubject = getJobCapabilitySubject(job),
 ): Promise<OptimizationJobSnapshot> {
   const queueEstimate = await getOptimizeJobQueueEstimate(getOptimizeJobStore(), job);
-  const estimate = getOptimizeJobEstimate(job);
-  const runtimeEstimate = getOptimizeRuntimeEstimate(job, queueEstimate.queuePosition, estimate, new Date(), queueEstimate.estimatedWaitMs);
-  return projectOptimizeJobSnapshot(
-    formatOptimizationJobSnapshot(job, queueEstimate.queuePosition, estimate, runtimeEstimate),
-    subject,
-  );
+  return projectOptimizeJobSnapshot(formatOptimizeJobStatus(job, queueEstimate), subject);
 }
 
 function getJobCapabilitySubject(job: OptimizeJobPollRecord): CapabilitySubject {
@@ -341,24 +333,9 @@ async function getOptimizeJobQueueEstimate(store: OptimizeJobStore, job: Optimiz
 
 function formatOptimizeJobStatus(
   job: OptimizeJobPollRecord,
-  queuePosition: number | null,
-  queueWaitMs: number | null | undefined = null,
+  queue: OptimizeJobQueueEstimate,
 ): OptimizationJobSnapshot {
-  const estimate = getOptimizeJobEstimate(job);
-  const normalizedQueueWaitMs = typeof queueWaitMs === 'number' && Number.isFinite(queueWaitMs)
-    ? queueWaitMs
-    : null;
-  const runtimeEstimate = getOptimizeRuntimeEstimate(job, queuePosition, estimate, new Date(), normalizedQueueWaitMs);
-  return formatOptimizationJobSnapshot(job, queuePosition, estimate, runtimeEstimate);
-}
-
-function formatOptimizationJobSnapshot(
-  job: OptimizeJobPollRecord,
-  queuePosition: number | null,
-  estimate: OptimizeDurationEstimate,
-  runtimeEstimate: OptimizeRuntimeEstimate,
-): OptimizationJobSnapshot {
-  const summary = formatOptimizationJobSummary(job, queuePosition, estimate, runtimeEstimate)
+  const summary = formatOptimizationJobSummary(job, queue)
   return summary.status === 'succeeded' ? {
     ...summary,
     result: job.result_json as OptimizeResult,
@@ -368,11 +345,13 @@ function formatOptimizationJobSnapshot(
 
 function formatOptimizationJobSummary(
   job: OptimizeJobSummaryRecord,
-  queuePosition: number | null,
-  estimate: OptimizeDurationEstimate,
-  runtimeEstimate: OptimizeRuntimeEstimate,
+  queue: OptimizeJobQueueEstimate,
 ) {
   const status = job.status;
+  const { queuePosition } = queue;
+  const serviceUnavailable = status === 'queued' && (queue.serviceUnavailable || !isServiceReady());
+  const estimate = getOptimizeJobEstimate(job);
+  const runtimeEstimate = getOptimizeRuntimeEstimate(job, estimate, serviceUnavailable ? null : queue.estimatedWaitMs);
   const upgradeSuggestions = getUpgradeSuggestionIntent(job);
   const base = {
     id: job.id,
@@ -395,6 +374,7 @@ function formatOptimizationJobSummary(
       bucket: estimate.estimate_bucket,
       source: estimate.estimate_source,
       sampleCount: estimate.estimate_sample_count,
+      ...(serviceUnavailable && { serviceUnavailable: true }),
       remainingMs: runtimeEstimate.estimated_remaining_ms,
       totalMs: runtimeEstimate.estimated_total_ms,
       phase: runtimeEstimate.estimate_phase,
