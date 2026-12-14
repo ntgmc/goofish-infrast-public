@@ -1730,6 +1730,12 @@ describe('PostgreSQL optimization job admission', () => {
     await query("update optimization_result_history set result_json = result_json - 'operator_digest' where id = $1", [admitted.job.id])
     const legacy = await getProfileOptimizationResult(profileId, admitted.job.id)
     expect(legacy?.operator_digest).toBe(saved?.operator_digest)
+    const matching = (permission: string, includeSuggestions: boolean) => getProfileOptimizationResult(
+      profileId, admitted.job.id, { permission, includeSuggestions },
+    )
+    expect((await matching('growth', false))?.operator_digest).toBe(saved?.operator_digest)
+    expect((await matching('advanced', false))?.operator_digest).toBeUndefined()
+    expect((await matching('growth', true))?.operator_digest).toBeUndefined()
     expect(legacy).not.toHaveProperty('original_operators')
     expect((await query<{ effect_type: string; status: string | null }>(
       `select effect_type, metadata_json->>'status' as status

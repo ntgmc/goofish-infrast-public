@@ -294,11 +294,12 @@ describe('result history reads', () => {
     })
   })
 
-  it.each(['same', 'missing', 'rules', 'backend'] as const)('only supplies matching evidence for a verified build (%s)', async mode => {
+  it.each(['same', 'missing', 'rules', 'backend', 'revision'] as const)('only supplies matching evidence for a verified build (%s)', async mode => {
     const stored = storedHistoryItem()
     const build_meta = mode === 'missing' ? undefined : { ...APP_BUILD_META,
       ...(mode === 'rules' && { data_version: 'data.000000000000' }),
-      ...(mode === 'backend' && { backend_version: '1.0.0' }) }
+      ...(mode === 'backend' && { backend_version: '1.0.0' }),
+      ...(mode === 'revision' && { git_sha: 'a'.repeat(40) }) }
     mocks.getProfileOptimizationResult.mockResolvedValue({ ...stored, operator_digest: 'abc', result: { ...stored.result, build_meta } })
     const response = await userResultsHandler(new Request('http://localhost/api/user/results/result-1?profile_id=profile-1'))
     expect(response.status).toBe(200)
@@ -319,7 +320,7 @@ describe('result history reads', () => {
     expect(body.item.result.raw_results).toEqual([])
     expect(body.item.result.searched_state_count).toBe(123456)
     expect(body.item.result).not.toHaveProperty('daily_production')
-    expect(mocks.getProfileOptimizationResult).toHaveBeenCalledWith('profile-1', 'result-1')
+    expect(mocks.getProfileOptimizationResult).toHaveBeenCalledWith('profile-1', 'result-1', { permission: 'growth', includeSuggestions: true })
   })
 
   it.each([1727, 0])('recalculates live training costs and payback from %s missing sanity without changing history', async (missing) => {
