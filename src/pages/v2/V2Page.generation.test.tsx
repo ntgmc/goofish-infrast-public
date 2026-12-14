@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import { StrictMode } from 'react'
+import { webcrypto } from 'node:crypto'
+import { scheduleOperatorDigest } from '../../lib/crypto'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '../../test/query-render'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
@@ -345,11 +347,12 @@ it.each(['succeeded', 'failed'] as const)('updates the configuration reminder th
     ...queued, status, executionPhase: 'terminal', canCancel: false,
     error: { code: 'fixture_failure', message: '排班失败，请重试。', recoveryAction: 'retry', retryable: true, attemptCount: 1, supportReference: 'fixture' },
   }))
-  await waitFor(() => expect(screen.getByRole('button', { name: copy.v2.regenerate })).toBeEnabled())
   if (status === 'failed') {
+    await waitFor(() => expect(screen.getByRole('button', { name: copy.v2.regenerate })).toBeEnabled())
     expect(screen.getAllByRole('alert').some((alert) => alert.textContent?.includes('排班失败，请重试。'))).toBe(true)
     expect(screen.getByText(copy.v2.configChanged)).toBeVisible()
   } else {
+    await waitFor(() => expect(screen.queryByRole('button', { name: copy.v2.regenerate })).toBeNull())
     expect(within(screen.getByRole('region', { name: copy.v2.lmd })).getByText('12,345')).toBeVisible()
     expect(screen.queryByText(copy.v2.configChanged)).not.toBeInTheDocument()
     view.unmount()
@@ -393,6 +396,26 @@ it('recovers a job authorization failure in place and offers an explicit retry a
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   expect(screen.getByRole('button', { name: copy.v2.generationPage.retry })).toBeEnabled()
   expect(vi.mocked(apiJson).mock.calls.filter(([url, options]) => url === '/api/optimization/jobs' && options?.method === 'POST')).toHaveLength(1)
+})
+
+it.each(['2.5', '3-alpha', '3'] as const)('opens verified history without submitting another job in %s', async (version) => {
+  vi.stubGlobal('crypto', webcrypto)
+  const operator_digest = await scheduleOperatorDigest(SAMPLE_OPERATORS)
+  vi.mocked(apiJson).mockImplementation(async (url) => {
+    if (url === '/api/auth/me') return auth
+    if (url.startsWith('/api/user/results/previous-result?')) return { item: { ...previous, config: SAMPLE_CONFIG, result: SAMPLE_RESULT, operator_digest } }
+    if (url.startsWith('/api/optimization/jobs?')) return { jobs: [], nextCursor: null }
+    if (url === '/api/user/inventory') return { stacks: [], capacities: [], recent_events: [] }
+    if (url.startsWith('/api/user/status?')) return {}
+    throw new Error(`Unexpected API request: ${url}`)
+  })
+  render(<MemoryRouter initialEntries={['/v2?section=generation']}><MotionPreferenceProvider><V2Page /></MotionPreferenceProvider></MemoryRouter>, version === '2.5' ? {} : { wrapper: v3Wrapper(version) })
+  const view = await screen.findByRole('button', { name: copy.v2.generationPage.viewCurrent })
+  expect(screen.queryByRole('button', { name: copy.v2.regenerate })).toBeNull()
+  view.focus()
+  await userEvent.keyboard('{Enter}')
+  await waitFor(() => expect(screen.getByRole('region', { name: copy.v2.lmd })).toBeVisible())
+  expect(vi.mocked(apiJson).mock.calls.some(([url]) => url === '/api/optimization/jobs')).toBe(false)
 })
 
 it.each(['submitted', 'restored'])('automatically displays a %s job result and keeps generation and overview freshness in sync', async (mode) => {
@@ -456,7 +479,7 @@ it.each(['submitted', 'restored'])('automatically displays a %s job result and k
   fireEvent.click(comparison.getByRole('button', { name: copy.v2.close }))
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   expect(screen.getByRole('button', { name: copy.v2.comparePrevious })).toHaveFocus()
-  await waitFor(() => expect(screen.getByRole('button', { name: copy.v2.regenerate })).not.toBeDisabled())
+  expect(screen.queryByRole('button', { name: copy.v2.regenerate })).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: copy.v2.sidebar.editConfig }))
   const unlockedDialog = await screen.findByRole('dialog')
   expect(within(unlockedDialog).getByRole('group', { name: copy.common.components_ConfigEditor_021 })).toBeEnabled()

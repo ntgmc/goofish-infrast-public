@@ -28,6 +28,7 @@ import { normalizePersistedOptimizationJobPayload, type OptimizationJobPayload, 
 import { parseOptimizationJobResult } from '../optimization/jobs/runtime-contracts'
 import { confirmMeteredQuoteInTransaction, MeteredBillingQuoteError } from './metered-billing-store'
 import { insertProfileOptimizationResultInTransaction } from './optimization-result-store'
+import { scheduleOperatorDigest } from '../../src/lib/crypto'
 import { CdkScenarioQuotaExceededError, releaseCdkScenarioQuotaInTransaction, releaseCdkScheduleQuotaInTransaction, reserveCdkScenarioQuotaInTransaction, settleCdkScenarioQuotaInTransaction } from './cdk-store'
 import { enqueueQqBotScheduleNotificationInTransaction } from './qqbot-store'
 import { productPolicies } from '../../src/lib/product-catalog'
@@ -2560,6 +2561,7 @@ async function persistScheduleCompletionInTransaction(
       config: payload.effectiveConfig,
       result: persistedResult,
       operator_count: payload.operators.filter((operator) => operator.own !== false).length,
+      ...(!payload.request.manual_schedule && { operator_digest: await scheduleOperatorDigest(payload.operators) }),
       source: payload.request.manual_schedule ? 'manual' : payload.request.history_source ?? 'generated',
     }
     await insertProfileOptimizationResultInTransaction(

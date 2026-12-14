@@ -2,7 +2,7 @@ import { useState, useCallback, useEffect, useMemo, useRef, type FormEvent } fro
 import type { Announcement, AuthSuccessResponse, LicenseConfig, LicenseFile, OptimizeJobStatusResponse, OptimizeResult, UpgradeSuggestion, UserGameAccount, UserWorkspace, WorkspaceResultHistoryItem } from '../../../lib/types'
 import type { SystemItemCode } from '../../../lib/inventory-contracts'
 import { getPermissionMode, mergeOperators } from '../../../lib/license'
-import { canonicalJson } from '../../../lib/crypto'
+import { canonicalJson, scheduleOperatorDigest } from '../../../lib/crypto'
 import { apiJson } from '../../../lib/api-client'
 import { normalizeConfig, validateConfig, validateScheduleConfig, normalizeScheduleMode, normalizeDormitoryRule, resolveConfigLayout, allowsInventoryProductRebalance } from '../../../lib/config'
 import type { ScheduleProgressState } from '../../../components/ScheduleProgress'
@@ -290,7 +290,19 @@ export function useOptimizeWorkflow(props: Props) {
 
   const hasResult = Boolean(finalResult || currentResult || historyItem)
 
-  const resultIsCurrent = hasResult && lastGeneratedSignature === optimizeSignature
+  const historyDigest = historyItem?.source === 'generated' && historyItem.config && !resultConfigChanged
+    ? historyItem.operator_digest : undefined
+  const [verifiedHistory, setVerifiedHistory] = useState<{ signature: string; digest: string } | null>(null)
+  useEffect(() => {
+    if (!historyDigest) return
+    let active = true
+    void scheduleOperatorDigest(mergedOperators).then((digest) => {
+      if (active && digest === historyDigest) setVerifiedHistory({ signature: optimizeSignature, digest })
+    }).catch(() => { /* Without Web Crypto the history remains available for manual selection. */ })
+    return () => { active = false }
+  }, [historyDigest, mergedOperators, optimizeSignature])
+  const resultIsCurrent = hasResult && (lastGeneratedSignature === optimizeSignature
+    || (verifiedHistory?.signature === optimizeSignature && verifiedHistory.digest === historyDigest))
 
   const updateConfig = useCallback((mutate: (config: LicenseConfig) => void) => {
       if (!userCanApplyConfigOverride || isConfigReadOnly()) return

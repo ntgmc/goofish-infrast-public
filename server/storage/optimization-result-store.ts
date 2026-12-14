@@ -1,5 +1,6 @@
 import type { QueryClient } from './postgres'
 import { Buffer } from 'node:buffer'
+import { scheduleOperatorDigest } from '../../src/lib/crypto'
 import type {
   WorkspaceResultHistoryExportItem,
   WorkspaceResultHistoryItem,
@@ -113,14 +114,22 @@ async function getProfileOptimizationResultWithClient(
   profileId: string,
   resultId: string,
 ): Promise<WorkspaceResultHistoryExportItem | null> {
-  const result = await client.query<OptimizationResultRow>(
+  const result = await client.query<OptimizationResultRow & { original_operators: unknown }>(
     `select profile_id, id, job_id, name, created_at, config_json, result_json,
-            operator_count, source, archived_at, position
-       from optimization_result_history
+            operator_count, source, archived_at, position,
+            case when source = 'generated' and not (result_json ? 'operator_digest') then
+              (select j.payload_json->'operators' from optimize_jobs j
+                where j.id = h.job_id and j.profile_id = h.profile_id and j.status = 'succeeded')
+            end as original_operators
+       from optimization_result_history h
       where profile_id = $1 and id = $2`,
     [profileId, resultId],
   )
-  return result.rows[0] ? toHistoryItem(result.rows[0]) : null
+  const row = result.rows[0]
+  if (!row) return null
+  const item = toHistoryItem(row)
+  if (Array.isArray(row.original_operators)) item.operator_digest = await scheduleOperatorDigest(row.original_operators)
+  return item
 }
 
 export async function getLatestProfileOptimizationResult(
@@ -382,7 +391,7 @@ async function insertResultRow(
       item.name,
       item.created_at,
       item.config === null ? null : JSON.stringify(item.config),
-      JSON.stringify(item.result),
+      JSON.stringify(item.operator_digest ? { ...item.result, operator_digest: item.operator_digest } : item.result),
       Math.max(0, Math.floor(item.operator_count)),
       item.source,
       archivedAt,
@@ -419,15 +428,15 @@ function toSummary(row: OptimizationResultSummaryRow, scope: ResultScope): Works
 }
 
 function toHistoryItem(row: OptimizationResultRow): WorkspaceResultHistoryExportItem {
+  const { operator_digest, ...result } = row.result_json as WorkspaceResultHistoryItem['result'] & { operator_digest?: string }
   return {
+    ...(operator_digest && { operator_digest }),
     id: row.id,
     ...(row.job_id ? { job_id: row.job_id } : {}),
     name: row.name,
     created_at: row.created_at,
     config: isRecord(row.config_json) ? row.config_json as WorkspaceResultHistoryItem['config'] : null,
-    result: row.source === 'manual'
-      ? { ...row.result_json as WorkspaceResultHistoryItem['result'], schedule_source: 'manual' }
-      : row.result_json as WorkspaceResultHistoryItem['result'],
+    result: row.source === 'manual' ? { ...result, schedule_source: 'manual' } : result,
     operator_count: Number(row.operator_count),
     source: normalizeSource(row.source),
     archived_at: normalizeTimestamp(row.archived_at),

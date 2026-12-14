@@ -33,6 +33,7 @@ import { buildOptimizeJobAccepted, getOptimizationJob, submitOptimizationJob } f
 import userResultsHandler from '../handlers/user-results'
 import {
   getLatestProfileOptimizationResult,
+  getProfileOptimizationResult,
   insertProfileOptimizationResultInTransaction,
   listProfileOptimizationResults,
 } from './optimization-result-store'
@@ -1710,10 +1711,13 @@ describe('PostgreSQL optimization job admission', () => {
       id: admitted.job.id,
       job_id: admitted.job.id,
     })
-    await expect(getLatestProfileOptimizationResult(profileId)).resolves.toMatchObject({
-      id: admitted.job.id,
-      result: { title: 'new-result' },
-    })
+    const saved = await getLatestProfileOptimizationResult(profileId)
+    expect(saved).toMatchObject({ id: admitted.job.id, operator_digest: expect.stringMatching(/^[a-f0-9]{64}$/), result: { title: 'new-result' } })
+    expect(saved?.result).not.toHaveProperty('operator_digest')
+    await query("update optimization_result_history set result_json = result_json - 'operator_digest' where id = $1", [admitted.job.id])
+    const legacy = await getProfileOptimizationResult(profileId, admitted.job.id)
+    expect(legacy?.operator_digest).toBe(saved?.operator_digest)
+    expect(legacy).not.toHaveProperty('original_operators')
     expect((await query<{ effect_type: string; status: string | null }>(
       `select effect_type, metadata_json->>'status' as status
        from optimization_job_effects where job_id = $1 order by effect_type`,
