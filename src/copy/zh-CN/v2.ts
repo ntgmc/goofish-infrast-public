@@ -208,6 +208,8 @@ export const v2Copy = {
   },
   generationPage: {
     viewCurrent: '查看当前排班',
+    serviceUnavailable: (time: string) => `计算服务暂不可用。提交后若已受理，任务会排队等待服务恢复，无需重复提交。状态更新于 ${time}（北京时间）。`,
+    statusUnknown: '暂时无法确认计算服务状态。提交后请查看任务是否已受理。',
     options: '生成选项',
     optionsSelected: '已选道具',
     couponsEmpty: '暂无可用券',

@@ -98,6 +98,7 @@ afterEach(() => {
 it.each([false, true])('continues from login and Skland import through saved configuration to the first generation (mobile: %s)', async (mobile) => {
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: mobile && ['(max-width: 40rem)', '(max-width: 60rem)'].includes(query), addEventListener: vi.fn(), removeEventListener: vi.fn() }))
   const user = userEvent.setup()
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ generated_at: new Date().toISOString(), status: 'unavailable', components: [] }, { status: 503 })))
   const firstWorkspace = { ...workspace, latest_result: null, result_history: [] }
   const firstProfile: UserGameAccount = { ...profile, kind: 'free_preview', permission: 'growth', skland_binding: { uid: '12345678', nickname: '首次博士', channel_name: '官服',
     bound_at: profile.created_at, last_imported_at: profile.created_at, credential_status: 'available', credential_invalid_at: null, credential_invalid_reason: null } }
@@ -164,11 +165,13 @@ it.each([false, true])('continues from login and Skland import through saved con
   expect(screen.getByRole('complementary', { name: copy.v2.firstSchedule.title }).querySelector('[aria-current="step"]')).toHaveTextContent(copy.v2.firstSchedule.generate)
   expect(screen.getByRole('progressbar', { name: copy.v2.firstSchedule.title })).toHaveAttribute('value', '3')
   expect(await screen.findByText(copy.optimize.maa_export.free)).toBeVisible()
+  expect(await screen.findByText(/任务会排队等待服务恢复/)).toBeVisible()
   await user.click(await screen.findByRole('button', { name: copy.v2.execute }))
   await waitFor(() => expect(apiJson).toHaveBeenCalledWith('/api/optimization/jobs', expect.objectContaining({ method: 'POST' })))
   expect(await screen.findByRole('button', { name: copy.optimize.pages_tool_optimize_GenerateControlBar_005 })).toBeDisabled()
   expect(screen.queryByText(copy.optimize.pages_tool_optimize_GenerateControlBar_003)).not.toBeInTheDocument()
   expect(screen.queryByText(copy.v2.firstSchedule.generateHelp)).not.toBeInTheDocument()
+  expect(screen.queryByText(/任务会排队等待服务恢复/)).not.toBeInTheDocument()
   expect(vi.mocked(apiJson).mock.calls.filter(([url, options]) => url === '/api/optimization/jobs' && options?.method === 'POST')).toHaveLength(1)
 }, 15_000)
 

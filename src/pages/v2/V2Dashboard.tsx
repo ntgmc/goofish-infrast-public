@@ -25,6 +25,7 @@ import { V2PageTransition } from './V2Transition'
 import { useSiteFeatures } from '../../lib/site-feature-context'
 import ThemeSwitcher from '../../components/ThemeSwitcher'
 import ProfileExpiryBanner from './ProfileExpiryBanner'
+import GenerationAvailability from './GenerationAvailability'
 import { reportPageVisit } from '../../lib/usage-tracking'
 
 const text = copy.v2
@@ -277,6 +278,8 @@ export default function V2Dashboard(props: DashboardProps) {
               </div>
               {sample && startDisabledReason && <p id="v2-start-unavailable" role="status">{startDisabledReason}</p>}
             </div>
+            {displayedSection === 'overview' && !sample && !busy && !loadingResult && !startDisabledReason
+              && (!workflow?.view.resultIsCurrent || workflow.state.historyItem) && <GenerationAvailability />}
             <Suspense fallback={<V2SectionLoading label={text.loading} />}>
               <V2Overview {...props} section={section} displayedSection={displayedSection} openPanel={openPanel} navigateSection={navigateSection}
                 openProfile={openProfile} owned={owned} setManualDirty={setManualDirty} returnTo={returnTo} />

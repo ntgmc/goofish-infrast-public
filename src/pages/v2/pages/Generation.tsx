@@ -10,6 +10,7 @@ import { getMaaExportNotice } from '../../tool/optimize/maa-export-notice'
 import type { V2Workflow } from '../WorkspaceSections'
 import type { V2Section } from '../navigation'
 import GenerationProgressDemo from '../GenerationProgressDemo'
+import GenerationAvailability from '../GenerationAvailability'
 import FeedbackButton from '../../../components/FeedbackDialog'
 import { Facts, Notice, SectionTitle } from '../components/WorkspaceUI'
 import PageHelp from './PageHelp'
@@ -86,7 +87,8 @@ export default function Generation({ session, workflow: w, progress: progressCon
         </details>
         <Notice error>{w.queries.billingQuoteError}{w.queries.billingQuoteError && <button className="v2-text-button" onClick={() => void w.commands.refreshBillingQuote()}>{copy.metered.quote.retry}</button>}</Notice>
         {w.queries.billingQuote?.sufficient === false && <button className="v2-text-button" onClick={() => onNavigate('balance')}>{copy.metered.quote.go_to_balance}</button>}
-        <Notice>{disabledReason}</Notice></>}
+        <Notice>{disabledReason}</Notice>
+        {!busy && !disabledReason && <GenerationAvailability />}</>}
         {current && <p className="v2-muted">{text.pages_tool_optimize_GenerateControlBar_031}</p>}
         <div ref={action} className="v2-generation-action">
         {current ? <button className="v2-button v2-button-primary v2-generate-submit" onClick={() => onNavigate('overview')}>{copy.v2.generationPage.viewCurrent}<ArrowRight size={18} aria-hidden="true" /></button> : <>
