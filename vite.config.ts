@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { APP_BUILD_META } from "./src/lib/.generated/build-meta.ts";
 
 export default defineConfig({
-  plugins: [react({ compiler: process.env.REACT_COMPILER === "1" ? { compilationMode: "annotation", logDiagnostics: true } : false }), tailwindcss(), localDevCacheResetPlugin()],
+  plugins: [react({ compiler: process.env.REACT_COMPILER === "1" ? { compilationMode: "annotation", logDiagnostics: true } : false }), tailwindcss(), workspacePreloadPlugin(), localDevCacheResetPlugin()],
   build: {
     rolldownOptions: {
       output: {
@@ -31,6 +31,35 @@ export default defineConfig({
     },
   },
 });
+
+function workspacePreloadPlugin(): Plugin {
+  return {
+    name: "workspace-preload",
+    apply: "build",
+    transformIndexHtml(_, { bundle }) {
+      if (!bundle) return;
+      const assets = new Set<string>();
+      // Only follow static imports shared by the guest and signed-in workspaces.
+      const collect = (file: string) => {
+        const chunk = bundle[file];
+        if (chunk?.type !== "chunk" || chunk.isEntry || assets.has(file)) return;
+        assets.add(file);
+        chunk.viteMetadata?.importedCss.forEach((css) => assets.add(css));
+        chunk.imports.forEach(collect);
+      };
+      for (const name of ["V2Page", "V2Dashboard"]) {
+        const root = Object.values(bundle).find((chunk) => chunk.type === "chunk" && chunk.name === name);
+        if (root) collect(root.fileName);
+      }
+      if (!assets.size) return;
+      return [{
+        tag: "script",
+        injectTo: "head",
+        attrs: { async: true, src: "/workspace-preload.js", "data-assets": [...assets].join(" ") },
+      }];
+    },
+  };
+}
 
 function localDevCacheResetPlugin(): Plugin {
   return {
