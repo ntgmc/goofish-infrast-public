@@ -1681,7 +1681,16 @@ html:has(.v2-page-transition[data-page-entering="native"]) {
 
 .v2-footer nav {
   display: flex;
-  gap: 19px;
+  flex-wrap: wrap;
+  gap: var(--space-xs) 19px;
+}
+
+.v2-footer a {
+  display: inline-flex;
+  min-height: 44px;
+  min-width: 44px;
+  align-items: center;
+  justify-content: center;
 }
 
 .v2-footer a:hover {
@@ -2406,10 +2415,9 @@ html:has(.v2-page-transition[data-page-entering="native"]) {
   .v2-main > .tool-announcement summary { gap: var(--space-2xs); padding-inline: var(--space-xs); }
   .v2-main > .tool-announcement summary > span:last-child > span,
   .v2-main > .tool-announcement details:not([open]) summary > span:first-of-type > span:last-child { display: none; }
-  .v2-topbar { min-height: 60px; flex-wrap: nowrap; gap: var(--space-3xs); padding: var(--space-2xs) var(--space-xs); }
-  .v2-topbar-context { flex: 1 1 0; gap: var(--space-3xs); }
-  .v2-breadcrumb li:last-child { overflow: hidden; }
-  .v2-breadcrumb [aria-current] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.4; }
+  .v2-topbar { min-height: 60px; gap: var(--space-3xs); padding: var(--space-2xs) var(--space-xs); }
+  .v2-topbar-context { flex: 1 1 7rem; gap: var(--space-3xs); }
+  .v2-breadcrumb [aria-current] { line-height: 1.4; }
   .v2-topbar-actions { flex: none; flex-wrap: nowrap; gap: var(--space-3xs); }
   .v2-profile-button { flex: none; max-width: 100%; justify-content: flex-end; }
   .v2-profile-button:has(.v2-profile-avatar) .v2-profile-label,
@@ -2491,8 +2499,7 @@ html:has(.v2-page-transition[data-page-entering="native"]) {
   .v2-sample-notice p { flex: 1 1 calc(100% - 2rem); min-width: 0; }
   .v2-sample-notice button { min-height: 44px; margin-left: 0; }
   .v2-footer { flex-direction: column; align-items: start; gap: var(--space-xs); padding-block: var(--space-md); }
-  .v2-footer nav { flex-wrap: wrap; gap: var(--space-xs) var(--space-sm); }
-  .v2-footer a { display: inline-flex; min-height: 44px; align-items: center; }
+  .v2-footer nav { column-gap: var(--space-sm); }
   .v2-drawer { padding: var(--space-sm) !important; padding-bottom: max(var(--space-sm), env(safe-area-inset-bottom)) !important; border-radius: 0 !important; }
   .v2-management-drawer { gap: 12px !important; padding: 16px !important; padding-bottom: max(16px, env(safe-area-inset-bottom)) !important; }
   .v2-management-drawer .v2-drawer-heading { padding-bottom: 16px; }
