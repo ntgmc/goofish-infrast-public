@@ -6,7 +6,6 @@ import { CONFIG_PRESETS, normalizeConfig } from '../../../lib/config'
 import { getFacilityIds } from '../../../lib/facility-layout'
 import type { AuthSuccessResponse, OptimizeJobAccepted, UserGameAccount, UserWorkspace, WorkspaceResultHistoryItem, WorkspaceResultHistorySummary } from '../../../lib/types'
 import { copy } from '../../../copy'
-import { SCHEDULE_PROGRESS_COMPLETION_DURATION_MS } from '../../../components/ScheduleProgress'
 import { useToolSession } from '../useToolSession'
 import { createAccountLicense } from '../tool-utils'
 import Comparison from '../../v2/pages/Comparison'
@@ -234,8 +233,8 @@ it('does not submit a task when the profile changes while its configuration is s
   expect(hook.result.current.inlineError).toBeNull()
 })
 
-it.each(['restore', 'generate'])('stops %s callbacks if the workflow leaves during completion or workspace refresh', async (source) => {
-  for (const leave of ['unmount', 'profile', 'refresh', 'none']) {
+it.each(['restore', 'generate'])('unlocks %s immediately and discards superseded background workspace reads', async (source) => {
+  for (const leave of ['unmount', 'profile', 'edit', 'none']) {
     vi.useFakeTimers()
     const props = propsFor()
     if (source === 'restore') writeActiveOptimizeJob(buildOptimizeJobStorageKey(profile.id, props.license.order_hash, buildOptimizeSignature(operators, config), 'generate'), accepted)
@@ -256,15 +255,15 @@ it.each(['restore', 'generate'])('stops %s callbacks if the workflow leaves duri
     if (source === 'generate') act(() => { void hook.result.current.handleGenerate() })
     await act(async () => { await vi.advanceTimersByTimeAsync(500) })
     expect(hook.result.current.progress?.estimatePhase).toBe('completed')
-    expect(props.onSectionChange).not.toHaveBeenCalled()
+    expect(hook.result.current.loading).toBe(false)
+    expect(hook.result.current.currentResult).toEqual(SAMPLE_RESULT)
+    expect(props.onSectionChange).toHaveBeenCalledExactlyOnceWith('result')
     if (leave === 'unmount') hook.unmount()
     if (leave === 'profile') hook.rerender(propsFor({ ...profile, id: 'other' }))
-    await act(async () => { await vi.advanceTimersByTimeAsync(SCHEDULE_PROGRESS_COMPLETION_DURATION_MS + 500) })
-    if (leave === 'refresh') hook.unmount()
+    if (leave === 'edit') hook.rerender({ ...props, workspace: { ...workspace, updated_at: '2026-10-02T00:00:00Z' } })
     await act(async () => { refresh.resolve(json(payload())); await vi.advanceTimersByTimeAsync(0) })
-    expect(props.onSectionChange).toHaveBeenCalledTimes(leave === 'none' || leave === 'refresh' ? 1 : 0)
     expect(props.onWorkspaceUpdated).toHaveBeenCalledTimes(leave === 'none' ? 1 : 0)
-    expect(reads.filter((path) => path.startsWith('/api/user/workspace'))).toHaveLength(leave === 'none' || leave === 'refresh' ? 1 : 0)
+    expect(reads.filter((path) => path.startsWith('/api/user/workspace'))).toHaveLength(1)
     hook.unmount(); sessionStorage.clear(); vi.useRealTimers()
   }
 })

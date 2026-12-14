@@ -1,6 +1,5 @@
 import type { LicenseConfig, LicenseOperator, OptimizeResult, UpgradeSuggestion } from '../../../lib/types'
 import { canonicalJson } from '../../../lib/crypto'
-import { SCHEDULE_PROGRESS_COMPLETION_DURATION_MS } from '../../../components/ScheduleProgress'
 import { copy } from '../../../copy/index'
 import { getRightFull252Variant, isFullBlood252Config } from '../../../lib/config'
 
@@ -78,10 +77,6 @@ export function normalizeUpgradeSuggestions(
     })
     .sort((left, right) => right.gain - left.gain)
     .slice(0, 20)
-}
-
-export function waitForProgressCompletion(): Promise<void> {
-  return new Promise((resolve) => window.setTimeout(resolve, SCHEDULE_PROGRESS_COMPLETION_DURATION_MS))
 }
 
 export function formatOptimizeError(message: string): string {

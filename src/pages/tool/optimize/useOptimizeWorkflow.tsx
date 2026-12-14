@@ -14,7 +14,7 @@ import { hasFreePreviewAccess, isFreePreviewTrialActive } from '../tool-utils'
 import type { ConfigSyncStatus, WorkspacePatch } from '../useToolSession'
 import { useLicenseSync } from './useLicenseSync'
 import { useOptimizeWorkspace } from './useOptimizeWorkspace'
-import { buildOptimizeSignature, formatConfigPresetLabel, waitForProgressCompletion, formatOptimizeError, normalizeUpgradeSuggestions } from './workflow-utils'
+import { buildOptimizeSignature, formatConfigPresetLabel, formatOptimizeError, normalizeUpgradeSuggestions } from './workflow-utils'
 import { useInventoryBalances } from './useInventoryBalances'
 import { copy } from '../../../copy/index'
 import { hasCapability, isProfileExpired } from '../../../lib/product-catalog'
@@ -319,13 +319,20 @@ export function useOptimizeWorkflow(props: Props) {
     setSection('config')
   }, [isConfigReadOnly, updateConfig])
 
-  const refreshWorkspaceResults = useCallback(async (current: () => boolean) => {
-    if (!current()) return
-    const data = await apiJson<AuthSuccessResponse>(
+  const workspaceRefresh = useRef<AbortController | null>(null)
+  useEffect(() => () => workspaceRefresh.current?.abort(), [profileId, license.order_hash, workspace])
+  const refreshWorkspaceResults = useCallback(() => {
+    workspaceRefresh.current?.abort()
+    const controller = new AbortController()
+    workspaceRefresh.current = controller
+    void apiJson<AuthSuccessResponse>(
       `/api/user/workspace?profile_id=${encodeURIComponent(profileId)}`,
-      { fallbackMessage: copy.common.pages_tool_useToolSession_002 },
-    )
-    if (current() && data.workspace) onWorkspaceUpdated(profileId, data.workspace)
+      { signal: controller.signal, fallbackMessage: copy.common.pages_tool_useToolSession_002 },
+    ).then(({ workspace }) => {
+      if (!controller.signal.aborted && workspace?.profile_id === profileId) onWorkspaceUpdated(profileId, workspace)
+    }).catch((error) => {
+      if (!controller.signal.aborted) setWorkspaceError(error instanceof Error ? error.message : copy.common.pages_tool_useToolSession_002)
+    })
   }, [onWorkspaceUpdated, profileId])
 
   const { downloadMaaResult, downloadFullResult, exportFailure } = useResultDownloads({
@@ -435,8 +442,6 @@ export function useOptimizeWorkflow(props: Props) {
             estimateAdjustment: undefined,
             lastUpdatedAt: Date.now(),
           }))
-          await waitForProgressCompletion()
-          if (cancelled) return
           setGeneratedConfig(restoredConfig)
           if (active.mode === 'apply') {
             setFinalResult(result)
@@ -451,9 +456,7 @@ export function useOptimizeWorkflow(props: Props) {
           }
           setSection('result')
           setLastGeneratedSignature(optimizeSignature)
-          await refreshWorkspaceResults(() => !cancelled).catch((error) => {
-            if (!cancelled) setWorkspaceError(error instanceof Error ? error.message : copy.common.pages_tool_useToolSession_002)
-          })
+          refreshWorkspaceResults()
         } catch (error) {
           if (!cancelled && !isOptimizeJobPollCancelled(error)) {
             clearActiveOptimizeJob(active.storageKey)
@@ -468,8 +471,7 @@ export function useOptimizeWorkflow(props: Props) {
           }
         } finally {
           if (!cancelled) {
-            await refreshInventory()
-            if (cancelled) return
+            void refreshInventory()
             optimizeInFlightRef.current = false
             setLoading(false)
             flushPendingLicenseSync()
@@ -527,6 +529,7 @@ export function useOptimizeWorkflow(props: Props) {
         showConfigValidationToast(configValidationMessage)
         return
       }
+      workspaceRefresh.current?.abort()
       optimizeInFlightRef.current = true
       setInlineError(null)
       setLoading(true)
@@ -579,15 +582,11 @@ export function useOptimizeWorkflow(props: Props) {
           upgradeSuggestionsStatus: generated.upgrade_suggestions_status,
           lastUpdatedAt: Date.now(),
         }))
-        await waitForProgressCompletion()
-        if (!current()) return
         setSuggestions(upgradeList)
         setPhase('suggestions')
         setSection('result')
         setLastGeneratedSignature(optimizeSignature)
-        await refreshWorkspaceResults(current).catch((error) => {
-          if (current()) setWorkspaceError(error instanceof Error ? error.message : copy.common.pages_tool_useToolSession_002)
-        })
+        refreshWorkspaceResults()
       } catch (e) {
         if (current() && !isOptimizationJobCancelledError(e)) {
           setInlineError({ scope: 'generate', message: formatOptimizeError((e as Error).message), jobId: getOptimizationFailureJobId(e), ...getOptimizationFailureRecovery(e) })
@@ -596,8 +595,7 @@ export function useOptimizeWorkflow(props: Props) {
         if (!current()) return
         setUsePriorityCoupon(false)
         setUseTrainingDiagnosisCoupon(false)
-        await refreshInventory()
-        if (!current()) return
+        void refreshInventory()
         optimizeInFlightRef.current = false
         setLoading(false)
         flushPendingLicenseSync()
