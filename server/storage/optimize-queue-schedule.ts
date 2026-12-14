@@ -77,11 +77,15 @@ export function simulateQueue(active: OptimizeQueueCapacityJob[], nowMs: number,
       commercial.set(job.commercial_user, slots)
     }
   }
+  let uncertainFrom = Infinity
   for (const job of active) {
     if (job.status !== 'running') continue
     const elapsed = job.started_at ? Math.max(0, nowMs - new Date(job.started_at).getTime()) : 0
     const ms = duration(job)
-    occupy(job, Math.max(1_000, (elapsed >= ms ? getOptimizeJobHardTimeoutMs() : ms) - elapsed))
+    const end = Math.max(1_000, (elapsed >= ms ? getOptimizeJobHardTimeoutMs() : ms) - elapsed)
+    // Keep the conservative admission reservation out of user-facing estimates.
+    if (elapsed >= ms) uncertainFrom = Math.min(uncertainFrom, end)
+    occupy(job, end)
   }
   let time = 0
   while (queued.length) {
@@ -98,7 +102,7 @@ export function simulateQueue(active: OptimizeQueueCapacityJob[], nowMs: number,
       }
     }
     const [job] = queued.splice(index, 1)
-    estimates.set(job.id, { queuePosition: estimates.size + 1, estimatedWaitMs: registeredConcurrency === 0 ? null : start })
+    estimates.set(job.id, { queuePosition: estimates.size + 1, estimatedWaitMs: registeredConcurrency === 0 || start >= uncertainFrom ? null : start })
     occupy(job, start + duration(job))
     streak = nextPriorityStreak(streak, job.priority)
     time = start
