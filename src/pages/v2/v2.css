@@ -1860,13 +1860,6 @@ html:has(.v2-page-transition[data-page-entering="native"]) {
 .v2-analysis > .v2-sample-capability { padding-inline: var(--space-sm); }
 .v2-sample-manual > .v2-sample-capability { margin-bottom: var(--space-sm); }
 
-@supports (scrollbar-gutter: stable) {
-  html:has(.v2-app) { scrollbar-gutter: stable; }
-
-  /* The gutter already reserves the scrollbar width during modal scroll locking. */
-  body[data-scroll-locked]:has(.v2-app) { margin-right: 0 !important; }
-}
-
 [data-slot="dialog-overlay"]:has(+ .v2-drawer) {
   animation-duration: 260ms;
   animation-timing-function: var(--motion-ease-enter);

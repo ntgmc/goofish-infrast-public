@@ -49,7 +49,19 @@
       </div>
     </dialog>
     <script src="/deployment-refresh.js"></script>
-    <div id="root"></div>
+    <div id="root">
+      <template id="workspace-startup">
+        <div class="v2-app v2-loading-screen" role="status" aria-busy="true">
+          <img class="v2-loading-brand" src="/assets/maatool-v2-icon.svg" width="64" height="64" alt="MaaTool" />
+          <div class="v2-data-activity">
+            <div class="v2-data-state">
+              <span class="v2-data-mark" aria-hidden="true"></span>
+              <div class="v2-data-label"><strong>正在加载排班…</strong></div>
+            </div>
+          </div>
+        </div>
+      </template>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -54,7 +54,7 @@ function workspacePreloadPlugin(): Plugin {
       if (!assets.size) return;
       return [{
         tag: "script",
-        injectTo: "head",
+        injectTo: "body",
         attrs: { async: true, src: "/workspace-preload.js", "data-assets": [...assets].join(" ") },
       }];
     },
