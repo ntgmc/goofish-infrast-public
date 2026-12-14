@@ -788,13 +788,14 @@ export async function logoutRequest(req: Request): Promise<void> {
   await deleteSessionByTokenHash(hashSessionToken(token))
 }
 
-export async function buildAuthPayload(user: UserAccountRecord, activeProfileId?: string | null): Promise<AuthSuccessResponse> {
-  const profiles = await migrateLegacyUserIfNeeded(user)
-  const allRecords = await mergeDuplicateSklandProfiles(user.id, profiles)
-  const { records, activeProfileRecord, workspaceProfileIds } = selectAuthPayloadProfiles(allRecords, activeProfileId)
+export async function buildAuthPayload(
+  user: UserAccountRecord, activeProfileId?: string | null, sessionProfiles?: UserGameAccountRecord[],
+): Promise<AuthSuccessResponse> {
+  const allRecords = await mergeDuplicateSklandProfiles(user.id, sessionProfiles ?? await migrateLegacyUserIfNeeded(user))
+  const { records, activeProfileRecord, summaryProfileIds } = selectAuthPayloadProfiles(allRecords, activeProfileId)
   const [workspaces, workspaceSummaries, announcementUnreadCount, activeCapacityLimits, activeOverview] = await Promise.all([
     listProfileWorkspaces(activeProfileRecord ? [activeProfileRecord.id] : []),
-    listProfileWorkspaceSummaries(workspaceProfileIds),
+    listProfileWorkspaceSummaries(summaryProfileIds),
     getAnnouncementUnreadCount(user.id),
     activeProfileRecord ? getProfileCapacityLimits(activeProfileRecord.id) : null,
     activeProfileRecord ? getWorkspaceOptimizationResultOverview(activeProfileRecord.id) : null,
@@ -822,7 +823,7 @@ export async function buildAuthPayload(user: UserAccountRecord, activeProfileId?
     active_profile: activeProfileRecord
       ? toPublicProfile(
           activeProfileRecord,
-          activeWorkspace ?? workspaceSummaries.get(activeProfileRecord.id) ?? null,
+          activeWorkspace,
           getFreePreviewTrial(activeProfileRecord),
         )
       : null,

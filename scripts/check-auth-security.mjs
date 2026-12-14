@@ -595,7 +595,7 @@ async function assertUserSessionTouchAndAuthPayload() {
   globalThis.__authSecurityResultOverviewCalls = []
   const payload = await userAuth.buildAuthPayload(activeUser, 'profile-1')
   assert.deepEqual(globalThis.__authSecurityWorkspaceFullCalls, [['profile-1']])
-  assert.deepEqual(globalThis.__authSecurityWorkspaceSummaryCalls, [['profile-2', 'profile-1']])
+  assert.deepEqual(globalThis.__authSecurityWorkspaceSummaryCalls, [['profile-2']])
   assert.deepEqual(globalThis.__authSecurityResultOverviewCalls, ['profile-1'])
   assert.equal(globalThis.__authSecurityWorkspaceSingleCalls, 0, 'auth payload should not read workspaces individually')
   assert.deepEqual(payload.profiles.map((profile) => profile.id), ['profile-2', 'profile-1'])
@@ -610,7 +610,7 @@ async function assertUserSessionTouchAndAuthPayload() {
   globalThis.__authSecurityResultOverviewCalls = []
   const fallbackPayload = await userAuth.buildAuthPayload(activeUser, 'missing-profile')
   assert.deepEqual(globalThis.__authSecurityWorkspaceFullCalls, [['profile-2']])
-  assert.deepEqual(globalThis.__authSecurityWorkspaceSummaryCalls, [['profile-2', 'profile-1']])
+  assert.deepEqual(globalThis.__authSecurityWorkspaceSummaryCalls, [['profile-1']])
   assert.deepEqual(globalThis.__authSecurityResultOverviewCalls, ['profile-2'])
   assert.equal(fallbackPayload.active_profile.id, 'profile-2')
   assert.equal(fallbackPayload.workspace, null)
@@ -621,7 +621,7 @@ async function assertUserSessionTouchAndAuthPayload() {
   globalThis.__authSecurityResultOverviewCalls = []
   const singleProfilePayload = await userAuth.buildAuthPayload(activeUser)
   assert.deepEqual(globalThis.__authSecurityWorkspaceFullCalls, [['profile-1']])
-  assert.deepEqual(globalThis.__authSecurityWorkspaceSummaryCalls, [['profile-1']])
+  assert.deepEqual(globalThis.__authSecurityWorkspaceSummaryCalls, [[]])
   assert.deepEqual(globalThis.__authSecurityResultOverviewCalls, ['profile-1'])
   assert.deepEqual(singleProfilePayload.profiles.map((profile) => profile.id), ['profile-1'])
   assert.equal(singleProfilePayload.active_profile.id, 'profile-1')

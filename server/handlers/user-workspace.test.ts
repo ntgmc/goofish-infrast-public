@@ -21,10 +21,8 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../storage/user-store', () => ({
   emptyWorkspace: vi.fn(),
   getProfileForUser: mocks.getProfileForUser,
-  getProfileWorkspace: vi.fn(),
   isDepotValueProfile: () => false,
   isFreePreviewProfile: () => false,
-  toPublicWorkspace: vi.fn(),
   updateProfileWorkspaceAtomically: mocks.updateProfileWorkspaceAtomically,
 }))
 
@@ -93,6 +91,32 @@ beforeEach(() => {
   mocks.updateProfileWorkspaceAtomically.mockImplementation(async (_profileId: string, updater: (current: typeof workspace) => typeof workspace) => {
     workspace = updater(workspace)
     return workspace
+  })
+})
+
+describe('workspace reads', () => {
+  const read = () => workspaceHandler(new Request('http://localhost/api/user/workspace?profile_id=profile-1'))
+
+  it('returns the projected session snapshot without reloading capacity or overwriting the workspace', async () => {
+    const payload = { active_profile: { id: 'profile-1' }, workspace: { config: null, result_history: [] } }
+    mocks.buildAuthPayload.mockResolvedValue(payload)
+    expect(await (await read()).json()).toEqual(payload)
+    expect(mocks.buildAuthPayload).toHaveBeenCalledOnce()
+    expect(mocks.getProfileCapacityLimits).not.toHaveBeenCalled()
+  })
+
+  it('rejects unknown profiles before loading a workspace', async () => {
+    mocks.getProfileForUser.mockResolvedValue(null)
+    expect((await read()).status).toBe(404)
+    expect(mocks.buildAuthPayload).not.toHaveBeenCalled()
+  })
+
+  it('accepts a merge during the read only when the source resolves to the new active profile', async () => {
+    const payload = { active_profile: { id: 'target' }, workspace: { profile_id: 'target' } }
+    mocks.buildAuthPayload.mockResolvedValue(payload)
+    expect((await read()).status).toBe(404)
+    mocks.getProfileForUser.mockResolvedValueOnce({ id: 'profile-1' }).mockResolvedValueOnce({ id: 'target' })
+    expect(await (await read()).json()).toEqual(payload)
   })
 })
 
