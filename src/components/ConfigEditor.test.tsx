@@ -29,10 +29,11 @@ const setRoomLevel = async (position: string, level: number) => {
 afterEach(() => { cleanup(); featureSwitches.one_shift_per_day = false })
 
 describe('ConfigEditor facility configuration', () => {
-  it.each([copy.skland.bindFirst, copy.skland.authorizationExpired])('shows authorization guidance without reporting a failed import: %s', (message) => {
+  it.each([copy.skland.configReview.unbound, copy.skland.configReview.expired])('shows authorization guidance without reporting a failed import: $title', (message) => {
     render(<ConfigEditor profileId="profile" guideSklandImport sklandAuthorizationMessage={message}
       config={normalizeConfig(CONFIG_PRESETS['243'])} canEdit validation={{ ok: true }} onUpdate={vi.fn()} />)
-    expect(screen.getByText(message)).toBeVisible()
+    expect(screen.getByText(message.title)).toBeVisible()
+    expect(screen.getByText(message.detail)).toBeVisible()
     expect(screen.queryByText(copy.skland.configReview.failed)).not.toBeInTheDocument()
   })
 

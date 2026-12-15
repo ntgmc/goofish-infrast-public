@@ -18,42 +18,25 @@
 }
 
 .config-skland-import {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: 'help import';
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2xs) var(--space-xs);
-  padding: var(--space-2xs) var(--space-xs);
+  gap: var(--space-xs) var(--space-sm);
+  padding: var(--space-xs) var(--space-sm);
   border: 1px solid var(--border);
   border-radius: var(--radius-input);
   background: var(--theme-surface-2);
 }
 
-.config-skland-import > :is(.config-skland-trigger, .config-skland-actions) { grid-area: import; }
-.config-skland-import > .config-skland-actions { margin: 0; }
-.config-skland-help { grid-area: help; }
-.config-skland-import:has(.config-skland-feedback[data-kind="error"]) { grid-template-areas: 'feedback import'; }
-.config-skland-import[data-imported] {
-  grid-template-columns: max-content minmax(0, 1fr);
-  grid-template-areas: 'message message' 'import review';
-  justify-items: start;
-}
-.config-skland-import[data-imported] > .config-skland-feedback { display: contents; }
-.config-skland-import[data-imported] .config-skland-message { grid-area: message; }
-.config-skland-import[data-imported] .config-skland-feedback > button { grid-area: review; }
-.config-skland-import button[aria-disabled="true"] { opacity: .65; cursor: wait; }
-.config-skland-feedback { grid-area: feedback; min-width: 0; }
-.config-skland-message { display: flex; align-items: start; gap: var(--space-2xs); min-width: 0; }
-.config-skland-message svg { flex: none; margin-top: 2px; color: var(--color-positive); }
-[data-kind="previous"] > .config-skland-message svg { color: var(--color-warning); }
-[data-kind="error"] > .config-skland-message svg { color: var(--color-error); }
-.config-skland-message strong { display: block; color: var(--theme-ink-primary); font-size: var(--text-sm); }
-.config-skland-message p { color: var(--theme-ink-secondary); font-size: var(--text-xs); line-height: 1.6; overflow-wrap: anywhere; }
-.config-skland-feedback button,
-.config-skland-room-review { min-height: 44px; gap: var(--space-2xs); }
-.config-skland-import .config-skland-feedback button { border-color: var(--primary); color: var(--primary); }
-.config-skland-import[data-imported] .config-skland-feedback button,
-.config-skland-import[data-imported] > .config-skland-trigger { padding-inline: var(--space-2xs); }
+.config-skland-feedback { display: flex; flex: 1 1 18rem; min-width: 0; align-items: start; gap: var(--space-xs); overflow-wrap: anywhere; }
+.config-skland-feedback > svg { flex: none; margin-top: 1px; color: var(--color-positive); }
+.config-skland-feedback[data-kind="previous"] > svg { color: var(--color-warning); }
+.config-skland-feedback[data-kind="error"] > svg { color: var(--color-error); }
+.config-skland-feedback strong { display: block; color: var(--theme-ink-primary); font-size: var(--text-sm); line-height: 1.5; }
+.config-skland-feedback p { margin-top: var(--space-3xs); color: var(--theme-ink-secondary); font-size: 13px; line-height: 1.6; text-wrap: pretty; }
+.config-skland-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2xs); }
+.config-skland-actions button, .config-skland-room-review { min-height: 44px; gap: var(--space-2xs); }
+.config-skland-actions button[aria-disabled="true"] { opacity: .65; cursor: wait; }
 .config-skland-room-review { justify-self: start; }
 .config-review-anchor { scroll-margin-block: calc(44px + 4 * var(--space-3xs)) var(--space-2xs); }
 .config-execution-review h4:focus-visible { justify-self: start; outline: 2px solid var(--ring); outline-offset: 3px; }
@@ -606,10 +589,6 @@
   .config-product-groups { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .config-room-options .config-product-groups { grid-template-columns: minmax(0, 1fr); }
   .config-room-options .config-products-readonly .config-product-groups { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .config-skland-import[data-imported] {
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    grid-template-areas: 'message import review';
-  }
   .config-orundum-preference { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
@@ -619,9 +598,9 @@
 [data-reduced-motion] .config-room-chevron { transition: none; }
 
 @container (max-width: 29rem) {
-  .config-skland-import:not([data-imported]) { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'import'; justify-items: start; }
-  .config-skland-import:has(.config-skland-feedback[data-kind="error"]) { grid-template-areas: 'feedback' 'import'; }
-  .config-skland-import .config-skland-help { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .config-skland-import { padding: var(--space-xs); }
+  .config-skland-actions { width: 100%; }
+  .config-skland-actions button { flex: 1 0 auto; padding-inline: var(--space-2xs); }
 }
 
 @container (width < 14rem) {

@@ -120,7 +120,7 @@ function bindAutoDrones(config: LicenseConfig): void {
 interface ConfigEditorProps {
   profileId?: string
   sklandActions?: React.ReactNode
-  sklandAuthorizationMessage?: string
+  sklandAuthorizationMessage?: { title: string; detail: string }
   onSklandError?: (error: unknown) => void
   config: LicenseConfig
   canEdit: boolean
@@ -318,9 +318,10 @@ export default function ConfigEditor({
   const imported = importFeedback?.kind === 'imported' ? importFeedback : null
   const importError = importFeedback?.kind === 'error' ? importFeedback.message : null
   const previousDataTime = imported?.previousDataTime
-  const ImportIcon = previousDataTime ? ServiceOverloadedIcon : imported ? SuccessIcon : ErrorIcon
-  const importTitle = importError ? copy.skland.configReview.failed : previousDataTime ? copy.skland.configReview.previousTitle : copy.skland.configReview.success
-  const importDetail = importError ?? (previousDataTime ? copy.skland.configReview.previousData(previousDataTime) : null)
+  const review = copy.skland.configReview
+  const ImportIcon = importError ? ErrorIcon : previousDataTime ? ServiceOverloadedIcon : imported ? SuccessIcon : SklandIcon
+  const importTitle = importError ? review.failed : previousDataTime ? review.previousTitle : imported ? review.success : review.title
+  const importDetail = previousDataTime ? review.previousData(previousDataTime) : imported ? null : importError ?? review.importHelp
   const importMessageId = useId()
 
   return (
@@ -348,23 +349,26 @@ export default function ConfigEditor({
         {showOrundum && <Tabs.Trigger ref={orundumTabRef} value="orundum">{modern && <ProductIcon product="Orundum" size={17} />}{text.orundum}{reviewedOrundumKey !== orundumKey && <span className="config-task-pending config-task-pending--orundum" aria-label={text.needsOrundumReview} />}</Tabs.Trigger>}
         <Tabs.Trigger value="strategy">{modern && <DroneIcon size={17} aria-hidden="true" />}{text.strategy}</Tabs.Trigger>
       </Tabs.List>
-      {profileId && <div className={guideSklandImport ? 'config-skland-import' : 'config-field mt-4'} data-imported={guideSklandImport && imported ? true : undefined}>
-        {!sklandAuthorizationMessage && <button type="button" className="tool-secondary-action min-h-11 px-4 config-skland-trigger" disabled={readOnly || (!guideSklandImport && importing)}
-          aria-busy={importing} aria-disabled={guideSklandImport && importing ? true : undefined} aria-describedby={guideSklandImport ? importMessageId : undefined}
-          onClick={() => void importSklandConfig()}><SklandIcon />{importing ? copy.skland.importingConfig : guideSklandImport && importError ? copy.skland.configReview.retry : guideSklandImport && imported ? text.reimportConfig : copy.skland.importConfig}</button>}
-        {sklandActions && <div className="v2-actions config-skland-actions">{sklandActions}</div>}
-        <p id={importMessageId} className={guideSklandImport && (importFeedback || sklandAuthorizationMessage) ? 'sr-only' : 'config-help config-skland-help'}>{guideSklandImport ? copy.skland.configReview.importHelp : copy.skland.importConfigHelp}</p>
-        {guideSklandImport && <div className={importFeedback || sklandAuthorizationMessage ? 'config-skland-feedback' : 'sr-only'} data-kind={importError ? 'error' : imported?.previousDataTime ? 'previous' : imported ? 'success' : undefined}>
-          <div role="status" aria-atomic="true" className="config-skland-message">
-            {sklandAuthorizationMessage ? <p>{sklandAuthorizationMessage}</p> : (imported || importError) && <><ImportIcon size={18} aria-hidden="true" /><div>
-              <strong>{importTitle}</strong>
-              {importDetail && <p>{importDetail}</p>}
-            </div></>}
+      {profileId && <div className={guideSklandImport ? 'config-skland-import' : 'config-field mt-4'}>
+        {guideSklandImport && <div id={importMessageId} role="status" aria-atomic="true" className="config-skland-feedback"
+          data-kind={importError ? 'error' : previousDataTime ? 'previous' : imported ? 'success' : undefined}>
+          <ImportIcon size={20} aria-hidden="true" />
+          <div>
+            <strong>{sklandAuthorizationMessage?.title ?? importTitle}</strong>
+            {(sklandAuthorizationMessage || importDetail) && <p>{sklandAuthorizationMessage?.detail ?? importDetail}</p>}
+            {importError && <p>{review.retained}</p>}
           </div>
-          {imported && <button type="button" className="tool-secondary-action" onClick={showExecution}>{copy.skland.configReview.reviewExecution}<ArrowRight size={16} aria-hidden="true" /></button>}
         </div>}
+        <div className="config-skland-actions">
+          {sklandActions}
+          {!sklandAuthorizationMessage && <button type="button" className="tool-secondary-action min-h-11 px-4 config-skland-trigger" disabled={readOnly || (!guideSklandImport && importing)}
+            aria-busy={importing} aria-disabled={guideSklandImport && importing ? true : undefined} aria-describedby={guideSklandImport ? importMessageId : undefined}
+            onClick={() => void importSklandConfig()}>{!guideSklandImport && <SklandIcon />}{importing ? copy.skland.importingConfig : guideSklandImport && importError ? review.retry : guideSklandImport && imported ? text.reimportConfig : copy.skland.importConfig}</button>}
+          {guideSklandImport && imported && <button type="button" className="tool-secondary-action" onClick={showExecution}>{review.reviewExecution}<ArrowRight size={16} aria-hidden="true" /></button>}
+        </div>
+        {!guideSklandImport && <p className="config-help">{copy.skland.importConfigHelp}</p>}
       </div>}
-      {!guideSklandImport && sklandAuthorizationMessage && <p role="status" className="config-help">{sklandAuthorizationMessage}</p>}
+      {!guideSklandImport && sklandAuthorizationMessage && <p role="status" className="config-help">{sklandAuthorizationMessage.detail}</p>}
       {!guideSklandImport && !sklandAuthorizationMessage && (importError || imported) && <p role="status" className="tool-alert mt-3">{importError ?? (imported?.previousDataTime ? copy.skland.configWarning(imported.previousDataTime) : copy.skland.importConfigSuccess)}</p>}
       <fieldset disabled={readOnly || importing} aria-busy={importing} className="config-editor-fields" aria-label={copy.common.components_ConfigEditor_021}>
         <Tabs.Content value="common" forceMount hidden={activeSection !== 'common'} className="config-task-panel config-task-panel--common">

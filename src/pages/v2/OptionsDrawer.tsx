@@ -112,7 +112,7 @@ export default function OptionsDrawer({ panel, onClose, onOpenProfile, onNavigat
             <ConfigCapabilityPreview config={config} enabled={!canEditConfig}>
             <ConfigEditor reviewLayoutRef={reviewLayout} guideSklandImport showOrundumPreference profileId={session.activeProfile?.id}
               sklandAuthorizationMessage={authorization.needsAuthorization ? session.activeProfile?.skland_binding ? copy.skland.configReview.expired : copy.skland.configReview.unbound : undefined}
-              sklandActions={authorization.needsAuthorization ? <SklandDataActions session={session} profile={session.activeProfile} /> : undefined}
+              sklandActions={authorization.needsAuthorization ? <SklandDataActions secondary session={session} profile={session.activeProfile} /> : undefined}
               onSklandError={(error) => { if (session.user && session.activeProfile) recordSklandSnapshotError(session.user.id, session.activeProfile, error) }} config={config} canEdit={canEditConfig} readOnly={configReadOnly} canEditIntermediateInventory={canUseIntermediateConfig}
               canSelectPreset={canUseIntermediateConfig} canEditFixedShiftHours={canEditConfig || Boolean(session.activeProfile && hasFreePreviewAccess(session.activeProfile))} permission={permission}
               note={session.activeProfile && hasFreePreviewAccess(session.activeProfile) && !canEditConfig
