@@ -24,7 +24,7 @@ import { getMeteredBillingPolicy, getMeteredScheduleQuote } from '../../src/lib/
 import { BalanceError, releaseScheduleBalanceInTransaction, reserveScheduleBalanceInTransaction, settleScheduleBalanceInTransaction } from './balance-store'
 import { emptyWorkspace, updateProfileWorkspaceInTransaction } from './user-store'
 import { hasTrainingDiagnosisEntitlement, limitPreviewOptimizeResult, sameConfig } from '../optimization/jobs/entitlements'
-import { normalizePersistedOptimizationJobPayload, type OptimizationJobPayload, type OptimizeJobPayload } from '../optimization/jobs/shared'
+import { normalizePersistedOptimizationJobPayload, UnsupportedOptimizationJobPayloadError, type OptimizationJobPayload, type OptimizeJobPayload } from '../optimization/jobs/shared'
 import { parseOptimizationJobResult } from '../optimization/jobs/runtime-contracts'
 import { confirmMeteredQuoteInTransaction, MeteredBillingQuoteError } from './metered-billing-store'
 import { insertProfileOptimizationResultInTransaction } from './optimization-result-store'
@@ -856,6 +856,7 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
         await recordOptimizationToolRunInTransaction(client, id)
         if (selectedJob.source === 'scenario_comparison') {
           await settleCdkScenarioQuotaInTransaction(client, id, now)
+          if (formalPayload && 'kind' in formalPayload) await enqueueJobEffect(client, id, 'execution_usage', now)
         }
         await commitReservedItemsInTransaction(client, 'optimization_job', id, now)
         const billing = await settleScheduleBalanceInTransaction(client, id, now)
@@ -894,6 +895,7 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
           [id, attemptNo, workerId, lockToken, failure.internalMessage, now, failure.failureKind],
         )
         await releaseOptimizationJobReservationsInTransaction(client, id, failed.rows[0]?.payload_json, now)
+        await enqueueFailureUsage(client, id, failed.rows[0]?.payload_json, now)
         return true
       })
     },
@@ -2056,6 +2058,7 @@ async function createDeadLetterInTransaction(
     ],
   )
   await recordOptimizationToolRunInTransaction(client, job.id)
+  await enqueueFailureUsage(client, job.id, job.payload_json, nowIso)
 }
 
 function buildDeadLetterDiagnostic(job: OptimizeJobRecord): Record<string, unknown> {
@@ -2538,6 +2541,29 @@ function normalizeFormalOptimizationJobPayload(value: unknown): OptimizationJobP
   return normalizePersistedOptimizationJobPayload(value)
 }
 
+async function enqueueJobEffect(client: QueryClient, id: string, type: 'schedule_completion' | 'execution_usage', now: string) {
+  await client.query(
+    `insert into optimization_job_effects (job_id, effect_type, metadata_json, applied_at)
+     values ($1, $2, '{"status":"pending","attempts":0}'::jsonb, $3)
+     on conflict (job_id, effect_type) do nothing`,
+    [id, type, now],
+  )
+}
+
+async function enqueueFailureUsage(client: QueryClient, id: string, value: unknown, now: string) {
+  let payload: OptimizationJobPayload | null
+  try {
+    payload = normalizeFormalOptimizationJobPayload(value)
+  } catch (error) {
+    // An unreadable payload must still be eligible for terminal failure and refunds.
+    if (error instanceof UnsupportedOptimizationJobPayloadError) return
+    throw error
+  }
+  if (payload && ('kind' in payload || !payload.request.manual_schedule)) {
+    await enqueueJobEffect(client, id, 'execution_usage', now)
+  }
+}
+
 async function persistScheduleCompletionInTransaction(
   client: QueryClient,
   job: OptimizeJobRecord,
@@ -2585,12 +2611,7 @@ async function persistScheduleCompletionInTransaction(
       }
     })
   }
-  await client.query(
-    `insert into optimization_job_effects (job_id, effect_type, metadata_json, applied_at)
-     values ($1, 'schedule_completion', $2::jsonb, $3)
-     on conflict (job_id, effect_type) do nothing`,
-    [job.id, JSON.stringify({ status: 'pending', attempts: 0 }), nowIso],
-  )
+  await enqueueJobEffect(client, job.id, 'schedule_completion', nowIso)
   if (!payload.request.manual_schedule) {
     await enqueueQqBotScheduleNotificationInTransaction(client, {
       profileId, resultId: job.id, title: persistedResult.title, now: nowIso,

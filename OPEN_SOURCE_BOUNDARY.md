@@ -44,7 +44,9 @@ The executor returns a calculation result. The public worker validates it and
 commits history, saved-plan usage, reserved items and billing under the current
 attempt's lock. Completion preserves later workspace edits, including cleared
 fields. The durable completion event drives usage, onboarding and behavior
-records after success. Consumers must tolerate replay of the same job ID.
+records after success. Comparison usage and terminal execution failures also
+use durable events. An attempt that will retry must leave the usage key free
+for the final outcome. Consumers must tolerate replay of the same job ID.
 
 The public worker runtime requires an explicitly registered OptimizerPort v1
 before it can become ready or claim work. Missing or incompatible ports fail

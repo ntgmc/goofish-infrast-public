@@ -49,6 +49,28 @@ describe('optimization completion effect outbox', () => {
     }
   })
 
+  it('reports a settled comparison without applying schedule rewards or charging its quota again', async () => {
+    const row = pendingEffect()
+    const { operators, effectiveConfig, estimate } = row.payload_json
+    mocks.query.mockResolvedValueOnce({ rows: [{
+      ...row, status: 'succeeded', effect_type: 'execution_usage', result_json: null,
+      payload_json: {
+        version: 3, kind: 'scenario_comparison', submittedAt: 1, operators, effectiveConfig, activeProfileId: 'profile-1',
+        factors: {
+          layouts: [{ layout: '243', plans: [{ trading: { lmd: 2, orundum: 0 }, manufacturing: { pureGold: 4, battleRecord: 0, originiumShard: 0 } }] }],
+          maaSchedules: ['8x3'], includeRotation: false, droneStrategies: ['off'],
+        },
+        estimate: { ...estimate, estimate_bucket: 'scenario_comparison' },
+      },
+    }] })
+    await expect(processPendingOptimizationJobEffects('job-1')).resolves.toBe(1)
+    expect(mocks.applyScheduleGenerateEffects).toHaveBeenCalledWith(null,
+      expect.objectContaining({ status: 'success', source: 'scenario_comparison' }),
+      expect.objectContaining({ finishedAt: 2000 }), 'job-1', false)
+    expect(mocks.onboarding).not.toHaveBeenCalled()
+    expect(mocks.recordGeneratedBehaviorEvent).not.toHaveBeenCalled()
+  })
+
   it('applies idempotent usage/CDK and generate behavior effects before marking the outbox row applied', async () => {
     mocks.query
       .mockResolvedValueOnce({ rows: [pendingEffect()] })

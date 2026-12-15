@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { PostgreSqlContainer } from '@testcontainers/postgresql'
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { closePool, getPool, query, withTransaction } from './postgres'
 import { ensureDatabaseSchema } from './schema'
 import {
@@ -31,6 +31,7 @@ import { grantItem } from './inventory-store'
 import { saveUserSession } from './user-store'
 import { buildOptimizeJobAccepted, getOptimizationJob, submitOptimizationJob } from '../optimization/jobs/job-status'
 import userResultsHandler from '../handlers/user-results'
+import { processPendingOptimizationJobEffects } from '../optimization/jobs/job-effects'
 import {
   getLatestProfileOptimizationResult,
   getProfileOptimizationResult,
@@ -1549,6 +1550,36 @@ describe('PostgreSQL optimization job admission', () => {
     ])
 
     await expect(getWorkspace(profileId)).resolves.toMatchObject({ elite_overrides: { alpha: 1, beta: 2 } })
+  })
+
+  it.each(['succeeded', 'dead_lettered', 'failed'])('only reports schedule usage after retry ends in %s', async outcome => {
+    const profileId = await seedProfile()
+    const store = createPostgresOptimizeJobStore()
+    const { job } = await store.admitJob(input({
+      priority: 2_100_000_000, owner_key: `profile:${profileId}`, profile_id: profileId,
+      source: 'account_profile', payload_json: formalSchedulePayload(profileId),
+    }))
+    const claim = (lock: string) => store.claimNextJob('usage-worker', lock, new Date(Date.now() + 60_000).toISOString(), 2, 100)
+    const firstLock = randomUUID()
+    const secondLock = randomUUID()
+    const first = (await claim(firstLock))!
+    expect(first.id).toBe(job.id)
+    await expect(store.retryFailedAttempt(job.id, first.attempt_count, 'usage-worker', firstLock, 'transient_error', 'retry', 2)).resolves.toBe('queued')
+    await expect(processPendingOptimizationJobEffects(job.id)).resolves.toBe(0)
+    await query("update optimize_jobs set next_attempt_at = now() - interval '1 second' where id = $1", [job.id])
+    const second = (await claim(secondLock))!
+    expect(second.id).toBe(job.id)
+    const attempt = [job.id, second.attempt_count, 'usage-worker', secondLock] as const
+    if (outcome === 'succeeded') await store.completeAttempt(...attempt, formalScheduleResult('retry'))
+    else if (outcome === 'failed') await store.failAttempt(...attempt, 'failed')
+    else await store.retryFailedAttempt(...attempt, 'transient_error', 'exhausted', 2)
+    vi.stubEnv('BEHAVIOR_RISK_HMAC_SECRET', 'a'.repeat(64))
+    onTestFinished(() => { vi.unstubAllEnvs() })
+    await expect(processPendingOptimizationJobEffects(job.id)).resolves.toBe(1)
+    await expect(processPendingOptimizationJobEffects(job.id)).resolves.toBe(0)
+    const events = await query(`select record_json->>'status' as status from usage_events
+      where event = 'schedule_generate' and profile_id = $1`, [profileId])
+    expect(events.rows).toEqual([{ status: outcome === 'succeeded' ? 'success' : 'failure' }])
   })
 
   it('records one final tool outcome after retries and records queued cancellation separately', async () => {
