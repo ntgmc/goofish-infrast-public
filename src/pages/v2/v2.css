@@ -1936,7 +1936,6 @@ html:has(.v2-page-transition[data-page-entering="native"]) {
 
 .v2-drawer-wide .v2-drawer-heading > p {
   margin-top: var(--space-2xs);
-  text-wrap: pretty;
 }
 
 .v2-drawer-body > .v2-transition-pane {
@@ -1955,6 +1954,8 @@ html:has(.v2-page-transition[data-page-entering="native"]) {
   color: var(--v2-ink);
   font-size: 23px;
 }
+
+.v2-drawer-heading > p, .v2-operator-unbound p { text-wrap: balance; }
 
 .v2-drawer-heading p {
   margin-top: 12px;
