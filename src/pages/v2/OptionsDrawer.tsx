@@ -12,6 +12,7 @@ import { copy } from '../../copy'
 import { useInterfaceVersion } from '../../lib/theme'
 import '../v3/drawers.css'
 import { validateScheduleConfig } from '../../lib/config'
+import { hasConfirmedFacilityLayout } from '../../lib/facility-layout'
 import { useSiteFeatures } from '../../lib/site-feature-context'
 import { METERED_BILLING_AVAILABLE } from '../../lib/site-features'
 import type { LicenseConfig, LicenseOperator, PermissionMode } from '../../lib/types'
@@ -67,6 +68,7 @@ export default function OptionsDrawer({ panel, onClose, onOpenProfile, onNavigat
   confirmingConfig?: boolean
 }) {
   const opener = useRef<HTMLElement | null>(null)
+  const reviewLayout = useRef<() => void>(null)
   const featureState = useSiteFeatures()
   const authorization = useSklandSnapshot(session.user?.id, session.activeProfile, false)
   const [lastPanel, setLastPanel] = useState(panel)
@@ -77,6 +79,7 @@ export default function OptionsDrawer({ panel, onClose, onOpenProfile, onNavigat
   const isAccount = shownPanel === 'account'
   const availableProfiles = session.cdkProfiles.filter((profile) => (METERED_BILLING_AVAILABLE && featureState.features.metered_billing) || !profile.kind.startsWith('metered_'))
   const validation = validateScheduleConfig(config)
+  const needsLayout = !configReadOnly && !hasConfirmedFacilityLayout(config)
   const differences = isConfig && session.conflictConfig ? describeConfigDiff(config, session.conflictConfig) : []
   const exampleData = sample && !session.license
   const description = shownPanel === 'settings' ? text.appearance.description : isConfig ? exampleData ? text.demoConfigDescription : sample ? text.firstSchedule.firstConfig : text.configDescription
@@ -107,7 +110,7 @@ export default function OptionsDrawer({ panel, onClose, onOpenProfile, onNavigat
               <dl>{differences.map(row => <div key={row.label}><dt>{row.label}</dt><dd>{copy.workspace.config_conflict_values(row.before, row.after)}</dd></div>)}</dl>
             </details>}
             <ConfigCapabilityPreview config={config} enabled={!canEditConfig}>
-            <ConfigEditor guideSklandImport showOrundumPreference profileId={session.activeProfile?.id}
+            <ConfigEditor reviewLayoutRef={reviewLayout} guideSklandImport showOrundumPreference profileId={session.activeProfile?.id}
               sklandAuthorizationMessage={authorization.needsAuthorization ? session.activeProfile?.skland_binding ? copy.skland.configReview.expired : copy.skland.configReview.unbound : undefined}
               sklandActions={authorization.needsAuthorization ? <SklandDataActions session={session} profile={session.activeProfile} /> : undefined}
               onSklandError={(error) => { if (session.user && session.activeProfile) recordSklandSnapshotError(session.user.id, session.activeProfile, error) }} config={config} canEdit={canEditConfig} readOnly={configReadOnly} canEditIntermediateInventory={canUseIntermediateConfig}
@@ -174,14 +177,19 @@ export default function OptionsDrawer({ panel, onClose, onOpenProfile, onNavigat
         </footer>}
         {isConfig && <Popover>
           <PopoverTrigger asChild>
-            <button type="button" className="v2-button v2-button-primary v2-drawer-done" aria-disabled={!validation.ok} aria-describedby={validation.ok ? undefined : 'v2-config-validation'}
+            <button type="button" className="v2-button v2-button-primary v2-drawer-done" aria-disabled={!validation.ok && !needsLayout} aria-describedby={validation.ok ? undefined : 'v2-config-validation'}
               disabled={confirmingConfig} aria-busy={confirmingConfig}
               onClick={(event) => {
+                if (needsLayout) {
+                  event.preventDefault()
+                  reviewLayout.current?.()
+                  return
+                }
                 if (!validation.ok) return
                 event.preventDefault()
                 if (onConfirmConfig) void onConfirmConfig().then((saved) => { if (saved) onClose() })
                 else onClose()
-              }}><SuccessIcon size={16} aria-hidden="true" />{confirmingConfig ? text.firstSchedule.confirming : onConfirmConfig ? text.firstSchedule.confirmConfig : text.done}</button>
+              }}>{needsLayout ? <>{text.configEditor.reviewLayout}<ArrowRight size={16} aria-hidden="true" /></> : <><SuccessIcon size={16} aria-hidden="true" />{confirmingConfig ? text.firstSchedule.confirming : onConfirmConfig ? text.firstSchedule.confirmConfig : text.done}</>}</button>
           </PopoverTrigger>
           {!validation.ok && <PopoverContent side="top" align="center" role="alert" className="v2-dialog v2-config-completion-hint" onOpenAutoFocus={(event) => event.preventDefault()}>
             {validation.message}

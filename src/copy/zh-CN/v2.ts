@@ -675,6 +675,7 @@ export const v2Copy = {
     currentPreset: (name: string) => `当前配置：${name}`,
     strategy: '策略',
     needsLayout: '布局待确认',
+    reviewLayout: '去确认房间',
     needsOrundumReview: '搓玉设置待核对',
     confirmLayout: '布局待确认，前往房间核对',
     changes: '查看与上次排班的差异',

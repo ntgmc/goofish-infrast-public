@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { type Ref, useEffect, useId, useImperativeHandle, useRef, useState } from 'react'
 import { DormitoryIcon as BedDouble, ManufactureIcon as Factory, FiammettaIcon as Flame, TradingStationIcon as Store, PowerPlantIcon as Zap, DroneIcon, SelectedIcon as Check, ConfigIcon, NextIcon as ArrowRight, ExpandIcon as ChevronDown, ErrorIcon, ServiceOverloadedIcon, SuccessIcon, FacilitiesIcon, InventoryIcon, RecyclingStationIcon } from './icons'
 import { Tabs } from './ui/tabs'
 import { useInterfaceVersion } from '../lib/theme'
@@ -140,13 +140,14 @@ interface ConfigEditorProps {
   hidePresetActions?: boolean
   hideValidation?: boolean
   guideSklandImport?: boolean
+  reviewLayoutRef?: Ref<() => void>
 }
 
 export default function ConfigEditor({
   profileId, sklandActions, sklandAuthorizationMessage, onSklandError, config, canEdit, readOnly = false, readOnlyMessage = copy.common.configGenerationReadOnly, canEditIntermediateInventory,
   canSelectPreset = false, canEditFixedShiftHours = false, showOrundumPreference = false, changed = false, permission,
   validation, onUpdate, note, embedded = false, hideHeader = false,
-  hidePresetActions = false, hideValidation = false, guideSklandImport = false,
+  hidePresetActions = false, hideValidation = false, guideSklandImport = false, reviewLayoutRef,
 }: ConfigEditorProps) {
   const version = useInterfaceVersion()
   const modern = version !== '2.5'
@@ -163,6 +164,7 @@ export default function ConfigEditor({
   }, [profileId, readOnly, sklandAuthorizationMessage])
   const roomsTabRef = useRef<HTMLButtonElement>(null)
   const roomsPanelRef = useRef<HTMLDivElement>(null)
+  const confirmLayoutRef = useRef<HTMLButtonElement>(null)
   const orundumTabRef = useRef<HTMLButtonElement>(null)
   const executionHeadingRef = useRef<HTMLHeadingElement>(null)
   const executionReviewRef = useRef<HTMLDivElement>(null)
@@ -190,6 +192,15 @@ export default function ConfigEditor({
   const update = (mutate: (next: LicenseConfig) => void) => {
     if (!readOnly) onUpdate(mutate)
   }
+  useImperativeHandle(reviewLayoutRef, () => () => {
+    setSection('rooms')
+    requestAnimationFrame(() => {
+      const button = confirmLayoutRef.current
+      if (!button || roomsTabRef.current?.getAttribute('aria-selected') !== 'true') return
+      button.focus({ preventScroll: true })
+      if (button.getClientRects().length) button.scrollIntoView({ block: 'center', behavior: 'instant' })
+    })
+  })
   const showRooms = () => {
     setSection('rooms')
     requestAnimationFrame(() => {
@@ -446,7 +457,7 @@ export default function ConfigEditor({
           </button>}
         </Tabs.Content>
         <Tabs.Content ref={roomsPanelRef} value="rooms" forceMount hidden={activeSection !== 'rooms'} className={`config-task-panel config-review-anchor${guideSklandImport ? ' config-rooms-panel' : ''}`}>
-          <FacilityLayoutEditor showLayoutPreview={guideSklandImport} key={JSON.stringify([profileId, config.trading_stations_count, config.manufacturing_stations_count, config.trading_station_levels, config.manufacturing_station_levels])}
+          <FacilityLayoutEditor confirmRef={confirmLayoutRef} showLayoutPreview={guideSklandImport} key={JSON.stringify([profileId, config.trading_stations_count, config.manufacturing_stations_count, config.trading_station_levels, config.manufacturing_station_levels])}
             config={config} readOnly={readOnly} onUpdate={update} />
           <div className={guideSklandImport ? 'config-room-options' : 'contents'}>
           <details className="config-room-settings">
