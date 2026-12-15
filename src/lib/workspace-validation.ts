@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { facilityLayoutSchema, hasConfirmedFacilityLayout } from './facility-layout'
-import { copy } from '../copy/index'
+import { domainCopy } from '../copy/zh-CN/domain'
+import { commonCopy } from '../copy/zh-CN/common'
 import type { LicenseConfig } from './types'
 
 const WORKSPACE_OPERATOR_LIMIT = 500
@@ -18,7 +19,7 @@ const boundedCountRecord = z.record(
       origin: 'object',
       maximum: 16,
       inclusive: true,
-      message: copy.domain.lib_workspace_validation_001,
+      message: domainCopy.lib_workspace_validation_001,
     })
   }
 })
@@ -43,7 +44,7 @@ const assertUniqueOperatorIds = (
       context.addIssue({
         code: 'custom',
         path: [index, 'id'],
-        message: copy.domain.lib_workspace_validation_002,
+        message: domainCopy.lib_workspace_validation_002,
       })
     }
     ids.add(operator.id)
@@ -137,9 +138,9 @@ const licenseConfigShape = {
 const optionalLayoutMatches = (config: Pick<LicenseConfig, 'trading_stations_count' | 'manufacturing_stations_count' | 'facility_layout'>) =>
   !config.facility_layout || hasConfirmedFacilityLayout(config)
 
-export const licenseConfigSchema = z.strictObject(licenseConfigShape).refine(optionalLayoutMatches, copy.common.facilityLayoutRequired)
+export const licenseConfigSchema = z.strictObject(licenseConfigShape).refine(optionalLayoutMatches, commonCopy.facilityLayoutRequired)
 
-export const extensibleLicenseConfigSchema = z.object(licenseConfigShape).passthrough().refine(optionalLayoutMatches, copy.common.facilityLayoutRequired)
+export const extensibleLicenseConfigSchema = z.object(licenseConfigShape).passthrough().refine(optionalLayoutMatches, commonCopy.facilityLayoutRequired)
 
 export const eliteOverridesSchema = z.record(
   boundedString(128),
@@ -151,7 +152,7 @@ export const eliteOverridesSchema = z.record(
       origin: 'object',
       maximum: WORKSPACE_ELITE_OVERRIDE_LIMIT,
       inclusive: true,
-      message: copy.domain.lib_workspace_validation_003(WORKSPACE_ELITE_OVERRIDE_LIMIT),
+      message: domainCopy.lib_workspace_validation_003(WORKSPACE_ELITE_OVERRIDE_LIMIT),
     })
   }
 })

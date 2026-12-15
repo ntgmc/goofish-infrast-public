@@ -1,9 +1,12 @@
 import { z } from 'zod'
-import { copy } from '../copy/index'
+import { publicCopy } from '../copy/zh-CN/public'
+import { publicContentCopy } from '../copy/zh-CN/public-content'
 import { getSku, productPolicies } from './product-catalog'
 import { pricingPresentationSchema } from './pricing-content'
 import { attendanceCopy } from '../copy/zh-CN/attendance'
 import { legacyAttendancePricingCopy } from '../copy/zh-CN/pricing-content'
+
+const copy = { public: publicCopy, publicContent: publicContentCopy }
 
 export const PUBLIC_CONTENT_VERSION = 1 as const
 export const PUBLIC_CONTENT_DEFAULTS_REVISION = 26 as const

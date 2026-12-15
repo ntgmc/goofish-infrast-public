@@ -8,7 +8,8 @@ import {
 import type { DailyProduction } from './types'
 import { recyclingSanity } from './recycling'
 import { supportRoomSanity } from './support-room-economy'
-import { copy, CURRENT_LOCALE } from '../copy/index'
+import { CURRENT_LOCALE } from '../copy/locale'
+import { domainCopy } from '../copy/zh-CN/domain'
 
 
 export type ProductionSanitySummary = {
@@ -50,7 +51,7 @@ export function calculateProductionSanity(daily: Partial<DailyProduction> | null
 
   return {
     value,
-    note: `${copy.domain.lib_production_sanity_001}${formatSanityAmount(manufacturingSanity)}${copy.domain.lib_production_sanity_002}${formatSanityAmount(tradingSanity)}${copy.domain.lib_production_sanity_003}${formatSanityAmount(consumptionSanity)}${recoveredSanity > 0 ? copy.domain.recycling.sanityNote(formatSanityAmount(recoveredSanity)) : ''}${supportSanity > 0 ? copy.domain.supportRooms.sanityNote(formatSanityAmount(supportSanity)) : ''}`,
+    note: `${domainCopy.lib_production_sanity_001}${formatSanityAmount(manufacturingSanity)}${domainCopy.lib_production_sanity_002}${formatSanityAmount(tradingSanity)}${domainCopy.lib_production_sanity_003}${formatSanityAmount(consumptionSanity)}${recoveredSanity > 0 ? domainCopy.recycling.sanityNote(formatSanityAmount(recoveredSanity)) : ''}${supportSanity > 0 ? domainCopy.supportRooms.sanityNote(formatSanityAmount(supportSanity)) : ''}`,
   }
 }
 

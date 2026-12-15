@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { comparisonGoalSchema } from './workspace-assistant'
-import { copy } from '../copy/index'
+import { domainCopy } from '../copy/zh-CN/domain'
+import { v2Copy } from '../copy/zh-CN/v2'
 import { appBuildMetaSchema } from './app-build-meta-validation'
 import type {
   ScenarioComparisonFactors,
@@ -11,6 +12,8 @@ import type {
 } from './scenario-comparison'
 import { SCENARIO_COMPARISON_MAX_ADDITIONAL_CONFIGS } from './scenario-comparison'
 import { extensibleLicenseConfigSchema } from './workspace-validation'
+
+const copy = { domain: domainCopy, v2: v2Copy }
 
 const finiteNumber = z.number().finite()
 const boundedString = (maximum: number) => z.string().min(1).max(maximum)

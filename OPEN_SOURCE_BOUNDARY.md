@@ -24,6 +24,13 @@
 - Scenario-comparison calculation services.
 - Private result formatting, optimizer benchmarks, fixtures, and diagnostics.
 
+## Server imports
+
+Keep shared API contracts in `src/lib` or `shared`. Server modules must not
+import page or component types. The architecture check also follows runtime
+imports through shared code and workers. Import the specific locale module
+needed by a server path instead of either application-wide copy index.
+
 ## Runtime behavior
 
 The API authenticates requests, validates and queues jobs, and handles queries

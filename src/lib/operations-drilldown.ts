@@ -1,9 +1,9 @@
 import { z } from 'zod'
-import { copy } from '../copy'
+import { adminCopy } from '../copy/zh-CN/admin'
 import { adminPath } from './app-routes'
 import { isOperationsDate, operationsDate, type OperationsOverview } from './operations-overview'
 
-export const operationsCohortLabels = copy.admin.operations_cohorts
+export const operationsCohortLabels = adminCopy.operations_cohorts
 export type OperationsCohort = keyof typeof operationsCohortLabels
 
 export const operationsDrilldownSchema = z.object({
@@ -14,7 +14,7 @@ export const operationsDrilldownSchema = z.object({
 }).refine((value) => Number.isFinite(Date.parse(value.observed_at))
   && value.from <= value.to && value.to <= operationsDate(new Date(value.observed_at))
   && Date.parse(value.to) - Date.parse(value.from) < 90 * 86_400_000
-  && (!value.reason || value.cohort === 'failed'), copy.admin.operations_filter_invalid)
+  && (!value.reason || value.cohort === 'failed'), adminCopy.operations_filter_invalid)
 export type OperationsDrilldown = z.infer<typeof operationsDrilldownSchema>
 
 export function operationsUsersPath(data: OperationsOverview, cohort: OperationsCohort, reason?: string): string {
@@ -37,4 +37,4 @@ export interface OperationsTodos {
   abnormal_jobs: number | null
 }
 
-export const operationsFailureLabels: Record<string, string> = copy.admin.operations_failure_labels
+export const operationsFailureLabels: Record<string, string> = adminCopy.operations_failure_labels
