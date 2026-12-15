@@ -771,6 +771,7 @@ export const v2Copy = {
   savedResults: '排班记录',
   jump: '搜索页面和工具',
   findClause: '搜索条款正文',
+  comparisonQuotaHelp: '一次可以对比几个方案？',
   onlyDifferences: '只看权益差异',
   sameBenefits: '各方案的这组权益相同。',
   allAnswers: '展开全部回答',

@@ -1,31 +1,28 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { SelectedIcon as Check, CloseIcon as X, ServiceCongestedIcon as Hourglass, NextIcon as ArrowRight, ExpandIcon as ChevronDown, AccountIcon } from '../../../components/icons'
 import { copy, CURRENT_LOCALE } from '../../../copy'
 import { ATTENDANCE_COMPARISON_ID, PUBLIC_PRICING_PLAN_IDS } from '../../../lib/public-content'
 import { usePricingCopy } from '../../../lib/pricing-copy'
-import { useOptionalTheme } from '../../../lib/theme'
 import { usePublicContent } from '../../../lib/public-content-context'
 import { useSiteFeatures } from '../../../lib/site-feature-context'
 import { METERED_BILLING_AVAILABLE, sklandAttendanceChannelFeature } from '../../../lib/site-features'
 import { getMeteredBillingPolicy, getMeteredScheduleQuote } from '../../../lib/metered-billing'
-import { productPolicies } from '../../../lib/product-catalog'
 import { formatShanghaiDateTime, getProfileAccessLabel, isFreePreviewProfile } from '../../tool/tool-utils'
 import type { V2Session } from '../OptionsDrawer'
 import type { UserGameAccount } from '../../../lib/types'
 import Link from '../../../components/InternalLink'
 import { FeedbackLink } from '../../../components/PublicFooter'
 import { Facts, Notice, SectionTitle } from '../components/WorkspaceUI'
-import { RollingValue } from '../../../components/NumberMotion'
+import PricingPlans from './PricingPlans'
+import './pricing.css'
 import { v2Path } from '../navigation'
 import PricingBenefits from './PricingBenefits'
 import { PurchaseDialog } from './Purchase'
 import { useAttendanceStatus } from '../../../lib/skland-attendance-query'
 
 const planIds = PUBLIC_PRICING_PLAN_IDS.filter((id) => id !== 'free_preview')
-const quotas = productPolicies.metered_billing.scenario_quotas
-const comparisonQuotas = { single_account_monthly: quotas.month, single_account_half_year: quotas.half_year, single_account_annual: quotas.year, single_account_lifetime: quotas.lifetime }
-const archiveQuotas = { single_account_monthly: 1, single_account_half_year: 1, single_account_annual: 1, single_account_lifetime: 3 }
+
 export default function Pricing({ session }: { session?: V2Session }) {
   const { content } = usePublicContent()
   const text = usePricingCopy()
@@ -35,18 +32,8 @@ export default function Pricing({ session }: { session?: V2Session }) {
   const profileId = profile?.id ?? params.get('profile_id')
   const canUpgrade = Boolean(profile && isFreePreviewProfile(profile) && profile.status === 'active' && !profile.archived_at)
   const redemptionPath = `${v2Path('add-account', profileId)}&mode=${canUpgrade ? 'upgrade' : 'cdk'}`
-  const modern = useOptionalTheme()?.version === '3'
   const [differencesOnly, setDifferencesOnly] = useState(false)
   const [purchaseOffer, setPurchaseOffer] = useState<string | null>(null)
-  const [selectedPlan, setSelectedPlan] = useState<(typeof planIds)[number]>('single_account_monthly')
-  const [mobile, setMobile] = useState(() => Boolean(window.matchMedia?.('(max-width: 40rem)').matches))
-  useEffect(() => {
-    const query = window.matchMedia?.('(max-width: 40rem)')
-    if (!query) return
-    const update = () => setMobile(query.matches)
-    query.addEventListener('change', update)
-    return () => query.removeEventListener('change', update)
-  }, [])
   const pricing = content.pricing
   const free = pricing.plans.free_preview
   const choice = text.pricing_choice
@@ -57,72 +44,49 @@ export default function Pricing({ session }: { session?: V2Session }) {
   const sharedBenefits = text.pricing_cards.features
   const freeAvailable = features.free_preview && features.skland && features.schedule_generation
   const redemptionAvailable = features.site && features.profiles && features.cdk_redemption
-  const term = (label: string) => label.replace(/^单账号\s*/u, '').replace(/\s*CDK$/u, '')
   const comparisons = pricing.comparison_rows.flatMap(row => {
     const isGift = row.availability === 'skland_attendance' || row.id === ATTENDANCE_COMPARISON_ID
     if (isGift && !gift.enabled) return []
     const values = PUBLIC_PRICING_PLAN_IDS.map(id => isGift && attendanceClosed && id !== 'free_preview' ? gift.unavailable_notice : row[id] ?? '—')
-    if (modern && differencesOnly && new Set(values).size === 1) return []
+    if (differencesOnly && new Set(values).size === 1) return []
     return <ComparisonRow key={row.id} feature={row.feature} giftLabel={isGift ? gift.label : undefined} values={values} />
   })
   return <div className="v2-pricing-workspace">
     <div className="v2-pricing-intro">
-      <div><h2>{choice.intro}</h2><p>{choice.description}</p></div>
+      <div>
+        <p><strong>{choice.free_title} · {free.display_price}</strong>{choice.free_comparison}</p>
+        {!profile && <small>{free.summary} {free.account_scope}</small>}
+      </div>
       {profile && !isFreePreviewProfile(profile) ? <PricingAccount profile={profile} userId={session?.user?.id ?? ''} /> : <div className="v2-pricing-intro-actions">
         {profile ? !canUpgrade && features.site && features.profiles && <Link to={v2Path('profiles', profileId)} className="v2-button v2-button-secondary">{choice.manage_action}</Link>
           : freeAvailable ? <Link to="/tool/optimize/overview" className="v2-button v2-button-secondary">{choice.free_action}</Link> : <button disabled className="v2-button v2-button-secondary">{choice.free_unavailable}</button>}
         {redemptionAvailable ? <Link to={redemptionPath} className="v2-text-button">{canUpgrade ? text.purchase.upgrade_redeem : text.purchase.redeem_action}<ArrowRight size={14} aria-hidden="true" /></Link> : <span className="v2-muted">{text.pricing_redemption.unavailable}</span>}
       </div>}
     </div>
-    <div className="v2-pricing-value"><p><strong>{choice.free_title} · {free.display_price}</strong>{choice.free_comparison}</p>{!mobile && <p><strong>{choice.shared_benefits}</strong>{choice.paid_comparison}</p>}</div>
-    {!profile && <p className="v2-pricing-free-quota">{free.summary} {free.account_scope}</p>}
-    {!features.maa_export && <Notice>{choice.export_unavailable}</Notice>}
-    {(modern || mobile) && <section className="v2-pricing-shared" aria-labelledby="pricing-shared-title">
-        <h2 id="pricing-shared-title">{choice.shared_benefits}</h2>
-        <ul className="v2-pricing-benefits">{sharedBenefits.map((feature, index) => <li key={index}><Check size={16} aria-hidden="true" /><span>{feature}</span></li>)}</ul>
-      </section>}
-    {mobile && <fieldset id="pricing-plans" tabIndex={-1} className="v2-pricing-terms">
-        <legend>{choice.choose_term}</legend>
-        <div>{planIds.map((id) => <label key={id} data-selected={selectedPlan === id}>
-          <input type="radio" name="pricing-term" value={id} checked={selectedPlan === id} onChange={() => setSelectedPlan(id)} />
-          <span>{choice.term_labels[id]}<strong>{pricing.plans[id].display_price.split('/')[0]!.trim()}</strong></span>
-        </label>)}</div>
-      </fieldset>}
-    <section id={mobile ? undefined : 'pricing-plans'} tabIndex={-1} className="v2-pricing-plans" aria-label={text.pricing_cards.plan_choice}>
-      {(mobile ? [selectedPlan] : planIds).map((id) => {
-        const plan = pricing.plans[id]
-        const [amount, period] = plan.display_price.split('/')
-        const archiveCount = archiveQuotas[id]
-        return <article key={mobile ? 'selected-plan' : id} className={`v2-pricing-plan${id === 'single_account_lifetime' ? ' v2-pricing-plan-featured' : ''}`} aria-labelledby={`${id}-title`}>
-          {(id === 'single_account_monthly' || id === 'single_account_lifetime') && <span className="v2-pricing-recommendation">{text.pricing_cards.recommendations[id]}</span>}
-          <header>
-            <span className="v2-pricing-badge">{plan.badge}</span>
-            <h2 id={`${id}-title`}>{term(plan.label)}</h2>
-            <p className="v2-pricing-price">{mobile && <span>{choice.total_price}</span>}<strong><RollingValue value={amount.trim()} /></strong>{period && <span>／{period.trim()}</span>}</p>
-            {plan.discount_fold < 10 && <small>{text.pages_PricingPage_017(plan.original_price, plan.discount_fold)}</small>}
-            <p className="v2-pricing-audience">{plan.audience}</p>
-          </header>
-          <ul className="v2-pricing-benefits">
-            {[...(mobile || modern ? [] : sharedBenefits), features.scenario_comparison ? text.pricing_cards.comparisons(comparisonQuotas[id]) : text.pricing_cards.comparison_unavailable].map((feature, index) => <li key={index}><Check size={16} aria-hidden="true" /><span>{feature}</span></li>)}
-            {gift.enabled && <li className="v2-pricing-gift-benefit"><span><span className="v2-pricing-gift-label">{gift.label}</span>{' '}{gift.name}</span></li>}
-            <li className="v2-pricing-archive-benefit"><Check size={16} aria-hidden="true" /><details className="v2-pricing-archive"><summary><span>{text.pricing_cards.archive_gift(archiveCount)}</span><ChevronDown size={14} aria-hidden="true" /></summary><h3>{text.pricing_cards.archive_title}</h3><p>{text.pricing_cards.archive_description}</p></details></li>
-          </ul>
-          <div className="v2-pricing-plan-footer">
-            {mobile ? <div className="v2-pricing-account-scope"><p>{plan.summary}</p><p id={`${id}-purchase-terms`}>{plan.account_scope}</p><p id={`${id}-activation`}>{text.pricing_redemption.activation}</p>{gift.enabled && <p className="v2-pricing-gift-note"><small>{gift.card_description}</small></p>}</div> : <details className="v2-pricing-plan-details">
-              <summary>{text.pricing_cards.plan_details}<ChevronDown size={16} aria-hidden="true" /></summary>
-              <p>{plan.summary}</p><p id={`${id}-purchase-terms`}>{plan.account_scope}</p>{gift.enabled && <p className="v2-pricing-gift-note"><small>{gift.card_description}</small></p>}
-            </details>}
-            {plan.purchase_url || plan.share_image_url ? <button type="button" onClick={() => setPurchaseOffer(id)} aria-haspopup="dialog" aria-describedby={`${id}-purchase-terms ${mobile ? `${id}-activation` : 'pricing-purchase-terms'} pricing-purchase-flow`} className={`v2-button ${id === 'single_account_lifetime' ? 'v2-button-primary' : 'v2-button-secondary'}`}>{text.pricing_purchase_labels[id]}<ArrowRight size={16} aria-hidden="true" /></button> : <button disabled className="v2-button v2-button-secondary">{text.pricing_purchase_unavailable}</button>}
-          </div>
-        </article>
-      })}
-    </section>
+    {(!features.maa_export || !features.scenario_comparison) && <Notice>
+      {!features.maa_export && <p>{choice.export_unavailable}</p>}
+      {!features.scenario_comparison && <p>{text.pricing_cards.comparison_unavailable}</p>}
+    </Notice>}
+    <PricingPlans ids={planIds} onPurchase={setPurchaseOffer} />
     <div className="v2-pricing-checkout">
-      {gift.enabled && <p className="v2-pricing-gift-note"><small>{giftNotice}</small></p>}
       <div className="v2-pricing-buying"><p id="pricing-purchase-flow">{text.pricing_cards.purchase_flow}</p>{(content.cdk_purchase.xianyu_url || content.cdk_purchase.share_image_url) && <button type="button" onClick={() => setPurchaseOffer('')} aria-haspopup="dialog" className="v2-text-button">{text.purchase.general_action}<ArrowRight size={14} aria-hidden="true" /></button>}</div>
       <p id="pricing-purchase-terms">{text.pricing_cards.purchase_terms}</p>
-      {features.scenario_comparison && <p className="v2-pricing-comparison-help">{text.pricing_cards.comparisons_help}</p>}
     </div>
+    <section className="v2-pricing-shared" aria-labelledby="pricing-shared-title">
+      <div><h2 id="pricing-shared-title">{choice.shared_benefits}</h2><p>{choice.paid_comparison}</p></div>
+      <ul className="v2-pricing-benefits">{sharedBenefits.map((feature, index) => <li key={index}><Check size={16} aria-hidden="true" /><span>{feature}</span></li>)}</ul>
+      <div className="v2-pricing-help">
+        {features.scenario_comparison && <details>
+          <summary>{copy.v2.comparisonQuotaHelp}<ChevronDown size={16} aria-hidden="true" /></summary>
+          <p>{text.pricing_cards.comparisons_help}</p>
+        </details>}
+        <details>
+          <summary>{text.pricing_cards.archive_title}<ChevronDown size={16} aria-hidden="true" /></summary>
+          <p>{text.pricing_cards.archive_description}</p>
+        </details>
+      </div>
+      {gift.enabled && <p className="v2-pricing-gift-note"><span className="v2-pricing-gift-label">{gift.label}</span> {gift.name} <small>{gift.card_description}</small> <small>{giftNotice}</small></p>}
+    </section>
     <section className="v2-pricing-evidence" aria-label={text.pricing_evidence.title}>
       <div><h2>{text.pricing_evidence.title}</h2><p>{text.pricing_evidence.description}</p><Link to="/v2/benchmarks" className="v2-button v2-button-secondary">{text.pricing_evidence.action}</Link></div>
       <Facts items={[[text.pricing_evidence.execution_label, text.pricing_evidence.execution_value], [text.pricing_evidence.yield_label, text.pricing_evidence.yield_value]]} />
@@ -131,10 +95,10 @@ export default function Pricing({ session }: { session?: V2Session }) {
     <div className="v2-pricing-return"><p>{choice.after_story}</p><a href="#pricing-plans" className="v2-button v2-button-primary">{choice.choose_plan}<ArrowRight size={16} aria-hidden="true" /></a></div>
     <details className="v2-pricing-details" open>
       <summary><h2>{pricing.comparison_heading}</h2><ChevronDown size={20} aria-hidden="true" /></summary>
-      {modern && <label className="v3-pricing-filter"><input type="checkbox" checked={differencesOnly} onChange={event => setDifferencesOnly(event.target.checked)} />{copy.v2.onlyDifferences}</label>}
+      <label id="pricing-comparison" className="v2-pricing-filter"><input type="checkbox" checked={differencesOnly} onChange={event => setDifferencesOnly(event.target.checked)} />{copy.v2.onlyDifferences}</label>
       <table className="v2-pricing-comparison" aria-label={pricing.comparison_heading}>
         <thead><tr><th scope="col">{text.pages_PricingPage_008}</th><th scope="col">{choice.free_title}</th>{planIds.map((id) => <th scope="col" key={id}>{choice.term_labels[id]}</th>)}</tr></thead>
-        <tbody>{comparisons.length || !modern || !differencesOnly ? comparisons : <tr><td colSpan={PUBLIC_PRICING_PLAN_IDS.length + 1}>{copy.v2.sameBenefits}</td></tr>}</tbody>
+        <tbody>{comparisons.length || !differencesOnly ? comparisons : <tr><td colSpan={PUBLIC_PRICING_PLAN_IDS.length + 1}>{copy.v2.sameBenefits}</td></tr>}</tbody>
       </table>
       {gift.enabled && <p className="v2-pricing-gift-note"><small>{giftNotice}</small></p>}
       <p className="v2-muted">{choice.export_note}</p>

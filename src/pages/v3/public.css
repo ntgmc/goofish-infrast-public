@@ -12,7 +12,6 @@
     padding: clamp(var(--space-sm), 2vw, var(--space-lg));
   }
   .v2-pricing-plan, .v2-service-components > li, .benchmark-hero { box-shadow: var(--shadow-v2-panel); }
-  .v2-pricing-plan-featured { border-color: var(--v2-accent); }
 }
 
 :root[data-ui-version|="3"] {
@@ -60,18 +59,6 @@
     padding: var(--space-md) 0;
     background: transparent;
   }
-  .v3-pricing-filter { display: inline-flex; min-height: 44px; align-items: center; gap: var(--space-2xs); font-size: var(--text-sm); }
-  .v2-pricing-plans { grid-template-columns: minmax(0, 1fr); gap: 0; container: prices / inline-size; }
-  .v2-pricing-plan { background: var(--v2-paper); border: 0; border-radius: 0; border-top: 1px solid var(--v2-line); box-shadow: none; }
-  .v2-pricing-plans .v2-pricing-plan-featured::before { content: none; }
-  .v2-pricing-plan .v2-pricing-recommendation { position: static; transform: none; background: none; color: var(--v3-marker); align-self: start; justify-self: start; padding: 0; border: 0; }
-  @container prices (width >= 44rem) {
-    .v2-pricing-plan { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr) minmax(0,.95fr); grid-template-rows: auto auto; column-gap: var(--space-lg); align-items: center; padding: var(--space-sm); }
-    .v2-pricing-plan > header { grid-column: 1; grid-row: 2; }
-    .v2-pricing-plan > .v2-pricing-benefits { grid-column: 2; grid-row: 1 / span 2; margin: 0; }
-    .v2-pricing-plan > .v2-pricing-plan-footer { grid-column: 3; grid-row: 1 / span 2; margin: 0; }
-    .v2-pricing-plans .v2-pricing-plan .v2-pricing-audience { min-height: 0; }
-  }
   .v2-service-components > li, .benchmark-hero { box-shadow: none; border: 0; border-radius: 0; border-top: 1px solid var(--v2-line); }
   @media (max-width: 60rem) {
     .v3-reading-toggle { display: flex; justify-content: space-between; }
@@ -80,10 +67,9 @@
 }
 
 :root[data-ui-version|="3"] {
-  .v2-pricing-plan .v2-pricing-price, .v2-purchase-price { font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
-  .v2-pricing-plan .v2-pricing-audience { color: var(--v2-secondary); font-size: var(--text-sm); }
-  .v2-pricing-plan-details summary, .v2-purchase-link-details summary { min-height: 44px; }
-  .v2-pricing-checkout .v2-button, .v2-purchase-share .v2-button { min-height: 46px; }
+  .v2-purchase-price { font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+  .v2-purchase-link-details summary { min-height: 44px; }
+  .v2-purchase-share .v2-button { min-height: 46px; }
   .benchmark-index a { display: inline-flex; align-items: center; min-height: 44px; }
   .benchmark-section-heading { scroll-margin-top: var(--space-md); }
   .v2-safety-content .tool-panel { box-shadow: var(--shadow-v2-panel); border-radius: var(--radius-v2-panel); }

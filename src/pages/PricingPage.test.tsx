@@ -42,7 +42,9 @@ describe('public V2 pricing', () => {
     attendance.single_account_monthly = '自定义月度签到说明'
     const page = render(<MemoryRouter><PricingPage /></MemoryRouter>)
     expect(screen.getByRole('heading', { name: '自定义引导' })).toBeInTheDocument()
-    expect(screen.getAllByText('自定义共同权益')).toHaveLength(4)
+    const shared = within(screen.getByRole('region', { name: p.choice.shared_benefits }))
+    expect(shared.getByText('自定义共同权益')).toBeInTheDocument()
+    expect(shared.getByText('自定义每日签到')).toBeInTheDocument()
     expect(screen.getByText('自定义适用人群')).toBeInTheDocument()
     expect(screen.getByText('自定义方案说明')).toBeInTheDocument()
     expect(screen.getAllByText('保留 1 份结果')).toHaveLength(3)
@@ -85,13 +87,23 @@ describe('public V2 pricing', () => {
     render(<MemoryRouter><PricingPage /></MemoryRouter>)
     const gift = content.pricing.presentation.attendance_gift
     expect(screen.getByRole('rowheader', { name: `${gift.label} ${gift.name}` })).toBeInTheDocument()
-    expect(screen.getAllByText(gift.label)).toHaveLength(5)
+    expect(screen.getAllByText(gift.label)).toHaveLength(2)
     const note = screen.getAllByText(closed ? gift.unavailable_notice : gift.notice)
     expect(note).toHaveLength(closed ? 3 : 2)
     expect(note.every((element) => element.tagName === 'SMALL' || element.tagName === 'TD')).toBe(true)
     expect(screen.getByText(gift.rules).tagName).toBe('SMALL')
     expect(screen.getByText('免费手动签到')).toBeInTheDocument()
     expect(screen.queryByText(closed ? gift.notice : gift.unavailable_notice)).not.toBeInTheDocument()
+  })
+
+  it('filters identical benefits without removing the configured differences', () => {
+    render(<MemoryRouter><PricingPage /></MemoryRouter>)
+    const filter = screen.getByRole('checkbox', { name: copy.v2.onlyDifferences })
+    fireEvent.click(filter)
+    expect(screen.queryByRole('rowheader', { name: '基建预设' })).not.toBeInTheDocument()
+    expect(screen.getByRole('rowheader', { name: text.pricing_cards.archive_comparison })).toBeInTheDocument()
+    fireEvent.click(filter)
+    expect(screen.getByRole('rowheader', { name: '基建预设' })).toBeInTheDocument()
   })
 
   it('opens the configured upgrade listing and disables purchases when cleared', () => {
