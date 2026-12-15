@@ -33,7 +33,7 @@
 .config-skland-feedback[data-kind="previous"] > svg { color: var(--color-warning); }
 .config-skland-feedback[data-kind="error"] > svg { color: var(--color-error); }
 .config-skland-feedback strong { display: block; color: var(--theme-ink-primary); font-size: var(--text-sm); line-height: 1.5; }
-.config-skland-feedback p { margin-top: var(--space-3xs); color: var(--theme-ink-secondary); font-size: 13px; line-height: 1.6; text-wrap: pretty; }
+.config-skland-feedback p { margin-top: var(--space-3xs); color: var(--theme-ink-secondary); font-size: .8125rem; line-height: 1.6; text-wrap: balance; }
 .config-skland-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2xs); }
 .config-skland-actions button, .config-skland-room-review { min-height: 44px; gap: var(--space-2xs); }
 .config-skland-actions button[aria-disabled="true"] { opacity: .65; cursor: wait; }
@@ -208,21 +208,26 @@
 }
 
 .config-preset-group > div {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
   gap: var(--space-2xs);
 }
 
-.config-preset {
-  min-height: 44px;
+.config-preset-group .config-preset {
+  min-height: 46px;
+  justify-content: flex-start;
+  text-align: left;
   gap: var(--space-2xs);
-  padding-inline: var(--space-xs);
+  padding-inline: var(--space-2xs);
   border-color: var(--border);
   background: var(--theme-surface-1);
   box-shadow: inset 3px 0 0 var(--preset-color);
   color: var(--theme-ink-primary);
-  white-space: nowrap;
+  white-space: normal;
+  text-wrap: balance;
 }
+
+.config-preset > svg:last-child:not(:first-child) { flex: none; margin-inline-start: auto; }
 
 .config-preset-icons {
   display: flex;
@@ -612,9 +617,5 @@
 }
 
 @media (max-width: 40rem) {
-  .config-preset {
-    gap: var(--space-3xs);
-    padding-inline: var(--space-2xs);
-    font-size: var(--text-xs);
-  }
+  .config-preset-group .config-preset { gap: var(--space-3xs); font-size: var(--text-xs); }
 }

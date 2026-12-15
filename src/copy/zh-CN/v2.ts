@@ -360,7 +360,7 @@ export const v2Copy = {
     importHelp: '可从森空岛导入干员。支持文件导入的档案也可以直接选择 MAA 文件。',
     bindHelp: '绑定森空岛，选择游戏角色，一次完成账号添加和干员导入。',
     fileImported: (count: number) => `已从 MAA 文件导入 ${count} 位干员`,
-    firstConfig: '核对房间、产物和换班设置，确认保存后再提交排班。',
+    firstConfig: '核对房间、产物和换班设置，保存后再排班。',
     configHelp: '确认布局、产物和换班方式与你的游戏内基建一致。',
     generateHelp: '数据与配置已准备好，点击生成排班，计算完成后即可查看结果。',
     configTitle: '干员已导入，接下来确认基建配置',

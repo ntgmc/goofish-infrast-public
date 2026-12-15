@@ -63,16 +63,10 @@
   .v2-profile-options { gap: var(--space-2xs); }
   .v2-profile-option { padding: var(--space-xs); border: 1px solid var(--v2-line); border-radius: var(--radius-v2-control); }
   .v2-profile-option[aria-pressed="true"] { background: var(--v2-accent-soft); border-color: var(--v2-accent); }
-  .v2-config-feedback { flex-wrap: wrap; gap: var(--space-2xs); margin-top: var(--space-2xs); }
-  .v3-layout-counts { font-size: var(--text-sm); font-weight: 600; font-variant-numeric: tabular-nums; margin-inline-end: auto; }
-  .v2-config-drawer .v2-drawer-body { scroll-padding-top: 4rem; }
   .config-task-tabs { padding: var(--space-3xs); gap: var(--space-3xs); border: 0; background: var(--color-v2-inset); border-radius: var(--radius-v2-panel); }
   .config-task-tabs button { display: flex; align-items: center; justify-content: center; min-height: 44px; gap: var(--space-2xs); border-radius: var(--radius-v2-control); }
   .config-task-tabs button[data-state="active"] { background: var(--v2-paper); box-shadow: var(--shadow-v2-panel); color: var(--v2-accent); font-weight: 650; }
   .config-skland-import { padding: 0; border: 0; background: transparent; }
-  .config-preset-group > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }
-  .config-preset-group .config-preset { width: 100%; justify-content: flex-start; min-height: 46px; text-align: left; white-space: normal; padding-inline: var(--space-xs); }
-  .config-preset-group .config-preset > svg:last-child:not(:first-child) { margin-inline-start: auto; }
   .v3-config-current { display: grid; border-top: 1px solid var(--v2-line); }
   .v3-config-current button { display: grid; align-items: center; grid-template-columns: minmax(0,1fr) auto; gap: var(--space-3xs) var(--space-xs); text-align: left; min-height: 52px; padding: var(--space-2xs); font-size: var(--text-sm); border-bottom: 1px solid var(--v2-line); }
   .v3-config-current button:hover { background: var(--color-v2-inset); }
@@ -105,7 +99,5 @@
   @media (max-width: 40rem) {
     .config-task-tabs button { padding-inline: var(--space-3xs); }
     .config-task-tabs button :is(svg,img) { display: none; }
-    .config-preset-group > div { grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.75rem), 1fr)); }
-    .config-preset-group .config-preset { padding-inline: var(--space-2xs); }
   }
 }

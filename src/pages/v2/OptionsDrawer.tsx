@@ -9,7 +9,6 @@ import { recordSklandSnapshotError } from '../../lib/skland-snapshot-client'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../components/ui/dialog'
 import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui/popover'
 import { copy } from '../../copy'
-import { useInterfaceVersion } from '../../lib/theme'
 import '../v3/drawers.css'
 import { validateScheduleConfig } from '../../lib/config'
 import { hasConfirmedFacilityLayout } from '../../lib/facility-layout'
@@ -75,7 +74,6 @@ export default function OptionsDrawer({ panel, onClose, onOpenProfile, onNavigat
   if (panel !== null && panel !== lastPanel) setLastPanel(panel)
   const shownPanel = panel ?? lastPanel
   const isConfig = shownPanel === 'config'
-  const modern = useInterfaceVersion() !== '2.5'
   const isAccount = shownPanel === 'account'
   const availableProfiles = session.cdkProfiles.filter((profile) => (METERED_BILLING_AVAILABLE && featureState.features.metered_billing) || !profile.kind.startsWith('metered_'))
   const validation = validateScheduleConfig(config)
@@ -95,7 +93,7 @@ export default function OptionsDrawer({ panel, onClose, onOpenProfile, onNavigat
           <DialogTitle>{shownPanel ? titles[shownPanel] : ''}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
           {isConfig && <div className="v2-config-feedback">
-            {modern && validation.ok && <span className="v3-layout-counts">{text.configEditor.roomSummary(config.trading_stations_count, config.manufacturing_stations_count, config.layout.split('-')[2])}</span>}
+            {validation.ok && <span className="v2-layout-counts">{text.configEditor.roomSummary(config.trading_stations_count, config.manufacturing_stations_count, config.layout.split('-')[2])}</span>}
             {!validation.ok ? <p id="v2-config-validation" role="status" className="tool-alert tool-alert--warning">{validation.message}</p>
               : error && session.configSyncStatus !== 'failed' && session.configSyncStatus !== 'conflict' ? <p role="alert" className="v2-feedback v2-feedback-error">{error}</p>
                 : <ConfigSaveStatus status={session.configSyncStatus} onRetry={session.retryConfigSave} sample={exampleData} compact />}
@@ -177,7 +175,7 @@ export default function OptionsDrawer({ panel, onClose, onOpenProfile, onNavigat
         </footer>}
         {isConfig && <Popover>
           <PopoverTrigger asChild>
-            <button type="button" className="v2-button v2-button-primary v2-drawer-done" aria-disabled={!validation.ok && !needsLayout} aria-describedby={validation.ok ? undefined : 'v2-config-validation'}
+            <button type="button" className={`v2-button v2-drawer-done ${needsLayout ? 'v2-button-secondary' : 'v2-button-primary'}`} aria-disabled={!validation.ok && !needsLayout} aria-describedby={validation.ok ? undefined : 'v2-config-validation'}
               disabled={confirmingConfig} aria-busy={confirmingConfig}
               onClick={(event) => {
                 if (needsLayout) {

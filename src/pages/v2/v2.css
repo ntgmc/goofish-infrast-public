@@ -1921,10 +1921,7 @@ html:has(.v2-page-transition[data-page-entering="native"]) {
   overflow-y: auto;
 }
 
-.v2-config-drawer .v2-drawer-body { scrollbar-gutter: stable; }
-@supports not (scrollbar-gutter: stable) {
-  .v2-config-drawer .v2-drawer-body { overflow-y: scroll; }
-}
+.v2-config-drawer .v2-drawer-body { scroll-padding-top: 4rem; }
 
 .v2-drawer-wide .v2-drawer-heading {
   padding: 0 0 var(--space-xs);
@@ -1936,6 +1933,7 @@ html:has(.v2-page-transition[data-page-entering="native"]) {
 
 .v2-drawer-wide .v2-drawer-heading > p {
   margin-top: var(--space-2xs);
+  text-wrap: pretty;
 }
 
 .v2-drawer-body > .v2-transition-pane {
@@ -1963,10 +1961,14 @@ html:has(.v2-page-transition[data-page-entering="native"]) {
 
 .v2-config-feedback {
   display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2xs);
   min-height: 24px;
   align-items: center;
-  margin-top: var(--space-xs);
+  margin-top: var(--space-2xs);
 }
+
+.v2-layout-counts { font-size: var(--text-sm); font-weight: 600; font-variant-numeric: tabular-nums; margin-inline-end: auto; }
 
 .v2-drawer-heading .v2-config-feedback p {
   width: 100%;
