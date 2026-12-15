@@ -34,7 +34,7 @@ export default function AddAccount({ userId, onAdded, onInventory, guided = fals
     {!firstBinding && methods}
     <form key={firstBinding ? 'guided' : model.mode} onSubmit={model.submit} className="v2-account-registration">
       <SectionTitle title={firstBinding && model.mode === 'preview' ? copy.v2.firstSchedule.import : choices.find((choice) => choice.id === model.mode)?.label ?? text.pages_tool_dashboard_RedeemSection_002}
-        description={firstBinding && model.mode === 'preview' ? copy.v2.firstSchedule.importHelp : model.mode === 'preview' ? ui.freeDescription : ui.cdkDescription} />
+        description={firstBinding && model.mode === 'preview' ? copy.v2.firstSchedule.bindHelp : model.mode === 'preview' ? ui.freeDescription : ui.cdkDescription} />
       {firstBinding && <p className="v2-muted">{copy.v2.firstSchedule.accountHelp}</p>}
       <Notice error>{model.error}{model.balanceCdk && <Link to="/v2?section=balance" state={{ redemptionCdk: model.balanceCdk, redemptionUserId: userId }}>{copy.balance.go_to_balance_redeem}</Link>}</Notice>
       {model.mode === 'cdk' && <Field label="CDK" value={model.cdk} maxLength={256} required autoComplete="off" onChange={(event) => model.setCdk(event.target.value)} />}

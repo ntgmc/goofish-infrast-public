@@ -61,6 +61,7 @@ export function useToolSession(requestedProfileId?: string | null, rememberLastP
   const [profiles, setProfiles] = useState<UserGameAccount[]>([])
   const [activeProfile, setActiveProfile] = useState<UserGameAccount | null>(null)
   const [workspace, setWorkspace] = useState<UserWorkspace | null>(null)
+  const [importedFromFile, setImportedFromFile] = useState(false)
   const visibleWorkspace = useMemo(() => access ? projectFeatureWorkspace(workspace, access) : workspace, [workspace, access])
   const [license, setLicense] = useState<LicenseFile | null>(null)
   const [eliteOverrides, setEliteOverridesState] = useState<Record<string, number>>({})
@@ -142,6 +143,7 @@ export function useToolSession(requestedProfileId?: string | null, rememberLastP
     setAnnouncementUnreadCount(payload?.announcement_unread_count ?? 0)
     setEliteOverridesState(nextWorkspace?.elite_overrides ?? {})
     if (!options.preserveConfigDraft) {
+      setImportedFromFile(false)
       cancelPendingConfigSave()
       setConfigOverrideState(null)
     }
@@ -299,6 +301,7 @@ export function useToolSession(requestedProfileId?: string | null, rememberLastP
       })
       if (activeProfileRef.current?.id === targetProfile.id) {
         applyAuthPayloadInternal(data, { preserveConfigDraft: true })
+        if (patch.operators) setImportedFromFile(true)
       }
       return data
     }
@@ -443,7 +446,7 @@ export function useToolSession(requestedProfileId?: string | null, rememberLastP
     activeProfile,
     activeCdkProfile,
     cdkProfiles,
-    workspace: visibleWorkspace,
+    workspace: visibleWorkspace, importedFromFile,
     license,
     setLicense,
     eliteOverrides,

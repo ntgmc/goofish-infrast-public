@@ -79,7 +79,7 @@ export default function OptionsDrawer({ panel, onClose, onOpenProfile, onNavigat
   const validation = validateScheduleConfig(config)
   const differences = isConfig && session.conflictConfig ? describeConfigDiff(config, session.conflictConfig) : []
   const exampleData = sample && !session.license
-  const description = shownPanel === 'settings' ? text.appearance.description : isConfig ? exampleData ? text.demoConfigDescription : text.configDescription
+  const description = shownPanel === 'settings' ? text.appearance.description : isConfig ? exampleData ? text.demoConfigDescription : sample ? text.firstSchedule.firstConfig : text.configDescription
     : shownPanel === 'operators' ? exampleData ? text.sampleOperatorDescription : text.operatorDescription
       : session.user ? text.accountManagementDescription : text.accountDescription
 
@@ -108,7 +108,7 @@ export default function OptionsDrawer({ panel, onClose, onOpenProfile, onNavigat
             </details>}
             <ConfigCapabilityPreview config={config} enabled={!canEditConfig}>
             <ConfigEditor guideSklandImport showOrundumPreference profileId={session.activeProfile?.id}
-              sklandAuthorizationMessage={authorization.needsAuthorization ? session.activeProfile?.skland_binding ? copy.skland.authorizationExpired : copy.skland.bindFirst : undefined}
+              sklandAuthorizationMessage={authorization.needsAuthorization ? session.activeProfile?.skland_binding ? copy.skland.configReview.expired : copy.skland.configReview.unbound : undefined}
               sklandActions={authorization.needsAuthorization ? <SklandDataActions session={session} profile={session.activeProfile} /> : undefined}
               onSklandError={(error) => { if (session.user && session.activeProfile) recordSklandSnapshotError(session.user.id, session.activeProfile, error) }} config={config} canEdit={canEditConfig} readOnly={configReadOnly} canEditIntermediateInventory={canUseIntermediateConfig}
               canSelectPreset={canUseIntermediateConfig} canEditFixedShiftHours={canEditConfig || Boolean(session.activeProfile && hasFreePreviewAccess(session.activeProfile))} permission={permission}
