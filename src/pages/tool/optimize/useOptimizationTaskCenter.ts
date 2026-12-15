@@ -46,12 +46,14 @@ export function useOptimizationTaskCenter(
     queryKey,
     queryFn: async ({ pageParam, signal }) => {
       const page = await listOptimizationJobs(profileId, pageParam, signal)
-      const tracked = polledJobId && queryClient.getQueryData<InfiniteData<OptimizationJobListResponse>>(queryKey)?.pages
-        .flatMap((item) => item.jobs).find((job) => job.id === polledJobId)
+      const cached = queryClient.getQueryData<InfiniteData<OptimizationJobListResponse>>(queryKey)
+      const known = new Map(cached?.pages.flatMap(item => item.jobs.map(job => [job.id, job] as const)))
       return { ...page, fetchedAt: Date.now(), jobs: page.jobs.map(job => {
-        if (!tracked || job.id !== tracked.id || (job.status !== 'queued' && job.status !== 'running')) return job
-        return tracked.status !== 'queued' && tracked.status !== 'running'
-          || olderProgress(tracked, job.attemptCount, job.timestamps?.stageUpdatedAt) ? tracked : job
+        const tracked = known.get(job.id)
+        if (!tracked || (job.status !== 'queued' && job.status !== 'running')) return job
+        if (tracked.status !== 'queued' && tracked.status !== 'running') return tracked
+        if (tracked.cancellationRequested && !job.cancellationRequested) return tracked
+        return olderProgress(tracked, job.attemptCount, job.timestamps?.stageUpdatedAt) ? tracked : job
       }) }
     },
     initialPageParam: undefined as string | undefined,
@@ -148,7 +150,13 @@ export function useOptimizationTaskCenter(
     setNotice(null)
     try {
       const snapshot = await cancelOptimizationJob(job.id)
-      setNotice(copy.optimize.pages_tool_optimize_OptimizationTaskCenter_021)
+      if (snapshot.status !== 'succeeded') {
+        const updated: OptimizationJobListItem = { ...snapshot, resultAvailable: false }
+        queryClient.setQueryData<InfiniteData<OptimizationJobListResponse>>(queryKey, (data) => data && ({
+          ...data, pages: data.pages.map(page => ({ ...page, jobs: page.jobs.map(item =>
+            item.id === updated.id && (item.status === 'queued' || item.status === 'running') ? updated : item) })),
+        }))
+      }
       await queryClient.invalidateQueries({ queryKey })
       publishOptimizationJobUpdate(profileId, snapshot)
     } catch (caught) {

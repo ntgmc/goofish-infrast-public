@@ -168,6 +168,7 @@ function JobRow({ job, busy, onCancel, onRetrySchedule, onOpenScenario, onOpenRe
   retryEnabled: boolean;
   feedbackEnabled: boolean;
 }) {
+  const stopping = (job.status === 'queued' || job.status === 'running') && job.cancellationRequested
   const terminalFailure = job.status === 'failed' || job.status === 'cancelled' || job.status === 'dead_lettered'
   return (
     <article className="task-center-job tool-inset p-3">
@@ -197,7 +198,7 @@ function JobRow({ job, busy, onCancel, onRetrySchedule, onOpenScenario, onOpenRe
         </div>
         <div className="flex shrink-0 flex-wrap gap-2">
           {feedbackEnabled && (job.status === 'failed' || job.status === 'dead_lettered') && <FeedbackButton failureJobId={job.id} />}
-          {job.canCancel && <button type="button" disabled={busy} onClick={onCancel} className="tool-secondary-action">{copy.optimize.pages_tool_optimize_OptimizationTaskCenter_020}</button>}
+          {stopping ? <p role="status" className="text-sm text-ink-secondary">{copy.optimize.pages_tool_optimize_OptimizationTaskCenter_021}</p> : job.canCancel && <button type="button" disabled={busy} onClick={onCancel} className="tool-secondary-action">{copy.optimize.pages_tool_optimize_OptimizationTaskCenter_020}</button>}
           {job.status === 'succeeded' && job.resultAvailable && (job.kind !== 'schedule' || job.historyResultId) && (
             <button type="button" onClick={onOpenResult} className="tool-secondary-action">{copy.optimize.pages_tool_optimize_OptimizationTaskCenter_037}</button>
           )}

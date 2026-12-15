@@ -211,14 +211,15 @@ describe('useOptimizationTaskCenter', () => {
     const job = { id: 'first', status: 'queued' } as OptimizationJobListItem
     vi.mocked(listOptimizationJobs)
       .mockResolvedValueOnce({ jobs: [job], nextCursor: null })
-      .mockResolvedValueOnce({ jobs: [{ ...job, status: 'cancelled' } as OptimizationJobListItem], nextCursor: null })
-    vi.mocked(cancelOptimizationJob).mockResolvedValue({} as never)
+      .mockResolvedValueOnce({ jobs: [job], nextCursor: null }) // late list response after cancellation
+    vi.mocked(cancelOptimizationJob).mockResolvedValue({ ...job, status: 'cancelled' } as never)
     const { result } = renderHook(() => useOptimizationTaskCenter('profile-1', false))
     await flushPromises()
     await act(async () => { await result.current.cancel(job) })
     await flushPromises()
     expect(cancelOptimizationJob).toHaveBeenCalledExactlyOnceWith('first')
     expect(result.current.jobs[0].status).toBe('cancelled')
+    expect(result.current.notice).toBeNull()
   })
 
   it('summarizes active and attention states and updates the app badge', async () => {
