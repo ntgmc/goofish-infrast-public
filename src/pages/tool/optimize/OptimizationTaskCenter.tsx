@@ -67,7 +67,7 @@ export default function OptimizationTaskCenterDialog({
   feedbackEnabled?: boolean;
 }) {
   const closeButtonRef = useRef<HTMLButtonElement>(null)
-  const { jobs, activeCount, attentionCount, loading, refreshing, loadingMore, error, notice, busyJobId, notificationsEnabled } = controller
+  const { jobs, attentionCount, loading, refreshing, loadingMore, error, notice, busyJobId, notificationsEnabled } = controller
   const groups = [
     { label: copy.optimize.pages_tool_optimize_OptimizationTaskCenter_039, jobs: jobs.filter((job) => job.status === 'queued' || job.status === 'running') },
     { label: copy.optimize.pages_tool_optimize_OptimizationTaskCenter_040, jobs: jobs.filter((job) => job.status !== 'queued' && job.status !== 'running') },
@@ -107,7 +107,6 @@ export default function OptimizationTaskCenterDialog({
         <div className="v2-modal-body task-center-content">
           <div className="task-center-toolbar flex flex-wrap items-center justify-between gap-2">
             <div className="task-center-counts flex flex-wrap gap-2">
-              {activeCount > 0 && <span className="tool-status tool-status--current">{activeCount} {copy.optimize.pages_tool_optimize_OptimizationTaskCenter_030}</span>}
               {attentionCount > 0 && <span className="tool-status tool-status--error">{attentionCount} {copy.optimize.pages_tool_optimize_OptimizationTaskCenter_035}</span>}
             </div>
             <div className="task-center-actions flex flex-wrap gap-2">
@@ -129,7 +128,7 @@ export default function OptimizationTaskCenterDialog({
             <div className="mt-4 space-y-5">
               {groups.filter((group) => group.jobs.length > 0).map((group) => (
                 <section key={group.label} aria-label={group.label}>
-                  <h3 className="mb-2 text-sm font-medium text-ink-secondary">{group.label} · {group.jobs.length}</h3>
+                  <h3 className="mb-3 text-sm font-semibold text-ink-primary">{group.label} · {group.jobs.length}</h3>
                   <div className="space-y-2">
                     {group.jobs.map((job) => (
                       <JobRow

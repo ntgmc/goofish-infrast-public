@@ -555,6 +555,8 @@
   display: none;
 }
 
+/* Keep the trigger mounted for focus return while a modal covers the menu. */
+.v2-mobile-tools:has([aria-controls="optimization-task-center-dialog"][aria-expanded="true"]) { visibility: hidden; }
 .v2-mobile-tools > div { position: relative; display: flex; align-items: center; gap: var(--space-xs); border-radius: var(--radius-v2-control); }
 .v2-mobile-tools > div:focus-within { outline: 2px solid var(--color-v2-focus); }
 .v2-mobile-tools .v2-tool-label { display: inline; color: var(--v2-ink); pointer-events: none; }
@@ -2585,10 +2587,12 @@ html:has(.v2-page-transition[data-page-entering="native"]) {
 .v2-modal :is(.tool-primary-action, .tool-secondary-action, .tool-status) { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 .v2-modal .tool-status { flex: none; }
 .v2-modal .tool-alert { overflow-wrap: anywhere; }
+.task-center-dialog [data-slot="dialog-description"] { text-wrap: balance; }
 .v2-modal .task-center-counts:empty { display: none; }
 .v2-modal .task-center-actions { margin-left: auto; }
 .v2-modal .task-center-job { padding: 16px 0; border-width: 0 0 1px; border-radius: 0; background: transparent; overflow-wrap: anywhere; }
 .v2-modal .task-center-job:first-child { padding-top: 0; }
+.v2-modal .task-center-job:last-child { padding-bottom: 0; border-bottom: 0; }
 .v2-modal .task-center-job > div { flex-wrap: wrap; }
 .v2-modal .task-center-job > div > div:first-child { flex: 1 1 auto; }
 @media (min-width: 40rem) { .v2-modal .task-center-job > div > div:first-child { flex-basis: 16rem; } }
