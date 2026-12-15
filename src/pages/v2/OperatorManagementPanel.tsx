@@ -147,9 +147,9 @@ export default function OperatorManagementPanel({ session, config, operators, bu
           <div className="v2-operator-uid"><span>UID <span className="v2-selectable-uid">{binding.uid}</span></span><span>{binding.channel_name}</span></div>
         </div> : session.user && <div className="v2-operator-unbound"><h3><SklandIcon />{text.unbound}</h3><p>{text.unboundDescription}</p></div>}
         <div className="v2-operator-import-actions">
-          {features.skland && session.user && <button type="button" className="v2-button v2-button-primary" disabled={disabled} aria-busy={action === 'refresh'}
+          {features.skland && session.user && <button type="button" className={`v2-button ${canUpload && (!binding || invalid) ? 'v2-button-secondary' : 'v2-button-primary'}`} disabled={disabled} aria-busy={action === 'refresh'}
             onClick={() => { if (!binding || invalid) openBinding(); else void refreshSkland() }}>
-            {binding && !invalid ? <RefreshIcon size={16} aria-hidden="true" /> : <SklandIcon />}{action === 'refresh' ? text.refreshing : !binding ? text.bind : invalid ? text.reauthorize : text.refresh}
+            {binding && !invalid && <RefreshIcon size={16} aria-hidden="true" />}{action === 'refresh' ? text.refreshing : !binding ? text.bind : invalid ? text.reauthorize : text.refresh}
           </button>}
           <div className="v2-operator-file" role="group" aria-label={text.maaTitle}>
             <button type="button" className="v2-button v2-button-secondary" disabled={!canUpload || disabled} aria-busy={action === 'file'}
