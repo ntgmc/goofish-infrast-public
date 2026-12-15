@@ -12,7 +12,6 @@ import { copy } from '../../../copy/index'
 interface UseOptimizationJobOptions {
   profileId: string;
   orderHash: string;
-  signature: string;
   progressRef: MutableRefObject<ScheduleProgressState | null>;
   setProgress: Dispatch<SetStateAction<ScheduleProgressState | null>>;
 }
@@ -54,7 +53,6 @@ export function isOptimizationJobCancelledError(error: unknown): boolean {
 export function useOptimizationJob({
   profileId,
   orderHash,
-  signature,
   progressRef,
   setProgress,
 }: UseOptimizationJobOptions) {
@@ -179,9 +177,10 @@ export function useOptimizationJob({
     payload: CreateOptimizationJobRequest,
     progressMode: ScheduleProgressState['mode'],
     fallbackMessage: string,
+    submittedSignature: string,
   ): Promise<OptimizeResult> => {
     const lifecycle = lifecycleRef.current
-    const storageKey = buildOptimizeJobStorageKey(profileId, orderHash, signature, progressMode)
+    const storageKey = buildOptimizeJobStorageKey(profileId, orderHash, submittedSignature, progressMode)
     const idempotencyKey = getOrCreateOptimizeSubmissionKey(storageKey, payload)
     const accepted = await withOptimizationSubmissionLock(profileId || orderHash, async () => (
       await submitOptimizationJob(payload, fallbackMessage, idempotencyKey)
@@ -195,7 +194,7 @@ export function useOptimizationJob({
       if (!isOptimizeJobPollCancelled(error)) clearActiveOptimizeJob(storageKey)
       throw error
     }
-  }, [orderHash, pollOptimizationJob, profileId, signature])
+  }, [orderHash, pollOptimizationJob, profileId])
 
   return { pollOptimizationJob, runOptimizationJob }
 }

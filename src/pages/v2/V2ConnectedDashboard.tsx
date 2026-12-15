@@ -53,6 +53,7 @@ export default function ConnectedDashboard({ session }: { session: V2Session }) 
     setConfigOverride: session.setConfigOverride,
     configSyncStatus: session.configSyncStatus,
     flushConfigSave: session.flushConfigSave,
+    getSavedWorkspace: session.getSavedWorkspace,
     retryConfigSave: session.retryConfigSave,
     onWorkspacePatch: session.persistWorkspacePatch,
     onWorkspaceUpdated: session.applyWorkspaceSnapshot,

@@ -57,7 +57,7 @@ it.each(['cancelled', 'failed'] as const)('locks configuration while restoring p
     }
   })
   const props: Props = {
-    profileId: profile.id, profile, license, workspace: null, eliteOverrides: {},
+    profileId: profile.id, profile, license, workspace: null, getSavedWorkspace: () => null, eliteOverrides: {},
     configOverride: null, setConfigOverride: vi.fn(), configSyncStatus: 'idle',
     flushConfigSave: vi.fn(async () => true), retryConfigSave: vi.fn(), onWorkspacePatch: vi.fn(),
     onWorkspaceUpdated: vi.fn(), onSectionChange: vi.fn(),

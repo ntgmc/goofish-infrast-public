@@ -69,7 +69,7 @@ beforeEach(() => {
     authStatus: 'anonymous', cdkProfiles: [], openingProfileId: null, workspaceLoadError: null,
     configSyncStatus: 'idle', eliteOverrides: {}, banner: null,
     retryAuth: vi.fn(), setLicense: vi.fn(), applyAuthPayload: vi.fn(),
-    setConfigOverride: vi.fn(), flushConfigSave: vi.fn(async () => true), retryConfigSave: vi.fn(),
+    setConfigOverride: vi.fn(), flushConfigSave: vi.fn(async () => true), getSavedWorkspace: () => session.workspace, retryConfigSave: vi.fn(),
     persistWorkspacePatch: vi.fn(async () => undefined), applyWorkspaceSnapshot: vi.fn(),
     handleLogout: vi.fn(), refreshProfileWorkspace: vi.fn().mockResolvedValue(true),
   } as unknown as V2Session

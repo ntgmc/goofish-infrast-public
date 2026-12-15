@@ -79,7 +79,8 @@ export function useToolSession(requestedProfileId?: string | null, rememberLastP
     return () => window.removeEventListener(USER_LOGOUT_EVENT, clear)
   }, [conflictKey, draft])
   const configOverride = draft?.config ?? null
-  const savedConfig = useRef<LicenseConfig | null>(null)
+  const savedWorkspace = useRef<UserWorkspace | null>(null)
+  const getSavedWorkspace = useCallback(() => savedWorkspace.current, [])
   const announcements = usePublicAnnouncementsQuery(loadAnnouncementPopups)
   const banner: Announcement | null = loadAnnouncementPopups ? announcements.data?.banner ?? null : null
   const popups: Announcement[] = loadAnnouncementPopups ? announcements.data?.popups ?? [] : []
@@ -138,7 +139,7 @@ export function useToolSession(requestedProfileId?: string | null, rememberLastP
     setProfiles(nextProfiles)
     setActiveProfile(nextProfile)
     activeProfileRef.current = nextProfile
-    savedConfig.current = nextWorkspace?.config ?? null
+    savedWorkspace.current = nextWorkspace
     setWorkspace(nextWorkspace)
     setAnnouncementUnreadCount(payload?.announcement_unread_count ?? 0)
     setEliteOverridesState(nextWorkspace?.elite_overrides ?? {})
@@ -292,7 +293,7 @@ export function useToolSession(requestedProfileId?: string | null, rememberLastP
   const persistWorkspacePatch = useCallback((patch: WorkspacePatch) => {
     const targetProfile = activeProfileRef.current
     if (!targetProfile) return Promise.reject(new Error(copy.common.pages_tool_useToolSession_004))
-    const expected = 'config' in patch ? { expected_config: savedConfig.current } : {}
+    const expected = 'config' in patch ? { expected_config: savedWorkspace.current?.config ?? null } : {}
     const runPatch = async () => {
       const data = await apiJson<AuthSuccessResponse>('/api/user/workspace', {
         method: 'PATCH',
@@ -366,7 +367,7 @@ export function useToolSession(requestedProfileId?: string | null, rememberLastP
   const applyWorkspaceSnapshot = useCallback((profileId: string, nextWorkspace: UserWorkspace) => {
     const profile = activeProfileRef.current
     if (!profile || profile.id !== profileId) return
-    savedConfig.current = nextWorkspace.config
+    savedWorkspace.current = nextWorkspace
     setWorkspace(nextWorkspace)
     setEliteOverridesState(nextWorkspace.elite_overrides ?? {})
     setLicense(nextWorkspace.operators && nextWorkspace.config
@@ -376,7 +377,7 @@ export function useToolSession(requestedProfileId?: string | null, rememberLastP
 
   const setConfigOverride = useCallback((next: LicenseConfig | null) => {
     const profile = activeProfileRef.current
-    const base = pendingConfigRef.current ? pendingConfigRef.current.base : savedConfig.current
+    const base = pendingConfigRef.current ? pendingConfigRef.current.base : savedWorkspace.current?.config ?? null
     const conflict = pendingConfigRef.current?.conflict
     setConfigOverrideState(next && { config: next, base, conflict })
     const nextConfig = next ?? licenseRef.current?.config ?? null
@@ -455,6 +456,7 @@ export function useToolSession(requestedProfileId?: string | null, rememberLastP
     configSyncStatus,
     conflictConfig: configSyncStatus === 'conflict' ? conflictConfig : null,
     flushConfigSave,
+    getSavedWorkspace,
     retryConfigSave,
     banner,
     popups,
