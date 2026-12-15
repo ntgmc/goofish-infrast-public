@@ -46,11 +46,12 @@ export function useScheduleActivity(workflow: V2Workflow, tasks: OptimizationTas
     setReviewedId(progress?.jobId)
     onReview()
   }
+  const reviewButton = <button type="button" className={`v2-button ${cancelled ? 'v2-button-primary' : 'v2-button-secondary'}`} onClick={review}>{text.review}</button>
   const content = <>
-    {showActivity && <p className="v2-muted">{workflow.queries.profile.display_name}</p>}
+    {showActivity && <p className="v2-muted v2-activity-profile">{workflow.queries.profile.display_name}</p>}
     {checking && tasks.loading && <p role="status">{text.checking}</p>}
     {progress && (local || cancelled || (!showActivity && progress.estimatePhase !== 'cancelled')) && <V2GenerationProgress progress={progress}
-      resultReady={Boolean(currentResult || finalResult || historyItem)} action={local && stop(tasks.jobs.find(job => job.id === progress.jobId))} />}
+      resultReady={Boolean(currentResult || finalResult || historyItem)} action={cancelled ? reviewButton : local && stop(tasks.jobs.find(job => job.id === progress.jobId))} />}
     {background.map(job => <V2GenerationProgress key={job.id}
       progress={mergeOptimizeJobProgress(null, toLegacyJobView(job), 'generate', Date.parse(job.estimate.updatedAt))} resultReady={false} action={stop(job)} />)}
     {showActivity && tasks.error && <p role="alert" className="v2-error">{tasks.error}</p>}
@@ -61,7 +62,7 @@ export function useScheduleActivity(workflow: V2Workflow, tasks: OptimizationTas
     </p>}
     {finished?.status === 'succeeded' && finished.resultAvailable && finished.historyResultId && <button type="button" className="v2-button v2-button-primary"
       disabled={Boolean(workflow.state.workspaceBusyAction)} onClick={() => onOpenResult(finished)}>{copy.optimize.pages_tool_optimize_OptimizationTaskCenter_037}</button>}
-    {(cancelled || finished) && <button type="button" className="v2-button v2-button-secondary" onClick={review}>{text.review}</button>}
+    {finished && !cancelled && reviewButton}
   </>
   return { running, showActivity, content: showActivity || progress ? content : null }
 }

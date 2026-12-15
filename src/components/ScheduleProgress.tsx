@@ -158,7 +158,7 @@ export default function ScheduleProgress({ progress, className = '', variant = '
           transition={reduceMotion ? { duration: 0 } : { duration: 0.25, ease: 'linear' }} />}
       </div>
 
-      {task.adjustmentLabel && <p className="schedule-progress-note">{task.adjustmentLabel}</p>}
+      {task.adjustmentLabel && !(action && task.status === 'cancelled') && <p className="schedule-progress-note">{task.adjustmentLabel}</p>}
       {METERED_BILLING_AVAILABLE && progress.billing && <p className="schedule-progress-note">{formatBillingStatus(progress.billing)}</p>}
 
       {task.status !== 'cancelled' && <ol className="schedule-progress-steps" data-step-count={task.steps.length} aria-label={copy.common.components_ScheduleProgress_004}>
