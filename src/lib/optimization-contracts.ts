@@ -68,6 +68,7 @@ interface OptimizationTimestamps {
 
 type OptimizationEstimatePhase = 'queued' | 'running' | 'overdue' | 'completed' | 'failed' | 'cancelled'
 export type OptimizationJobKind = CreateOptimizationJobRequest['kind']
+export type OptimizationFeature = 'schedule_generation' | 'manual_schedule' | 'schedule_comparison' | 'scenario_comparison'
 type OptimizationExecutionPhase = 'initial_queue' | 'retry_wait' | 'executing' | 'settling' | 'terminal'
 type OptimizationRecoveryAction = 'retry' | 'review_input' | 'reauthorize' | 'contact_support' | 'none'
 
@@ -94,6 +95,7 @@ interface OptimizationEstimateSnapshot {
 interface OptimizationJobSnapshotBase {
   id: string;
   kind: OptimizationJobKind;
+  feature?: OptimizationFeature;
   source: string;
   priority: OptimizationPrioritySnapshot;
   queuePosition: number | null;
@@ -133,6 +135,10 @@ export type OptimizationJobSnapshot<TResult = OptimizeResult> =
   | (OptimizationJobSnapshotBase & { status: 'failed'; error: OptimizationFailureSnapshot })
   | (OptimizationJobSnapshotBase & { status: 'cancelled'; error: OptimizationFailureSnapshot })
   | (OptimizationJobSnapshotBase & { status: 'dead_lettered'; error: OptimizationFailureSnapshot })
+
+export function isScheduleGeneration(job: OptimizationJobListItem): boolean {
+  return job.kind === 'schedule' && (!job.feature || job.feature === 'schedule_generation')
+}
 
 export type OptimizationJobListItem = OptimizationJobSnapshotBase & (
   | { status: 'queued' | 'running'; resultAvailable: false }

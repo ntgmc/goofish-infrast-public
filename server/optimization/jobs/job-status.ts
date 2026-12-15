@@ -363,6 +363,7 @@ function formatOptimizationJobSummary(
     id: job.id,
     status: job.status === 'running' ? 'running' as const : 'queued' as const,
     kind: getOptimizeJobKind(job),
+    feature: optimizationFeature(job),
     source: job.source,
     priority: { kind: formatJobPriority(job), label: formatJobPriorityLabel(job) },
     queuePosition,

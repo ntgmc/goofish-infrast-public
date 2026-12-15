@@ -1,8 +1,9 @@
 import { sklandAttendanceChannelFeature, WORKSPACE_ASSISTANT_FEATURES, type SiteFeatures, type SiteFeatureKey } from '../shared/site-features'
 import type { PersonalDataExportV4 } from '../src/lib/types'
+import type { OptimizationFeature } from '../src/lib/optimization-contracts'
 import { projectFeatureWorkspace } from '../src/lib/feature-data-projection'
 
-export function optimizationFeature(job: { source?: string; payload_json?: unknown }): SiteFeatureKey {
+export function optimizationFeature(job: { source?: string; payload_json?: unknown }): OptimizationFeature {
   const payload = job.payload_json as { kind?: string; request?: { manual_schedule?: unknown; manual_schedule_purpose?: string } } | null
   if (job.source === 'scenario_comparison' || payload?.kind === 'scenario_comparison') return 'scenario_comparison'
   if (payload?.request?.manual_schedule) return payload.request.manual_schedule_purpose === 'comparison' ? 'schedule_comparison' : 'manual_schedule'

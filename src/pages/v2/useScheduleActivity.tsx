@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { LoadingIcon, StopIcon } from '../../components/icons'
 import { copy } from '../../copy'
-import type { OptimizationJobListItem } from '../../lib/optimization-contracts'
+import { isScheduleGeneration, type OptimizationJobListItem } from '../../lib/optimization-contracts'
 import { mergeOptimizeJobProgress } from '../tool/optimize/job-progress'
 import { toLegacyJobView } from '../tool/optimize/optimization-api'
 import type { OptimizationTaskCenterController } from '../tool/optimize/useOptimizationTaskCenter'
@@ -10,8 +10,8 @@ import type { V2Workflow } from './WorkspaceSections'
 
 const text = copy.v2.scheduleActivity
 
-function isActiveSchedule(job: OptimizationJobListItem): job is Extract<OptimizationJobListItem, { status: 'queued' | 'running' }> {
-  return job.kind === 'schedule' && (job.status === 'queued' || job.status === 'running')
+function isActive(job: OptimizationJobListItem): job is Extract<OptimizationJobListItem, { status: 'queued' | 'running' }> {
+  return job.status === 'queued' || job.status === 'running'
 }
 
 export function useScheduleActivity(workflow: V2Workflow, tasks: OptimizationTaskCenterController, onOpenResult: (job: OptimizationJobListItem) => void, onReview: () => void) {
@@ -20,7 +20,8 @@ export function useScheduleActivity(workflow: V2Workflow, tasks: OptimizationTas
   const [reviewedId, setReviewedId] = useState<string>()
   const local = loading && Boolean(progress)
   // A list entry doesn't prove which inputs the other tab submitted. Never attach it to this draft's signature.
-  const background = tasks.jobs.filter(isActiveSchedule).filter(job => job.id !== progress?.jobId && job.id !== workflow.view.inlineError?.jobId)
+  const background = tasks.jobs.filter(isActive).filter(job => isScheduleGeneration(job)
+    && job.id !== progress?.jobId && job.id !== workflow.view.inlineError?.jobId)
   const activeId = background[0]?.id
   const observed = tasks.jobs.find(job => job.id === observedId)
   useEffect(() => {
@@ -30,7 +31,7 @@ export function useScheduleActivity(workflow: V2Workflow, tasks: OptimizationTas
 
   const running = Boolean(local || activeId)
   const cancelled = !running && progress?.estimatePhase === 'cancelled' && progress.jobId !== reviewedId
-  const finished = !running && observed && !isActiveSchedule(observed) ? observed : null
+  const finished = !running && observed && !isActive(observed) ? observed : null
   const checking = !running && !finished && !cancelled && !loading && (tasks.loading || tasks.readFailed)
   const showActivity = Boolean(running || cancelled || finished || checking)
 

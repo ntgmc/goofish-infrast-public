@@ -2,7 +2,7 @@ import { TasksIcon as Activity, CloseIcon, RefreshIcon } from '../../../componen
 import { useEffect, useRef, type RefObject } from 'react'
 import FeedbackButton from '../../../components/FeedbackDialog'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../../components/ui/dialog'
-import type { OptimizationJobListItem } from '../../../lib/optimization-contracts'
+import { isScheduleGeneration, type OptimizationJobListItem } from '../../../lib/optimization-contracts'
 import { copy, CURRENT_LOCALE } from '../../../copy/index'
 import type { OptimizationTaskCenterController } from './useOptimizationTaskCenter'
 
@@ -179,7 +179,7 @@ function JobRow({ job, busy, onCancel, onRetrySchedule, onOpenScenario, onOpenPr
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h4 className="text-sm font-medium text-ink-primary">{kindLabel(job.kind)}</h4>
+            <h4 className="text-sm font-medium text-ink-primary">{kindLabel(job)}</h4>
             <span className={statusClass(job.status)}>{statusLabel(job)}</span>
           </div>
           <p className="mt-2 text-xs leading-5 text-ink-muted">
@@ -203,12 +203,12 @@ function JobRow({ job, busy, onCancel, onRetrySchedule, onOpenScenario, onOpenPr
         </div>
         <div className="flex shrink-0 flex-wrap gap-2">
           {feedbackEnabled && (job.status === 'failed' || job.status === 'dead_lettered') && <FeedbackButton failureJobId={job.id} />}
-          {onOpenProgress && job.kind === 'schedule' && (job.status === 'queued' || job.status === 'running') && <button type="button" onClick={onOpenProgress} className="tool-primary-action">{copy.v2.scheduleActivity.view}</button>}
+          {onOpenProgress && isScheduleGeneration(job) && (job.status === 'queued' || job.status === 'running') && <button type="button" onClick={onOpenProgress} className="tool-primary-action">{copy.v2.scheduleActivity.view}</button>}
           {stopping ? <p role="status" className="text-sm text-ink-secondary">{copy.optimize.pages_tool_optimize_OptimizationTaskCenter_021}</p> : job.canCancel && <button type="button" disabled={busy} onClick={onCancel} className="tool-secondary-action">{copy.optimize.pages_tool_optimize_OptimizationTaskCenter_020}</button>}
           {job.status === 'succeeded' && job.resultAvailable && (job.kind !== 'schedule' || job.historyResultId) && (
             <button type="button" onClick={onOpenResult} className="tool-secondary-action">{copy.optimize.pages_tool_optimize_OptimizationTaskCenter_037}</button>
           )}
-          {retryEnabled && onRetrySchedule && job.canRetry && job.kind === 'schedule' && <button type="button" onClick={onRetrySchedule} className="tool-primary-action">{copy.optimize.pages_tool_optimize_OptimizationTaskCenter_022}</button>}
+          {retryEnabled && onRetrySchedule && job.canRetry && isScheduleGeneration(job) && <button type="button" onClick={onRetrySchedule} className="tool-primary-action">{copy.optimize.pages_tool_optimize_OptimizationTaskCenter_022}</button>}
           {retryEnabled && job.canRetry && job.kind === 'scenario_comparison' && <button type="button" onClick={onOpenScenario} className="tool-primary-action">{copy.optimize.pages_tool_optimize_OptimizationTaskCenter_023}</button>}
         </div>
       </div>
@@ -233,7 +233,9 @@ function statusClass(status: OptimizationJobListItem['status']): string {
   return 'tool-status tool-status--current'
 }
 
-function kindLabel(kind: OptimizationJobListItem['kind']): string {
-  if (kind === 'scenario_comparison') return copy.optimize.pages_tool_optimize_OptimizationTaskCenter_019
+function kindLabel(job: OptimizationJobListItem): string {
+  if (job.feature === 'manual_schedule') return copy.tools.manualSchedule.title
+  if (job.feature === 'schedule_comparison') return copy.tools.scheduleComparison.title
+  if (job.kind === 'scenario_comparison') return copy.optimize.pages_tool_optimize_OptimizationTaskCenter_019
   return copy.optimize.pages_tool_optimize_OptimizationTaskCenter_017
 }

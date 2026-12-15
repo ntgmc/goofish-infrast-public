@@ -185,6 +185,8 @@ it('follows another tab’s first schedule through the profile list without subm
     if (url === '/api/auth/me') return first
     if (url.startsWith('/api/optimization/jobs?')) return { jobs: [
       { ...queued, id: 'comparison', kind: 'scenario_comparison' },
+      { ...queued, id: 'manual', feature: 'manual_schedule' },
+      { ...queued, id: 'existing', feature: 'schedule_comparison' },
       completed ? { ...queued, status: 'succeeded', canCancel: false, resultAvailable: true, historyResultId: latest.id } : queued,
     ], nextCursor: null }
     if (url.startsWith('/api/user/results/new-result?')) return { item: { ...latest, config: SAMPLE_CONFIG, result: newResult } }
