@@ -62,8 +62,8 @@ export default function Generation({ session, workflow: w, progress: progressCon
   if (preparationStep === 1 || preparationStep === 2) return <section className="v2-first-schedule-task">
     <SectionTitle title={preparationStep === 1 ? copy.v2.firstSchedule.import : session.importedFromFile ? copy.v2.firstSchedule.fileImported(ownedCount) : copy.v2.firstSchedule.configTitle}
       description={preparationStep === 1 ? copy.v2.generationImport : copy.v2.firstSchedule.configHelp} />
-    <Notice>{exportNotice}</Notice>
     {preparationStep === 2 && <Facts items={[[copy.v2.operators, copy.v2.owned(ownedCount)], [copy.v2.facilities, configLabel]]} />}
+    <p className="v2-generation-export-notice" role="status">{exportNotice}</p>
     <button type="button" className="v2-button v2-button-primary" disabled={busy} onClick={preparationStep === 1 ? onOperators : onConfig}>
       {preparationStep === 1 ? <Users size={18} /> : <Settings2 size={18} />}{preparationStep === 1 ? copy.public.pages_LandingPage_001 : copy.v2.firstSchedule.configAction}
     </button>

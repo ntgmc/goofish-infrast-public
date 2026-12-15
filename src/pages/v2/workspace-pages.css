@@ -135,6 +135,9 @@ textarea.v2-input { resize: vertical; }
   border-radius: var(--radius-v2-panel);
   box-shadow: var(--shadow-v2-panel);
 }
+.v2-first-schedule-task > .v2-generation-export-notice { margin-bottom: var(--space-sm); }
+.v2-first-schedule-task .v2-block-title :is(h2, p) { text-wrap: balance; }
+.v2-first-schedule-task .v2-facts { margin-block: var(--space-sm); padding-block: var(--space-sm); }
 .v2-first-login {
   padding: var(--space-xl) 48% var(--space-xl) var(--space-lg);
   background: var(--v2-shift-map) right center / 46% auto no-repeat,
@@ -500,8 +503,15 @@ textarea.v2-input { resize: vertical; }
   .v2-generation-history { margin-top: var(--space-md); }
   .v2-page-section .v2-section-heading { flex-direction: column; gap: var(--space-sm); }
   .v2-page-section .v2-section-heading h1 { font-size: var(--text-lg); }
-  .v2-first-schedule-layout .v2-section-heading { flex-direction: row; align-items: center; gap: var(--space-2xs); }
-  .v2-first-schedule-layout .v2-section-heading > a { font-size: var(--text-xs); padding-inline: var(--space-2xs); }
+  .v2-page-section[data-v2-section="generation"] .v2-section-heading { flex-direction: row; align-items: center; gap: var(--space-2xs); }
+  .v2-page-section[data-v2-section="generation"] .v2-section-heading > a { font-size: var(--text-xs); padding-inline: var(--space-2xs); }
+  .v2-first-schedule-task .v2-block-title { margin-bottom: var(--space-sm); }
+  .v2-first-schedule-task .v2-block-title h2 { font-size: var(--text-md); }
+  .v2-first-schedule-task .v2-facts { flex-direction: column; gap: var(--space-2xs); }
+  .v2-first-schedule-task .v2-facts > div { flex: auto; display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-xs); }
+  .v2-first-schedule-task .v2-facts dt { flex: none; font-size: var(--text-sm); }
+  .v2-first-schedule-task .v2-facts dd { margin: 0; font-size: var(--text-sm); text-align: end; }
+  .v2-first-schedule-task > .v2-button { width: 100%; }
   .v2-generation-history .v2-block-title { flex-direction: row; align-items: center; flex-wrap: wrap; }
   .v2-generation-history .v2-text-button { min-height: 44px; }
   .v2-generation-history .v2-actions { gap: var(--space-2xs) var(--space-sm); margin-top: var(--space-xs); }

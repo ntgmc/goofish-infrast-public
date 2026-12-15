@@ -218,7 +218,8 @@ export const v2Copy = {
   generationPage: {
     viewCurrent: '查看当前排班',
     prepareRecompute: '查看重新排班选项',
-    serviceUnavailable: (time: string) => `计算服务暂不可用。提交后若已受理，任务会排队等待服务恢复，无需重复提交。状态更新于 ${time}（北京时间）。`,
+    serviceUnavailable: '计算服务暂不可用。已受理的任务会排队等待服务恢复，无需重复提交。',
+    statusUpdated: (time: string) => `更新于 ${time}（北京时间）`,
     statusUnknown: '暂时无法确认计算服务状态。提交后请查看任务是否已受理。',
     options: '生成选项',
     optionsSelected: '已选道具',
@@ -361,7 +362,7 @@ export const v2Copy = {
     bindHelp: '绑定森空岛，选择游戏角色，一次完成账号添加和干员导入。',
     fileImported: (count: number) => `已从 MAA 文件导入 ${count} 位干员`,
     firstConfig: '核对房间、产物和换班设置，保存后再排班。',
-    configHelp: '确认布局、产物和换班方式与你的游戏内基建一致。',
+    configHelp: '请按游戏内的基建核对布局、产物和换班方式。',
     generateHelp: '数据与配置已准备好，点击生成排班，计算完成后即可查看结果。',
     configTitle: '干员已导入，接下来确认基建配置',
     configAction: '核对基建配置',
