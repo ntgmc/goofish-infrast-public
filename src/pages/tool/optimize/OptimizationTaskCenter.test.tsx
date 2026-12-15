@@ -192,6 +192,7 @@ function controller(overrides: Partial<OptimizationTaskCenterController> = {}): 
     activeCount: 0,
     attentionCount: 0,
     loading: false,
+    readFailed: false,
     refreshing: false,
     loadingMore: false,
     error: null,

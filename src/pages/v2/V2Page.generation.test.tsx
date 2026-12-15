@@ -169,12 +169,48 @@ it.each([false, true])('continues from login and Skland import through saved con
   expect(await screen.findByText(/任务会排队等待服务恢复/)).toBeVisible()
   await user.click(await screen.findByRole('button', { name: copy.v2.execute }))
   await waitFor(() => expect(apiJson).toHaveBeenCalledWith('/api/optimization/jobs', expect.objectContaining({ method: 'POST' })))
-  expect(await screen.findByRole('button', { name: copy.optimize.pages_tool_optimize_GenerateControlBar_005 })).toBeDisabled()
+  expect(await screen.findByText(`${copy.common.components_ScheduleProgress_036}${queued.id}`)).toBeVisible()
+  expect(screen.getByRole('link', { name: copy.v2.scheduleActivity.overview })).toBeVisible()
+  expect(screen.queryByText(copy.v2.prepare)).not.toBeInTheDocument()
   expect(screen.queryByText(copy.optimize.pages_tool_optimize_GenerateControlBar_003)).not.toBeInTheDocument()
   expect(screen.queryByText(copy.v2.firstSchedule.generateHelp)).not.toBeInTheDocument()
   expect(screen.queryByText(/任务会排队等待服务恢复/)).not.toBeInTheDocument()
   expect(vi.mocked(apiJson).mock.calls.filter(([url, options]) => url === '/api/optimization/jobs' && options?.method === 'POST')).toHaveLength(1)
 }, 15_000)
+
+it('follows another tab’s first schedule through the profile list without submitting or assuming matching inputs', async () => {
+  const first = { ...auth, workspace: { ...workspace, latest_result: null, result_history: [] } }
+  let completed = false
+  vi.mocked(apiJson).mockImplementation(async url => {
+    if (url === '/api/auth/me') return first
+    if (url.startsWith('/api/optimization/jobs?')) return { jobs: [
+      { ...queued, id: 'comparison', kind: 'scenario_comparison' },
+      completed ? { ...queued, status: 'succeeded', canCancel: false, resultAvailable: true, historyResultId: latest.id } : queued,
+    ], nextCursor: null }
+    if (url.startsWith('/api/user/results/new-result?')) return { item: { ...latest, config: SAMPLE_CONFIG, result: newResult } }
+    if (url === '/api/user/inventory') return { stacks: [], capacities: [], recent_events: [] }
+    if (url.startsWith('/api/user/status?')) return {}
+    throw new Error(`Unexpected request: ${url}`)
+  })
+  const user = userEvent.setup()
+  render(<MemoryRouter initialEntries={['/v2?section=generation']}><MotionPreferenceProvider><V2Page /></MotionPreferenceProvider></MemoryRouter>)
+  const jobLabel = `${copy.common.components_ScheduleProgress_036}${queued.id}`
+  expect(await screen.findByText(jobLabel)).toBeVisible()
+  expect(screen.queryByText(copy.v2.firstSchedule.configAction)).not.toBeInTheDocument()
+  await user.click(screen.getByRole('link', { name: copy.v2.scheduleActivity.overview }))
+  expect(await screen.findByRole('button', { name: copy.v2.stopSchedule })).toBeVisible()
+  expect(screen.getByText(jobLabel)).toBeVisible()
+  expect(screen.queryByText(copy.v2.sampleSource)).not.toBeInTheDocument()
+  expect(screen.queryByText(copy.v2.dataPending)).not.toBeInTheDocument()
+  completed = true
+  await user.click(screen.getByRole('button', { name: new RegExp(copy.optimize.pages_tool_optimize_OptimizationTaskCenter_033) }))
+  await screen.findByText(copy.v2.scheduleActivity.completed)
+  await user.keyboard('{Escape}')
+  await user.click(await screen.findByRole('button', { name: copy.optimize.pages_tool_optimize_OptimizationTaskCenter_037 }))
+  expect(await screen.findByRole('region', { name: copy.v2.lmd })).toHaveTextContent('12,345')
+  expect(screen.queryByText(copy.v2.scheduleActivity.completed)).not.toBeInTheDocument()
+  expect(vi.mocked(apiJson).mock.calls.some(([url]) => url === '/api/optimization/jobs')).toBe(false)
+})
 
 it.each([false, true])('loads the saved schedule on entry without a retry (StrictMode: %s)', async (strict) => {
   let restoreHistory!: (payload: { item: typeof previous & { config: typeof SAMPLE_CONFIG; result: typeof newResult } }) => void

@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { LoadingIcon as LoaderCircle, StopIcon as Square } from '../../components/icons'
+import type { OptimizationJobListItem } from '../../lib/optimization-contracts'
 import { ResultErrorBoundary } from '../tool/optimize/ResultSection'
 import OptimizationTaskCenterDialog, { OptimizationTaskCenterButton } from '../tool/optimize/OptimizationTaskCenter'
 import { restoreScenarioComparisonJob } from '../tool/optimize/scenario-lab/useScenarioComparison'
 import type { WorkspaceResultHistorySummary } from '../../lib/types'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { copy } from '../../copy'
-import V2GenerationProgress from './V2GenerationProgress'
+import { useScheduleActivity } from './useScheduleActivity'
 import { useSiteFeatures } from '../../lib/site-feature-context'
 import type { OptimizeResult } from '../../lib/types'
 import { useOptimizeWorkflow } from '../tool/optimize/useOptimizeWorkflow'
@@ -59,7 +59,7 @@ export default function ConnectedDashboard({ session }: { session: V2Session }) 
     onSectionChange,
   })
   const tasks = useOptimizationTaskCenter(session.user!.id, profile.id, taskCenterOpen, workflow.state.loading ? workflow.state.progress?.jobId : undefined)
-  const activeJob = tasks.jobs.find((job) => job.id === workflow.state.progress?.jobId && job.canCancel)
+  const activity = useScheduleActivity(workflow, tasks, openTaskResult, () => void navigate(`${v2Path('generation', profile.id)}&panel=config`))
   const latest = workflow.queries.latestWorkspaceResult
   const current = workflow.state.finalResult ?? workflow.state.currentResult ?? workflow.state.historyItem?.result ?? null
   const metered = METERED_BILLING_AVAILABLE && profile.kind.startsWith('metered_')
@@ -95,7 +95,7 @@ export default function ConnectedDashboard({ session }: { session: V2Session }) 
   }, [section, latest, readLatestResult, workflow.state.loading, workflow.state.currentResult, workflow.state.finalResult])
 
   async function generate() {
-    if (!confirmResultChange()) return
+    if (activity.showActivity || !confirmResultChange()) return
     if (generationDisabledReason) { setError(generationDisabledReason); return }
     setError(null)
     await workflow.commands.handleGenerate()
@@ -106,9 +106,8 @@ export default function ConnectedDashboard({ session }: { session: V2Session }) 
     taskCenterButton.current?.focus()
   }
   const taskCenterAction = <OptimizationTaskCenterButton controller={tasks} open={taskCenterOpen} onOpen={() => setTaskCenterOpen(true)} buttonRef={taskCenterButton} iconOnly />
-  const taskCenterDialog = <OptimizationTaskCenterDialog open={taskCenterOpen} controller={tasks} onClose={closeTaskCenter} retryEnabled={features.features.schedule_generation} feedbackEnabled
-    onRetrySchedule={() => { closeTaskCenter(); void generate() }} onOpenScenario={() => { closeTaskCenter(); void navigate(v2Path('lab', profile.id)) }}
-    onOpenResult={(job) => { void (async () => {
+  function openTaskResult(job: OptimizationJobListItem) {
+    void (async () => {
       if (!confirmResultChange()) return
       if (job.kind === 'scenario_comparison') {
         restoreScenarioComparisonJob(profile.id, job.id, true)
@@ -125,15 +124,13 @@ export default function ConnectedDashboard({ session }: { session: V2Session }) 
       await workflow.commands.handleViewHistory(summary)
       closeTaskCenter()
       void navigate(v2Path('overview', profile.id))
-    })().catch((caught) => setError(caught instanceof Error ? caught.message : copy.v2.resultLoadFailed)) }} />
+    })().catch((caught) => setError(caught instanceof Error ? caught.message : copy.v2.resultLoadFailed))
+  }
+  const taskCenterDialog = <OptimizationTaskCenterDialog open={taskCenterOpen} controller={tasks} onClose={closeTaskCenter} retryEnabled={features.features.schedule_generation} feedbackEnabled
+    onRetrySchedule={activity.showActivity ? undefined : () => { closeTaskCenter(); void generate() }} onOpenScenario={() => { closeTaskCenter(); void navigate(v2Path('lab', profile.id)) }}
+    onOpenProgress={() => { closeTaskCenter(); void navigate(v2Path('generation', profile.id)) }} onOpenResult={openTaskResult} />
   const result = current ?? retained
-  const stopping = Boolean(activeJob && (tasks.busyJobId === activeJob.id || activeJob.cancellationRequested))
-  const stopAction = workflow.state.loading && activeJob && <button type="button" className="v2-button v2-button-secondary v2-stop-schedule" disabled={stopping} aria-busy={stopping}
-    onClick={() => void tasks.cancel(activeJob)}>{stopping ? <LoaderCircle size={16} className="v2-spin" aria-hidden="true" /> : <Square size={16} aria-hidden="true" />}{stopping ? copy.v2.stopping : copy.v2.stopSchedule}</button>
-  const progress = workflow.state.progress && <V2GenerationProgress progress={workflow.state.progress} resultReady={Boolean(current)} action={stopAction}>
-    {tasks.error && <p role="alert" className="v2-error">{tasks.error}</p>}
-    {tasks.notice && <p role="status" className="v2-muted">{tasks.notice}</p>}
-  </V2GenerationProgress>
+  const progress = activity.content
   if (!result && latest && section === 'overview') {
     const pending = reading || loadedId.current !== latest.id
     return <V2LoadingScreen error={pending ? null : error ?? workflow.view.workspaceError ?? copy.v2.resultLoadFailed} onRetry={() => void readLatestResult()}>
@@ -141,11 +138,11 @@ export default function ConnectedDashboard({ session }: { session: V2Session }) 
     </V2LoadingScreen>
   }
   return <ResultErrorBoundary resetKey={[profile.id, workflow.state.historyItem?.id ?? workflow.state.progress?.jobId ?? 'none', section].join(':')} onDownloadDiagnostic={features.features.full_result_export && workflow.queries.userCanDownloadFullResult ? workflow.commands.handleDownloadFullResult : undefined} diagnosticDownloadBusy={Boolean(workflow.state.workspaceBusyAction?.startsWith('download'))}
-    loadErrorFallback={<V2LoadingScreen error={copy.common.pageLoadFailed} onRetry={() => window.location.reload()} retryLabel={copy.common.pageReload} />}><V2Dashboard session={session} workflow={{ ...workflow, optimizationTasks: tasks, commands: { ...workflow.commands, handleGenerate: generate, handleViewHistory: async (item) => {
+    loadErrorFallback={<V2LoadingScreen error={copy.common.pageLoadFailed} onRetry={() => window.location.reload()} retryLabel={copy.common.pageReload} />}><V2Dashboard session={session} workflow={{ ...workflow, optimizationTasks: tasks, scheduleActivity: activity.showActivity, commands: { ...workflow.commands, handleGenerate: generate, handleViewHistory: async (item) => {
       if (!confirmResultChange()) return
       await workflow.commands.handleViewHistory(item)
     }, handleIncrementalRecompute: async () => {
-      if (!confirmResultChange()) return
+      if (activity.showActivity || !confirmResultChange()) return
       if (generationDisabledReason) { setError(generationDisabledReason); return }
       setError(null)
       await workflow.commands.handleIncrementalRecompute()
@@ -158,10 +155,10 @@ export default function ConnectedDashboard({ session }: { session: V2Session }) 
       setOperatorsChanged(true)
     }}
     onManualDirtyChange={onManualDirtyChange} onGenerate={() => void generate()} onExport={features.features.maa_export ? workflow.commands.handleDownloadMAA : undefined}
-    busy={workflow.state.loading || Boolean(workflow.state.workspaceBusyAction?.startsWith('download'))} loadingResult={reading} generationDisabledReason={generationDisabledReason}
+    busy={activity.running || workflow.state.loading || Boolean(workflow.state.workspaceBusyAction?.startsWith('download'))} loadingResult={reading} generationDisabledReason={generationDisabledReason}
     onRetryResult={latest ? () => void readLatestResult() : undefined}
     error={error ?? workflow.view.inlineError?.message ?? (workflow.view.configValidation.ok ? workflow.view.configToast?.message : null) ?? workflow.view.workspaceError ?? (session.configSyncStatus === 'failed' ? copy.v2.saveFailed : null)}
-    notice={workflow.view.workspaceNotice ?? (!features.features.schedule_generation ? copy.features.schedule_read_only : !result && !reading ? copy.v2.dataPending : null)}
+    notice={activity.showActivity ? null : workflow.view.workspaceNotice ?? (!features.features.schedule_generation ? copy.features.schedule_read_only : !result && !reading ? copy.v2.dataPending : null)}
     permission={workflow.queries.permission} canEditConfig={workflow.queries.userCanEditConfig} canViewAnalysis={workflow.queries.userCanViewFullData && !result?.preview_limit}
     canUseIntermediateConfig={workflow.queries.userCanUseIntermediateAutoConfig}>
     {taskCenterDialog}

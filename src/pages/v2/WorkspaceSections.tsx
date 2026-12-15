@@ -51,6 +51,7 @@ const AppearanceSettings = lazy(() => import('./AppearanceSettings'))
 
 export type V2Workflow = ReturnType<typeof useOptimizeWorkflow> & {
   optimizationTasks?: OptimizationTaskCenterController
+  scheduleActivity?: boolean
 }
 const descriptions: Partial<Record<V2Section, string>> = {
   generation: copy.v2.generationDescription, plans: copy.v2.plansDescription, benchmarks: copy.siteBenchmark.introduction,
@@ -99,15 +100,17 @@ export default function WorkspaceSections({ section, session, workflow, generati
   const destinations = related.filter(entry => entry !== section && access?.[v2SectionFeature(entry)!] !== false && v2SectionAvailable(entry, features))
   const menuLabel = toolPage ? copy.v2.switchTool : copy.v2.switchAccountPage
   const needsWorkspace = workflowSections.includes(section) && !workflow
-  const guided = firstSchedule && section === 'generation' && available
+  const activity = section === 'generation' && available && workflow?.scheduleActivity
+  const guided = !activity && firstSchedule && section === 'generation' && available
+  const heading = activity ? copy.v2.generationProgress : guided ? copy.v2.firstSchedule.title : title
   const operatorsReady = Boolean(session.license?.operators.some((operator) => operator.own))
   const step = !signedIn ? 0 : !workflow || !operatorsReady ? 1 : !configConfirmed ? 2 : 3
-  return <section hidden={section === 'overview'} className={`v2-feature-content v2-page-section${guided ? ' v2-first-schedule-layout' : ''}`} data-v2-section={section} aria-label={guided ? copy.v2.firstSchedule.title : title}>
-    <div className="v2-section-heading"><div><h1>{guided ? copy.v2.firstSchedule.title : title}</h1>{!guided && !upgrading && !renewalRequested && !(section === 'generation' && workflow?.view.resultIsCurrent) && descriptions[section] && <p>{descriptions[section]}</p>}</div>
+  return <section hidden={section === 'overview'} className={`v2-feature-content v2-page-section${guided ? ' v2-first-schedule-layout' : ''}`} data-v2-section={section} aria-label={heading}>
+    <div className="v2-section-heading"><div><h1>{heading}</h1>{!activity && !guided && !upgrading && !renewalRequested && !(section === 'generation' && workflow?.view.resultIsCurrent) && descriptions[section] && <p>{descriptions[section]}</p>}</div>
       {destinations.length > 0 && <CompactHeaderMenu ariaLabel={menuLabel} triggerLabel={menuLabel} className="v3-section-menu"
         items={destinations.map(entry => ({ type: 'link', id: entry, label: entry === 'tools' ? copy.v2.backToTools : sectionLabels[entry], to: v2Path(entry, session.activeProfile?.id) }))} />}
       {!modern && toolPage && <Link className="v2-button v2-button-secondary" to={v2Path('tools', session.activeProfile?.id)}><ArrowLeft size={16} />{copy.v2.backToTools}</Link>}
-      {guided && <Link className="v2-button v2-button-secondary" to={v2Path('overview', session.activeProfile?.id)}><ArrowLeft size={16} />{copy.v2.firstSchedule.backToExample}</Link>}
+      {(guided || activity) && <Link className="v2-button v2-button-secondary" to={v2Path('overview', session.activeProfile?.id)}><ArrowLeft size={16} />{activity ? copy.v2.scheduleActivity.overview : copy.v2.firstSchedule.backToExample}</Link>}
       {section === 'profiles' && <div className="v2-actions">
         {signedIn && <Link className="v2-button v2-button-secondary" to={v2Path('balance', session.activeProfile?.id)}><BalanceIcon size={18} aria-hidden="true" />{copy.balance.nav}<ArrowRight size={16} aria-hidden="true" /></Link>}
         {v2SectionAvailable('add-account', features) && <button type="button" className="v2-button v2-button-primary" onClick={() => onNavigate('add-account')}>{copy.v2.addAccount}<ArrowRight size={16} /></button>}
@@ -154,7 +157,7 @@ export default function WorkspaceSections({ section, session, workflow, generati
                 {section === 'benchmarks' && <SiteBenchmark />}
                 {section === 'updates' && <Updates />}
                 {section === 'plans' && workflow && <Plans workflow={workflow} />}
-                {section === 'generation' && workflow && <Generation session={session} workflow={workflow} progress={generationProgress} disabledReason={generationDisabledReason}
+                {activity ? generationProgress : section === 'generation' && workflow && <Generation session={session} workflow={workflow} progress={generationProgress} disabledReason={generationDisabledReason}
                   preparationStep={guided ? step : undefined} onOperators={onOperators} onNavigate={onNavigate} onConfig={onConfig} />}
                 {section === 'lab' && workflow && <Lab workflow={workflow} onConfig={onConfig} />}
               </>}

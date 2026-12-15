@@ -264,7 +264,7 @@ export default function V2Dashboard(props: DashboardProps) {
           <V2PageTransition motionKey={section} className="v2-page-transition">{(displayedSection) => <>
           <WorkspaceSections section={displayedSection} session={guardedSession} workflow={workflow} generationProgress={generationProgress} onAccountAdded={accountAdded} onToolDirtyChange={setToolDirty} onOpenProfile={(profile) => openProfile(profile, section === 'skland' ? 'skland' : section === 'manual-tool' ? 'manual-tool' : 'overview')} onUpgradeProfile={(profile) => openProfile(profile, 'add-account')} onNavigate={navigateSection} onConfig={() => openPanel('config')} onOperators={() => openPanel('operators')} generationDisabledReason={generationDisabledReason}
             firstSchedule={firstSchedule} configConfirmed={configConfirmed} />
-          {overviewOpened && sample && workflow?.state.loading && generationProgress ? <div hidden={displayedSection !== 'overview'}>
+          {overviewOpened && sample && workflow?.scheduleActivity ? <div hidden={displayedSection !== 'overview'}>
             <div className="v2-page-title"><h1>{text.generationProgress}</h1></div>
             {error && <p className="v2-feedback v2-feedback-error" role="alert">{error}</p>}
             {generationProgress}
@@ -275,14 +275,14 @@ export default function V2Dashboard(props: DashboardProps) {
               </div>
               <div className="v2-banner-actions">
                 <button type="button" className="v2-button v2-button-white" aria-label={text.configure} title={text.configure} onClick={() => openPanel('config')}><Settings2 size={16} aria-hidden="true" /><span>{text.configure}</span></button>
-                {workflow?.view.resultIsCurrent && !workflow.state.historyItem && !busy ? <button type="button" className="v2-button v2-button-secondary" onClick={() => navigateSection('plans')}>{text.history}</button> :
+                {workflow?.scheduleActivity ? null : workflow?.view.resultIsCurrent && !workflow.state.historyItem && !busy ? <button type="button" className="v2-button v2-button-secondary" onClick={() => navigateSection('plans')}>{text.history}</button> :
                 <button type="button" className={`v2-button ${workflow?.view.resultIsCurrent ? 'v2-button-secondary' : 'v2-button-primary'}`} disabled={busy || loadingResult || Boolean(startDisabledReason)}
                   aria-describedby={sample && startDisabledReason ? 'v2-start-unavailable' : undefined} title={startDisabledReason ?? undefined}
                   onClick={() => sample ? navigateSection('generation') : onGenerate?.()}>{busy ? <LoadingIcon size={16} className="v2-spin" aria-hidden="true" /> : <GenerateIcon size={16} aria-hidden="true" />}{busy ? text.generating : sample ? text.generateMine : text.regenerate}</button>}
               </div>
               {sample && startDisabledReason && <p id="v2-start-unavailable" role="status">{startDisabledReason}</p>}
             </div>
-            {displayedSection === 'overview' && !sample && !busy && !loadingResult && !startDisabledReason
+            {displayedSection === 'overview' && !sample && !workflow?.scheduleActivity && !busy && !loadingResult && !startDisabledReason
               && (!workflow?.view.resultIsCurrent || workflow.state.historyItem) && <GenerationAvailability />}
             <Suspense fallback={<V2SectionLoading label={text.loading} />}>
               <V2Overview {...props} section={section} displayedSection={displayedSection} openPanel={openPanel} navigateSection={navigateSection}

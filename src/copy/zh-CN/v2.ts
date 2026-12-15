@@ -207,6 +207,14 @@ export const v2Copy = {
     open: '进入排班总览',
   },
   generationProgress: '排班进度',
+  scheduleActivity: {
+    checking: '正在查询这个档案的排班任务…',
+    retry: '重新查询任务',
+    completed: '排班已完成，可以查看结果了。',
+    review: '核对原配置',
+    overview: '回到总览',
+    view: '查看排班进度',
+  },
   generationPage: {
     viewCurrent: '查看当前排班',
     prepareRecompute: '查看重新排班选项',

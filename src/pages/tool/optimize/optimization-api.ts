@@ -158,7 +158,7 @@ function downloadJsonPayload(response: { result: unknown; filename: string }, fa
   window.setTimeout(() => URL.revokeObjectURL(url), 0)
 }
 
-function toLegacyJobView(job: OptimizationJobSnapshot, pollToken?: string): OptimizeJobStatusResponse {
+export function toLegacyJobView(job: OptimizationJobSnapshot, pollToken?: string): OptimizeJobStatusResponse {
   const common = {
     job_id: job.id,
     status: job.status,

@@ -51,6 +51,7 @@ export default function OptimizationTaskCenterDialog({
   onClose,
   onRetrySchedule,
   onOpenScenario,
+  onOpenProgress,
   onOpenResult = () => undefined,
   retryEnabled = true,
   feedbackEnabled = false,
@@ -58,7 +59,8 @@ export default function OptimizationTaskCenterDialog({
   open: boolean;
   controller: OptimizationTaskCenterController;
   onClose: () => void;
-  onRetrySchedule: () => void;
+  onRetrySchedule?: () => void;
+  onOpenProgress?: () => void;
   onOpenScenario: (job: OptimizationJobListItem) => void;
   onOpenResult?: (job: OptimizationJobListItem) => void;
   retryEnabled?: boolean;
@@ -137,6 +139,7 @@ export default function OptimizationTaskCenterDialog({
                         onCancel={() => void controller.cancel(job)}
                         onRetrySchedule={onRetrySchedule}
                         onOpenScenario={() => onOpenScenario(job)}
+                        onOpenProgress={onOpenProgress}
                         onOpenResult={() => onOpenResult(job)}
                         retryEnabled={retryEnabled}
                         feedbackEnabled={feedbackEnabled}
@@ -158,11 +161,12 @@ export default function OptimizationTaskCenterDialog({
   )
 }
 
-function JobRow({ job, busy, onCancel, onRetrySchedule, onOpenScenario, onOpenResult, retryEnabled, feedbackEnabled }: {
+function JobRow({ job, busy, onCancel, onRetrySchedule, onOpenScenario, onOpenProgress, onOpenResult, retryEnabled, feedbackEnabled }: {
   job: OptimizationJobListItem;
   busy: boolean;
   onCancel: () => void;
-  onRetrySchedule: () => void;
+  onRetrySchedule?: () => void;
+  onOpenProgress?: () => void;
   onOpenScenario: () => void;
   onOpenResult: () => void;
   retryEnabled: boolean;
@@ -179,6 +183,7 @@ function JobRow({ job, busy, onCancel, onRetrySchedule, onOpenScenario, onOpenRe
             <span className={statusClass(job.status)}>{statusLabel(job)}</span>
           </div>
           <p className="mt-2 text-xs leading-5 text-ink-muted">
+            {job.kind === 'schedule' && <span>{copy.common.components_ScheduleProgress_036}{job.id.slice(0, 8)} · </span>}
             <time dateTime={job.timestamps.submittedAt}>{new Date(job.timestamps.submittedAt).toLocaleString(CURRENT_LOCALE)}</time>
             {typeof job.queuePosition === 'number' ? ` · ${copy.optimize.pages_tool_optimize_OptimizationTaskCenter_026} ${job.queuePosition}` : ''}
           </p>
@@ -198,11 +203,12 @@ function JobRow({ job, busy, onCancel, onRetrySchedule, onOpenScenario, onOpenRe
         </div>
         <div className="flex shrink-0 flex-wrap gap-2">
           {feedbackEnabled && (job.status === 'failed' || job.status === 'dead_lettered') && <FeedbackButton failureJobId={job.id} />}
+          {onOpenProgress && job.kind === 'schedule' && (job.status === 'queued' || job.status === 'running') && <button type="button" onClick={onOpenProgress} className="tool-primary-action">{copy.v2.scheduleActivity.view}</button>}
           {stopping ? <p role="status" className="text-sm text-ink-secondary">{copy.optimize.pages_tool_optimize_OptimizationTaskCenter_021}</p> : job.canCancel && <button type="button" disabled={busy} onClick={onCancel} className="tool-secondary-action">{copy.optimize.pages_tool_optimize_OptimizationTaskCenter_020}</button>}
           {job.status === 'succeeded' && job.resultAvailable && (job.kind !== 'schedule' || job.historyResultId) && (
             <button type="button" onClick={onOpenResult} className="tool-secondary-action">{copy.optimize.pages_tool_optimize_OptimizationTaskCenter_037}</button>
           )}
-          {retryEnabled && job.canRetry && job.kind === 'schedule' && <button type="button" onClick={onRetrySchedule} className="tool-primary-action">{copy.optimize.pages_tool_optimize_OptimizationTaskCenter_022}</button>}
+          {retryEnabled && onRetrySchedule && job.canRetry && job.kind === 'schedule' && <button type="button" onClick={onRetrySchedule} className="tool-primary-action">{copy.optimize.pages_tool_optimize_OptimizationTaskCenter_022}</button>}
           {retryEnabled && job.canRetry && job.kind === 'scenario_comparison' && <button type="button" onClick={onOpenScenario} className="tool-primary-action">{copy.optimize.pages_tool_optimize_OptimizationTaskCenter_023}</button>}
         </div>
       </div>

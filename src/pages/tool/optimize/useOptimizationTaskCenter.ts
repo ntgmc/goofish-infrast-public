@@ -16,6 +16,7 @@ export interface OptimizationTaskCenterController {
   activeCount: number;
   attentionCount: number;
   loading: boolean;
+  readFailed: boolean;
   refreshing: boolean;
   loadingMore: boolean;
   error: string | null;
@@ -177,6 +178,7 @@ export function useOptimizationTaskCenter(
     activeCount,
     attentionCount,
     loading: query.isLoading,
+    readFailed: query.isError,
     refreshing: query.isRefetching && !query.isFetchingNextPage,
     loadingMore: query.isFetchingNextPage,
     error: error ?? (query.error ? query.error instanceof Error ? query.error.message : copy.optimize.pages_tool_optimize_OptimizationTaskCenter_028 : null),
