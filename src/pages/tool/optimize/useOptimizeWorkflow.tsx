@@ -74,7 +74,7 @@ export function useOptimizeWorkflow(props: Props) {
   const [useTrainingDiagnosisCoupon, setUseTrainingDiagnosisCoupon] = useState(false)
 
   const [lastGeneratedSignature, setLastGeneratedSignature] = useState<string | null>(null)
-  const [generatedConfig, setGeneratedConfig] = useState<LicenseConfig | null>(null)
+  const [generatedSource, setGeneratedSource] = useState<{ id?: string; config: LicenseConfig; created_at: string } | null>(null)
   const progressRef = useRef<ScheduleProgressState | null>(null)
   const optimizeInFlightRef = useRef(false)
   const workflowGeneration = useRef(0)
@@ -179,7 +179,7 @@ export function useOptimizeWorkflow(props: Props) {
       setProgress(null)
       setInlineError(null)
       setLastGeneratedSignature(null)
-      setGeneratedConfig(null)
+      setGeneratedSource(null)
       setUsePriorityCoupon(false)
       setUseTrainingDiagnosisCoupon(false)
   }, [profileId, workspace?.profile_id])
@@ -202,8 +202,9 @@ export function useOptimizeWorkflow(props: Props) {
       [activeConfig, mergedOperators]
     )
 
+  const resultSource = currentResult || finalResult ? generatedSource : historyItem
   const resultView = useScheduleResultView({
-    currentResult, finalResult, historyItem, activeConfig, generatedConfig, userCanEditConfig,
+    currentResult, finalResult, historyItem, activeConfig, generatedConfig: generatedSource?.config ?? null, userCanEditConfig,
     mergedOperators, optimizeSignature, lastGeneratedSignature,
   })
   const { hasResult } = resultView
@@ -303,7 +304,8 @@ export function useOptimizeWorkflow(props: Props) {
       estimatedRemainingMs: 0, estimatePhase: 'completed', calculationStage: 'completed', estimateAdjustment: undefined,
       upgradeSuggestionsStatus: result.upgrade_suggestions_status,
     }))
-    setGeneratedConfig(config)
+    // The next job replaces progress before it produces a result. Keep the receipt with its output.
+    setGeneratedSource({ id: progressRef.current?.historyResultId ?? progressRef.current?.jobId, config, created_at: new Date(completedAt).toISOString() })
     if (mode === 'apply') {
       setFinalResult(result)
     } else {
@@ -489,19 +491,9 @@ export function useOptimizeWorkflow(props: Props) {
   const handleGenerate = useCallback(() => executeGeneration('main_schedule'), [executeGeneration])
   const handleIncrementalRecompute = useCallback(() => executeGeneration('incremental_recompute'), [executeGeneration])
 
-  const handleDownloadMAA = useCallback(() => {
-      const resultId = currentResult || finalResult
-        ? progress?.historyResultId ?? progress?.jobId
-        : historyItem?.id ?? latestWorkspaceResult?.id
-      void downloadMaaResult(resultId)
-    }, [currentResult, downloadMaaResult, finalResult, historyItem?.id, latestWorkspaceResult?.id, progress?.historyResultId, progress?.jobId])
-
-  const handleDownloadFullResult = useCallback(() => {
-      const resultId = currentResult || finalResult
-        ? progress?.historyResultId ?? progress?.jobId
-        : historyItem?.id ?? latestWorkspaceResult?.id
-      void downloadFullResult(resultId)
-    }, [currentResult, downloadFullResult, finalResult, historyItem?.id, latestWorkspaceResult?.id, progress?.historyResultId, progress?.jobId])
+  const resultId = resultSource ? resultSource.id : latestWorkspaceResult?.id
+  const handleDownloadMAA = useCallback(() => { void downloadMaaResult(resultId) }, [downloadMaaResult, resultId])
+  const handleDownloadFullResult = useCallback(() => { void downloadFullResult(resultId) }, [downloadFullResult, resultId])
 
   return {
     queries,
@@ -516,7 +508,7 @@ export function useOptimizeWorkflow(props: Props) {
     },
     view: {
       inlineError, configToast, workspaceNotice, workspaceError, configChanged, configValidation, configPresetLabel,
-      ...resultView, exportFailure, declarationDialog,
+      ...resultView, resultSource, exportFailure, declarationDialog,
     },
   }
 }

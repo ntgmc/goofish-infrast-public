@@ -378,6 +378,10 @@ it.each(['succeeded', 'failed'] as const)('updates the configuration reminder th
   await user.click(screen.getByRole('button', { name: copy.v2.regenerate }))
   await waitFor(() => expect(apiJson).toHaveBeenCalledWith('/api/optimization/jobs/new-job', expect.anything()))
   expect(screen.queryByText(copy.v2.configChanged)).not.toBeInTheDocument()
+  const output = document.querySelector('.v2-overview-metrics .v2-output-source')!
+  expect(output).toHaveTextContent(copy.v2.previousOutput)
+  expect(output).toHaveTextContent(SAMPLE_CONFIG.layout)
+  expect(output).not.toHaveTextContent(stored.config!.layout)
   if (status === 'succeeded') stored = { ...stored, latest_result: latest, result_history: [latest, previous] }
   await act(async () => completeJob(status === 'succeeded' ? {
     ...queued, status, executionPhase: 'terminal', canCancel: false,

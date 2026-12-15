@@ -121,11 +121,6 @@ export function useOptimizeWorkspace({
     if (isConfigReadOnly?.()) return
     invalidateHistoryRequest()
     setConfigOverride(normalizeAllowedConfigOverride(config.config))
-    setCurrentResult(null)
-    setFinalResult(null)
-    setHistoryItem(null)
-    setSuggestions([])
-    setLastGeneratedSignature(null)
     setInlineError(null)
     setWorkspaceNotice(`${copy.workspace.pages_tool_optimize_useOptimizeWorkspace_007}${config.name}${copy.workspace.pages_tool_optimize_useOptimizeWorkspace_008}`)
     setSection('config')
@@ -133,7 +128,7 @@ export function useOptimizeWorkspace({
       type: 'touch',
       id: config.id,
     }, `${copy.workspace.pages_tool_optimize_useOptimizeWorkspace_009}${config.name}”。`)
-  }, [invalidateHistoryRequest, isConfigReadOnly, normalizeAllowedConfigOverride, runSavedConfigAction, setConfigOverride, setCurrentResult, setFinalResult, setHistoryItem, setInlineError, setLastGeneratedSignature, setSection, setSuggestions, setWorkspaceNotice])
+  }, [invalidateHistoryRequest, isConfigReadOnly, normalizeAllowedConfigOverride, runSavedConfigAction, setConfigOverride, setInlineError, setSection, setWorkspaceNotice])
 
   const loadHistoryDetail = useCallback(async (item: WorkspaceResultHistorySummary) => {
     invalidateHistoryRequest()

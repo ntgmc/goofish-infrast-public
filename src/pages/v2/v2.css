@@ -815,6 +815,7 @@
 }
 
 .v2-overview-metrics { container: production / inline-size; }
+.v2-output-source { margin: 0 0 8px; color: var(--v2-muted); font-size: 13px; line-height: 1.6; font-variant-numeric: tabular-nums; }
 .v2-metrics {
   --color-v2-focus: var(--v2-accent);
   display: grid;
