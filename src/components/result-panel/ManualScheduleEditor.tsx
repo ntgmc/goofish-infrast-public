@@ -14,10 +14,10 @@ import ResultDetail from './ResultDetail'
 import ManualMoodSummary from './ManualMoodSummary'
 import ManualScheduleSettings from './ManualScheduleSettings'
 import { manualScheduleSourceSchema, resolveManualScheduleConfig } from '../../lib/manual-schedule-tool'
-import { getOptimizePollRetryDelayMs } from '../../lib/optimize-poll'
+import { pollJobUntilTerminal } from '../../pages/tool/optimize/poll-job'
 import { useTaskDraft } from '../../lib/task-drafts'
 import { submitOptimizationJob } from '../../pages/tool/optimize/optimization-api'
-import { fetchOptimizeJobSnapshotStatus, isOptimizeJobPollCancelled, isRetryableOptimizePollError, waitForOptimizePoll } from '../../pages/tool/optimize/job-progress'
+import { isOptimizeJobPollCancelled } from '../../pages/tool/optimize/job-progress'
 import {
   changeManualDrone, changeManualOperator, createManualPlans, fillManualDormitories, lockedManualOperators, manualResult,
   manualSourceKey, parseManualDraft, readManualDraft, saveManualDraft, type ManualDraft, type ManualPlan,
@@ -148,26 +148,14 @@ export default function ManualScheduleEditor({ source: initialSource, profileId,
       }, label.simulation_failed)
       if (isCancelled()) return
       setSimulationStage(scheduleSimulationStage(accepted))
-      let failures = 0
-      while (!isCancelled()) {
-        try {
-          const job = await fetchOptimizeJobSnapshotStatus<OptimizeResult>(accepted.job_id, label.simulation_failed, accepted.poll_token, isCancelled)
-          if (isCancelled()) return
-          failures = 0
-          if (job.status === 'succeeded') {
-            if (currentInputKey.current === submittedKey) setCompleted({ result: job.result, resultId: job.historyResultId ?? accepted.job_id })
-            return
-          }
-          if (job.status !== 'queued' && job.status !== 'running') throw new Error(job.error.message)
-          setSimulationStage(scheduleSimulationStage(job))
-          await waitForOptimizePoll(1000, isCancelled)
-        } catch (cause) {
-          if (isOptimizeJobPollCancelled(cause)) return
-          if (!isRetryableOptimizePollError(cause)) throw cause
-          setSimulationStage('reconnecting')
-          await waitForOptimizePoll(getOptimizePollRetryDelayMs(++failures), isCancelled)
-        }
-      }
+      const job = await pollJobUntilTerminal({
+        jobId: accepted.job_id, pollToken: accepted.poll_token, fallbackMessage: label.simulation_failed, cancelled: isCancelled,
+        onProgress: snapshot => { setSimulationStage(scheduleSimulationStage(snapshot)); return 1000 },
+        onReconnect: () => setSimulationStage('reconnecting'),
+      })
+      if (isCancelled()) return
+      if (job.status !== 'succeeded') throw new Error(job.error.message)
+      if (currentInputKey.current === submittedKey) setCompleted({ result: job.result, resultId: job.historyResultId ?? accepted.job_id })
     } catch (cause) {
       if (!isCancelled() && !isOptimizeJobPollCancelled(cause)) {
         setError(cause instanceof Error ? cause.message : label.simulation_failed)

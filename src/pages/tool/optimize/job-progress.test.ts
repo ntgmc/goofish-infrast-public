@@ -54,6 +54,14 @@ describe('optimization job persistence', () => {
     expect(readActiveOptimizeJob(key)).toBeNull()
   })
 
+  it('ignores another job’s progress and refuses to resume a stored terminal job', () => {
+    const progress = mergeOptimizeJobProgress(null, accepted, 'generate', Date.now())
+    writeActiveOptimizeJob('active', { ...accepted, job_id: 'other' }, progress)
+    expect(readActiveOptimizeJob('active')?.progress).toBeUndefined()
+    window.sessionStorage.setItem('active', JSON.stringify({ version: 2, job: { ...accepted, status: 'succeeded' } }))
+    expect(readActiveOptimizeJob('active')).toBeNull()
+  })
+
   it('removes terminal jobs instead of persisting them', () => {
     const key = buildOptimizeJobStorageKey('profile-1', 'order', 'signature', 'generate')
     writeActiveOptimizeJob(key, accepted)

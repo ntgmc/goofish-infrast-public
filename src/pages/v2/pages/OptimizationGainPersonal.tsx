@@ -7,7 +7,7 @@ import { authPath } from '../../../lib/auth-navigation'
 import { canonicalJson } from '../../../lib/crypto'
 import { mergeOperators } from '../../../lib/license'
 import { createManualPlans } from '../../../lib/manual-schedule'
-import { getOptimizePollRetryDelayMs } from '../../../lib/optimize-poll'
+import { pollJobUntilTerminal } from '../../tool/optimize/poll-job'
 import { useSiteFeatures } from '../../../lib/site-feature-context'
 import { useTaskDraft } from '../../../lib/task-drafts'
 import { personalValueClockSchema, valueClockComparisonSchema, type ValueClockComparison } from '../../../lib/value-clock-comparison'
@@ -16,9 +16,9 @@ import { useToolSession } from '../../tool/useToolSession'
 import { useResultHistoryPagination } from '../../tool/optimize/useResultHistoryPagination'
 import { useResultHistoryDetailQuery } from '../../tool/optimize/result-history-query'
 import { cancelOptimizationJob, submitOptimizationJob } from '../../tool/optimize/optimization-api'
-import { fetchOptimizeJobSnapshotStatus, isOptimizeJobPollCancelled, isRetryableOptimizePollError, waitForOptimizePoll } from '../../tool/optimize/job-progress'
+import { isOptimizeJobPollCancelled } from '../../tool/optimize/job-progress'
 import { ScheduleSimulationProgress, scheduleSimulationStage, type ScheduleSimulationStage } from '../../../components/ScheduleSimulationProgress'
-import type { OptimizeResult, UserWorkspace, LicenseOperator } from '../../../lib/types'
+import type { UserWorkspace, LicenseOperator } from '../../../lib/types'
 import { v2Path } from '../navigation'
 
 const text = copy.optimizationGainClock
@@ -113,24 +113,17 @@ function BaselineCalculation({ userId, profileId, currentId, baselineId, operato
         }
         const pendingJob = pendingJobs[side]!
         activeJob.current = pendingJob.jobId
-        let failures = 0
-        while (!cancelled()) {
-          try {
-            const job = await fetchOptimizeJobSnapshotStatus<OptimizeResult>(pendingJob.jobId, text.failed, pendingJob.pollToken, cancelled)
-            if (cancelled()) return
-            failures = 0
-            if (job.status === 'succeeded') break
-            if (job.status !== 'queued' && job.status !== 'running') { setJobs([null, null]); setRequestId(crypto.randomUUID()); throw new Error(job.error.message) }
-            setStage({ side, stage: scheduleSimulationStage(job) })
-            await waitForOptimizePoll(job.pollAfterMs ?? 1000, cancelled)
-          } catch (cause) {
-            if (isOptimizeJobPollCancelled(cause) || cancelled()) return
-            if (!isRetryableOptimizePollError(cause)) throw cause
-            setStage({ side, stage: 'reconnecting' })
-            await waitForOptimizePoll(getOptimizePollRetryDelayMs(++failures), cancelled)
-          }
-        }
+        const job = await pollJobUntilTerminal({
+          ...pendingJob, fallbackMessage: text.failed, cancelled,
+          onProgress: snapshot => setStage({ side, stage: scheduleSimulationStage(snapshot) }),
+          onReconnect: () => setStage({ side, stage: 'reconnecting' }),
+        })
         if (cancelled()) return
+        if (job.status !== 'succeeded') {
+          setJobs([null, null])
+          setRequestId(crypto.randomUUID())
+          throw new Error(job.error.message)
+        }
       }
       activeJob.current = null
       mutation.current = new AbortController()
@@ -139,7 +132,7 @@ function BaselineCalculation({ userId, profileId, currentId, baselineId, operato
         current_job_id: pendingJobs[0]!.jobId, baseline_job_id: pendingJobs[1]!.jobId, confirmed_previous_plan: true, request_id: requestId,
       }, fallbackMessage: text.verifyFailed }))
       if (!cancelled()) setVerified(result)
-    } catch (cause) { if (!cancelled()) { if (cause instanceof ApiError && cause.code === 'comparison_reassessment_required') { setJobs([null, null]); setRequestId(crypto.randomUUID()) }; setError(cause instanceof Error ? cause.message : text.failed) } }
+    } catch (cause) { if (!cancelled() && !isOptimizeJobPollCancelled(cause)) { if (cause instanceof ApiError && cause.code === 'comparison_reassessment_required') { setJobs([null, null]); setRequestId(crypto.randomUUID()) }; setError(cause instanceof Error ? cause.message : text.failed) } }
     finally { if (!cancelled()) { setStage(null); lock.current = false; activeJob.current = null } }
   }
   async function cancel() {

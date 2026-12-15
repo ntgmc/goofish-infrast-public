@@ -4,7 +4,7 @@ import type { OptimizeJobAccepted, OptimizeJobStatusResponse } from '../../../li
 import type { OptimizationJobSnapshot } from '../../../lib/optimization-contracts'
 import type { ScheduleProgressState } from '../../../components/ScheduleProgress'
 import { getScheduleProgressPercent } from '../../../components/schedule-progress-model'
-import { fetchOptimizationJob, fetchOptimizationJobSnapshot } from './optimization-api'
+import { fetchOptimizationJobSnapshot } from './optimization-api'
 import { copy } from '../../../copy/index'
 
 export const OPTIMIZE_POLL_REQUEST_TIMEOUT_MS = 20_000
@@ -43,35 +43,6 @@ export function waitForOptimizePoll(
     }
     check()
   })
-}
-
-export async function fetchOptimizeJobStatus(
-  jobId: string,
-  fallbackMessage: string,
-  pollToken?: string,
-  isCancelled?: () => boolean,
-): Promise<OptimizeJobStatusResponse> {
-  const controller = new AbortController()
-  let cancellationRequested = false
-  const timeout = window.setTimeout(() => controller.abort(), OPTIMIZE_POLL_REQUEST_TIMEOUT_MS)
-  const cancellationCheck = window.setInterval(() => {
-    if (isCancelled?.()) {
-      cancellationRequested = true
-      controller.abort()
-    }
-  }, 100)
-
-  try {
-    return await fetchOptimizationJob(jobId, fallbackMessage, pollToken, controller.signal)
-  } catch (error) {
-    if (cancellationRequested || isCancelled?.()) {
-      throw new OptimizeJobPollCancelledError()
-    }
-    throw error
-  } finally {
-    window.clearTimeout(timeout)
-    window.clearInterval(cancellationCheck)
-  }
 }
 
 export function isRetryableOptimizePollError(error: unknown): boolean {
@@ -287,7 +258,8 @@ export function readActiveOptimizeJob(key: string): ActiveOptimizeJobStorageEntr
     if (!isObjectRecord(value) || value.version !== 2 || !isObjectRecord(value.job)) return null
     const maybeRecord = value.job
     if (!isStoredOptimizeJob(maybeRecord)) return null
-    const progress = isObjectRecord(value) && isStoredScheduleProgress(value.progress) ? value.progress : undefined
+    const progress = isStoredScheduleProgress(value.progress) && value.progress.jobId === maybeRecord.job_id
+      ? value.progress : undefined
     return { job: maybeRecord, progress }
   } catch {
     // Session storage is best-effort only.
@@ -302,7 +274,7 @@ function isObjectRecord(value: unknown): value is Record<string, unknown> {
 function isStoredOptimizeJob(value: unknown): value is OptimizeJobAccepted | OptimizeJobStatusResponse {
   if (!isObjectRecord(value)) return false
   return typeof value.job_id === 'string'
-    && (value.status === 'queued' || value.status === 'running' || value.status === 'succeeded' || value.status === 'failed')
+    && (value.status === 'queued' || value.status === 'running')
     && (value.priority === 'priority_coupon' || value.priority === 'paid' || value.priority === 'analysis' || value.priority === 'standard')
     && typeof value.submitted_at === 'string'
 }

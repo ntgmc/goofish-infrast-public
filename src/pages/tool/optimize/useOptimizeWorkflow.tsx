@@ -6,7 +6,7 @@ import { canonicalJson } from '../../../lib/crypto'
 import { apiJson } from '../../../lib/api-client'
 import { normalizeConfig, validateConfig, validateScheduleConfig, normalizeScheduleMode, normalizeDormitoryRule, resolveConfigLayout } from '../../../lib/config'
 import type { ScheduleProgressState } from '../../../components/ScheduleProgress'
-import { mergeOptimizeJobProgress, buildOptimizeJobStorageKey, writeActiveOptimizeJob, readActiveOptimizeJob, isActiveOptimizeJob, clearActiveOptimizeJob, clearLegacyOptimizeJobStorage, isOptimizeJobPollCancelled } from './job-progress'
+import { buildOptimizeJobStorageKey, readActiveOptimizeJob, isActiveOptimizeJob, clearActiveOptimizeJob, clearLegacyOptimizeJobStorage, isOptimizeJobPollCancelled } from './job-progress'
 import { getOptimizationFailureJobId, getOptimizationFailureRecovery, isOptimizationJobCancelledError, useOptimizationJob } from './useOptimizationJob'
 import type { OptimizeSection } from './types'
 import type { ConfigSyncStatus, WorkspacePatch } from '../useToolSession'
@@ -333,15 +333,13 @@ export function useOptimizeWorkflow(props: Props) {
       if (optimizeRestoreKeyRef.current === active.storageKey) return
       const activeJob = active.entry.job
       const restoredConfig = activeConfigRef.current
-      const restoredProgress = mergeOptimizeJobProgress(active.entry.progress ?? null, activeJob, active.mode, Date.now())
+      const startedAt = active.entry.progress?.startedAt ?? (Date.parse(activeJob.submitted_at) || Date.now())
   
       optimizeRestoreKeyRef.current = active.storageKey
       optimizeInFlightRef.current = true
       setLoading(true)
       setInlineError(null)
-      progressRef.current = restoredProgress
-      setProgress(restoredProgress)
-      writeActiveOptimizeJob(active.storageKey, activeJob, restoredProgress)
+      progressRef.current = active.entry.progress ?? null
   
       let cancelled = false
       void (async () => {
@@ -356,7 +354,7 @@ export function useOptimizeWorkflow(props: Props) {
           )
           if (cancelled) return
           completed = true
-          publishResult(result, active.mode, restoredConfig, restoredProgress.startedAt, optimizeSignature)
+          publishResult(result, active.mode, restoredConfig, startedAt, optimizeSignature)
         } catch (error) {
           if (!cancelled && !isOptimizeJobPollCancelled(error)) {
             clearActiveOptimizeJob(active.storageKey)
