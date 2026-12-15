@@ -5,8 +5,12 @@ const mocks = vi.hoisted(() => ({
   applyScheduleGenerateEffects: vi.fn(),
   recordGeneratedBehaviorEvent: vi.fn(),
   getTrackedGenerationEvent: vi.fn(),
+  onboarding: vi.fn(),
+  usage: vi.fn(),
 }))
 
+vi.mock('../../storage/inventory-store', () => ({ markOnboardingTaskComplete: mocks.onboarding }))
+vi.mock('../../handlers/usage-stats', () => ({ recordUsageEvent: mocks.usage }))
 vi.mock('../../storage/postgres', () => ({
   hasDatabaseUrl: () => true,
   query: mocks.query,
@@ -30,6 +34,21 @@ beforeEach(() => {
 })
 
 describe('optimization completion effect outbox', () => {
+  it('retries preview fulfillment with the same job key and original completion time', async () => {
+    const row = pendingEffect()
+    row.payload_json.isPreviewProfile = true
+    mocks.query.mockResolvedValue({ rows: [row] })
+    mocks.recordGeneratedBehaviorEvent.mockResolvedValueOnce(false)
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    await expect(processPendingOptimizationJobEffects()).resolves.toBe(0)
+    await expect(processPendingOptimizationJobEffects()).resolves.toBe(1)
+    for (const attempt of [1, 2]) {
+      expect(mocks.onboarding).toHaveBeenNthCalledWith(attempt, 'user-1', 'first_main_schedule', row.finished_at)
+      expect(mocks.usage).toHaveBeenNthCalledWith(attempt, 'free_preview',
+        expect.objectContaining({ duration_ms: 1999, created_at: row.finished_at }), 'optimize-job/job-1/free-preview')
+    }
+  })
+
   it('applies idempotent usage/CDK and generate behavior effects before marking the outbox row applied', async () => {
     mocks.query
       .mockResolvedValueOnce({ rows: [pendingEffect()] })

@@ -23,7 +23,7 @@ import type { AdminOptimizationDeadLetter, AdminOptimizationQueueJob, AdminOptim
 import { getMeteredBillingPolicy, getMeteredScheduleQuote } from '../../src/lib/metered-billing'
 import { BalanceError, releaseScheduleBalanceInTransaction, reserveScheduleBalanceInTransaction, settleScheduleBalanceInTransaction } from './balance-store'
 import { emptyWorkspace, updateProfileWorkspaceInTransaction } from './user-store'
-import { hasTrainingDiagnosisEntitlement, limitPreviewOptimizeResult } from '../optimization/jobs/entitlements'
+import { hasTrainingDiagnosisEntitlement, limitPreviewOptimizeResult, sameConfig } from '../optimization/jobs/entitlements'
 import { normalizePersistedOptimizationJobPayload, type OptimizationJobPayload, type OptimizeJobPayload } from '../optimization/jobs/shared'
 import { parseOptimizationJobResult } from '../optimization/jobs/runtime-contracts'
 import { confirmMeteredQuoteInTransaction, MeteredBillingQuoteError } from './metered-billing-store'
@@ -2575,10 +2575,12 @@ async function persistScheduleCompletionInTransaction(
     inHistory = inserted && limits.history > 0
     await updateProfileWorkspaceInTransaction(client, profileId, (current) => {
       const workspace = current ?? emptyWorkspace(profileId)
+      const used = !payload.request.manual_schedule && workspace.saved_configs.find(item => sameConfig(item.config, payload.effectiveConfig))
       return {
         ...workspace,
-        operators: workspace.operators ?? payload.operators,
-        config: workspace.config ?? payload.effectiveConfig,
+        // A later edit (including an explicit clear) belongs to the next schedule.
+        ...(!current && { operators: payload.operators, config: payload.effectiveConfig }),
+        ...(used && { saved_configs: workspace.saved_configs.map(item => item.id === used.id ? { ...item, last_used_at: nowIso } : item) }),
         updated_at: nowIso,
       }
     })

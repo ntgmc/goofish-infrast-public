@@ -33,6 +33,12 @@ the API does not generate substitute results. A private combined build can
 register the real `OptimizerPort` on the service host and process jobs with one
 local thread while the optional Aliyun ECS worker is stopped.
 
+The executor returns a calculation result. The public worker validates it and
+commits history, saved-plan usage, reserved items and billing under the current
+attempt's lock. Completion preserves later workspace edits, including cleared
+fields. The durable completion event drives usage, onboarding and behavior
+records after success. Consumers must tolerate replay of the same job ID.
+
 The public worker runtime requires an explicitly registered OptimizerPort v1
 before it can become ready or claim work. Missing or incompatible ports fail
 fast during worker initialization.

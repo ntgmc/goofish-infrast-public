@@ -1690,6 +1690,14 @@ describe('PostgreSQL optimization job admission', () => {
     }))
     const claimed = await store.claimNextJob('schedule-success-worker', 'schedule-success-lock', new Date(Date.now() + 60_000).toISOString(), 2, 100)
     expect(claimed?.id).toBe(admitted.job.id)
+    const edited = { ...formalConfig(), desc: 'edited while running' }
+    await updateProfileWorkspaceAtomically(profileId, current => ({
+      ...current!, config: edited, operators: null,
+      saved_configs: [{ id: 'used', name: 'before', config: formalConfig(), created_at: existingHistory[0].created_at,
+        updated_at: existingHistory[0].created_at, last_used_at: null }],
+    }))
+    await expect(store.completeAttempt(claimed!.id, claimed!.attempt_count, 'schedule-success-worker', 'stale', formalScheduleResult('stale'))).resolves.toBe(false)
+    await expect(getWorkspace(profileId)).resolves.toMatchObject({ saved_configs: [{ last_used_at: null }] })
 
     await expect(store.completeAttempt(
       claimed!.id,
@@ -1716,6 +1724,10 @@ describe('PostgreSQL optimization job admission', () => {
     const saved = await getLatestProfileOptimizationResult(profileId)
     expect(saved).toMatchObject({ id: admitted.job.id, operator_digest: expect.stringMatching(/^[a-f0-9]{64}$/), result: { title: 'new-result' } })
     expect(saved?.result).not.toHaveProperty('operator_digest')
+    expect(saved?.config).toEqual(formalConfig())
+    await expect(getWorkspace(profileId)).resolves.toMatchObject({
+      operators: null, config: edited, saved_configs: [{ id: 'used', last_used_at: expect.any(String) }],
+    })
     const storage = () => query('select result_in_history, result_json from optimize_jobs where id = $1', [admitted.job.id])
     expect((await storage()).rows[0]).toEqual({ result_in_history: true, result_json: null })
     expect((await store.getJobForPoll!(admitted.job.id))?.result_json).toEqual(saved?.result)

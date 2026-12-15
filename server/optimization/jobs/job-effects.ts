@@ -1,6 +1,8 @@
 import type { OptimizeResult } from '../../../src/lib/types'
 import { recordGeneratedBehaviorEvent } from '../../behavior-risk/service'
 import { getTrackedGenerationEvent } from '../../storage/behavior-risk-store'
+import { markOnboardingTaskComplete } from '../../storage/inventory-store'
+import { recordUsageEvent } from '../../handlers/usage-stats'
 import { hasDatabaseUrl, query } from '../../storage/postgres'
 import { applyScheduleGenerateEffects } from './entitlements'
 import { normalizePersistedOptimizationJobPayload } from './shared'
@@ -86,7 +88,19 @@ async function applyScheduleCompletionEffect(row: PendingScheduleEffectRow): Pro
     row.job_id,
     payload.request.billing_operation !== 'incremental_recompute',
   )
+  const occurredAt = row.finished_at ? new Date(row.finished_at) : new Date()
+  if (!payload.request.manual_schedule) {
+    await markOnboardingTaskComplete(row.user_id, 'first_main_schedule', occurredAt.toISOString())
+    if (payload.isPreviewProfile) {
+      await recordUsageEvent('free_preview', {
+        created_at: occurredAt.toISOString(), status: 'success', reason_code: 'ok',
+        duration_ms: occurredAt.getTime() - payload.submittedAt,
+        permission: 'free_preview', profile_id: row.profile_id, source: 'account_profile',
+      }, `optimize-job/${row.job_id}/free-preview`)
+    }
+  }
   const recorded = await recordGeneratedBehaviorEvent({
+    occurredAt,
     userId: row.user_id,
     profileId: row.profile_id,
     jobId: row.job_id,
