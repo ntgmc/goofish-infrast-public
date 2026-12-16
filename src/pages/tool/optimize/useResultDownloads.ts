@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { ApiError, getApiErrorMessage } from '../../../lib/api-client'
 import { copy } from '../../../copy/index'
-import { getOrCreateExportIdempotencyKey, requestFullResultExport, requestMaaExport } from './optimization-api'
+import { downloadResultFile, getOrCreateExportIdempotencyKey, requestFullResultExport, requestMaaExport } from './optimization-api'
 import { useSiteFeatures } from '../../../lib/site-feature-context'
 
 export type ResultExportFailure = { resultId: string | undefined; format: 'maa' | 'full'; error: unknown }
@@ -18,112 +18,79 @@ interface UseResultDownloadsOptions {
 }
 
 export function useResultDownloads({
-  profileId,
-  guardExport,
-  canExportMaaWithoutCoupon,
-  maaExportCouponBalance,
-  refreshInventory,
-  setWorkspaceNotice,
-  setWorkspaceError,
-  setWorkspaceBusyAction,
+  profileId, guardExport, canExportMaaWithoutCoupon, maaExportCouponBalance,
+  refreshInventory, setWorkspaceNotice, setWorkspaceError, setWorkspaceBusyAction,
 }: UseResultDownloadsOptions) {
   const { features } = useSiteFeatures()
-  const requestKeysRef = useRef(new Map<string, string>())
-  const exportInFlightRef = useRef(false)
+  const requestKeys = useRef(new Map<string, string>())
+  const inFlight = useRef(false)
   const [exportFailure, setExportFailure] = useState<ResultExportFailure | null>(null)
-  const profileRef = useRef(profileId)
-  profileRef.current = profileId
+  const lifecycle = useRef(0)
 
-  useEffect(() => {
-    requestKeysRef.current.clear()
-    exportInFlightRef.current = false
+  useLayoutEffect(() => {
     setExportFailure(null)
+    return () => {
+      // A delayed response must stay invalid even after switching A → B → A.
+      lifecycle.current++
+      inFlight.current = false
+    }
   }, [profileId])
 
-  const failExport = useCallback((format: ResultExportFailure['format'], resultId: string | undefined, error: unknown) => {
-    if (profileRef.current !== profileId) return
-    setExportFailure({ format, resultId, error })
-    setWorkspaceError(getApiErrorMessage(error, format === 'maa' ? copy.inventory.maa_export_failed : copy.inventory.full_result_export_failed))
-  }, [profileId, setWorkspaceError])
-
-  const downloadMaaResult = useCallback(async (resultId: string | undefined) => {
-    const fail = (error: unknown) => failExport('maa', resultId, error)
+  const download = useCallback(async (format: ResultExportFailure['format'], resultId: string | undefined) => {
+    if (inFlight.current) return
+    const generation = lifecycle.current
+    const current = () => generation === lifecycle.current
+    const maa = format === 'maa'
+    const fail = (error: unknown) => {
+      if (!current()) return
+      setExportFailure({ format, resultId, error })
+      setWorkspaceError(getApiErrorMessage(error, maa ? copy.inventory.maa_export_failed : copy.inventory.full_result_export_failed))
+    }
     setExportFailure(null)
     setWorkspaceError(null)
+    setWorkspaceNotice(null)
     if (!resultId) {
-      fail(new ApiError(copy.v2.exportMissingResult, 404, { code: 'result_not_found' }, '/api/user/maa-export'))
+      fail(new ApiError(copy.v2.exportMissingResult, 404, { code: 'result_not_found' }, maa ? '/api/user/maa-export' : '/api/user/full-result-export'))
       return
     }
-    if (!features.maa_export) {
-      fail(new Error(copy.features.closed_body))
-      return
-    }
+    if (!(maa ? features.maa_export : features.full_result_export)) return fail(new Error(copy.features.closed_body))
     await guardExport(async () => {
-      if (profileRef.current !== profileId || exportInFlightRef.current) return
-      const useCoupon = !canExportMaaWithoutCoupon
-      const requestKey = `maa:${profileId}:${resultId}`
-      const retrying = requestKeysRef.current.has(requestKey)
-      if (useCoupon && maaExportCouponBalance < 1 && !retrying) {
-        fail(new ApiError(copy.inventory.maa_export_coupon_unavailable, 403, { code: 'maa_export_coupon_required' }, '/api/user/maa-export'))
-        return
+      if (!current() || inFlight.current) return
+      const useCoupon = maa && !canExportMaaWithoutCoupon
+      const requestKey = `${format}:${profileId}:${resultId}:${useCoupon}`
+      if (useCoupon && !requestKeys.current.has(requestKey)) {
+        if (maaExportCouponBalance < 1) {
+          return fail(new ApiError(copy.inventory.maa_export_coupon_unavailable, 403, { code: 'maa_export_coupon_required' }, '/api/user/maa-export'))
+        }
+        if (!window.confirm(copy.inventory.maa_export_coupon_confirm(maaExportCouponBalance))) return
       }
-      if (useCoupon && !retrying && !window.confirm(copy.inventory.maa_export_coupon_confirm(maaExportCouponBalance))) return
-      const idempotencyKey = getOrCreateExportIdempotencyKey(requestKeysRef.current, requestKey)
-      exportInFlightRef.current = true
-      setWorkspaceBusyAction(`download:${resultId}`)
-      setWorkspaceError(null)
+      const idempotencyKey = getOrCreateExportIdempotencyKey(requestKeys.current, requestKey)
+      inFlight.current = true
+      setWorkspaceBusyAction(`${maa ? 'download' : 'download-full'}:${resultId}`)
       try {
-        const response = await requestMaaExport(profileId, resultId, { idempotencyKey, useCoupon })
-        if (profileRef.current !== profileId) return
-        requestKeysRef.current.delete(requestKey)
-        if (response.consumed_coupon) {
+        const response = maa ? await requestMaaExport(profileId, resultId, { idempotencyKey, useCoupon })
+          : await requestFullResultExport(profileId, resultId, idempotencyKey)
+        if (!current()) return
+        downloadResultFile(response, resultId, format)
+        requestKeys.current.delete(requestKey)
+        if ('consumed_coupon' in response && response.consumed_coupon) {
           setWorkspaceNotice(copy.inventory.maa_export_coupon_consumed)
           try { await refreshInventory() }
-          catch (error) { setWorkspaceError(getApiErrorMessage(error, copy.inventory.balances_load_failed)) }
+          catch (error) { if (current()) setWorkspaceError(getApiErrorMessage(error, copy.inventory.balances_load_failed)) }
         }
       } catch (error) {
+        if (current() && error instanceof ApiError && error.code === 'item_unavailable') requestKeys.current.delete(requestKey)
         fail(error)
       } finally {
-        if (profileRef.current === profileId) {
-          exportInFlightRef.current = false
+        if (current()) {
+          inFlight.current = false
           setWorkspaceBusyAction(null)
         }
       }
     }, (message) => fail(new Error(message)))
-  }, [failExport, features.maa_export, canExportMaaWithoutCoupon, guardExport, maaExportCouponBalance, profileId, refreshInventory, setWorkspaceBusyAction, setWorkspaceError, setWorkspaceNotice])
+  }, [canExportMaaWithoutCoupon, features.full_result_export, features.maa_export, guardExport, maaExportCouponBalance, profileId, refreshInventory, setWorkspaceBusyAction, setWorkspaceError, setWorkspaceNotice])
 
-  const downloadFullResult = useCallback(async (resultId: string | undefined) => {
-    const fail = (error: unknown) => failExport('full', resultId, error)
-    setExportFailure(null)
-    setWorkspaceError(null)
-    if (!resultId) {
-      fail(new ApiError(copy.v2.exportMissingResult, 404, { code: 'result_not_found' }, '/api/user/full-result-export'))
-      return
-    }
-    if (!features.full_result_export) {
-      fail(new Error(copy.features.closed_body))
-      return
-    }
-    await guardExport(async () => {
-      if (profileRef.current !== profileId || exportInFlightRef.current) return
-      const requestKey = `full:${profileId}:${resultId}`
-      const idempotencyKey = getOrCreateExportIdempotencyKey(requestKeysRef.current, requestKey)
-      exportInFlightRef.current = true
-      setWorkspaceBusyAction(`download-full:${resultId}`)
-      setWorkspaceError(null)
-      try {
-        await requestFullResultExport(profileId, resultId, idempotencyKey)
-        if (profileRef.current === profileId) requestKeysRef.current.delete(requestKey)
-      } catch (error) {
-        fail(error)
-      } finally {
-        if (profileRef.current === profileId) {
-          exportInFlightRef.current = false
-          setWorkspaceBusyAction(null)
-        }
-      }
-    }, (message) => fail(new Error(message)))
-  }, [failExport, features.full_result_export, guardExport, profileId, setWorkspaceBusyAction, setWorkspaceError])
-
+  const downloadMaaResult = useCallback((resultId: string | undefined) => download('maa', resultId), [download])
+  const downloadFullResult = useCallback((resultId: string | undefined) => download('full', resultId), [download])
   return { downloadMaaResult, downloadFullResult, exportFailure }
 }

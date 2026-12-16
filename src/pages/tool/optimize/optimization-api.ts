@@ -93,10 +93,13 @@ export async function cancelOptimizationJob(jobId: string): Promise<Optimization
   return response.job
 }
 
-export interface MaaExportResponse {
-  result: unknown
+interface ResultFile {
+  result: { plans: unknown[] }
   result_id: string
   filename: string
+}
+
+export interface MaaExportResponse extends ResultFile {
   consumed_coupon: boolean
   operation_id?: string
 }
@@ -106,7 +109,7 @@ export async function requestMaaExport(
   resultId: string,
   options: { idempotencyKey: string; useCoupon: boolean },
 ): Promise<MaaExportResponse> {
-  const response = await apiJson<MaaExportResponse>('/api/user/maa-export', {
+  return apiJson<MaaExportResponse>('/api/user/maa-export', {
     method: 'POST',
     json: {
       profile_id: profileId,
@@ -116,33 +119,34 @@ export async function requestMaaExport(
     },
     fallbackMessage: copy.inventory.maa_export_failed,
   })
-  downloadJsonPayload(response, `maa_schedule_${resultId.slice(0, 8)}.json`)
-  return response
 }
 
 export async function requestFullResultExport(
   profileId: string,
   resultId: string,
   idempotencyKey: string,
-): Promise<void> {
-  const response = await apiJson<{ result: unknown; filename: string }>('/api/user/full-result-export', {
+): Promise<ResultFile> {
+  return apiJson<ResultFile>('/api/user/full-result-export', {
     method: 'POST',
     json: { profile_id: profileId, result_id: resultId, idempotency_key: idempotencyKey },
     fallbackMessage: copy.inventory.full_result_export_failed,
   })
-  downloadJsonPayload(response, `maatool_full_result_${resultId.slice(0, 8)}.json`)
 }
 
-function downloadJsonPayload(response: { result: unknown; filename: string }, fallbackFilename: string): void {
+export function downloadResultFile(response: ResultFile, resultId: string, format: 'maa' | 'full'): void {
+  if (response?.result_id !== resultId || !Array.isArray(response.result?.plans) || !response.result.plans.length) {
+    throw new Error(copy.inventory.invalid_export_file)
+  }
   const blob = new Blob([JSON.stringify(response.result, null, 2)], { type: 'application/json' })
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
-  link.download = response.filename || fallbackFilename
+  link.download = response.filename || `${format === 'maa' ? 'maa_schedule' : 'maatool_full_result'}_${resultId.slice(0, 8)}.json`
   document.body.append(link)
-  link.click()
-  link.remove()
-  window.setTimeout(() => URL.revokeObjectURL(url), 0)
+  try { link.click() } finally {
+    link.remove()
+    window.setTimeout(() => URL.revokeObjectURL(url), 0)
+  }
 }
 
 export function toLegacyJobView(job: OptimizationJobSnapshot, pollToken?: string): OptimizeJobStatusResponse {
