@@ -269,6 +269,50 @@ describe('PublicContentSettingsSection', () => {
     await waitFor(() => expect(lastDraft()?.faq.items[0].question).toBe('更新后的第二个问题'))
   })
 
+  it('publishes delivery presets with reordered steps and preserves custom copy and upgrade instructions', async () => {
+    const settings = initial()
+    const purchase = settings.pricing.presentation.purchase
+    purchase.steps.unshift({ title: '核对订单', description: '保留这条自定义提示' })
+    settings.cdk_purchase.instructions = '请保留订单号。'
+    adminApiJson.mockResolvedValueOnce({ settings })
+    const user = userEvent.setup()
+    render(<PublicContentSettingsSection />)
+    await screen.findByRole('searchbox')
+    await task(user, '购买说明与规则')
+    const manual = screen.getByRole('radio', { name: /^人工发货/ })
+    expect(manual).toBeChecked()
+    await user.click(screen.getByRole('radio', { name: /^自动发货/ }))
+    expect(lastDraft()).toBeUndefined()
+    await user.click(publish())
+    await screen.findByText(/已发布版本 4/)
+    const draft = lastDraft()
+    const automatic = draft.pricing.presentation.purchase
+    expect(automatic.delivery_title).toBe('自动发货')
+    expect(automatic.delivery_help).toContain('自动发送兑换码')
+    expect(automatic.steps[2].description).toContain('自动发送兑换码')
+    expect(automatic.steps[0]).toEqual(purchase.steps[0])
+    expect(automatic.upgrade_steps).toEqual(purchase.upgrade_steps)
+    expect(draft.cdk_purchase).toEqual(settings.cdk_purchase)
+    await user.click(manual)
+    await user.click(publish())
+    await waitFor(() => expect(lastDraft()?.pricing.presentation.purchase).toEqual(purchase))
+  })
+
+  it('keeps custom delivery text when the administrator cancels a preset change', async () => {
+    const settings = initial()
+    settings.pricing.presentation.purchase.delivery_help = '自定义的发送时间'
+    adminApiJson.mockResolvedValueOnce({ settings })
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    const user = userEvent.setup()
+    render(<PublicContentSettingsSection />)
+    await screen.findByRole('searchbox')
+    await task(user, '购买说明与规则')
+    await user.click(screen.getByRole('radio', { name: /^自动发货/ }))
+    expect(confirm).toHaveBeenCalledOnce()
+    expect(screen.getByLabelText(/^发货说明/)).toHaveValue('自定义的发送时间')
+    expect(screen.getByRole('radio', { name: /^自动发货/ })).not.toBeChecked()
+  })
+
   it('preserves common purchase settings when editing a product', async () => {
     const user = userEvent.setup()
     render(<PublicContentSettingsSection />)
