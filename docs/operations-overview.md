@@ -34,7 +34,7 @@
 
 ## 从明确意图到首次可用交付（离线研究）
 
-运行 `pnpm test src/test/delivery-metrics.test.ts` 可复算[合成样本](../src/test/delivery-metrics.test.ts)。[核算函数](../src/test/delivery-metrics.ts)仅供本地测试，输入是整理好的研究记录。现有报表缺少意图、目标匹配和主动取回证据，无法据此计算线上交付率。样本比例不能作为运营基线。
+运行 `pnpm test src/test/delivery-metrics.test.ts` 可复算[合成样本](../src/test/delivery-metrics.test.ts)。[核算函数](../src/test/delivery-metrics.ts)仅供本地测试，输入是整理好的研究记录。现有报表缺少意图、目标匹配和主动取回证据，无法据此计算线上交付率。样本比例不能作为运营基线。现场核对可使用[四组访谈任务与决策规则](delivery-study.md)。
 
 - 每项明确目标建一条 `StudyIntent`，绑定网站用户、游戏档案、目标和首次表达时间。浏览页面不算意图。刷新、重试、切回原档案继续原任务沿用原编号，切换目标或档案另计。回访与多档案是使用情境，按实际要完成的目标判断交付。
 - `start` 和截止时间使用 Unix 秒，事件 `at` 为相对开始时间的秒数。按起点归属北京时间日期，观察 `[开始, 开始 + 24h)`。未满窗单列，满窗未决保留在分母。窗外结果不回填。目标所需输入已齐即记 `ready`，无须等到通过价格或权益检查。历史复用可直接就绪。
