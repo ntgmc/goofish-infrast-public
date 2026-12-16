@@ -182,10 +182,10 @@ function ComparisonWorkspace({ userId, profileId, operators, config, workspace }
           onReconnect: () => report('reconnecting'),
         })
         if (isCancelled()) return
-        if (job.status !== 'succeeded') {
+        if (job.status !== 'succeeded' || !scheduleProductionMetrics(job.result)) {
           clearOptimizeSubmissionKey(storageKey)
           setJobs((current) => current.map((entry, i) => i === side ? null : entry))
-          throw new Error(job.error.message)
+          throw new Error(job.status === 'succeeded' ? text.missingProduction : job.error.message)
         }
         setOutputs((current) => current.map((output, i) => i === side ? job.result : output))
       }
@@ -253,7 +253,7 @@ function ProductionComparison({ outputs, names }: { outputs: (OptimizeResult | n
   const values = outputs.map(scheduleProductionMetrics)
   return <section className="v2-schedule-comparison-results" aria-label={text.production}>
     <SectionTitle title={text.production} description={text.productionHint} />
-    {outputs.some((output) => output && !output.daily_production) && <Notice error>{text.missingProduction}</Notice>}
+    {values.some(value => !value) && <Notice>{text.partialProduction(sides[values.findIndex(value => !value)])}</Notice>}
     <div className="v2-comparison-table" role="region" aria-label={`${text.production} · ${text.metric}`} tabIndex={0}><table>
       <thead><tr><th scope="col">{text.metric}</th><th scope="col">{text.before}<small>{names[0]}</small></th><th scope="col">{text.after}<small>{names[1]}</small></th><th scope="col">{text.delta}</th><th scope="col">{text.percent}</th></tr></thead>
       <tbody>{Object.entries(text.metrics).map(([key, label]) => {

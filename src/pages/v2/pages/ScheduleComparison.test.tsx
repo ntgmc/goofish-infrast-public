@@ -35,6 +35,7 @@ const operators: LicenseOperator[] = [
 function record(id: string): WorkspaceResultHistoryItem {
   const source = createBlankManualSchedule(config)
   source.title = id
+  source.daily_production = { trading: { LMD: 30_000 } }
   source.plans[0].rooms.manufacture[0].operators = id === 'A' ? ['芬', '克洛丝'] : ['芬', '香草']
   if (id !== 'A') {
     source.plans[0].rooms.manufacture[0].operators = ['香草']
@@ -301,6 +302,23 @@ it('keeps completed A output and only submits B again after a terminal failure',
   expect(mocks.submit).toHaveBeenCalledTimes(3)
   expect(mocks.submit.mock.calls[2][0].manualSchedule.source.title).toBe('B')
   expect(mocks.submit.mock.calls[2][2]).not.toBe(failedKey)
+})
+
+it('retries only the side missing production even when both jobs succeeded', async () => {
+  mocks.snapshot.mockResolvedValueOnce({ status: 'succeeded', result: record('A').result })
+    .mockResolvedValueOnce({ status: 'succeeded', result: { ...record('B').result, daily_production: {} } })
+  const user = userEvent.setup()
+  render(view())
+  await upload(user, 'before', 'A')
+  await upload(user, 'after', 'B')
+  const start = screen.getByRole('button', { name: text.start })
+  await user.click(start)
+  expect(await screen.findByText(text.partialProduction(text.after))).toBeVisible()
+  expect(screen.queryByText(text.simulated)).not.toBeInTheDocument()
+  await user.click(start)
+  await screen.findByText(text.simulated)
+  expect(mocks.submit.mock.calls.map(([request]) => request.manualSchedule.source.title)).toEqual(['A', 'B', 'B'])
+  expect(mocks.submit.mock.calls[2][2]).not.toBe(mocks.submit.mock.calls[1][2])
 })
 
 it('queries the existing B task after a polling error instead of submitting it again', async () => {

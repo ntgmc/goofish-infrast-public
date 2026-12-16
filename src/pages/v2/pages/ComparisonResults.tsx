@@ -32,8 +32,10 @@ export default function ComparisonResults({ result, goal: requestedGoal, current
   onApply: (config: LicenseConfig) => void
 }) {
   const goal = result.goal ?? requestedGoal
-  const allVerified = result.points.filter((point) => point.status === 'succeeded' && point.screening).every((point) => point.verified)
-  const points = allVerified ? result.points : result.points.map((point) => ({ ...point, verified: undefined, isFrontier: false }))
+  const candidates = result.points.filter(point => point.status === 'succeeded' && (point.screening || point.verified))
+  const allVerified = candidates.length > 0 && candidates.every(point => point.verified)
+  const points = result.points.map(point => ({ ...point, verified: allVerified ? point.verified : undefined,
+    isFrontier: candidates.length >= 2 && allVerified && point.status === 'succeeded' && point.isFrontier }))
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [baselineId, setBaselineId] = useState<string | null>(null)
   const [production, setProduction] = useState(Boolean(goal?.metrics.some((metric) => metric === 'lmd' || metric === 'experience' || metric === 'orundum')))
@@ -41,7 +43,7 @@ export default function ComparisonResults({ result, goal: requestedGoal, current
   const available = points.filter((point) => point.status === 'succeeded' && (point.verified ?? point.screening))
   const selected = points.find((point) => point.id === selectedId)
     ?? available.find((point) => point.isFrontier) ?? available[0] ?? points[0]
-  const baseline = available.find((point) => point.id === baselineId) ?? available.find((point) => point.id === 'current-baseline') ?? available[0]
+  const baseline = available.length < 2 ? undefined : available.find((point) => point.id === baselineId) ?? available.find((point) => point.id === 'current-baseline') ?? available[0]
   const columns = production ? productionColumns : sanityColumns
   const sorted = [...points].sort((a, b) => {
     const key = sort?.key ?? (goal?.priority ? goalMetricKeys[goal.priority] : 'productionSanityPerDay')
@@ -56,10 +58,11 @@ export default function ComparisonResults({ result, goal: requestedGoal, current
   }))
 
   return <section className="v2-comparison-outcome">
-    <SectionTitle title={text.results} description={text.resultsHelp} />
+    <SectionTitle title={text.results} description={baseline ? text.resultsHelp : undefined} />
     <p className="v2-muted">{text.resultBasis(result.buildMeta.data_version)}</p>
-    <Facts items={[[text.count, result.scenarioCount], [text.verified, result.verifiedCount], [text.failed, result.failedCount]]} />
-    {goal && <GoalAdvice points={available} goal={goal} onSelect={setSelectedId} />}
+    <Facts items={[[text.count, result.scenarioCount], [text.available, available.length], [text.verified, result.verifiedCount], [text.failed, result.failedCount]]} />
+    {result.skipped.length > 0 && <ul className="v2-muted">{result.skipped.map(item => <li key={`${item.code}:${item.droneStrategy}`}>{text.skippedItem(item.message, item.count)}</li>)}</ul>}
+    {available.length < 2 ? <Notice>{text.insufficientResults}</Notice> : goal && <GoalAdvice points={available} goal={goal} onSelect={setSelectedId} />}
     <div className="v2-comparison-toolbar">
       <div className="v2-view-switch" role="group" aria-label={text.display}>
         <button type="button" aria-pressed={!production} onClick={() => { setProduction(false); setSort(null) }}>{text.sanity}</button>
@@ -71,7 +74,7 @@ export default function ComparisonResults({ result, goal: requestedGoal, current
         </select>
       </label>}
     </div>
-    <p className="v2-muted">{text.daily} · {allVerified ? text.verifiedBasis : text.screeningBasis}</p>
+    {available.length >= 2 && <p className="v2-muted">{text.daily} · {allVerified ? text.verifiedBasis : text.screeningBasis}</p>}
     <div className="v2-comparison-table" role="region" aria-label={text.results} tabIndex={0}>
       <table>
         <thead><tr><th scope="col">{text.scheme}</th>
@@ -97,9 +100,9 @@ export default function ComparisonResults({ result, goal: requestedGoal, current
     </div>
     {selected && <Selected point={selected} currentConfig={currentConfig} production={production} disabled={disabled} onApply={() => onApply(selected.config)} />}
     {result.warnings.map((warning) => <Notice key={warning}>{warning}</Notice>)}
-    <details className="v2-disclosure"><summary>{text.chart}</summary>
+    {available.length >= 2 && <details className="v2-disclosure"><summary>{text.chart}</summary>
       <ScenarioParetoChart points={points} selectedId={selected?.id ?? null} onSelect={setSelectedId} />
-    </details>
+    </details>}
   </section>
 }
 
@@ -153,12 +156,12 @@ function Selected({ point, currentConfig, production, disabled, onApply }: { poi
     }
     if (canonicalJson(current.facility_layout ?? null) !== canonicalJson(target.facility_layout ?? null)) changes.push({ label: text.facilityPositions, before: text.currentPositions, after: text.selectedPositions })
   }
-  const value = point.verified ?? point.screening
+  const value = point.status === 'succeeded' ? point.verified ?? point.screening : undefined
   const economy = value?.orundumEconomy
   return <aside className="v2-comparison-selected">
     <SectionTitle title={text.selected} action={<button type="button" className="v2-button v2-button-primary" disabled={disabled || point.status !== 'succeeded' || !value} onClick={onApply}>{text.apply}</button>} />
     <h3>{point.label}</h3>
-    <p className="v2-muted">{text.applyHelp}</p>
+    {value && <p className="v2-muted">{text.applyHelp}</p>}
     {currentConfig && <details open className="v2-disclosure"><summary>{text.applyChanges}</summary>
       {changes.length ? <ul>{changes.map((change) => <li key={change.label}><strong>{change.label}</strong>：{change.before} → {change.after}</li>)}</ul> : <p>{text.sameConfig}</p>}
     </details>}
