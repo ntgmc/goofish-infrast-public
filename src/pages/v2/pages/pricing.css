@@ -1,0 +1,189 @@
+.v2-pricing-workspace {
+  container: pricing / inline-size;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  :is(.v2-button, .v2-text-button) { max-width: 100%; white-space: normal; }
+  .v2-text-button { min-height: 44px; }
+  #pricing-plans { scroll-margin-block-start: var(--space-md); }
+  #pricing-comparison { scroll-margin-block-start: var(--space-2xl); }
+}
+
+.v2-pricing-intro, .v2-pricing-heading, .v2-pricing-buying {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2xs) var(--space-md);
+  font-size: var(--text-sm);
+}
+.v2-pricing-intro {
+  padding-bottom: var(--space-md);
+  border-bottom: 1px solid var(--v2-line);
+  > div:first-child { flex: 1 1 28rem; min-width: 0; }
+  > div:first-child p { text-wrap: pretty; }
+  > div:first-child strong { margin-right: var(--space-xs); color: var(--v2-ink); font-size: var(--text-base); }
+  small { display: block; margin-top: var(--space-3xs); color: var(--v2-muted); font-size: var(--text-xs); }
+}
+.v2-pricing-intro-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2xs) var(--space-sm); }
+.v2-pricing-heading {
+  margin-block: var(--space-md);
+  h2 { font-size: var(--text-lg); font-weight: 600; }
+  p { margin-top: var(--space-3xs); color: var(--v2-secondary); text-wrap: balance; }
+}
+.v2-pricing-shortcuts { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--space-2xs); }
+.v2-pricing-terms {
+  min-width: 0;
+  margin-bottom: var(--space-xs);
+  > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2xs); }
+  label {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2xs);
+    padding: var(--space-2xs);
+    border: 1px solid var(--color-v2-control);
+    border-radius: var(--radius-v2-control);
+    cursor: pointer;
+    min-height: 48px;
+    font-size: var(--text-sm);
+  }
+  label[data-selected="true"] { border-color: var(--v2-accent); background: var(--v2-accent-soft); box-shadow: inset 0 0 0 1px var(--v2-accent); }
+  span { display: flex; flex: 1; flex-wrap: wrap; gap: 0 var(--space-3xs); }
+  strong { margin-inline-start: auto; font-variant-numeric: tabular-nums; }
+}
+
+.v2-pricing-plans {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-sm);
+}
+.v2-pricing-plan {
+  display: grid;
+  grid-template-rows: auto auto 1fr auto auto;
+  @supports (grid-template-rows: subgrid) { grid-template-rows: subgrid; }
+  grid-row: span 5;
+  align-items: start;
+  min-width: 0;
+  row-gap: 0;
+  padding: var(--space-md) clamp(var(--space-sm), 1.8cqi, var(--space-md)) var(--space-2xs);
+  border: 1px solid var(--v2-line);
+  border-radius: var(--radius-v2-panel);
+  background: var(--v2-paper);
+  color: var(--v2-ink);
+  transition: border-color var(--dur-fast) ease-out;
+  &:hover, &:focus-within { border-color: var(--v2-accent); }
+  h3 { font-size: var(--text-base); font-weight: 600; }
+  header small { display: block; color: var(--v2-muted); margin-top: var(--space-3xs); }
+  .v2-pricing-audience { margin-block: var(--space-xs) var(--space-sm); font-size: var(--text-sm); color: var(--v2-secondary); line-height: 1.65; }
+  .v2-pricing-benefits { border-top: 1px solid var(--v2-line); padding-block: var(--space-sm) var(--space-md); }
+  .v2-button { width: 100%; box-shadow: none; align-self: stretch; }
+  .v2-button:disabled { opacity: 1; color: var(--v2-muted); background: transparent; border-color: var(--v2-line); }
+}
+.v2-pricing-mark { float: right; width: 40px; height: 40px; margin: calc(-1 * var(--space-3xs)) 0 0 var(--space-2xs); color: var(--v2-accent); }
+.v2-pricing-price {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3xs);
+  align-items: baseline;
+  margin-top: var(--space-sm);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  strong { font-size: var(--text-v2-metric); line-height: 1.15; letter-spacing: -.025em; color: var(--v2-ink); }
+  b { color: var(--v2-ink); font-size: var(--text-base); font-weight: 500; }
+  > span { color: var(--v2-muted); }
+}
+.v2-pricing-plan-featured {
+  .v2-pricing-mark { color: var(--color-v2-action, var(--v2-accent)); }
+  border-color: var(--v2-accent);
+}
+:root:not(.dark) .v2-pricing-plan-featured {
+  --v2-paper: var(--color-v2-ink);
+  --v2-ink: var(--color-v2-surface);
+  --v2-secondary: color-mix(in srgb, var(--v2-ink) 86%, var(--v2-paper));
+  --v2-muted: color-mix(in srgb, var(--v2-ink) 75%, var(--v2-paper));
+  --v2-line: color-mix(in srgb, var(--v2-ink) 20%, var(--v2-paper));
+  --v2-accent: var(--v2-ink);
+  .v2-button:not(:disabled) { color: var(--color-v2-action-ink, var(--v2-paper)); background: var(--color-v2-action, var(--v2-ink)); }
+  .v2-button:hover:not(:disabled) { background: var(--color-v2-action-hover, var(--v2-secondary)); }
+  :focus-visible { outline-color: var(--v2-ink); }
+}
+.dark .v2-pricing-plan-featured { background: color-mix(in srgb, var(--v2-accent-soft) 64%, var(--v2-paper)); }
+.v2-pricing-benefits {
+  display: grid;
+  gap: var(--space-2xs) var(--space-md);
+  li { display: flex; align-items: start; gap: var(--space-2xs); color: var(--v2-secondary); font-size: var(--text-sm); line-height: 1.65; }
+  svg { flex: none; color: var(--v2-muted); margin-top: var(--space-3xs); }
+}
+.v2-pricing-plan-details, .v2-pricing-help details {
+  margin-top: var(--space-3xs);
+  font-size: var(--text-sm);
+  summary { display: flex; align-items: center; justify-content: center; gap: var(--space-2xs); min-height: 44px; cursor: pointer; list-style: none; color: var(--v2-muted); }
+  summary::-webkit-details-marker { display: none; }
+  summary:hover { color: var(--v2-ink); }
+  &[open] summary svg { transform: rotate(180deg); }
+  p { margin-block: var(--space-2xs) var(--space-xs); color: var(--v2-secondary); line-height: 1.75; white-space: pre-line; }
+}
+.v2-pricing-checkout {
+  margin-block: var(--space-md) var(--space-lg);
+  > p { font-size: var(--text-sm); color: var(--v2-secondary); margin-top: var(--space-3xs); }
+}
+.v2-pricing-buying p { font-weight: 600; color: var(--v2-ink); }
+.v2-pricing-shared {
+  display: grid;
+  gap: var(--space-sm) var(--space-lg);
+  padding-block: var(--space-lg);
+  border-top: 1px solid var(--v2-line);
+  h2 { font-size: var(--text-lg); font-weight: 600; }
+  p { font-size: var(--text-sm); color: var(--v2-secondary); margin-top: var(--space-2xs); }
+  .v2-pricing-benefits { grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
+  svg { color: var(--color-v2-power); }
+  .v2-pricing-help {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-lg);
+    details { max-width: 60ch; }
+    summary { justify-content: start; color: var(--v2-ink); font-weight: 500; }
+  }
+  .v2-pricing-gift-note { grid-column: 1 / -1; margin: 0; }
+}
+.v2-pricing-filter { display: inline-flex; min-height: 44px; align-items: center; gap: var(--space-2xs); font-size: var(--text-sm); cursor: pointer; }
+
+@container pricing (width >= 61rem) {
+  .v2-pricing-plans { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .v2-pricing-shared { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); }
+}
+@container pricing (width >= 48rem) {
+  :root[data-ui-version="3"] .v2-pricing-plans { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  :root[data-ui-version="3"] .v2-pricing-plan {
+    grid-row: auto;
+    grid-template-columns: 1fr 1fr 1fr .72fr;
+    grid-template-rows: auto auto;
+    gap: 0 var(--space-md);
+    padding: var(--space-sm);
+    align-items: center;
+    border-radius: 0;
+    border-width: 1px 0 0;
+    .v2-button { align-self: center; }
+    .v2-pricing-plan-details { grid-column: 1 / -1; margin: 0; }
+    .v2-pricing-plan-details summary { margin-left: auto; width: fit-content; padding-inline: var(--space-sm); }
+    .v2-pricing-audience { margin: 0; }
+    .v2-pricing-mark { width: 32px; height: 32px; }
+    .v2-pricing-price { margin-top: var(--space-2xs); }
+    .v2-pricing-benefits { border: 0; padding: 0; }
+  }
+}
+@container pricing (width < 21rem) {
+  .v2-pricing-terms span { display: grid; }
+  .v2-pricing-terms strong { margin: 0; }
+}
+@media (max-width: 40rem) {
+  .v2-pricing-intro { padding-bottom: var(--space-sm); }
+  .v2-pricing-intro > div:first-child strong { display: block; }
+  .v2-pricing-heading { margin-block: var(--space-sm) 0; }
+  .v2-pricing-shortcuts { width: 100%; }
+  .v2-pricing-heading h2 { font-size: var(--text-base); }
+  .v2-pricing-plans { grid-template-columns: minmax(0, 1fr); }
+  .v2-pricing-plan { display: block; padding-top: var(--space-sm); }
+  .v2-pricing-plan .v2-pricing-benefits { padding-bottom: var(--space-xs); }
+  .v2-pricing-account-scope { margin-top: var(--space-sm); p { font-size: var(--text-sm); line-height: 1.65; color: var(--v2-secondary); } }
+}

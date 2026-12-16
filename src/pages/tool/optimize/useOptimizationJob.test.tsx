@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { CreateOptimizationJobRequest } from '../../../lib/optimization-contracts'
-import type { OptimizeJobAccepted, OptimizeJobStatusResponse, OptimizeResult } from '../../../lib/types'
+import type { CreateOptimizationJobRequest, OptimizationJobSnapshot } from '../../../lib/optimization-contracts'
+import type { OptimizeJobAccepted, OptimizeResult } from '../../../lib/types'
 import { ApiError } from '../../../lib/api-client'
-import { buildOptimizeJobStorageKey, readActiveOptimizeJob } from './job-progress'
+import { buildOptimizeJobStorageKey, readActiveOptimizeJob, writeActiveOptimizeJob } from './job-progress'
 import type { ScheduleProgressState } from '../../../components/ScheduleProgress'
 import { useOptimizationJob } from './useOptimizationJob'
+import { toLegacyJobView } from './optimization-api'
 import { publishLegacyOptimizationJobUpdate } from './optimization-job-events'
 
 const mocks = vi.hoisted(() => ({
@@ -21,9 +22,9 @@ const mocks = vi.hoisted(() => ({
   }) => void) | null,
 }))
 
-vi.mock('./optimization-api', () => ({
-  fetchOptimizationJob: (...args: unknown[]) => mocks.fetchOptimizationJob(...args),
-  fetchOptimizationJobSnapshot: vi.fn(),
+vi.mock('./optimization-api', async original => ({
+  ...await original<typeof import('./optimization-api')>(),
+  fetchOptimizationJobSnapshot: (...args: unknown[]) => mocks.fetchOptimizationJob(...args),
   submitOptimizationJob: (...args: unknown[]) => mocks.submitOptimizationJob(...args),
 }))
 
@@ -58,21 +59,22 @@ const accepted: OptimizeJobAccepted = {
   upgrade_suggestions_allowed: false,
 }
 
+const running = {
+  id: accepted.job_id, kind: 'schedule', source: 'account_profile', status: 'running',
+  priority: { kind: 'standard', label: '普通队列' }, queuePosition: null, pollAfterMs: 1500,
+  timestamps: { submittedAt: accepted.submitted_at },
+  estimate: { durationMs: 10000, bucket: 'maa_plain', source: 'fallback_p95', sampleCount: 0,
+    remainingMs: 10000, totalMs: 10000, phase: 'running', updatedAt: accepted.submitted_at },
+  executionPhase: 'executing', calculationStage: null, upgradeSuggestions: { requested: false, allowed: false },
+  attemptCount: 1, failureCount: 0, cancellationRequested: false, canCancel: true, canRetry: false,
+} satisfies OptimizationJobSnapshot
+
 const cancelled = {
-  ...accepted,
-  status: 'cancelled',
-  queue_position: null,
-  estimated_remaining_ms: null,
-  estimated_total_ms: null,
-  estimate_phase: 'cancelled',
-  cancellation_requested: true,
-  execution_phase: 'terminal',
-  error: '任务已由用户取消。',
-  error_code: 'cancelled_by_user',
-  error_retryable: true,
-  recovery_action: 'retry',
-  support_reference: 'OPT-CANCEL',
-} as OptimizeJobStatusResponse
+  ...running, status: 'cancelled', cancellationRequested: true, executionPhase: 'terminal',
+  estimate: { ...running.estimate, phase: 'cancelled', remainingMs: null, totalMs: null },
+  error: { message: '任务已由用户取消。', code: 'cancelled_by_user', retryable: true, recoveryAction: 'retry',
+    attemptCount: 1, supportReference: 'OPT-CANCEL' },
+} satisfies OptimizationJobSnapshot
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -92,13 +94,12 @@ afterEach(() => {
 
 describe('useOptimizationJob connection recovery', () => {
   it('backs off unchanged versions and immediately restores the server interval for a new stage', async () => {
-    const running = { ...accepted, status: 'running', poll_after_ms: 1500 } as OptimizeJobAccepted
     mocks.fetchOptimizationJob.mockResolvedValueOnce(running).mockResolvedValueOnce(running)
-      .mockResolvedValueOnce({ ...running, calculation_stage: 'formatting_result' })
+      .mockResolvedValueOnce({ ...running, calculationStage: 'formatting_result' })
     const { result } = renderHook(() => useOptimizationJob({
-      profileId: 'profile-1', orderHash: 'order-1', signature: 'signature-1', progressRef: { current: null }, setProgress: vi.fn(),
+      profileId: 'profile-1', orderHash: 'order-1', progressRef: { current: null }, setProgress: vi.fn(),
     }))
-    const completion = expect(result.current.pollOptimizationJob(running, 'active', 'generate', '同步失败')).rejects.toMatchObject({ status: 'cancelled' })
+    const completion = expect(result.current.pollOptimizationJob(toLegacyJobView(running), 'active', 'generate', '同步失败')).rejects.toMatchObject({ status: 'cancelled' })
     await act(async () => { await vi.advanceTimersByTimeAsync(5999) })
     expect(mocks.fetchOptimizationJob).toHaveBeenCalledTimes(2)
     expect(publishLegacyOptimizationJobUpdate).toHaveBeenCalledTimes(1)
@@ -107,18 +108,29 @@ describe('useOptimizationJob connection recovery', () => {
     expect(mocks.fetchOptimizationJob).toHaveBeenCalledTimes(4)
   })
 
+  it('continues retry backoff and keeps the poll token across a restored session', async () => {
+    const restored = { ...accepted, poll_after_ms: 500, poll_token: 'test-poll' }
+    writeActiveOptimizeJob('active', restored, {
+      jobId: restored.job_id, mode: 'generate', startedAt: Date.now(), connectionStatus: 'reconnecting', consecutivePollFailures: 2,
+    } as ScheduleProgressState)
+    mocks.fetchOptimizationJob.mockRejectedValueOnce(new TypeError('offline'))
+    const { result } = renderHook(() => useOptimizationJob({
+      profileId: 'profile-1', orderHash: 'order-1', progressRef: { current: null }, setProgress: vi.fn(),
+    }))
+    const completion = expect(result.current.pollOptimizationJob(restored, 'active', 'generate', '同步失败')).rejects.toMatchObject({ status: 'cancelled' })
+    await act(async () => { await vi.advanceTimersByTimeAsync(500) })
+    expect(readActiveOptimizeJob('active')?.progress?.consecutivePollFailures).toBe(3)
+    await act(async () => { await vi.advanceTimersByTimeAsync(6000) })
+    await completion
+    expect(mocks.fetchOptimizationJob).toHaveBeenLastCalledWith(restored.job_id, '同步失败', 'test-poll', expect.any(AbortSignal))
+  })
+
   it.each(['succeeded', 'failed'] as const)('keeps the active progress through transient failures until the job %s', async (status) => {
-    const running = {
-      ...accepted,
-      status: 'running',
-      poll_after_ms: 500,
-      estimate_phase: 'running',
-      calculation_stage: 'generating_schedule',
-    } as OptimizeJobStatusResponse
+    const active = { ...running, pollAfterMs: 500, calculationStage: 'generating_schedule' }
     const generated = { upgrade_suggestions: [] } as unknown as OptimizeResult
     const terminal = status === 'succeeded'
-      ? { ...running, status, estimate_phase: 'completed', result: generated } as OptimizeJobStatusResponse
-      : { ...cancelled, status, estimate_phase: 'failed', error: '计算失败', error_code: 'OPTIMIZATION_FAILED' } as OptimizeJobStatusResponse
+      ? { ...active, status, estimate: { ...active.estimate, phase: 'completed' }, result: generated }
+      : { ...cancelled, status, estimate: { ...active.estimate, phase: 'failed' }, error: { ...cancelled.error, message: '计算失败', code: 'OPTIMIZATION_FAILED' } }
     const failures = [
       new ApiError('Network request failed.', 0, { code: 'network_error' }, ''),
       new ApiError('Request timed out.', 0, { code: 'request_timeout' }, ''),
@@ -128,18 +140,18 @@ describe('useOptimizationJob connection recovery', () => {
     ]
     vi.spyOn(Math, 'random').mockReturnValue(0.5)
     mocks.submitOptimizationJob.mockResolvedValue({ ...accepted, poll_after_ms: 500 })
-    mocks.fetchOptimizationJob.mockReset().mockResolvedValueOnce(running)
+    mocks.fetchOptimizationJob.mockReset().mockResolvedValueOnce(active)
     for (const error of failures) mocks.fetchOptimizationJob.mockRejectedValueOnce(error)
-    mocks.fetchOptimizationJob.mockResolvedValueOnce(running).mockResolvedValueOnce(terminal)
+    mocks.fetchOptimizationJob.mockResolvedValueOnce(active).mockResolvedValueOnce(terminal)
     const progressRef = { current: null as ScheduleProgressState | null }
     const { result } = renderHook(() => useOptimizationJob({
-      profileId: 'profile-1', orderHash: 'order-1', signature: 'signature-1', progressRef, setProgress: vi.fn(),
+      profileId: 'profile-1', orderHash: 'order-1', progressRef, setProgress: vi.fn(),
     }))
     const storageKey = buildOptimizeJobStorageKey('profile-1', 'order-1', 'signature-1', 'generate')
     let polling!: Promise<OptimizeResult>
     let settled = false
     await act(async () => {
-      polling = result.current.runOptimizationJob({} as CreateOptimizationJobRequest, 'generate', '同步任务失败')
+      polling = result.current.runOptimizationJob({} as CreateOptimizationJobRequest, 'generate', '同步任务失败', 'signature-1')
       void polling.then(() => { settled = true }, () => { settled = true })
     })
     await act(async () => { await vi.advanceTimersByTimeAsync(500) })
@@ -173,11 +185,11 @@ describe('useOptimizationJob cancellation synchronization', () => {
     mocks.submitOptimizationJob.mockResolvedValue(accepted)
     const progressRef = { current: null as ScheduleProgressState | null }
     const { result, unmount, rerender } = renderHook(({ profileId }) => useOptimizationJob({
-      profileId, orderHash: 'order-1', signature: 'signature-1', progressRef, setProgress: vi.fn(),
+      profileId, orderHash: 'order-1', progressRef, setProgress: vi.fn(),
     }), { initialProps: { profileId: 'profile-1' } })
     let polling!: Promise<unknown>
     await act(async () => {
-      polling = result.current.runOptimizationJob({} as CreateOptimizationJobRequest, 'generate', '同步任务失败')
+      polling = result.current.runOptimizationJob({} as CreateOptimizationJobRequest, 'generate', '同步任务失败', 'signature-1')
       await Promise.resolve()
     })
     const rejected = expect(polling).rejects.toMatchObject({ name: 'OptimizeJobPollCancelledError' })
@@ -198,10 +210,10 @@ describe('useOptimizationJob cancellation synchronization', () => {
     let accept!: (job: OptimizeJobAccepted) => void
     mocks.submitOptimizationJob.mockImplementation(() => new Promise<OptimizeJobAccepted>((resolve) => { accept = resolve }))
     const { result, unmount } = renderHook(() => useOptimizationJob({
-      profileId: 'profile-1', orderHash: 'order-1', signature: 'signature-1',
+      profileId: 'profile-1', orderHash: 'order-1',
       progressRef: { current: null }, setProgress: vi.fn(),
     }))
-    const running = result.current.runOptimizationJob({} as CreateOptimizationJobRequest, 'generate', '同步任务失败')
+    const running = result.current.runOptimizationJob({} as CreateOptimizationJobRequest, 'generate', '同步任务失败', 'signature-1')
     const rejected = expect(running).rejects.toMatchObject({ name: 'OptimizeJobPollCancelledError' })
     unmount()
     accept(accepted)
@@ -223,7 +235,7 @@ describe('useOptimizationJob cancellation synchronization', () => {
       })
     })
     const { result, unmount } = renderHook(() => useOptimizationJob({
-      profileId: 'profile-1', orderHash: 'order-1', signature: 'signature-1',
+      profileId: 'profile-1', orderHash: 'order-1',
       progressRef: { current: null }, setProgress: vi.fn(),
     }))
     const polling = result.current.pollOptimizationJob({ ...accepted, poll_after_ms: 500 }, 'active-job-key', 'generate', '同步任务失败')
@@ -245,7 +257,6 @@ describe('useOptimizationJob cancellation synchronization', () => {
     const { result } = renderHook(() => useOptimizationJob({
       profileId: 'profile-1',
       orderHash: 'order-1',
-      signature: 'signature-1',
       progressRef,
       setProgress,
     }))

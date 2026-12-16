@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { copy } from '../copy'
+import { commonCopy } from '../copy/zh-CN/common'
 import type { LicenseConfig } from './types'
 
 // Game slot IDs, B1 to B3, left to right; API arrays are not in map order.
@@ -30,7 +30,7 @@ export const facilityLayoutSchema = z.array(z.string().regex(/^(?:(?:trading|man
     const count = layout.filter((id) => id.startsWith(`${type}_`)).length
     return count > 0 && Array.from({ length: count }, (_, index) => `${type}_${index + 1}`).every((id) => layout.includes(id))
   }),
-  copy.common.facilityLayoutUnique,
+  commonCopy.facilityLayoutUnique,
 )
 
 export function hasConfirmedFacilityLayout(config: Pick<LicenseConfig, 'trading_stations_count' | 'manufacturing_stations_count' | 'facility_layout'>): boolean {

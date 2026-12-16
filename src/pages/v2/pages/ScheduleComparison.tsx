@@ -14,7 +14,7 @@ import { mergeOperators } from '../../../lib/license'
 import { isManualScheduleProfileAvailable, parseManualScheduleJson, UnownedScheduleOperatorsError } from '../../../lib/manual-schedule-tool'
 import { createManualPlans } from '../../../lib/manual-schedule'
 import { compareScheduleOperators, scheduleProductionMetrics, type ScheduleAssignment } from '../../../lib/schedule-comparison'
-import { getOptimizePollRetryDelayMs } from '../../../lib/optimize-poll'
+import { pollJobUntilTerminal } from '../../tool/optimize/poll-job'
 import { useSiteFeatures } from '../../../lib/site-feature-context'
 import { useTaskDraft } from '../../../lib/task-drafts'
 import type { LicenseConfig, LicenseOperator, OptimizeJobAccepted, OptimizeResult, UserWorkspace } from '../../../lib/types'
@@ -22,7 +22,7 @@ import type { CreateOptimizationJobRequest } from '../../../lib/optimization-con
 import { useQueryClient } from '@tanstack/react-query'
 import { fetchCachedResultHistoryDetail } from '../../tool/optimize/result-history-query'
 import { submitOptimizationJob } from '../../tool/optimize/optimization-api'
-import { clearOptimizeSubmissionKey, fetchOptimizeJobSnapshotStatus, getOrCreateOptimizeSubmissionKey, isOptimizeJobPollCancelled, isRetryableOptimizePollError, waitForOptimizePoll } from '../../tool/optimize/job-progress'
+import { clearOptimizeSubmissionKey, getOrCreateOptimizeSubmissionKey, isOptimizeJobPollCancelled } from '../../tool/optimize/job-progress'
 import { useResultHistoryPagination } from '../../tool/optimize/useResultHistoryPagination'
 import type { V2Session } from '../OptionsDrawer'
 import { v2Path } from '../navigation'
@@ -176,31 +176,18 @@ function ComparisonWorkspace({ userId, profileId, operators, config, workspace }
         if (isCancelled()) return
         setJobs((current) => current.map((job, i) => i === side ? accepted : job))
         report(scheduleSimulationStage(accepted))
-        let failures = 0
-        while (!isCancelled()) {
-          try {
-            const job = await fetchOptimizeJobSnapshotStatus<OptimizeResult>(accepted.job_id, text.failed, accepted.poll_token, isCancelled)
-            if (isCancelled()) return
-            failures = 0
-            if (job.status === 'succeeded') {
-              setOutputs((current) => current.map((output, i) => i === side ? job.result : output))
-              break
-            }
-            if (job.status !== 'queued' && job.status !== 'running') {
-              clearOptimizeSubmissionKey(storageKey)
-              setJobs((current) => current.map((entry, i) => i === side ? null : entry))
-              throw new Error(job.error.message)
-            }
-            report(scheduleSimulationStage(job))
-            await waitForOptimizePoll(job.pollAfterMs ?? 1000, isCancelled)
-          } catch (cause) {
-            if (isOptimizeJobPollCancelled(cause)) return
-            if (!isRetryableOptimizePollError(cause)) throw cause
-            report('reconnecting')
-            await waitForOptimizePoll(getOptimizePollRetryDelayMs(++failures), isCancelled)
-          }
-        }
+        const job = await pollJobUntilTerminal({
+          jobId: accepted.job_id, pollToken: accepted.poll_token, fallbackMessage: text.failed, cancelled: isCancelled,
+          onProgress: snapshot => report(scheduleSimulationStage(snapshot)),
+          onReconnect: () => report('reconnecting'),
+        })
         if (isCancelled()) return
+        if (job.status !== 'succeeded') {
+          clearOptimizeSubmissionKey(storageKey)
+          setJobs((current) => current.map((entry, i) => i === side ? null : entry))
+          throw new Error(job.error.message)
+        }
+        setOutputs((current) => current.map((output, i) => i === side ? job.result : output))
       }
     } catch (cause) {
       if (!isCancelled() && !isOptimizeJobPollCancelled(cause)) setError(text.progress(sides[index], cause instanceof Error ? cause.message : text.failed))

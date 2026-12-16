@@ -1,6 +1,6 @@
 import type { QueryClient } from './postgres'
 import { Buffer } from 'node:buffer'
-import { scheduleOperatorDigest } from '../../src/lib/crypto'
+import { scheduleOperatorDigest } from '../../shared/crypto'
 import type {
   WorkspaceResultHistoryExportItem,
   WorkspaceResultHistoryItem,
@@ -104,31 +104,27 @@ async function listProfileOptimizationResultsWithClient(
 export async function getProfileOptimizationResult(
   profileId: string,
   resultId: string,
+  matchScope?: { permission: string; includeSuggestions: boolean },
 ): Promise<WorkspaceResultHistoryExportItem | null> {
   await ensureSchema()
-  return getProfileOptimizationResultWithClient({ query }, profileId, resultId)
-}
-
-async function getProfileOptimizationResultWithClient(
-  client: QueryClient,
-  profileId: string,
-  resultId: string,
-): Promise<WorkspaceResultHistoryExportItem | null> {
-  const result = await client.query<OptimizationResultRow & { original_operators: unknown }>(
-    `select profile_id, id, job_id, name, created_at, config_json, result_json,
-            operator_count, source, archived_at, position,
-            case when source = 'generated' and not (result_json ? 'operator_digest') then
-              (select j.payload_json->'operators' from optimize_jobs j
-                where j.id = h.job_id and j.profile_id = h.profile_id and j.status = 'succeeded')
-            end as original_operators
+  const result = await query<OptimizationResultRow & { original_operators: unknown; scope_matches: boolean }>(
+    `select h.profile_id, h.id, h.job_id, h.name, h.created_at, h.config_json, h.result_json,
+            h.operator_count, h.source, h.archived_at, h.position,
+            case when not (h.result_json ? 'operator_digest') then j.payload_json->'operators' end as original_operators,
+            ($3::text is null or (j.payload_json->>'configPermission' = $3
+              and j.payload_json #> '{request,include_upgrade_suggestions}' = to_jsonb($4::boolean)
+              and j.payload_json #> '{request,upgrade_suggestions_allowed}' = to_jsonb($4::boolean))) as scope_matches
        from optimization_result_history h
-      where profile_id = $1 and id = $2`,
-    [profileId, resultId],
+       left join optimize_jobs j on h.source = 'generated' and j.id = h.job_id
+         and j.profile_id = h.profile_id and j.status = 'succeeded'
+      where h.profile_id = $1 and h.id = $2`,
+    [profileId, resultId, matchScope?.permission ?? null, matchScope?.includeSuggestions ?? null],
   )
   const row = result.rows[0]
   if (!row) return null
   const item = toHistoryItem(row)
-  if (Array.isArray(row.original_operators)) item.operator_digest = await scheduleOperatorDigest(row.original_operators)
+  if (matchScope && !row.scope_matches) delete item.operator_digest
+  else if (Array.isArray(row.original_operators)) item.operator_digest = await scheduleOperatorDigest(row.original_operators)
   return item
 }
 

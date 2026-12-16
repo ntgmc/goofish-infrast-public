@@ -163,6 +163,25 @@ describe('saved workspace configuration limit', () => {
     expect(workspace.saved_configs).toEqual([])
   })
 
+  it('checks the edit base under the lock, merges disjoint edits and refuses stale overwrites', async () => {
+    const apply = async (next: LicenseConfig, expected_config?: LicenseConfig) => {
+      mocks.getValidatedJson.mockResolvedValue({ profile_id: 'profile-1', config: next, expected_config })
+      return workspaceHandler(patchRequest())
+    }
+    const first = { ...config, desc: 'first' }
+    const second = { ...config, desc: 'second' }
+    expect((await apply(config)).status).toBe(200)
+    expect((await apply(first, config)).status).toBe(200)
+    expect((await apply(first, config)).status).toBe(200)
+    expect((await apply(second)).status).toBe(409)
+    const conflict = await apply(second, config)
+    expect(conflict.status).toBe(409)
+    expect(await conflict.json()).toMatchObject({ code: 'config_conflict' })
+    expect(workspace.config).toEqual(first)
+    expect((await apply({ ...config, recycling_station_level: 2 }, config)).status).toBe(200)
+    expect(workspace.config).toEqual({ ...first, recycling_station_level: 2 })
+  })
+
   it('uses expanded profile capacity when saving through PATCH', async () => {
     mocks.getProfileCapacityLimits.mockResolvedValue({ plan: 4, history: 6, archive: 1 })
     mocks.getValidatedJson.mockResolvedValue(savePayload('配置 4'))

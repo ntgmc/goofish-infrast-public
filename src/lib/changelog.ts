@@ -1,4 +1,4 @@
-import { copy } from '../copy/index'
+import { publicCopy } from '../copy/zh-CN/public'
 import { GENERATED_CHANGELOG_RELEASES } from './.generated/changelog'
 import type { ChangelogRelease } from './changelog-contract'
 
@@ -8,36 +8,36 @@ const MANUAL_CHANGELOG_RELEASES = [
   {
     id: '2026-07-23-frontend-2.0.435-backend-2.0.435',
     version: null,
-    displayVersion: `${copy.public.pages_ChangelogPage_004}2.0.435 · ${copy.public.pages_ChangelogPage_005}2.0.435`,
+    displayVersion: `${publicCopy.pages_ChangelogPage_004}2.0.435 · ${publicCopy.pages_ChangelogPage_005}2.0.435`,
     releasedAt: '2026-07-23',
     kind: 'release',
     sections: [
       {
         id: 'optimizer-reliability',
         kind: 'custom',
-        title: copy.public.pages_ChangelogPage_007,
+        title: publicCopy.pages_ChangelogPage_007,
         items: [
-          copy.public.pages_ChangelogPage_008,
-          copy.public.pages_ChangelogPage_009,
-          copy.public.pages_ChangelogPage_010,
+          publicCopy.pages_ChangelogPage_008,
+          publicCopy.pages_ChangelogPage_009,
+          publicCopy.pages_ChangelogPage_010,
         ],
       },
       {
         id: 'account-and-personal-use',
         kind: 'custom',
-        title: copy.public.pages_ChangelogPage_011,
+        title: publicCopy.pages_ChangelogPage_011,
         items: [
-          copy.public.pages_ChangelogPage_012,
-          copy.public.pages_ChangelogPage_013,
-          copy.public.pages_ChangelogPage_014,
+          publicCopy.pages_ChangelogPage_012,
+          publicCopy.pages_ChangelogPage_013,
+          publicCopy.pages_ChangelogPage_014,
         ],
       },
       {
         id: 'workspace-experience',
         kind: 'custom',
-        title: copy.public.pages_ChangelogPage_015,
+        title: publicCopy.pages_ChangelogPage_015,
         items: [
-          copy.public.pages_ChangelogPage_016,
+          publicCopy.pages_ChangelogPage_016,
         ],
       },
     ],

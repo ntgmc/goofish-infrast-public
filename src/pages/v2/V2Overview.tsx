@@ -22,6 +22,7 @@ import { hasCapability, isProfileExpired } from '../../lib/product-catalog'
 import { LockedCapabilityPreview, UpgradeSuggestionStatusNotice } from '../tool/optimize/ResultSection'
 import ScheduleBoard from './ScheduleBoard'
 import ScheduleContext from './ScheduleContext'
+import { formatWorkspaceDate } from '../../lib/workspace-history'
 import ProductionSummary from './ProductionSummary'
 import ScheduleExplanation from './ScheduleExplanation'
 import PageHelp from './pages/PageHelp'
@@ -106,7 +107,11 @@ function OverviewContent({ session, workflow, generationProgress, result, operat
     view === 'training' && !canViewTraining ? [copy.optimize.pages_tool_optimize_ResultSection_016, copy.optimize.pages_tool_optimize_ResultSection_017] : null
   )
   const manualKey = useMemo(() => manualSourceKey(result), [result])
-  const exportResultId = workflow?.state.currentResult || workflow?.state.finalResult ? workflow.state.progress?.historyResultId ?? workflow.state.progress?.jobId : workflow?.state.historyItem?.id ?? workflow?.queries.latestWorkspaceResult?.id
+  const source = workflow?.view.resultSource ?? workflow?.state.historyItem
+  const exportResultId = sample ? undefined : source?.id ?? workflow?.queries.latestWorkspaceResult?.id
+  const summary = workflow?.queries.resultHistory.find(item => item.id === exportResultId)
+  const sourceLabel = [workflow?.scheduleActivity || !workflow?.view.resultIsCurrent ? text.previousOutput : text.currentOutput,
+    formatWorkspaceDate(summary?.created_at ?? source?.created_at), source?.config?.layout ?? summary?.layout].filter(Boolean).join(' · ')
   const resultContent = useRef<HTMLDivElement>(null)
   const arrivalKey = exportResultId ?? manualKey
   const previousResult = exportResultId && workflow?.queries.latestWorkspaceResult?.id === exportResultId
@@ -127,9 +132,7 @@ function OverviewContent({ session, workflow, generationProgress, result, operat
   }, [arrivalKey, reduceMotion, section, workflow?.state.currentResult, workflow?.state.finalResult])
   const exportFailure = !sample && workflow?.view.exportFailure?.resultId === exportResultId ? workflow?.view.exportFailure : null
   const exportNotice = getMaaExportNotice(sample ? config.schedule_mode : result.schedule_mode, features.maa_export, workflow?.queries)
-  const simulationBaseline = workflow?.state.historyItem?.config ? { id: workflow.state.historyItem.id, config: workflow.state.historyItem.config }
-    : workflow?.state.progress?.historyResultId || workflow?.state.progress?.jobId || workflow?.queries.latestWorkspaceResult?.id
-      ? { id: workflow.state.progress?.historyResultId ?? workflow.state.progress?.jobId ?? workflow.queries.latestWorkspaceResult!.id, config } : undefined
+  const simulationBaseline = exportResultId && source?.config ? { id: exportResultId, config: source.config } : undefined
   useEffect(() => { setShift(0); setManualOpened(false); setManualDirty(false) }, [manualKey, setManualDirty])
   useEffect(() => { if (!showManual && view === 'manual') setView('schedule') }, [showManual, view])
   function downloadSample() {
@@ -156,7 +159,7 @@ function OverviewContent({ session, workflow, generationProgress, result, operat
         : onRetryResult && <button type="button" onClick={onRetryResult}>{text.retry}</button>)}
       {error === workflow?.view.inlineError?.message && workflow?.view.inlineError?.jobId && <FeedbackButton key={workflow.view.inlineError.jobId} failureJobId={workflow.view.inlineError.jobId} className="v2-button v2-button-secondary" />}
     </div></FeedbackRegion>}
-    {configChanged && !workflow?.state.loading && !loadingResult && <FeedbackRegion key="config-changed">
+    {configChanged && !workflow?.scheduleActivity && !workflow?.state.loading && !loadingResult && <FeedbackRegion key="config-changed">
       <div className="v2-feedback v2-overview-stale" role={feedback && !error ? undefined : 'status'}>
         <Settings2 size={16} aria-hidden="true" />{sample ? text.demoConfigChanged : text.configChanged}
       </div>
@@ -164,7 +167,10 @@ function OverviewContent({ session, workflow, generationProgress, result, operat
     </AnimatePresence>
     {generationProgress}
     <div ref={resultContent}>
-    <div className="v2-overview-metrics"><ProductionSummary result={result} prepared={prepared} sample={sample} userId={session.user?.id} profileId={session.activeProfile?.id} resultId={exportResultId}
+    <div className="v2-overview-metrics">
+      {!sample && <p className="v2-output-source">{sourceLabel}</p>}
+      {sample && signedIn && <p className="v2-output-source">{text.sampleOutput}</p>}
+      <ProductionSummary result={result} prepared={prepared} sample={sample} userId={session.user?.id} profileId={session.activeProfile?.id} resultId={exportResultId}
       resultConfig={workflow?.state.historyItem?.result === result ? workflow.state.historyItem.config : undefined}
       history={[...(workflow?.queries.resultHistory ?? []), ...(workflow?.queries.archivedResults ?? [])]} newResult={Boolean(workflow?.state.currentResult || workflow?.state.finalResult)} onConfigure={() => openPanel('config')} /></div>
     <div className="v2-result-toolbar">
@@ -211,7 +217,7 @@ function OverviewContent({ session, workflow, generationProgress, result, operat
       )}
     </V2Transition>
     </div>
-    {view === 'schedule' && <ScheduleContext result={result} prepared={prepared} config={config} operators={owned} sampleOperators={sampleOperators}
+    {view === 'schedule' && <ScheduleContext result={result} prepared={prepared} outputSource={sample ? text.sampleOutputSource : sourceLabel} config={config} operators={owned} sampleOperators={sampleOperators}
       onConfigure={() => openPanel('config')} onOperators={() => openPanel('operators')} />}
     {!sample && session.user && session.activeProfile && previousResult && <Suspense fallback={<Loading label={text.loading} />}><ResultChanges key={`${arrivalKey}:${previousResult.id}`} userId={session.user.id} profileId={session.activeProfile.id} result={result} previous={previousResult} /></Suspense>}
     </div>

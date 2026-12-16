@@ -1,6 +1,6 @@
 import type { QueryClient } from '../../storage/postgres'
 import { query as postgresQuery } from '../../storage/postgres'
-import type { LicenseOperator, LicenseConfig, OptimizeResult } from "../../../src/lib/types";
+import type { LicenseConfig, OptimizeResult } from "../../../src/lib/types";
 import { canonicalJson, type CdkRecord, incrementCdkScheduleGenerateCount } from "../../handlers/license-utils";
 import { recordUsageEvent } from "../../handlers/usage-stats";
 import type { UsageReasonCode } from "../../storage/usage-store";
@@ -8,10 +8,6 @@ import { settleCdkScheduleQuota } from '../../storage/cdk-store';
 import type { ScheduleUsageContext } from './shared';
 import { FREE_PREVIEW_MODE } from './shared';
 import { projectOptimizeResultForCapabilities } from '../../../src/lib/optimize-result-projection';
-
-export function getDownloadableHistoryResult(result: OptimizeResult): OptimizeResult {
-  return result;
-}
 
 export async function hasTrainingDiagnosisEntitlement(
   jobId: string,
@@ -40,10 +36,6 @@ export function limitPreviewOptimizeResult(result: OptimizeResult, upgradeSugges
 }
 export function sameConfig(left: LicenseConfig, right: LicenseConfig): boolean {
   return canonicalJson(left) === canonicalJson(right);
-}
-
-export function countOwnedOperators(operators: LicenseOperator[]): number {
-  return operators.filter((operator) => operator.own !== false).length;
 }
 
 export async function recordScheduleGenerate(

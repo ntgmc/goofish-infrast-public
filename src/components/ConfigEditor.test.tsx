@@ -29,6 +29,14 @@ const setRoomLevel = async (position: string, level: number) => {
 afterEach(() => { cleanup(); featureSwitches.one_shift_per_day = false })
 
 describe('ConfigEditor facility configuration', () => {
+  it.each([copy.skland.configReview.unbound, copy.skland.configReview.expired])('shows authorization guidance without reporting a failed import: $title', (message) => {
+    render(<ConfigEditor profileId="profile" guideSklandImport sklandAuthorizationMessage={message}
+      config={normalizeConfig(CONFIG_PRESETS['243'])} canEdit validation={{ ok: true }} onUpdate={vi.fn()} />)
+    expect(screen.getByText(message.title)).toBeVisible()
+    expect(screen.getByText(message.detail)).toBeVisible()
+    expect(screen.queryByText(copy.skland.configReview.failed)).not.toBeInTheDocument()
+  })
+
   it('persists the V2 Orundum preference through configuration validation with production as the legacy default', async () => {
     const config = normalizeConfig(CONFIG_PRESETS['333'])
     const update = vi.fn((mutate: (next: typeof config) => void) => mutate(config))

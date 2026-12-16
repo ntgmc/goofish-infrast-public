@@ -2,8 +2,9 @@ import { readFile } from 'node:fs/promises'
 import { glob } from 'node:fs/promises'
 import { ts } from 'ts-morph'
 import { isPrivateOptimizerSource } from './private-optimizer-sources.mjs'
+import { checkServerImportBoundary } from './server-import-boundary.mjs'
 
-const failures = []
+const failures = await checkServerImportBoundary()
 const publicOnly = process.argv.slice(2).join(' ') === '--scope public'
 
 await checkGlob('server/optimization/**/*.ts', 800)

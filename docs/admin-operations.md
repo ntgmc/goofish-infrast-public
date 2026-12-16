@@ -50,6 +50,15 @@ search uses the plan endpoint and returns only IDs, emails and account status,
 with the standard 25/50/100 page sizes. Selected accounts remain identifiable by
 email after reload; frozen accounts cannot be newly added.
 
+V3 Alpha 界面 and V3 Beta 界面 are independent switches under 页面. Both
+start off, including on sites with older settings. For a private trial, select
+the version and accounts in 测试计划 and use 开启所选功能并保存. Turning on a
+version in 功能开关 without an audience restriction makes it available to
+everyone, including guests. Each version depends on 全站业务 and applies across
+the workspace, standalone pages and management console. The browser falls back
+to V2.5 while the selected version is unavailable and keeps the saved choice.
+The versions share the same data and API permissions.
+
 A plan can be 测试中, 已暂停 or 已全量开放. Active plans grant their users access;
 paused plans keep their members and features but grant no access. A feature
 remains restricted while any active or paused plan includes it. Its audience is

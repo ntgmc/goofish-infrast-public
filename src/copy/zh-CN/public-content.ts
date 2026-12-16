@@ -225,7 +225,7 @@ export const publicContentCopy = {
   admin_qq_link_label: '按钮文案',
   admin_xianyu_url: '闲鱼购买链接',
   admin_purchase_instructions: '购买补充说明',
-  admin_purchase_instructions_help: '显示在所有购买页的流程下方，可填写发货方式、联系说明等；留空则隐藏。',
+  admin_purchase_instructions_help: '显示在所有商品的购买步骤下方，可填写联系说明等。留空则隐藏。',
   admin_share_image_url: '闲鱼分享图',
   admin_purchase_media_help: '填写商品链接后，购买页会自动生成对应的二维码。分享图可上传 JPG、PNG 或 WebP，每张不超过 1 MB，保存并发布后生效。',
   admin_image_upload: '上传图片',

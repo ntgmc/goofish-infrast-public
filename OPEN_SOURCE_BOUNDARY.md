@@ -24,6 +24,13 @@
 - Scenario-comparison calculation services.
 - Private result formatting, optimizer benchmarks, fixtures, and diagnostics.
 
+## Server imports
+
+Keep shared API contracts in `src/lib` or `shared`. Server modules must not
+import page or component types. The architecture check also follows runtime
+imports through shared code and workers. Import the specific locale module
+needed by a server path instead of either application-wide copy index.
+
 ## Runtime behavior
 
 The API authenticates requests, validates and queues jobs, and handles queries
@@ -32,6 +39,14 @@ API-only deployment, jobs stay queued until a compatible worker is available;
 the API does not generate substitute results. A private combined build can
 register the real `OptimizerPort` on the service host and process jobs with one
 local thread while the optional Aliyun ECS worker is stopped.
+
+The executor returns a calculation result. The public worker validates it and
+commits history, saved-plan usage, reserved items and billing under the current
+attempt's lock. Completion preserves later workspace edits, including cleared
+fields. The durable completion event drives usage, onboarding and behavior
+records after success. Comparison usage and terminal execution failures also
+use durable events. An attempt that will retry must leave the usage key free
+for the final outcome. Consumers must tolerate replay of the same job ID.
 
 The public worker runtime requires an explicitly registered OptimizerPort v1
 before it can become ready or claim work. Missing or incompatible ports fail

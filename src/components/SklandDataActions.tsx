@@ -16,6 +16,7 @@ type Props = {
   refreshing?: boolean
   refreshDisabled?: boolean
   authorizationRequired?: boolean
+  secondary?: boolean
   onAuthorized?: () => void
   open?: boolean
   onOpenChange?: (open: boolean) => void
@@ -27,19 +28,20 @@ export default function SklandDataActions(props: Props) {
   return <Actions key={`${props.session.user.id}:${props.profile.id}`} {...props} profile={props.profile} />
 }
 
-function Actions({ session, profile, onRefresh, refreshing, refreshDisabled, authorizationRequired, onAuthorized, open, onOpenChange }: Props & { profile: UserGameAccount }) {
+function Actions({ session, profile, onRefresh, refreshing, refreshDisabled, authorizationRequired, secondary, onAuthorized, open, onOpenChange }: Props & { profile: UserGameAccount }) {
   const [dialogOpen, setDialogOpen] = useState(false)
   const [completed, setCompleted] = useState(false)
   const snapshot = useSklandSnapshot(session.user?.id, profile, false)
   const reauthorizing = Boolean(profile.skland_binding)
+  const actionClass = secondary ? 'v2-button v2-button-secondary' : 'v2-button v2-button-primary'
   const needsAuthorization = snapshot.needsAuthorization || authorizationRequired
   const changeOpen = (value: boolean) => { setDialogOpen(value); onOpenChange?.(value) }
   return <>
-    {snapshot.errorCode === 'session_expired' ? <button type="button" className="v2-button v2-button-primary" onClick={session.retryAuth}>{copy.v2.login}</button> : <>
+    {snapshot.errorCode === 'session_expired' ? <button type="button" className={actionClass} onClick={session.retryAuth}>{copy.v2.login}</button> : <>
       {onRefresh && !needsAuthorization && <button type="button" className="v2-button v2-button-secondary" disabled={refreshDisabled || refreshing} aria-busy={refreshing}
         onClick={onRefresh}><RefreshIcon size={16} aria-hidden="true" />{refreshing ? copy.skland.refreshing : copy.skland.refresh}</button>}
-      {(needsAuthorization || open || dialogOpen) && <button type="button" className="v2-button v2-button-primary" onClick={() => { setCompleted(false); changeOpen(true) }}>
-        <SklandIcon />{reauthorizing ? copy.skland.reauthorize : copy.skland.bind}
+      {(needsAuthorization || open || dialogOpen) && <button type="button" className={actionClass} onClick={() => { setCompleted(false); changeOpen(true) }}>
+        {!secondary && <SklandIcon />}{reauthorizing ? copy.skland.reauthorize : copy.skland.bind}
       </button>}
     </>}
     {completed && <span role="status" className="v2-muted">{copy.skland.authorized}</span>}

@@ -118,7 +118,7 @@ async function exportData(userId: string): Promise<Response> {
       [userId, profileIds],
     ),
     query(
-      `select id, status, owner_key, profile_id, billing_user_id, source, result_json,
+      `select id, status, owner_key, profile_id, billing_user_id, source, optimization_job_result(optimize_jobs) as result_json,
               case when source = 'scenario_comparison' then 'scenario_comparison'
                 when payload_json #>> '{request,manual_schedule_purpose}' = 'comparison' then 'schedule_comparison'
                 when payload_json #> '{request,manual_schedule}' is not null and payload_json #> '{request,manual_schedule}' <> 'null'::jsonb then 'manual_schedule'

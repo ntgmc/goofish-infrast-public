@@ -42,6 +42,7 @@ export function describeConfigDiff(current: LicenseConfig, previous: LicenseConf
   const rows: ConfigDiffItem[] = []
   pushDiff(rows, copy.common.lib_workspace_history_014, previous.layout || formatLayout(previous), current.layout || formatLayout(current))
   pushDiff(rows, copy.common.lib_workspace_history_015, formatScheduleMode(previous), formatScheduleMode(current))
+  pushDiff(rows, copy.domain.recycling.level, String(previous.recycling_station_level ?? 0), String(current.recycling_station_level ?? 0))
   pushDiff(rows, copy.common.lib_workspace_history_016, formatDormitoryRule(previous), formatDormitoryRule(current))
   pushDiff(rows, copy.common.lib_workspace_history_017, formatProductCounts(previous.product_requirements?.trading_stations), formatProductCounts(current.product_requirements?.trading_stations))
   pushDiff(rows, copy.common.lib_workspace_history_018, formatProductCounts(previous.product_requirements?.manufacturing_stations), formatProductCounts(current.product_requirements?.manufacturing_stations))

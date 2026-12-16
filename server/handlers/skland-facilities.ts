@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { getFacilityIds, SKLAND_PRODUCTION_SLOTS as PRODUCTION_SLOTS, facilityRoomsSchema, sklandFacilityConfigSchema } from '../../src/lib/facility-layout'
 import { CONFIG_PRESETS, normalizeConfig, validateConfig } from '../../src/lib/config'
-import { copy } from '../../src/copy'
+import { sklandCopy } from '../../src/copy/zh-CN/skland'
 
 const stationSchema = z.object({ slotId: z.enum(PRODUCTION_SLOTS as [string, ...string[]]), level: z.number().int().min(1).max(3),
   strategy: z.string().optional(), formulaId: z.union([z.string(), z.number()]).optional() })
@@ -38,17 +38,17 @@ export function readSklandFacilityConfig(value: unknown) {
     && matchesLevels(building.tradings, candidate.trading_station_levels ?? Array(candidate.trading_stations_count).fill(3))
     && matchesLevels(building.manufactures, candidate.manufacturing_station_levels ?? Array(candidate.manufacturing_stations_count).fill(3)))
   const preset = presets[0]
-  if (!preset) throw new Error(copy.skland.configUnsupported)
+  if (!preset) throw new Error(sklandCopy.configUnsupported)
   const products = { trading_stations: {} as Record<string, number>, manufacturing_stations: {} as Record<string, number> }
   for (const station of building.tradings) {
     const product = station.strategy === 'O_GOLD' ? 'LMD' : station.strategy === 'O_DIAMOND' ? 'Orundum' : null
-    if (!product) throw new Error(copy.skland.configUnknownProduct)
+    if (!product) throw new Error(sklandCopy.configUnknownProduct)
     products.trading_stations[product] = (products.trading_stations[product] ?? 0) + 1
   }
   for (const station of building.manufactures) {
     const id = String(station.formulaId ?? '')
     const product = ['1', '2', '3'].includes(id) ? 'Battle Record' : id === '4' ? 'Pure Gold' : ['13', '14'].includes(id) ? 'Originium Shard' : null
-    if (!product) throw new Error(copy.skland.configUnknownProduct)
+    if (!product) throw new Error(sklandCopy.configUnknownProduct)
     products.manufacturing_stations[product] = (products.manufacturing_stations[product] ?? 0) + 1
   }
   const available = getFacilityIds(preset)
@@ -69,7 +69,7 @@ export function readSklandFacilityConfig(value: unknown) {
   const matchingPreset = presets.find((candidate) =>
     Object.entries(candidate.product_requirements.trading_stations).every(([product, count]) => products.trading_stations[product] === count)
     && Object.entries(candidate.product_requirements.manufacturing_stations).every(([product, count]) => products.manufacturing_stations[product] === count))
-  const config = sklandFacilityConfigSchema.parse({ layout: preset.layout, desc: matchingPreset?.desc ?? copy.skland.importedConfig,
+  const config = sklandFacilityConfigSchema.parse({ layout: preset.layout, desc: matchingPreset?.desc ?? sklandCopy.importedConfig,
     trading_stations_count: preset.trading_stations_count, manufacturing_stations_count: preset.manufacturing_stations_count,
     ...(preset.trading_station_levels && { trading_station_levels: [...preset.trading_station_levels] }),
     ...(preset.manufacturing_station_levels && { manufacturing_station_levels: [...preset.manufacturing_station_levels] }),

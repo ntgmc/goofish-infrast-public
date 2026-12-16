@@ -5,7 +5,7 @@ import type {
   ServiceStatusCostScheduleWindow,
   AdminServiceStatusHistoryBucket,
 } from './service-status'
-import { copy } from '../copy'
+import { statusCopy } from '../copy/zh-CN/status'
 
 const MINUTES_PER_DAY = 24 * 60
 const HOURS_PER_MONTH = 30 * 24
@@ -105,11 +105,11 @@ export function recommendServiceStatusCostPlan(
   const valley = fallback
   const peakWindows = hourlyPlanWindows(normalizedHourly, valley)
   const rationale = sourceSampleCount === 0
-    ? [copy.status.pages_AdminEcsCost_039]
+    ? [statusCopy.pages_AdminEcsCost_039]
     : [
-      copy.status.pages_AdminEcsCost_040(observedHours),
-      copy.status.pages_AdminEcsCost_041,
-      copy.status.pages_AdminEcsCost_042,
+      statusCopy.pages_AdminEcsCost_040(observedHours),
+      statusCopy.pages_AdminEcsCost_041,
+      statusCopy.pages_AdminEcsCost_042,
     ]
   return {
     generated_at: generatedAt,

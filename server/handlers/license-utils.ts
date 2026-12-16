@@ -1,6 +1,6 @@
 import { createHash, createHmac, randomBytes } from 'node:crypto'
 import { getSecretKeyring } from '../environment'
-import { canonicalJson } from '../../src/lib/crypto'
+import { canonicalJson } from '../../shared/crypto'
 import type {
   LicenseConfig,
   LicenseFile,

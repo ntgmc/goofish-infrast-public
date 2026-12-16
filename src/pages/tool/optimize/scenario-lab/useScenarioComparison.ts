@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ScheduleProgressState } from '../../../../components/ScheduleProgress'
 import { apiJson } from '../../../../lib/api-client'
-import { getOptimizePollRetryDelayMs } from '../../../../lib/optimize-poll'
+import { pollJobUntilTerminal } from '../poll-job'
 import type {
   CreateOptimizationJobRequest,
   CreateScenarioComparisonJobResponse,
@@ -15,7 +15,7 @@ import {
 } from '../../../../lib/scenario-comparison-validation'
 import type { LicenseConfig, LicenseOperator } from '../../../../lib/types'
 import { copy } from '../../../../copy/index'
-import { fetchOptimizeJobSnapshotStatus, isOptimizeJobPollCancelled, isRetryableOptimizePollError, waitForOptimizePoll } from '../job-progress'
+import { isOptimizeJobPollCancelled } from '../job-progress'
 import { cancelOptimizationJob, OPTIMIZE_SUBMIT_TIMEOUT_MS } from '../optimization-api'
 import { publishOptimizationJobUpdate, subscribeOptimizationJobUpdates, withOptimizationSubmissionLock } from '../optimization-job-events'
 import { z } from 'zod'
@@ -92,7 +92,7 @@ export function useScenarioComparison({
     sessionFactors: ScenarioComparisonFactors,
     goal?: ComparisonGoal,
   ) => {
-    let failures = 0
+    const cancelled = () => pollRunRef.current !== runId
     let terminalRefreshRequested = false
     const unsubscribe = subscribeOptimizationJobUpdates((event) => {
       if (
@@ -109,69 +109,46 @@ export function useScenarioComparison({
       return true
     }
 
+    const publish = (snapshot: ScenarioComparisonJobSnapshot) => {
+      setConnectionStatus('connected')
+      setConsecutivePollFailures(0)
+      setJob(snapshot)
+      publishOptimizationJobUpdate(profileId, snapshot)
+    }
     try {
-      while (pollRunRef.current === runId) {
-        try {
-          const snapshot = await fetchOptimizeJobSnapshotStatus<ScenarioComparisonResult>(
-            jobId,
-            copy.optimize.pages_tool_optimize_scenario_lab_useScenarioComparison_001,
-            undefined,
-            () => pollRunRef.current !== runId,
-          ) as ScenarioComparisonJobSnapshot
-          if (pollRunRef.current !== runId) return
-          failures = 0
-          setConnectionStatus('connected')
-          setConsecutivePollFailures(0)
-          setJob(snapshot)
-          publishOptimizationJobUpdate(profileId, snapshot)
-          if (snapshot.status === 'succeeded') {
-            const savedGoal = snapshot.result.goal ?? goal
-            setResultGoal(savedGoal)
-            setResult(snapshot.result)
-            writeSession(profileId, { factors: sessionFactors, result: snapshot.result, goal: savedGoal })
-            await settleInventory(onSettled, setError)
-            if (pollRunRef.current === runId) setLoading(false)
-            return
-          }
-          if (snapshot.status === 'failed' || snapshot.status === 'cancelled' || snapshot.status === 'dead_lettered') {
-            if (snapshot.status === 'cancelled') {
-              setError(null)
-            } else {
-              const supportSuffix = snapshot.error.supportReference ? ` (${snapshot.error.supportReference})` : ''
-              setError(`${snapshot.error.message}${supportSuffix}`)
-            }
-            writeSession(profileId, { factors: sessionFactors })
-            await settleInventory(onSettled, setError)
-            if (pollRunRef.current === runId) setLoading(false)
-            return
-          }
-          await waitForOptimizePoll(
-            snapshot.pollAfterMs || (snapshot.status === 'queued' ? 3_000 : 1_500),
-            () => pollRunRef.current !== runId,
-            consumeTerminalRefresh,
-          )
-        } catch (caught) {
-          if (isOptimizeJobPollCancelled(caught) || pollRunRef.current !== runId) return
-          if (!isRetryableOptimizePollError(caught)) {
-            setError(caught instanceof Error ? caught.message : copy.optimize.pages_tool_optimize_scenario_lab_useScenarioComparison_002)
-            writeSession(profileId, { factors: sessionFactors })
-            await settleInventory(onSettled, setError)
-            if (pollRunRef.current === runId) setLoading(false)
-            return
-          }
-          failures += 1
+      const snapshot = await pollJobUntilTerminal<ScenarioComparisonResult>({
+        jobId, cancelled, shouldRefresh: consumeTerminalRefresh,
+        fallbackMessage: copy.optimize.pages_tool_optimize_scenario_lab_useScenarioComparison_001,
+        onProgress: active => {
+          publish(active)
+          return active.pollAfterMs || (active.status === 'queued' ? 3_000 : 1_500)
+        },
+        onReconnect: failures => {
           setConnectionStatus('reconnecting')
           setConsecutivePollFailures(failures)
-          await waitForOptimizePoll(
-            getOptimizePollRetryDelayMs(failures),
-            () => pollRunRef.current !== runId,
-            consumeTerminalRefresh,
-          )
-        }
+        },
+      })
+      if (cancelled()) return
+      publish(snapshot)
+      if (snapshot.status === 'succeeded') {
+        const savedGoal = snapshot.result.goal ?? goal
+        setResultGoal(savedGoal)
+        setResult(snapshot.result)
+        writeSession(profileId, { factors: sessionFactors, result: snapshot.result, goal: savedGoal })
+      } else {
+        const supportSuffix = snapshot.error.supportReference ? ` (${snapshot.error.supportReference})` : ''
+        setError(snapshot.status === 'cancelled' ? null : `${snapshot.error.message}${supportSuffix}`)
+        writeSession(profileId, { factors: sessionFactors })
       }
+    } catch (caught) {
+      if (isOptimizeJobPollCancelled(caught) || cancelled()) return
+      setError(caught instanceof Error ? caught.message : copy.optimize.pages_tool_optimize_scenario_lab_useScenarioComparison_002)
+      writeSession(profileId, { factors: sessionFactors })
     } finally {
       unsubscribe()
     }
+    await settleInventory(onSettled, setError)
+    if (!cancelled()) setLoading(false)
   }, [onSettled, profileId])
   const pollJobRef = useRef(pollJob)
 

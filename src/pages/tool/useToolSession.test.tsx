@@ -52,7 +52,7 @@ describe('useToolSession config synchronization', () => {
     await waitFor(() => expect(fetch.mock.calls.map(([url]) => url)).toEqual(['/api/auth/me', '/api/announcement']))
   })
 
-  beforeEach(() => { vi.useRealTimers(); window.localStorage.clear() })
+  beforeEach(() => { vi.useRealTimers(); window.localStorage.clear(); window.sessionStorage.clear() })
   afterEach(() => {
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
@@ -321,6 +321,34 @@ describe('useToolSession config synchronization', () => {
     await waitFor(() => expect(result.current.authStatus).toBe('authenticated'))
     expect(result.current.authError).toBeNull()
     expect(result.current.workspace?.config?.desc).toBe('restored')
+  })
+
+  it('preserves a stale draft on conflict until the user confirms loading the saved version', async () => {
+    const remote = { ...baseConfig, recycling_station_level: 1 }
+    const local = { ...baseConfig, recycling_station_level: 2 }
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).startsWith('/api/auth/me')) return jsonResponse(authPayload(baseConfig))
+      if (init?.method === 'PATCH') {
+        expect(JSON.parse(String(init.body))).toMatchObject({ expected_config: baseConfig, config: local })
+        return Response.json({ code: 'config_conflict', error: 'conflict' }, { status: 409 })
+      }
+      return jsonResponse(authPayload(remote))
+    }))
+    const first = renderHook(() => useToolSession(null, false, false))
+    await waitFor(() => expect(first.result.current.authStatus).toBe('authenticated'))
+    act(() => first.result.current.setConfigOverride(local))
+    await act(async () => { expect(await first.result.current.flushConfigSave()).toBe(false) })
+    await waitFor(() => expect(first.result.current.conflictConfig).toEqual(remote))
+    first.unmount()
+    const { result } = renderHook(() => useToolSession(null, false, false))
+    await waitFor(() => expect(result.current.configSyncStatus).toBe('conflict'))
+    vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
+    act(() => result.current.retryConfigSave())
+    expect(result.current.configOverride).toEqual(local)
+    act(() => result.current.retryConfigSave())
+    await waitFor(() => expect(result.current.configOverride).toBeNull())
+    expect(result.current.workspace?.config).toEqual(remote)
+    expect(window.sessionStorage.getItem('workspace:user-1:profile-1:config:conflict')).toBeNull()
   })
 
   it('debounces edits and sends only the latest config snapshot', async () => {

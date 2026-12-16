@@ -10,6 +10,7 @@ import { getMaaExportNotice } from '../../tool/optimize/maa-export-notice'
 import type { V2Workflow } from '../WorkspaceSections'
 import type { V2Section } from '../navigation'
 import GenerationProgressDemo from '../GenerationProgressDemo'
+import GenerationAvailability from '../GenerationAvailability'
 import FeedbackButton from '../../../components/FeedbackDialog'
 import { Facts, Notice, SectionTitle } from '../components/WorkspaceUI'
 import PageHelp from './PageHelp'
@@ -41,11 +42,12 @@ export default function Generation({ session, workflow: w, progress: progressCon
   const needsAuthorization = error?.retry !== 'save' && ((!authorizationRecovered && (error?.recoveryAction === 'reauthorize' || error?.code === 'skland_credential_invalid'))
     || Boolean(session.activeProfile?.skland_binding && authorization.needsAuthorization))
   const busy = w.state.loading || w.state.licenseSyncing || (error?.retry === 'save' && saving)
-  const current = w.view.resultIsCurrent && !busy
+  const [recompute, setRecompute] = useState(false)
+  const current = w.view.resultIsCurrent && !busy && !recompute
   const disabled = busy || !w.view.configValidation.ok || Boolean(disabledReason) || w.state.workspaceBusyAction?.startsWith('detail:')
   const progress = w.state.progress?.mode === 'generate' ? w.state.progress : null
   const latest = w.queries.latestWorkspaceResult
-  const readyLabel = w.view.resultIsCurrent ? text.pages_tool_optimize_GenerateControlBar_001 : w.view.hasResult ? text.pages_tool_optimize_GenerateControlBar_002 : text.pages_tool_optimize_GenerateControlBar_003
+  const readyLabel = current ? text.pages_tool_optimize_GenerateControlBar_001 : w.view.hasResult ? text.pages_tool_optimize_GenerateControlBar_002 : text.pages_tool_optimize_GenerateControlBar_003
   const busyLabel = saving ? text.generation.saving
     : w.state.licenseSyncing ? text.pages_tool_optimize_GenerateControlBar_004
       : progress?.completedAt ? text.pages_tool_optimize_GenerateControlBar_006
@@ -53,14 +55,15 @@ export default function Generation({ session, workflow: w, progress: progressCon
           : progress?.queueStatus === 'running' ? text.pages_tool_optimize_GenerateControlBar_007 : copy.common.components_ScheduleProgress_059
   const canUseTrainingCoupon = !isProfileExpired(w.queries.profile) && !w.queries.userCanUseUpgradeFeatures && (w.queries.itemBalances.training_diagnosis_coupon ?? 0) > 0
   const hasCoupons = (w.queries.priorityCouponBalance?.available ?? 0) > 0 || canUseTrainingCoupon
+  const ownedCount = w.state.mergedOperators.filter(operator => operator.own).length
   const configLabel = <>{SCHEDULE_MODE_LABELS[normalizeScheduleMode(w.state.activeConfig.schedule_mode)]} · {w.queries.userCanEditConfig
-    ? <><span className="whitespace-nowrap">{w.state.activeConfig.layout}</span> · {w.state.activeConfig.desc}</>
+    ? <><span className="whitespace-nowrap">{w.state.activeConfig.layout}</span>{preparationStep === undefined && ` · ${w.state.activeConfig.desc}`}</>
     : w.view.configPresetLabel}</>
   if (preparationStep === 1 || preparationStep === 2) return <section className="v2-first-schedule-task">
-    <SectionTitle title={preparationStep === 1 ? copy.v2.firstSchedule.import : copy.v2.firstSchedule.configTitle}
+    <SectionTitle title={preparationStep === 1 ? copy.v2.firstSchedule.import : session.importedFromFile ? copy.v2.firstSchedule.fileImported(ownedCount) : copy.v2.firstSchedule.configTitle}
       description={preparationStep === 1 ? copy.v2.generationImport : copy.v2.firstSchedule.configHelp} />
-    <Notice>{exportNotice}</Notice>
-    {preparationStep === 2 && <Facts items={[[copy.v2.operators, copy.v2.owned(w.state.mergedOperators.filter((operator) => operator.own).length)], [copy.v2.facilities, configLabel]]} />}
+    {preparationStep === 2 && <Facts items={[[copy.v2.operators, copy.v2.owned(ownedCount)], [copy.v2.facilities, configLabel]]} />}
+    <p className="v2-generation-export-notice" role="status">{exportNotice}</p>
     <button type="button" className="v2-button v2-button-primary" disabled={busy} onClick={preparationStep === 1 ? onOperators : onConfig}>
       {preparationStep === 1 ? <Users size={18} /> : <Settings2 size={18} />}{preparationStep === 1 ? copy.public.pages_LandingPage_001 : copy.v2.firstSchedule.configAction}
     </button>
@@ -73,7 +76,7 @@ export default function Generation({ session, workflow: w, progress: progressCon
     {progressContent}
     <div className="v2-generation-flow">
       <section className="v2-generation-preparation"><SectionTitle title={copy.v2.prepare} />
-        <div className="v2-preparation-row"><Users size={20} aria-hidden="true" /><div><h3>{text.pages_tool_optimize_GenerateControlBar_015}</h3><strong>{w.state.mergedOperators.length}{text.pages_tool_optimize_GenerateControlBar_016}</strong></div><button className="v2-text-button" aria-label={copy.v2.operators} onClick={onOperators}>{copy.v2.operators}<ArrowRight size={16} /></button></div>
+        <div className="v2-preparation-row"><Users size={20} aria-hidden="true" /><div><h3>{text.pages_tool_optimize_GenerateControlBar_015}</h3><strong>{ownedCount}{text.pages_tool_optimize_GenerateControlBar_016}</strong></div><button className="v2-text-button" aria-label={copy.v2.operators} onClick={onOperators}>{copy.v2.operators}<ArrowRight size={16} /></button></div>
         <div className="v2-preparation-row"><Settings2 size={20} aria-hidden="true" /><div><h3>{text.pages_tool_optimize_GenerateControlBar_017}</h3><strong>{configLabel}</strong>{!current && <p>{w.view.configChanged ? copy.v2.generationPage.configChanged : copy.v2.generationPage.configUnchanged}</p>}</div><button className="v2-text-button" aria-label={text.pages_tool_optimize_GenerateControlBar_032} onClick={onConfig}>{text.pages_tool_optimize_GenerateControlBar_032}<ArrowRight size={16} /></button></div>
         <Notice error>{!w.view.configValidation.ok && w.view.configValidation.message}</Notice>
         <Notice error>{w.queries.inventoryError}{w.queries.inventoryError && <button className="v2-text-button" disabled={w.queries.inventoryLoading} onClick={() => void w.commands.refreshInventory()}>{text.pages_tool_optimize_OptimizeWorkflowPage_006}</button>}</Notice>
@@ -86,8 +89,10 @@ export default function Generation({ session, workflow: w, progress: progressCon
         </details>
         <Notice error>{w.queries.billingQuoteError}{w.queries.billingQuoteError && <button className="v2-text-button" onClick={() => void w.commands.refreshBillingQuote()}>{copy.metered.quote.retry}</button>}</Notice>
         {w.queries.billingQuote?.sufficient === false && <button className="v2-text-button" onClick={() => onNavigate('balance')}>{copy.metered.quote.go_to_balance}</button>}
-        <Notice>{disabledReason}</Notice></>}
-        {current && <p className="v2-muted">{text.pages_tool_optimize_GenerateControlBar_031}</p>}
+        <Notice>{disabledReason}</Notice>
+        {!busy && !disabledReason && <GenerationAvailability />}</>}
+        {current && <button type="button" className="v2-text-button" onClick={() => setRecompute(true)}>{copy.v2.generationPage.prepareRecompute}</button>}
+        {recompute && !busy && w.view.resultIsCurrent && <button type="button" className="v2-text-button" onClick={() => onNavigate('overview')}>{copy.v2.generationPage.viewCurrent}</button>}
         <div ref={action} className="v2-generation-action">
         {current ? <button className="v2-button v2-button-primary v2-generate-submit" onClick={() => onNavigate('overview')}>{copy.v2.generationPage.viewCurrent}<ArrowRight size={18} aria-hidden="true" /></button> : <>
         {w.queries.billingQuote && <p className="v2-generation-quote">{copy.metered.quote.summary(w.queries.billingQuote.charge, w.queries.billingQuote.available, w.queries.billingQuote.tier, w.queries.billingQuote.sufficient)}</p>}

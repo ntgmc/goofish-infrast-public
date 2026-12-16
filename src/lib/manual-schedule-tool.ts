@@ -3,8 +3,12 @@ import { isFiammettaShiftHoursSupported, isValidShiftHours, normalizeConfig, val
 import { FACILITY_IDS, facilityLayoutSchema, hasConfirmedFacilityLayout } from './facility-layout'
 import { createManualPlans, roomCapacity, validateManualPlans } from './manual-schedule'
 import { hasCapability } from './product-catalog'
-import { copy } from '../copy/index'
+import { commonCopy } from '../copy/zh-CN/common'
+import { domainCopy } from '../copy/zh-CN/domain'
+import { toolsCopy } from '../copy/zh-CN/tools'
 import type { LicenseConfig, LicenseOperator, OptimizeResult, UserGameAccount } from './types'
+
+const copy = { common: commonCopy, domain: domainCopy, tools: toolsCopy }
 
 const roomTypes = z.enum(['trading', 'manufacture', 'power', 'control', 'meeting', 'hire', 'processing', 'training', 'recycling', 'dormitory'])
 const hours = z.number().finite().positive().max(24)

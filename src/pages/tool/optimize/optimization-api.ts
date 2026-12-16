@@ -37,19 +37,6 @@ export async function submitOptimizationJob(
   return toLegacyJobView(response.job, response.pollToken) as OptimizeJobAccepted
 }
 
-export async function fetchOptimizationJob(
-  jobId: string,
-  fallbackMessage: string,
-  pollToken?: string,
-  signal?: AbortSignal,
-): Promise<OptimizeJobStatusResponse> {
-  const job = await apiJson<OptimizationJobSnapshot>(
-    '/api/optimization/jobs/' + encodeURIComponent(jobId),
-    { signal, fallbackMessage, ...(pollToken && { headers: { 'X-Optimize-Job-Token': pollToken } }) },
-  )
-  return toLegacyJobView(job)
-}
-
 export async function fetchOptimizationJobSnapshot<TResult = import('../../../lib/types').OptimizeResult>(
   jobId: string,
   fallbackMessage: string,
@@ -158,7 +145,7 @@ function downloadJsonPayload(response: { result: unknown; filename: string }, fa
   window.setTimeout(() => URL.revokeObjectURL(url), 0)
 }
 
-function toLegacyJobView(job: OptimizationJobSnapshot, pollToken?: string): OptimizeJobStatusResponse {
+export function toLegacyJobView(job: OptimizationJobSnapshot, pollToken?: string): OptimizeJobStatusResponse {
   const common = {
     job_id: job.id,
     status: job.status,

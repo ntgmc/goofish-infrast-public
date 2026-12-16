@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { canonicalJson as sharedCanonicalJson } from '../../src/lib/crypto'
 import { buildOperatorFingerprint, canonicalJson } from './license-utils'
+import { scheduleOperatorDigest } from '../../shared/crypto'
+
+it('preserves the UTF-8 schedule digest for stored rosters', async () => {
+  expect(await scheduleOperatorDigest([{ name: '测试', id: 'a', elite: 2 }])).toBe('99b0024c50b2e06c9c7eb6f172d6e4f77df9b9794d75de66079b0b5b4059e49a')
+})
 
 describe.each([
   ['shared', sharedCanonicalJson],

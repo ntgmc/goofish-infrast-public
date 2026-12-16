@@ -21,6 +21,7 @@ export type UsageEventName =
   | 'maa_export'
   | 'business_metrics_started'
   | 'metered_billing'
+  | 'schedule_rejected'
   | 'skland_import'
   | 'announcement_impression'
   | 'announcement_read'

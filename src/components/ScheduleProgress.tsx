@@ -158,10 +158,10 @@ export default function ScheduleProgress({ progress, className = '', variant = '
           transition={reduceMotion ? { duration: 0 } : { duration: 0.25, ease: 'linear' }} />}
       </div>
 
-      {task.adjustmentLabel && <p className="schedule-progress-note">{task.adjustmentLabel}</p>}
+      {task.adjustmentLabel && !(action && task.status === 'cancelled') && <p className="schedule-progress-note">{task.adjustmentLabel}</p>}
       {METERED_BILLING_AVAILABLE && progress.billing && <p className="schedule-progress-note">{formatBillingStatus(progress.billing)}</p>}
 
-      <ol className="schedule-progress-steps" data-step-count={task.steps.length} aria-label={copy.common.components_ScheduleProgress_004}>
+      {task.status !== 'cancelled' && <ol className="schedule-progress-steps" data-step-count={task.steps.length} aria-label={copy.common.components_ScheduleProgress_004}>
         {task.steps.map((step, index) => {
           const state = getStepState(progress, task.status, index, task.steps)
           return <li key={step.role} className="schedule-progress-step" data-state={state} aria-current={state === 'active' ? 'step' : undefined}>
@@ -171,7 +171,7 @@ export default function ScheduleProgress({ progress, className = '', variant = '
             <TaskStep label={step.label} detail={step.detail} state={state} index={index} animated={stageMotion && !reduceMotion} stageMotion={stageMotion} reduced={reduceMotion} />
           </li>
         })}
-      </ol>
+      </ol>}
 
       <div className="schedule-progress-bottom">
         <dl className="schedule-progress-stats">
@@ -467,9 +467,9 @@ function getStepState(progress: ScheduleProgressState, status: TaskStatus, index
   }
   const activeIndex = status === 'preparing'
     ? 0
-    : status === 'queued' || status === 'retrying' || (status === 'cancelled' && !progress.observedRunning)
+    : status === 'queued' || status === 'retrying'
       ? 1
-      : status === 'running' || status === 'overdue' || status === 'cancelling' || status === 'cancelled'
+      : status === 'running' || status === 'overdue' || status === 'cancelling'
         ? 2
         : steps.length - 1
   if (index < activeIndex) return 'done'

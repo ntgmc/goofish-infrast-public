@@ -1,9 +1,10 @@
-import type { AdminCdkRecord, CdkOpsSummary, CdkPermissionDistribution, CdkStatus, CdkStatusDistribution, Permission, RiskReasonStats, RiskTrendDay } from '../../src/pages/admin/contracts'
-import { cdkProductPermissions } from '../../src/pages/admin/contracts'
+import type { AdminCdkRecord, CdkOpsSummary, CdkPermissionDistribution, CdkStatus, CdkStatusDistribution, RiskReasonStats, RiskTrendDay } from '../../src/lib/admin-cdk-contracts'
+import type { RawPermissionMode } from '../../src/lib/types'
+import { listAdminIssuablePermissions } from '../../src/lib/product-catalog'
 
 export function buildAdminCdkOpsSummary(records: AdminCdkRecord[]): CdkOpsSummary {
-  const permissionMap = new Map<Permission, CdkPermissionDistribution>()
-  for (const permission of cdkProductPermissions) permissionMap.set(permission, { permission, total: 0, unused: 0, claiming: 0, used: 0, frozen: 0, revoked: 0 })
+  const permissionMap = new Map<RawPermissionMode, CdkPermissionDistribution>()
+  for (const permission of listAdminIssuablePermissions()) permissionMap.set(permission, { permission, total: 0, unused: 0, claiming: 0, used: 0, frozen: 0, revoked: 0 })
   const statuses: CdkStatus[] = ['unused', 'claiming', 'used', 'frozen', 'revoked']
   const statusMap = new Map<CdkStatus, CdkStatusDistribution>(statuses.map((status) => [status, { status, total: 0 }]))
   const reasonMap = new Map<string, RiskReasonStats>()

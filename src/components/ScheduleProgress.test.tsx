@@ -144,6 +144,7 @@ describe('ScheduleProgress motion', () => {
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuetext', expect.stringContaining('已取消'))
     expect(screen.getByText('已停止')).toBeInTheDocument()
     expect(screen.queryByText('正在取消任务')).not.toBeInTheDocument()
+    expect(panel?.querySelector('[aria-current="step"]')).toBeNull()
   })
 
   it('keeps legacy billing snapshots out of visible task progress', () => {

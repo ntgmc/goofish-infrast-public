@@ -7,7 +7,7 @@ import AuthPage from './AuthPage'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { copy } from '../../copy'
 import { MotionPreferenceProvider } from '../../lib/motion-preference'
-import { ThemeProvider } from '../../lib/theme'
+import { V3ThemeProvider } from '../../test/interface-version'
 import { CONFIG_PRESETS, normalizeConfig, validateScheduleConfig } from '../../lib/config'
 import { DEFAULT_SITE_FEATURES } from '../../lib/site-features'
 import { cloneDefaultPublicContentSettings } from '../../lib/public-content'
@@ -69,7 +69,7 @@ beforeEach(() => {
     authStatus: 'anonymous', cdkProfiles: [], openingProfileId: null, workspaceLoadError: null,
     configSyncStatus: 'idle', eliteOverrides: {}, banner: null,
     retryAuth: vi.fn(), setLicense: vi.fn(), applyAuthPayload: vi.fn(),
-    setConfigOverride: vi.fn(), flushConfigSave: vi.fn(async () => true), retryConfigSave: vi.fn(),
+    setConfigOverride: vi.fn(), flushConfigSave: vi.fn(async () => true), getSavedWorkspace: () => session.workspace, retryConfigSave: vi.fn(),
     persistWorkspacePatch: vi.fn(async () => undefined), applyWorkspaceSnapshot: vi.fn(),
     handleLogout: vi.fn(), refreshProfileWorkspace: vi.fn().mockResolvedValue(true),
   } as unknown as V2Session
@@ -99,7 +99,7 @@ function mount(path = '/v2', version?: '3-alpha' | '3') {
   window.localStorage.setItem('maatool-reduce-motion', 'true')
   if (version) window.localStorage.setItem('maatool-ui-version', version)
   const page = <MemoryRouter initialEntries={[path]}><V2Page /><RouteLocation /></MemoryRouter>
-  return render(version ? <ThemeProvider>{page}</ThemeProvider> : page, { wrapper: MotionPreferenceProvider })
+  return render(version ? <V3ThemeProvider>{page}</V3ThemeProvider> : page, { wrapper: MotionPreferenceProvider })
 }
 
 it.each(['new', 'history'] as const)('preserves the support %s action through the guest login redirect', async (view) => {
@@ -313,7 +313,7 @@ it('closes mobile navigation with Escape and restores the menu trigger', async (
 it('limits V3 jump links to available pages and changes tools from the detail header', async () => {
   window.localStorage.setItem('maatool-ui-version', '3')
   mocks.features.mockReturnValue({ status: 'ready', features: DEFAULT_SITE_FEATURES, access: { cultivation_plan: false }, retry: vi.fn() })
-  render(<ThemeProvider><MemoryRouter initialEntries={['/v2?section=tools']}><V2Page /><RouteLocation /></MemoryRouter></ThemeProvider>, { wrapper: MotionPreferenceProvider })
+  render(<V3ThemeProvider><MemoryRouter initialEntries={['/v2?section=tools']}><V2Page /><RouteLocation /></MemoryRouter></V3ThemeProvider>, { wrapper: MotionPreferenceProvider })
   const nav = await screen.findByRole('navigation', { name: copy.v2.navigation })
   const jump = within(nav).getByRole('searchbox', { name: copy.v2.jump })
   fireEvent.change(jump, { target: { value: sectionLabels.cultivation } })
@@ -839,8 +839,9 @@ describe('V2 results-first workspace', () => {
     expect(workflow.commands.handleGenerate).not.toHaveBeenCalled()
   })
 
-  it('keeps restored task progress and cancellation available while the first result is pending', async () => {
+  it.each([true, false])('keeps restored progress and cancellation without sample preparation (prior result: %s)', async (hasLatest) => {
     const workflow = connect()
+    if (!hasLatest) workflow.queries.latestWorkspaceResult = null as unknown as typeof summary
     workflow.state.historyItem = null as unknown as typeof workflow.state.historyItem
     workflow.state.loading = true
     workflow.state.progress = { mode: 'generate', startedAt: Date.now(), jobId: 'running-job', estimatePhase: 'running' }
@@ -848,7 +849,8 @@ describe('V2 results-first workspace', () => {
     const cancel = vi.fn(async () => undefined)
     mocks.tasks.mockReturnValue({ jobs: [job], cancel, busyJobId: null, error: null, notice: null })
     mount()
-    expect(screen.getByText(copy.v2.loading)).toBeInTheDocument()
+    expect(screen.getByText(hasLatest ? copy.v2.loading : copy.v2.generationProgress)).toBeInTheDocument()
+    expect(screen.queryByText(copy.v2.dataPending)).not.toBeInTheDocument()
     expect(screen.queryByText(copy.v2.sampleSource)).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: copy.v2.stopSchedule }))
     expect(cancel).toHaveBeenCalledWith(job)
@@ -1413,7 +1415,7 @@ describe('V2 results-first workspace', () => {
     // Keep CI frame delays from automatically enabling reduced motion before the manual toggle.
     vi.spyOn(window, 'requestAnimationFrame').mockReturnValue(0)
     const user = userEvent.setup()
-    render(<ThemeProvider><MotionPreferenceProvider><MemoryRouter initialEntries={['/v2']}><V2Page /></MemoryRouter></MotionPreferenceProvider></ThemeProvider>)
+    render(<V3ThemeProvider><MotionPreferenceProvider><MemoryRouter initialEntries={['/v2']}><V2Page /></MemoryRouter></MotionPreferenceProvider></V3ThemeProvider>)
     await user.click(screen.getByRole('tab', { name: /第2班/ }))
     const settingsButton = screen.getByRole('button', { name: copy.v2.appearance.title })
     expect(settingsButton).toBeVisible()
@@ -1866,28 +1868,22 @@ describe('V2 results-first workspace', () => {
     const user = userEvent.setup()
     mount('/v2?panel=config')
     const dialog = within(await screen.findByRole('dialog'))
-    await user.click(dialog.getByRole('button', { name: copy.common.components_ConfigEditor_103 }))
-    const done = dialog.getByRole('button', { name: copy.v2.done })
-    expect(done).toHaveAttribute('aria-disabled', 'true')
-    expect(dialog.getByText(copy.common.facilityLayoutRequired)).toBeInTheDocument()
-    await user.click(done)
-    expect(screen.getByRole('alert')).toHaveTextContent(copy.common.facilityLayoutRequired)
-    await user.keyboard('{Escape}')
-    expect(done).toHaveFocus()
+    await user.click(await dialog.findByRole('button', { name: copy.common.components_ConfigEditor_103 }))
+    const done = dialog.getByRole('button', { name: copy.v2.configEditor.reviewLayout })
+    expect(done).toHaveAccessibleDescription(copy.common.facilityLayoutRequired)
+    done.focus()
     await user.keyboard('{Enter}')
-    expect(screen.getByRole('alert')).toHaveTextContent(copy.common.facilityLayoutRequired)
-    await user.keyboard('{Escape}')
-    await user.click(dialog.getByRole('button', { name: copy.v2.configEditor.confirmLayout }))
-    await user.click(dialog.getByRole('button', { name: copy.common.facilityLayoutConfirm }))
-    expect(done).toHaveAttribute('aria-disabled', 'true')
+    await waitFor(() => expect(dialog.getByRole('button', { name: copy.common.facilityLayoutConfirm })).toHaveFocus())
+    await user.keyboard('{Enter}')
+    expect(done).toHaveAccessibleName(copy.v2.configEditor.reviewLayout)
     await user.click(dialog.getByRole('button', { name: copy.common.facilityLayoutConfirmCollapse }))
-    expect(done).toHaveAttribute('aria-disabled', 'false')
+    expect(done).toHaveAccessibleName(copy.v2.done)
     expect(dialog.queryByText(copy.common.facilityLayoutRequired)).not.toBeInTheDocument()
     await user.click(dialog.getByRole('button', { name: copy.common.facilityLayoutEdit }))
-    expect(done).toHaveAttribute('aria-disabled', 'true')
+    expect(done).toHaveAccessibleName(copy.v2.configEditor.reviewLayout)
     await user.click(dialog.getByRole('tab', { name: copy.v2.configEditor.common }))
     await user.click(dialog.getByRole('button', { name: '243 均衡' }))
-    expect(done).toHaveAttribute('aria-disabled', 'true')
+    expect(done).toHaveAccessibleName(copy.v2.configEditor.reviewLayout)
     await user.click(dialog.getByRole('button', { name: copy.v2.configEditor.confirmLayout }))
     await user.click(dialog.getByRole('button', { name: copy.common.facilityLayoutConfirm }))
     await user.click(dialog.getByRole('button', { name: copy.common.facilityLayoutConfirmCollapse }))
@@ -1981,7 +1977,7 @@ describe('V2 results-first workspace', () => {
     expect(session.persistWorkspacePatch).not.toHaveBeenCalled()
     expect(workflow.commands.handleGenerate).not.toHaveBeenCalled()
     await dismissDrawer(user)
-    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    expect(screen.queryByText(copy.v2.configChanged)).not.toBeInTheDocument()
   })
 
   it('imports personal operators through workspace validation without triggering calculation and clears obsolete elite overrides', async () => {
@@ -2004,7 +2000,7 @@ describe('V2 results-first workspace', () => {
     expect(vi.mocked(session.flushConfigSave).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(session.persistWorkspacePatch).mock.invocationCallOrder[0])
     expect(workflow.commands.handleGenerate).not.toHaveBeenCalled()
     await dismissDrawer(user)
-    expect(screen.getByRole('status')).toHaveTextContent(copy.v2.configChanged)
+    expect(screen.getByText(copy.v2.configChanged).closest('[role="status"]')).toBeVisible()
   })
 
   it('keeps personal operator data and the result unchanged when import is rejected by risk control', async () => {
@@ -2026,7 +2022,7 @@ describe('V2 results-first workspace', () => {
     expect(cards.getByText(copy.v2.elite(2))).toBeInTheDocument()
     expect(workflow.commands.handleGenerate).not.toHaveBeenCalled()
     await dismissDrawer(user)
-    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    expect(screen.queryByText(copy.v2.configChanged)).not.toBeInTheDocument()
     expect(within(screen.getByRole('region', { name: copy.v2.lmd })).getByText('53,595')).toBeInTheDocument()
   })
 
@@ -2243,6 +2239,12 @@ describe('V2 feature continuity', () => {
     const search = await screen.findByRole('searchbox', { name: copy.tools.directory.search })
     await user.type(search, '找不到的用途')
     expect(screen.getByText(copy.tools.directory.noMatch)).toBeVisible()
+    await user.clear(search)
+    await user.type(search, '换布局')
+    expect(screen.getByRole('link', { name: /换布局/ })).toHaveAttribute('href', '/v2?section=lab&profile_id=profile-1')
+    await user.clear(search)
+    await user.type(search, '换人')
+    expect(screen.getByRole('link', { name: /换人/ })).toHaveAttribute('href', '/v2?section=manual-tool&profile_id=profile-1')
     await user.clear(search)
     await user.type(search, '两张')
     expect(screen.queryByRole('link', { name: new RegExp(copy.tools.manualSchedule.title) })).not.toBeInTheDocument()
@@ -2538,9 +2540,12 @@ describe('V2 feature continuity', () => {
     const upgrade = screen.getByRole('button', { name: copy.public.pricing_upgrade_purchase })
     expect(upgrade).toBeVisible()
     await user.click(upgrade)
-    expect(await screen.findByRole('dialog', { name: copy.public.purchase.title })).toBeVisible()
-    expect(await screen.findByRole('link', { name: copy.public.purchase.open })).toHaveAttribute('href', 'https://example.com/upgrade')
-    expect(screen.getByText(copy.public.purchase.upgrade_steps[0].description)).toBeVisible()
+    const upgradeDialog = within(await screen.findByRole('dialog', { name: copy.public.purchase.title }))
+    expect(upgradeDialog.getByRole('link', { name: copy.public.purchase.open })).toHaveAttribute('href', 'https://example.com/upgrade')
+    expect(upgradeDialog.getByText(copy.public.pricing_upgrade_process)).toBeVisible()
+    expect(upgradeDialog.getByRole('link', { name: copy.public.pricing_upgrade_contact })).toBeVisible()
+    await user.click(upgradeDialog.getByText(copy.public.purchase.flow_title))
+    expect(upgradeDialog.getByText(copy.public.purchase.upgrade_steps[0].description)).toBeVisible()
     expect(screen.getByRole('link', { name: copy.public.purchase.check_profiles })).toBeVisible()
     expect(screen.queryByRole('link', { name: copy.public.purchase.redeem_action })).not.toBeInTheDocument()
   })

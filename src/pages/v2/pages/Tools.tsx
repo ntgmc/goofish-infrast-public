@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { filterSearch } from '../../../lib/search'
 import { useInterfaceVersion } from '../../../lib/theme'
-import { SearchIcon, ScheduleComparisonIcon, NextIcon as ArrowRight, TrainingRatioIcon as Calculator, OperatorsIcon, ProjectsIcon, CultivationIcon, ThanksRecruitmentIcon, MaterialDemandIcon, ManualScheduleIcon as CalendarClock, DepotValueIcon as Gem } from '../../../components/icons'
+import { SearchIcon, ComparisonIcon, ScheduleComparisonIcon, NextIcon as ArrowRight, TrainingRatioIcon as Calculator, OperatorsIcon, ProjectsIcon, CultivationIcon, ThanksRecruitmentIcon, MaterialDemandIcon, ManualScheduleIcon as CalendarClock, DepotValueIcon as Gem } from '../../../components/icons'
 import { copy } from '../../../copy'
 import { useLocation, useNavigate } from 'react-router'
 import { authPath } from '../../../lib/auth-navigation'
@@ -31,6 +31,7 @@ export default function Tools({ profileId }: { profileId?: string }) {
   const modern = version !== '2.5'
   const available = [
     { id: 'base', title: text.groups.base, tools: [
+      ...(profileId ? [{ section: 'lab' as const, icon: ComparisonIcon, title: copy.v2.lab, description: text.descriptions.scenarioComparison }] : []),
       { section: 'manual-tool' as const, icon: CalendarClock, title: copy.tools.manualSchedule.title, description: text.descriptions.manualSchedule },
       { section: 'schedule-comparison' as const, icon: ScheduleComparisonIcon, title: copy.tools.scheduleComparison.title, description: text.descriptions.scheduleComparison },
       { section: 'building-ratings' as const, icon: OperatorsIcon, title: copy.buildingRatings.title, description: copy.buildingRatings.description },

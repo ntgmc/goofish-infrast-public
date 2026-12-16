@@ -23,12 +23,12 @@ import type { AdminOptimizationDeadLetter, AdminOptimizationQueueJob, AdminOptim
 import { getMeteredBillingPolicy, getMeteredScheduleQuote } from '../../src/lib/metered-billing'
 import { BalanceError, releaseScheduleBalanceInTransaction, reserveScheduleBalanceInTransaction, settleScheduleBalanceInTransaction } from './balance-store'
 import { emptyWorkspace, updateProfileWorkspaceInTransaction } from './user-store'
-import { hasTrainingDiagnosisEntitlement, limitPreviewOptimizeResult } from '../optimization/jobs/entitlements'
-import { normalizePersistedOptimizationJobPayload, type OptimizationJobPayload, type OptimizeJobPayload } from '../optimization/jobs/shared'
+import { hasTrainingDiagnosisEntitlement, limitPreviewOptimizeResult, sameConfig } from '../optimization/jobs/entitlements'
+import { normalizePersistedOptimizationJobPayload, UnsupportedOptimizationJobPayloadError, type OptimizationJobPayload, type OptimizeJobPayload } from '../optimization/jobs/shared'
 import { parseOptimizationJobResult } from '../optimization/jobs/runtime-contracts'
 import { confirmMeteredQuoteInTransaction, MeteredBillingQuoteError } from './metered-billing-store'
 import { insertProfileOptimizationResultInTransaction } from './optimization-result-store'
-import { scheduleOperatorDigest } from '../../src/lib/crypto'
+import { scheduleOperatorDigest } from '../../shared/crypto'
 import { CdkScenarioQuotaExceededError, releaseCdkScenarioQuotaInTransaction, releaseCdkScheduleQuotaInTransaction, reserveCdkScenarioQuotaInTransaction, settleCdkScenarioQuotaInTransaction } from './cdk-store'
 import { enqueueQqBotScheduleNotificationInTransaction } from './qqbot-store'
 import { productPolicies } from '../../src/lib/product-catalog'
@@ -283,6 +283,8 @@ export async function getOptimizeQueueLoad(): Promise<OptimizeQueueLoad> {
   }
 }
 
+const JOB_BY_ID = 'select job.*, optimization_job_result(job) as resolved_result from optimize_jobs job where job.id = $1'
+
 const JOB_SUMMARY_FIELDS = `job.id, job.status, job.priority, job.source, job.billing_json,
   job.error_message, job.failure_kind, job.public_error_code, job.attempt_count, job.failure_count,
   job.next_attempt_at, job.cancel_requested_at, job.execution_stage, job.stage_updated_at,
@@ -332,7 +334,7 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
           if (!existing.job_id || existing.status !== 'accepted') {
             throw new OptimizeJobAdmissionError('idempotency_in_progress', 409, '优化请求正在处理中。')
           }
-          const job = await client.query<OptimizeJobRow>('select * from optimize_jobs where id = $1', [existing.job_id])
+          const job = await client.query<OptimizeJobRow>(JOB_BY_ID, [existing.job_id])
           if (!job.rows[0]) throw new OptimizeJobAdmissionError('idempotency_in_progress', 409, '优化请求正在处理中。')
           return { job: fromRow(job.rows[0]), replayed: true }
         }
@@ -507,7 +509,7 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
     findIdempotentJob: async (ownerKey, idempotencyKey, requestHash, legacyRequestHash) => {
       await ensureSchema()
       const result = await query<{ request_hash: string; status: string; job_id: string | null; job: OptimizeJobRow | null }>(
-        `select idem.request_hash, idem.status, idem.job_id, to_jsonb(job) as job
+        `select idem.request_hash, idem.status, idem.job_id, to_jsonb(job) || jsonb_build_object('result_json', optimization_job_result(job)) as job
          from optimization_idempotency idem
          left join optimize_jobs job on job.id = idem.job_id
          where idem.owner_key = $1 and idem.idempotency_key = $2`,
@@ -525,14 +527,14 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
     },
     getJob: async (id) => {
       await ensureSchema()
-      const result = await query<OptimizeJobRow>('select * from optimize_jobs where id = $1', [id])
+      const result = await query<OptimizeJobRow>(JOB_BY_ID, [id])
       return result.rows[0] ? fromRow(result.rows[0]) : null
     },
     getJobForPoll: async (id) => {
       await ensureSchema()
       const result = await query<Pick<OptimizeJobRow, keyof OptimizeJobPollRecord>>(
         `select ${JOB_SUMMARY_FIELDS}, job.owner_key, job.profile_id, job.permission,
-           case when job.status = 'succeeded' then job.result_json end as result_json
+           case when job.status = 'succeeded' then optimization_job_result(job) end as result_json
          from optimize_jobs job where job.id = $1`, [id],
       )
       const row = result.rows[0]
@@ -542,7 +544,7 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
       await ensureSchema()
       const result = await query<OptimizeJobSummaryRow & { result_available: boolean; history_result_id: string | null }>(
         `select ${JOB_SUMMARY_FIELDS},
-           (job.result_json is not null and job.result_json <> 'null'::jsonb) as result_available,
+           (job.result_in_history or (job.result_json is not null and job.result_json <> 'null'::jsonb)) as result_available,
            history.id as history_result_id
          from optimize_jobs job
          left join optimization_result_history history on history.profile_id = job.profile_id and history.id = job.id
@@ -831,26 +833,30 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
           return false
         }
 
+        let resultInHistory = false
         if (formalPayload && !('kind' in formalPayload) && selectedJob.profile_id) {
-          resultJson = await persistScheduleCompletionInTransaction(
+          const stored = await persistScheduleCompletionInTransaction(
             client,
             selectedJob,
             formalPayload,
             resultJson as OptimizeResult,
             now,
           )
+          resultInHistory = stored.inHistory
+          resultJson = stored.inHistory ? null : stored.result
         }
 
         const completed = await client.query([
           'update optimize_jobs',
-          'set status = $7, result_json = $5, error_message = null, failure_kind = null, public_error_code = null, worker_id = null, heartbeat_at = null,',
+          'set status = $7, result_json = $5, result_in_history = $9, error_message = null, failure_kind = null, public_error_code = null, worker_id = null, heartbeat_at = null,',
           "    lock_token = null, lock_expires_at = null, execution_stage = 'completed', stage_updated_at = $6, finished_at = $6, updated_at = $6",
           'where id = $1 and attempt_count = $2 and worker_id = $3 and lock_token = $4 and status = $8 and cancel_requested_at is null',
-        ].join(' '), [id, attemptNo, workerId, lockToken, resultJson, now, 'succeeded', 'running'])
+        ].join(' '), [id, attemptNo, workerId, lockToken, resultJson, now, 'succeeded', 'running', resultInHistory])
         if (!completed.rowCount) return false
         await recordOptimizationToolRunInTransaction(client, id)
         if (selectedJob.source === 'scenario_comparison') {
           await settleCdkScenarioQuotaInTransaction(client, id, now)
+          if (formalPayload && 'kind' in formalPayload) await enqueueJobEffect(client, id, 'execution_usage', now)
         }
         await commitReservedItemsInTransaction(client, 'optimization_job', id, now)
         const billing = await settleScheduleBalanceInTransaction(client, id, now)
@@ -889,6 +895,7 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
           [id, attemptNo, workerId, lockToken, failure.internalMessage, now, failure.failureKind],
         )
         await releaseOptimizationJobReservationsInTransaction(client, id, failed.rows[0]?.payload_json, now)
+        await enqueueFailureUsage(client, id, failed.rows[0]?.payload_json, now)
         return true
       })
     },
@@ -968,7 +975,7 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
     requestCancel: async (id) => {
       await ensureSchema()
       return withTransaction(async (client) => {
-        const selected = await client.query<OptimizeJobRow>('select * from optimize_jobs where id = $1 for update', [id])
+        const selected = await client.query<OptimizeJobRow>(`${JOB_BY_ID} for update`, [id])
         const current = selected.rows[0] ? fromRow(selected.rows[0]) : null
         if (!current) return null
         if (current.status === 'queued') {
@@ -1946,10 +1953,11 @@ function toJobSummary(job: OptimizeJobRecord): OptimizeJobSummaryRecord {
   }
 }
 
-function fromRow(row: OptimizeJobRow): OptimizeJobRecord {
+function fromRow({ resolved_result, result_in_history, ...row }: OptimizeJobRow & { resolved_result?: unknown; result_in_history?: boolean }): OptimizeJobRecord {
   return {
     ...row,
     ...fromSummaryRow(row),
+    result_json: result_in_history ? resolved_result ?? row.result_json : row.result_json,
     heartbeat_at: normalizeTimestamp(row.heartbeat_at),
     lock_expires_at: normalizeTimestamp(row.lock_expires_at),
     expires_at: normalizeTimestamp(row.expires_at),
@@ -2050,6 +2058,7 @@ async function createDeadLetterInTransaction(
     ],
   )
   await recordOptimizationToolRunInTransaction(client, job.id)
+  await enqueueFailureUsage(client, job.id, job.payload_json, nowIso)
 }
 
 function buildDeadLetterDiagnostic(job: OptimizeJobRecord): Record<string, unknown> {
@@ -2532,14 +2541,38 @@ function normalizeFormalOptimizationJobPayload(value: unknown): OptimizationJobP
   return normalizePersistedOptimizationJobPayload(value)
 }
 
+async function enqueueJobEffect(client: QueryClient, id: string, type: 'schedule_completion' | 'execution_usage', now: string) {
+  await client.query(
+    `insert into optimization_job_effects (job_id, effect_type, metadata_json, applied_at)
+     values ($1, $2, '{"status":"pending","attempts":0}'::jsonb, $3)
+     on conflict (job_id, effect_type) do nothing`,
+    [id, type, now],
+  )
+}
+
+async function enqueueFailureUsage(client: QueryClient, id: string, value: unknown, now: string) {
+  let payload: OptimizationJobPayload | null
+  try {
+    payload = normalizeFormalOptimizationJobPayload(value)
+  } catch (error) {
+    // An unreadable payload must still be eligible for terminal failure and refunds.
+    if (error instanceof UnsupportedOptimizationJobPayloadError) return
+    throw error
+  }
+  if (payload && ('kind' in payload || !payload.request.manual_schedule)) {
+    await enqueueJobEffect(client, id, 'execution_usage', now)
+  }
+}
+
 async function persistScheduleCompletionInTransaction(
   client: QueryClient,
   job: OptimizeJobRecord,
   payload: OptimizeJobPayload,
   result: OptimizeResult,
   nowIso: string,
-): Promise<OptimizeResult> {
-  if (payload.request.manual_schedule && payload.request.manual_schedule_purpose === 'comparison') return result
+): Promise<{ result: OptimizeResult; inHistory: boolean }> {
+  if (payload.request.manual_schedule && payload.request.manual_schedule_purpose === 'comparison') return { result, inHistory: false }
+  let inHistory = false
   const profileId = job.profile_id!
   const persistedResult = payload.isPreviewProfile && !payload.isPreviewTrial
     ? limitPreviewOptimizeResult(result, await hasTrainingDiagnosisEntitlement(job.id, client))
@@ -2564,34 +2597,27 @@ async function persistScheduleCompletionInTransaction(
       ...(!payload.request.manual_schedule && { operator_digest: await scheduleOperatorDigest(payload.operators) }),
       source: payload.request.manual_schedule ? 'manual' : payload.request.history_source ?? 'generated',
     }
-    await insertProfileOptimizationResultInTransaction(
-      client,
-      profileId,
-      historyItem,
-      limits.history,
-    )
+    const inserted = await insertProfileOptimizationResultInTransaction(client, profileId, historyItem, limits.history)
+    inHistory = inserted && limits.history > 0
     await updateProfileWorkspaceInTransaction(client, profileId, (current) => {
       const workspace = current ?? emptyWorkspace(profileId)
+      const used = !payload.request.manual_schedule && workspace.saved_configs.find(item => sameConfig(item.config, payload.effectiveConfig))
       return {
         ...workspace,
-        operators: workspace.operators ?? payload.operators,
-        config: workspace.config ?? payload.effectiveConfig,
+        // A later edit (including an explicit clear) belongs to the next schedule.
+        ...(!current && { operators: payload.operators, config: payload.effectiveConfig }),
+        ...(used && { saved_configs: workspace.saved_configs.map(item => item.id === used.id ? { ...item, last_used_at: nowIso } : item) }),
         updated_at: nowIso,
       }
     })
   }
-  await client.query(
-    `insert into optimization_job_effects (job_id, effect_type, metadata_json, applied_at)
-     values ($1, 'schedule_completion', $2::jsonb, $3)
-     on conflict (job_id, effect_type) do nothing`,
-    [job.id, JSON.stringify({ status: 'pending', attempts: 0 }), nowIso],
-  )
+  await enqueueJobEffect(client, job.id, 'schedule_completion', nowIso)
   if (!payload.request.manual_schedule) {
     await enqueueQqBotScheduleNotificationInTransaction(client, {
       profileId, resultId: job.id, title: persistedResult.title, now: nowIso,
     })
   }
-  return persistedResult
+  return { result: persistedResult, inHistory }
 }
 
 async function failInvalidCompletionInTransaction(

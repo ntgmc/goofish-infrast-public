@@ -1,16 +1,25 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
 
+import { DEFAULT_SITE_FEATURES, type SiteFeatures } from './site-features'
+
 export type ThemePreference = 'system' | 'light' | 'dark'
 export type ResolvedTheme = Exclude<ThemePreference, 'system'>
 
 // Keep the stored '3' value for users who opted into the current (Beta) workspace.
-type InterfaceVersion = '2.5' | '3-alpha' | '3'
+const INTERFACE_VERSIONS = [
+  { value: '2.5', feature: null },
+  { value: '3-alpha', feature: 'v3_alpha' },
+  { value: '3', feature: 'v3_beta' },
+] as const
+type VersionOption = typeof INTERFACE_VERSIONS[number]
+type InterfaceVersion = VersionOption['value']
 const VERSION_STORAGE_KEY = 'maatool-ui-version'
 const THEME_STORAGE_KEY = 'maatool-theme'
 const DARK_MODE_QUERY = '(prefers-color-scheme: dark)'
 
 interface ThemeContextValue {
   version: InterfaceVersion
+  versions: VersionOption[]
   setVersion: (version: InterfaceVersion) => void
   preference: ThemePreference
   resolvedTheme: ResolvedTheme
@@ -49,11 +58,10 @@ function applyTheme(theme: ResolvedTheme, root: HTMLElement = document.documentE
   root.style.colorScheme = theme
 }
 
-export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [version, setVersionState] = useState<InterfaceVersion>(() => {
-    const stored = readPreference(VERSION_STORAGE_KEY)
-    return stored === '3' || stored === '3-alpha' ? stored : '2.5'
-  })
+export function ThemeProvider({ children, features = DEFAULT_SITE_FEATURES }: { children: ReactNode; features?: SiteFeatures }) {
+  const [preferredVersion, setVersionState] = useState(() => readPreference(VERSION_STORAGE_KEY))
+  const versions = useMemo(() => INTERFACE_VERSIONS.filter(({ feature }) => !feature || features[feature]), [features])
+  const version = versions.find(option => option.value === preferredVersion)?.value ?? '2.5'
   const [preference, setPreferenceState] = useState<ThemePreference>(() => {
     const value = readPreference(THEME_STORAGE_KEY)
     return isThemePreference(value) ? value : 'system'
@@ -76,16 +84,17 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, [preference])
 
   const value = useMemo<ThemeContextValue>(() => ({
-    preference, resolvedTheme, version,
+    preference, resolvedTheme, version, versions,
     setPreference(next) {
       setPreferenceState(next)
       savePreference(THEME_STORAGE_KEY, next)
     },
     setVersion(next) {
+      if (!versions.some(option => option.value === next)) return
       setVersionState(next)
       savePreference(VERSION_STORAGE_KEY, next)
     },
-  }), [preference, resolvedTheme, version])
+  }), [preference, resolvedTheme, version, versions])
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
 }
 

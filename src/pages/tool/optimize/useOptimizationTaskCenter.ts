@@ -16,6 +16,7 @@ export interface OptimizationTaskCenterController {
   activeCount: number;
   attentionCount: number;
   loading: boolean;
+  readFailed: boolean;
   refreshing: boolean;
   loadingMore: boolean;
   error: string | null;
@@ -44,7 +45,18 @@ export function useOptimizationTaskCenter(
   const queryKey = useMemo(() => ['user', userId, profileId, 'optimization-jobs'], [userId, profileId])
   const query = useInfiniteQuery({
     queryKey,
-    queryFn: ({ pageParam, signal }) => listOptimizationJobs(profileId, pageParam, signal),
+    queryFn: async ({ pageParam, signal }) => {
+      const page = await listOptimizationJobs(profileId, pageParam, signal)
+      const cached = queryClient.getQueryData<InfiniteData<OptimizationJobListResponse>>(queryKey)
+      const known = new Map(cached?.pages.flatMap(item => item.jobs.map(job => [job.id, job] as const)))
+      return { ...page, fetchedAt: Date.now(), jobs: page.jobs.map(job => {
+        const tracked = known.get(job.id)
+        if (!tracked || (job.status !== 'queued' && job.status !== 'running')) return job
+        if (tracked.status !== 'queued' && tracked.status !== 'running') return tracked
+        if (tracked.cancellationRequested && !job.cancellationRequested) return tracked
+        return olderProgress(tracked, job.attemptCount, job.timestamps?.stageUpdatedAt) ? tracked : job
+      }) }
+    },
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page) => page.nextCursor ?? undefined,
     enabled: Boolean(userId && profileId),
@@ -53,7 +65,12 @@ export function useOptimizationTaskCenter(
       const active = current.state.data?.pages.flatMap((page) => page.jobs)
         .filter((job) => job.status === 'queued' || job.status === 'running') ?? []
       const untracked = active.filter((job) => job.id !== polledJobId)
-      if (active.length && !untracked.length) return false
+      if (active.length && !untracked.length) {
+        // Progress broadcasts update the cache and restart the timer, but do not discover other jobs.
+        const lastRead = current.state.data?.pages[0]?.fetchedAt ?? Date.now()
+        // Leave room for network and rendering within the 30-second discovery target.
+        return Math.max(1000, 25_000 - (Date.now() - lastRead))
+      }
       if (untracked.length && untracked.every((job) => job.status === 'queued' && job.estimate?.serviceUnavailable)) return 30_000
       return dialogOpen || active.length ? 10_000 : 30_000
     },
@@ -90,8 +107,7 @@ export function useOptimizationTaskCenter(
         if (progress) {
           const attemptCount = progress.attemptCount ?? job.attemptCount
           const stageUpdatedAt = progress.stageUpdatedAt ?? job.timestamps?.stageUpdatedAt
-          if (attemptCount < job.attemptCount || (attemptCount === job.attemptCount && stageUpdatedAt
-            && job.timestamps?.stageUpdatedAt && stageUpdatedAt < job.timestamps.stageUpdatedAt)) return
+          if (olderProgress(job, attemptCount, stageUpdatedAt)) return
           const next: OptimizationJobListItem = {
             ...job, status, attemptCount, queuePosition: progress.queuePosition, calculationStage: progress.calculationStage,
             timestamps: { ...job.timestamps, stageUpdatedAt },
@@ -135,7 +151,13 @@ export function useOptimizationTaskCenter(
     setNotice(null)
     try {
       const snapshot = await cancelOptimizationJob(job.id)
-      setNotice(copy.optimize.pages_tool_optimize_OptimizationTaskCenter_021)
+      if (snapshot.status !== 'succeeded') {
+        const updated: OptimizationJobListItem = { ...snapshot, resultAvailable: false }
+        queryClient.setQueryData<InfiniteData<OptimizationJobListResponse>>(queryKey, (data) => data && ({
+          ...data, pages: data.pages.map(page => ({ ...page, jobs: page.jobs.map(item =>
+            item.id === updated.id && (item.status === 'queued' || item.status === 'running') ? updated : item) })),
+        }))
+      }
       await queryClient.invalidateQueries({ queryKey })
       publishOptimizationJobUpdate(profileId, snapshot)
     } catch (caught) {
@@ -156,6 +178,7 @@ export function useOptimizationTaskCenter(
     activeCount,
     attentionCount,
     loading: query.isLoading,
+    readFailed: query.isError,
     refreshing: query.isRefetching && !query.isFetchingNextPage,
     loadingMore: query.isFetchingNextPage,
     error: error ?? (query.error ? query.error instanceof Error ? query.error.message : copy.optimize.pages_tool_optimize_OptimizationTaskCenter_028 : null),
@@ -168,6 +191,11 @@ export function useOptimizationTaskCenter(
     cancel,
     toggleNotifications,
   }
+}
+
+function olderProgress(job: OptimizationJobListItem, attempt: number, stage?: string | null) {
+  return attempt < job.attemptCount || (attempt === job.attemptCount && job.timestamps?.stageUpdatedAt
+    && (!stage || stage < job.timestamps.stageUpdatedAt))
 }
 
 function dedupeJobs(jobs: OptimizationJobListItem[]): OptimizationJobListItem[] {

@@ -67,6 +67,17 @@ describe('optimization job result projection', () => {
     expect(jobs[0]).not.toHaveProperty('result')
   })
 
+  it('distinguishes schedule generation from manual simulations in the task list', async () => {
+    mocks.listJobsByProfile.mockResolvedValue([{}, { manual_schedule: true }, { manual_schedule: true, manual_schedule_purpose: 'comparison' }]
+      .map((request, index) => ({ job: { ...jobSummary(), id: `job-${index}`, status: 'queued', payload_json: { request } } })))
+    const response = await listOptimizationJobs(new Request('http://localhost/api/optimization/jobs?profile_id=profile-1'))
+    expect((await response.json()).jobs).toMatchObject([
+      { kind: 'schedule', feature: 'schedule_generation' },
+      { kind: 'schedule', feature: 'manual_schedule' },
+      { kind: 'schedule', feature: 'schedule_comparison' },
+    ])
+  })
+
   it.each([false, true])('reports scenario result availability without loading its result (%s)', async (resultAvailable) => {
     const job = { ...jobSummary(), source: 'scenario_comparison', payload_json: { kind: 'scenario_comparison' } }
     mocks.listJobsByProfile.mockResolvedValue([{ job, resultAvailable, queuePosition: null }])

@@ -18,6 +18,7 @@ const wait = (value: number | null) => value === null ? '—' : value < 60_000 ?
 
 export default function OverviewSection({ model: c, active = true }: Props) {
   const data = c.businessOverview
+  const batch = data?.submissions
   const current = data?.current
   const previous = data?.previous
   const canViewUsers = c.adminCapabilities.includes('user_view')
@@ -103,6 +104,23 @@ export default function OverviewSection({ model: c, active = true }: Props) {
           <p className="ops-observation-note">计算资源费用包含常驻和弹性实例；数据库、存储和邮件费用需另行核算。</p>
         </section>
       </div>
+      <section className="tool-panel ops-question" aria-labelledby="ops-submissions-title">
+        <h2 id="ops-submissions-title">提交的排班现在进展如何？</h2>
+        {batch ? <>
+          <p>{timestamp(batch.since)} 至 {timestamp(batch.until)} 提交的排班，按受理时间统计。{batch.partial && '所选时段仅覆盖最近 7 天内的记录。'}</p>
+          <dl className="ops-facts">
+            <div><dt>已受理</dt><dd>{batch.accepted} 次</dd></div>
+            <div><dt>已生成</dt><dd>{batch.succeeded} 次，其中重试后成功 {batch.recovered} 次</dd></div>
+            <div><dt>仍在等待或生成</dt><dd>{batch.pending} 次</dd></div>
+            <div><dt>已取消</dt><dd>{batch.cancelled} 次</dd></div>
+            <div><dt>排队过期 / 计算超时</dt><dd>{batch.expired} / {batch.timed_out} 次</dd></div>
+            <div><dt>其他失败</dt><dd>{batch.failed} 次</dd></div>
+            <div><dt>累计等待（含未完成）</dt><dd>{wait(batch.elapsed_ms)}</dd></div>
+            <div><dt>累计计算（含重试）</dt><dd>{wait(batch.execution_ms)}</dd></div>
+          </dl>
+          <p className="ops-observation-note">另记录 {batch.rejected} 次未受理，未计入已受理总数。重试成功计入已生成。</p>
+        </> : <p>任务明细保留 7 天，所选时段暂无可用记录。</p>}
+      </section>
       <DeletionStatistics data={data} />
       <footer className="ops-data-note"><p>上期：{previous.from} 至 {previous.to}，按相同已过时长比较。观察期尚未完成和暂无样本的指标显示为“—”。</p>
         <p>MAA 文件获取统计服务器已提供文件的方案；实际导入和执行情况由用户在 MAA 中确认。</p>

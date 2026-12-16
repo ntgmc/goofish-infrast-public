@@ -49,7 +49,7 @@ export default function PageHelp(props: Props) {
   const answer = submitted ? matchQuestion(submitted, props, purchaseAvailable) : null
   const source = answer?.faq && features.faq && (!isFallback || !officialPolicy.test(submitted)) ? content.faq.items.find((item) => item.id === answer.faq) : null
   const delivery = purchaseAvailable && /发货|多久.*收到|兑换码.*没收到/.test(submitted) && !/退款|补偿/.test(submitted)
-    ? content.cdk_purchase.instructions || copy.public.purchase.delivery_help : null
+    ? [content.pricing.presentation.purchase.delivery_help, content.cdk_purchase.instructions].filter(Boolean).join(' ') : null
   const action = answer && 'action' in answer ? answer.action : undefined
   const label = answer && 'label' in answer ? answer.label : undefined
   const section = answer?.section

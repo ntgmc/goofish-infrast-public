@@ -21,6 +21,7 @@ import { pricingEditorCopy } from '../../../copy/zh-CN/pricing-content'
 import { contentChanges, contentField, contentFieldHelp, masterSelectionIds, selectionAfterDelete, publishedContentUrl, taskForPath, type ContentTask } from './public-content-editor'
 import PublicContentWorkspace from './PublicContentWorkspace'
 import PurchaseImageField from './PurchaseImageField'
+import DeliveryPresets from './DeliveryPresets'
 import PricingPresentationEditor from './PricingPresentationEditor'
 
 type EditSettings = (updater: (draft: AdminPublicContentSettingsV1) => void) => void
@@ -215,7 +216,15 @@ function QqEditor({ settings, edit }: { settings: PublicContentSettingsV1; edit:
 }
 
 function PurchaseEditor({ settings, edit }: { settings: PublicContentSettingsV1; edit: EditSettings }) {
-  return (
+  const { clearFieldError } = useContext(ValidationContext)
+  return <>
+    <EditorPanel title={editorText.delivery_presets} description={editorText.delivery_scope}>
+      <DeliveryPresets value={settings.pricing.presentation.purchase} onChange={(update) => {
+        clearFieldError('pricing.presentation.purchase.delivery_title')
+        clearFieldError('pricing.presentation.purchase.delivery_help')
+        edit((next) => update(next.pricing.presentation.purchase))
+      }} />
+    </EditorPanel>
     <EditorPanel title={editorText.purchase_primary} description={copy.publicContent.admin_purchase_instructions_help}>
       <div className="space-y-5">
         <TextareaField path="cdk_purchase.instructions" id="purchase-instructions" label={copy.publicContent.admin_purchase_instructions} value={settings.cdk_purchase.instructions} maxLength={2000} required={false} onChange={(value) => edit((next) => { next.cdk_purchase.instructions = value })} />
@@ -235,7 +244,7 @@ function PurchaseEditor({ settings, edit }: { settings: PublicContentSettingsV1;
         </div></details>
       </div>
     </EditorPanel>
-  )
+  </>
 }
 
 function PurchaseMediaFields({ prefix, media, onChange }: {

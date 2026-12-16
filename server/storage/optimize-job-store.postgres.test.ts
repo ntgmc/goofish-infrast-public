@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { PostgreSqlContainer } from '@testcontainers/postgresql'
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { closePool, getPool, query, withTransaction } from './postgres'
 import { ensureDatabaseSchema } from './schema'
 import {
@@ -31,6 +31,7 @@ import { grantItem } from './inventory-store'
 import { saveUserSession } from './user-store'
 import { buildOptimizeJobAccepted, getOptimizationJob, submitOptimizationJob } from '../optimization/jobs/job-status'
 import userResultsHandler from '../handlers/user-results'
+import { processPendingOptimizationJobEffects } from '../optimization/jobs/job-effects'
 import {
   getLatestProfileOptimizationResult,
   getProfileOptimizationResult,
@@ -1551,6 +1552,36 @@ describe('PostgreSQL optimization job admission', () => {
     await expect(getWorkspace(profileId)).resolves.toMatchObject({ elite_overrides: { alpha: 1, beta: 2 } })
   })
 
+  it.each(['succeeded', 'dead_lettered', 'failed'])('only reports schedule usage after retry ends in %s', async outcome => {
+    const profileId = await seedProfile()
+    const store = createPostgresOptimizeJobStore()
+    const { job } = await store.admitJob(input({
+      priority: 2_100_000_000, owner_key: `profile:${profileId}`, profile_id: profileId,
+      source: 'account_profile', payload_json: formalSchedulePayload(profileId),
+    }))
+    const claim = (lock: string) => store.claimNextJob('usage-worker', lock, new Date(Date.now() + 60_000).toISOString(), 2, 100)
+    const firstLock = randomUUID()
+    const secondLock = randomUUID()
+    const first = (await claim(firstLock))!
+    expect(first.id).toBe(job.id)
+    await expect(store.retryFailedAttempt(job.id, first.attempt_count, 'usage-worker', firstLock, 'transient_error', 'retry', 2)).resolves.toBe('queued')
+    await expect(processPendingOptimizationJobEffects(job.id)).resolves.toBe(0)
+    await query("update optimize_jobs set next_attempt_at = now() - interval '1 second' where id = $1", [job.id])
+    const second = (await claim(secondLock))!
+    expect(second.id).toBe(job.id)
+    const attempt = [job.id, second.attempt_count, 'usage-worker', secondLock] as const
+    if (outcome === 'succeeded') await store.completeAttempt(...attempt, formalScheduleResult('retry'))
+    else if (outcome === 'failed') await store.failAttempt(...attempt, 'failed')
+    else await store.retryFailedAttempt(...attempt, 'transient_error', 'exhausted', 2)
+    vi.stubEnv('BEHAVIOR_RISK_HMAC_SECRET', 'a'.repeat(64))
+    onTestFinished(() => { vi.unstubAllEnvs() })
+    await expect(processPendingOptimizationJobEffects(job.id)).resolves.toBe(1)
+    await expect(processPendingOptimizationJobEffects(job.id)).resolves.toBe(0)
+    const events = await query(`select record_json->>'status' as status from usage_events
+      where event = 'schedule_generate' and profile_id = $1`, [profileId])
+    expect(events.rows).toEqual([{ status: outcome === 'succeeded' ? 'success' : 'failure' }])
+  })
+
   it('records one final tool outcome after retries and records queued cancellation separately', async () => {
     const profileId = await seedProfile()
     const store = createPostgresOptimizeJobStore()
@@ -1608,6 +1639,8 @@ describe('PostgreSQL optimization job admission', () => {
       result_json: { schedule_source: 'manual' },
     })
     expect((await query('select result_id from qqbot_schedule_notifications where result_id = $1', [admitted.job.id])).rows).toEqual([])
+    await query('delete from optimize_jobs where id = $1', [admitted.job.id])
+    expect((await getProfileOptimizationResult(profileId, admitted.job.id))?.result).toMatchObject({ schedule_source: 'manual' })
   })
 
   it('keeps comparison results in the job without modifying history, workspace or completion notifications', async () => {
@@ -1688,6 +1721,14 @@ describe('PostgreSQL optimization job admission', () => {
     }))
     const claimed = await store.claimNextJob('schedule-success-worker', 'schedule-success-lock', new Date(Date.now() + 60_000).toISOString(), 2, 100)
     expect(claimed?.id).toBe(admitted.job.id)
+    const edited = { ...formalConfig(), desc: 'edited while running' }
+    await updateProfileWorkspaceAtomically(profileId, current => ({
+      ...current!, config: edited, operators: null,
+      saved_configs: [{ id: 'used', name: 'before', config: formalConfig(), created_at: existingHistory[0].created_at,
+        updated_at: existingHistory[0].created_at, last_used_at: null }],
+    }))
+    await expect(store.completeAttempt(claimed!.id, claimed!.attempt_count, 'schedule-success-worker', 'stale', formalScheduleResult('stale'))).resolves.toBe(false)
+    await expect(getWorkspace(profileId)).resolves.toMatchObject({ saved_configs: [{ last_used_at: null }] })
 
     await expect(store.completeAttempt(
       claimed!.id,
@@ -1714,9 +1755,30 @@ describe('PostgreSQL optimization job admission', () => {
     const saved = await getLatestProfileOptimizationResult(profileId)
     expect(saved).toMatchObject({ id: admitted.job.id, operator_digest: expect.stringMatching(/^[a-f0-9]{64}$/), result: { title: 'new-result' } })
     expect(saved?.result).not.toHaveProperty('operator_digest')
+    expect(saved?.config).toEqual(formalConfig())
+    await expect(getWorkspace(profileId)).resolves.toMatchObject({
+      operators: null, config: edited, saved_configs: [{ id: 'used', last_used_at: expect.any(String) }],
+    })
+    const storage = () => query('select result_in_history, result_json from optimize_jobs where id = $1', [admitted.job.id])
+    expect((await storage()).rows[0]).toEqual({ result_in_history: true, result_json: null })
+    expect((await store.getJobForPoll!(admitted.job.id))?.result_json).toEqual(saved?.result)
+    expect((await store.getJob(admitted.job.id))?.result_json).toEqual(saved?.result)
+    await withTransaction(async client => {
+      await client.query('savepoint eviction')
+      await client.query('delete from optimization_result_history where profile_id = $1 and id = $2', [profileId, admitted.job.id])
+      const restored = await client.query('select result_in_history, result_json from optimize_jobs where id = $1', [admitted.job.id])
+      expect(restored.rows[0]).toEqual({ result_in_history: false, result_json: saved?.result })
+      await client.query('rollback to eviction')
+    })
     await query("update optimization_result_history set result_json = result_json - 'operator_digest' where id = $1", [admitted.job.id])
     const legacy = await getProfileOptimizationResult(profileId, admitted.job.id)
     expect(legacy?.operator_digest).toBe(saved?.operator_digest)
+    const matching = (permission: string, includeSuggestions: boolean) => getProfileOptimizationResult(
+      profileId, admitted.job.id, { permission, includeSuggestions },
+    )
+    expect((await matching('growth', false))?.operator_digest).toBe(saved?.operator_digest)
+    expect((await matching('advanced', false))?.operator_digest).toBeUndefined()
+    expect((await matching('growth', true))?.operator_digest).toBeUndefined()
     expect(legacy).not.toHaveProperty('original_operators')
     expect((await query<{ effect_type: string; status: string | null }>(
       `select effect_type, metadata_json->>'status' as status

@@ -11,8 +11,9 @@ import TradingIcon from './TradingIcon'
 
 const text = copy.v2
 
-export default function ScheduleContext({ result, prepared, config, operators, sampleOperators, onConfigure, onOperators }: {
+export default function ScheduleContext({ result, prepared, outputSource, config, operators, sampleOperators, onConfigure, onOperators }: {
   result: OptimizeResult
+  outputSource: string
   prepared: PreparedResult
   config: LicenseConfig
   operators: LicenseOperator[]
@@ -23,10 +24,11 @@ export default function ScheduleContext({ result, prepared, config, operators, s
   const shortTermOrundum = prepared.orundumEconomy?.short_term_orundum ?? prepared.productionStats.orundum
   const hours = parseShiftHours(config.shift_hours) ?? [8, 8, 8]
   return <aside className="v2-result-aside"><details className="v2-context-disclosure">
-    <summary><span>{text.contextDetails}</span><span className="v2-context-overview">{config.layout} · {hours.join(' / ')}h</span><ChevronDown size={16} aria-hidden="true" /></summary>
+    <summary><span>{text.contextDetails}</span><span className="v2-context-overview">{text.currentConfig} · {config.layout}</span><ChevronDown size={16} aria-hidden="true" /></summary>
     <div className="v2-context-body">
     <section className="v2-panel v2-production-panel">
       <div className="v2-panel-heading"><h2>{text.dailyOutput}</h2><span className="v2-output-clock"><CalendarClock size={16} aria-hidden="true" /></span></div>
+      <p className="v2-output-source">{outputSource}</p>
       <div className="v2-output-grid">
         <OutputRow product="LMD" value={prepared.productionStats.lmd} available={prepared.hasDailyProduction} />
         <OutputRow product="Battle Record" value={prepared.productionStats.manufacturing['Battle Record'] ?? 0} available={prepared.hasDailyProduction} />

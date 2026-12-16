@@ -6,7 +6,7 @@ import { canonicalJson } from '../../../lib/crypto'
 import { apiJson } from '../../../lib/api-client'
 import { normalizeConfig, validateConfig, validateScheduleConfig, normalizeScheduleMode, normalizeDormitoryRule, resolveConfigLayout } from '../../../lib/config'
 import type { ScheduleProgressState } from '../../../components/ScheduleProgress'
-import { mergeOptimizeJobProgress, buildOptimizeJobStorageKey, writeActiveOptimizeJob, readActiveOptimizeJob, isActiveOptimizeJob, clearActiveOptimizeJob, clearLegacyOptimizeJobStorage, isOptimizeJobPollCancelled } from './job-progress'
+import { buildOptimizeJobStorageKey, readActiveOptimizeJob, isActiveOptimizeJob, clearActiveOptimizeJob, clearLegacyOptimizeJobStorage, isOptimizeJobPollCancelled } from './job-progress'
 import { getOptimizationFailureJobId, getOptimizationFailureRecovery, isOptimizationJobCancelledError, useOptimizationJob } from './useOptimizationJob'
 import type { OptimizeSection } from './types'
 import type { ConfigSyncStatus, WorkspacePatch } from '../useToolSession'
@@ -31,6 +31,7 @@ export interface Props {
   setConfigOverride: (v: LicenseConfig | null) => void;
   configSyncStatus: ConfigSyncStatus;
   flushConfigSave: () => Promise<boolean>;
+  getSavedWorkspace: () => UserWorkspace | null;
   retryConfigSave: () => void;
   onWorkspacePatch: (patch: WorkspacePatch) => Promise<AuthSuccessResponse | void>;
   onWorkspaceUpdated: (profileId: string, workspace: UserWorkspace) => void;
@@ -40,7 +41,7 @@ export interface Props {
 export function useOptimizeWorkflow(props: Props) {
   const {
     profileId, profile, license, workspace, eliteOverrides, configOverride, setConfigOverride, configSyncStatus,
-    flushConfigSave, retryConfigSave, onWorkspacePatch, onWorkspaceUpdated, onSectionChange: setSection,
+    flushConfigSave, getSavedWorkspace, retryConfigSave, onWorkspacePatch, onWorkspaceUpdated, onSectionChange: setSection,
   } = props
   const { queries, commands: queryCommands, incremental } = useOptimizeQueries(profile, profileId, license, workspace)
   const {
@@ -74,7 +75,7 @@ export function useOptimizeWorkflow(props: Props) {
   const [useTrainingDiagnosisCoupon, setUseTrainingDiagnosisCoupon] = useState(false)
 
   const [lastGeneratedSignature, setLastGeneratedSignature] = useState<string | null>(null)
-  const [generatedConfig, setGeneratedConfig] = useState<LicenseConfig | null>(null)
+  const [generatedSource, setGeneratedSource] = useState<{ id?: string; config: LicenseConfig; created_at: string } | null>(null)
   const progressRef = useRef<ScheduleProgressState | null>(null)
   const optimizeInFlightRef = useRef(false)
   const workflowGeneration = useRef(0)
@@ -179,7 +180,7 @@ export function useOptimizeWorkflow(props: Props) {
       setProgress(null)
       setInlineError(null)
       setLastGeneratedSignature(null)
-      setGeneratedConfig(null)
+      setGeneratedSource(null)
       setUsePriorityCoupon(false)
       setUseTrainingDiagnosisCoupon(false)
   }, [profileId, workspace?.profile_id])
@@ -202,8 +203,9 @@ export function useOptimizeWorkflow(props: Props) {
       [activeConfig, mergedOperators]
     )
 
+  const resultSource = currentResult || finalResult ? generatedSource : historyItem
   const resultView = useScheduleResultView({
-    currentResult, finalResult, historyItem, activeConfig, generatedConfig, userCanEditConfig,
+    currentResult, finalResult, historyItem, activeConfig, generatedConfig: generatedSource?.config ?? null, userCanEditConfig,
     mergedOperators, optimizeSignature, lastGeneratedSignature,
   })
   const { hasResult } = resultView
@@ -291,10 +293,31 @@ export function useOptimizeWorkflow(props: Props) {
     } = useOptimizationJob({
       profileId,
       orderHash: license.order_hash,
-      signature: optimizeSignature,
       progressRef,
       setProgress,
     })
+
+  const publishResult = useCallback((result: OptimizeResult, mode: ScheduleProgressState['mode'], config: LicenseConfig, startedAt: number, signature: string) => {
+    const completedAt = Date.now()
+    setProgress(previous => ({
+      ...previous, mode, startedAt: previous?.startedAt ?? startedAt, completedAt, lastUpdatedAt: completedAt,
+      estimatedRemainingMs: 0, estimatePhase: 'completed', calculationStage: 'completed', estimateAdjustment: undefined,
+      upgradeSuggestionsStatus: result.upgrade_suggestions_status,
+    }))
+    // The next job replaces progress before it produces a result. Keep the receipt with its output.
+    setGeneratedSource({ id: progressRef.current?.historyResultId ?? progressRef.current?.jobId, config, created_at: new Date(completedAt).toISOString() })
+    if (mode === 'apply') {
+      setFinalResult(result)
+    } else {
+      setCurrentResult(result)
+      setFinalResult(null)
+      setHistoryItem(null)
+      setSuggestions(normalizeUpgradeSuggestions(result.upgrade_suggestions))
+    }
+    setSection('result')
+    setLastGeneratedSignature(signature)
+    refreshWorkspaceResults()
+  }, [refreshWorkspaceResults])
 
   useEffect(() => {
       if (optimizeInFlightRef.current) return
@@ -310,15 +333,13 @@ export function useOptimizeWorkflow(props: Props) {
       if (optimizeRestoreKeyRef.current === active.storageKey) return
       const activeJob = active.entry.job
       const restoredConfig = activeConfigRef.current
-      const restoredProgress = mergeOptimizeJobProgress(active.entry.progress ?? null, activeJob, active.mode, Date.now())
+      const startedAt = active.entry.progress?.startedAt ?? (Date.parse(activeJob.submitted_at) || Date.now())
   
       optimizeRestoreKeyRef.current = active.storageKey
       optimizeInFlightRef.current = true
       setLoading(true)
       setInlineError(null)
-      progressRef.current = restoredProgress
-      setProgress(restoredProgress)
-      writeActiveOptimizeJob(active.storageKey, activeJob, restoredProgress)
+      progressRef.current = active.entry.progress ?? null
   
       let cancelled = false
       void (async () => {
@@ -333,31 +354,7 @@ export function useOptimizeWorkflow(props: Props) {
           )
           if (cancelled) return
           completed = true
-          setProgress((current) => ({
-            ...current,
-            mode: active.mode,
-            startedAt: current?.startedAt ?? (Date.parse(activeJob.submitted_at) || Date.now()),
-            completedAt: Date.now(),
-            estimatedRemainingMs: 0,
-            estimatePhase: 'completed',
-            calculationStage: 'completed',
-            upgradeSuggestionsStatus: result.upgrade_suggestions_status,
-            estimateAdjustment: undefined,
-            lastUpdatedAt: Date.now(),
-          }))
-          setGeneratedConfig(restoredConfig)
-          if (active.mode === 'apply') {
-            setFinalResult(result)
-          } else {
-            const current = result
-            setCurrentResult(current)
-            setFinalResult(null)
-            setHistoryItem(null)
-            setSuggestions(normalizeUpgradeSuggestions(result.upgrade_suggestions))
-          }
-          setSection('result')
-          setLastGeneratedSignature(optimizeSignature)
-          refreshWorkspaceResults()
+          publishResult(result, active.mode, restoredConfig, startedAt, optimizeSignature)
         } catch (error) {
           if (!cancelled && !isOptimizeJobPollCancelled(error)) {
             clearActiveOptimizeJob(active.storageKey)
@@ -390,9 +387,9 @@ export function useOptimizeWorkflow(props: Props) {
         optimizeInFlightRef.current = false
         if (optimizeRestoreKeyRef.current === active.storageKey) optimizeRestoreKeyRef.current = null
       }
-    }, [flushPendingLicenseSync, license.order_hash, optimizeSignature, pollOptimizeJob, profileId, refreshInventory, refreshWorkspaceResults])
+    }, [flushPendingLicenseSync, license.order_hash, optimizeSignature, pollOptimizeJob, profileId, publishResult, refreshInventory])
 
-  const runOptimize = useCallback(async (includeUpgradeSuggestions: boolean, useItems: SystemItemCode[] = [], billingOperation: 'main_schedule' | 'incremental_recompute' = 'main_schedule', baselineHistoryId?: string) => {
+  const runOptimize = useCallback(async (input: { config: LicenseConfig; operators: LicenseFile['operators']; signature: string }, includeUpgradeSuggestions: boolean, useItems: SystemItemCode[] = [], billingOperation: 'main_schedule' | 'incremental_recompute' = 'main_schedule', baselineHistoryId?: string) => {
       const quote = billingOperation === 'incremental_recompute' ? incrementalBillingQuote : billingQuote
       const quoteError = billingOperation === 'incremental_recompute' ? incrementalBillingQuoteError : billingQuoteError
       const refreshQuote = billingOperation === 'incremental_recompute' ? refreshIncrementalBillingQuote : loadBillingQuote
@@ -402,16 +399,16 @@ export function useOptimizeWorkflow(props: Props) {
         submit: async (quote) => runOptimizeJob({
           kind: 'schedule',
           identity: { type: 'profile', profileId },
-          operators: mergedOperators,
-          config: activeConfig,
+          operators: input.operators,
+          config: input.config,
           includeUpgradeSuggestions,
           ...(billingOperation !== 'main_schedule' && { billing_operation: billingOperation }),
           ...(baselineHistoryId && { baseline_history_id: baselineHistoryId }),
           ...(useItems.length > 0 && { use_items: useItems }),
           ...(quote && { billing_quote_id: quote.quote_id, pricing_version: quote.pricing_version, accepted_max_points: quote.charge }),
-        }, 'generate', copy.optimize.pages_tool_optimize_useOptimizeWorkflow_013),
+        }, 'generate', copy.optimize.pages_tool_optimize_useOptimizeWorkflow_013, input.signature),
       })
-    }, [activeConfig, addOnQuoteRequired, billingQuote, billingQuoteError, incrementalBillingQuote, incrementalBillingQuoteError, loadBillingQuote, mergedOperators, profile.kind, profileId, refreshIncrementalBillingQuote, runOptimizeJob])
+    }, [addOnQuoteRequired, billingQuote, billingQuoteError, incrementalBillingQuote, incrementalBillingQuoteError, loadBillingQuote, profile.kind, profileId, refreshIncrementalBillingQuote, runOptimizeJob])
 
   const executeGeneration = useCallback(async (billingOperation: 'main_schedule' | 'incremental_recompute') => {
       const generation = workflowGeneration.current
@@ -420,10 +417,6 @@ export function useOptimizeWorkflow(props: Props) {
       if (!current() || licenseSyncing || loading || optimizeInFlightRef.current) return
       if (billingOperation === 'incremental_recompute' && !latestWorkspaceResult) {
         setInlineError({ scope: 'generate', message: copy.optimize.pages_tool_optimize_useOptimizeWorkflow_024 })
-        return
-      }
-      if (hasResult && lastGeneratedSignature === optimizeSignature) {
-        if (billingOperation === 'incremental_recompute') setInlineError({ scope: 'generate', message: copy.optimize.pages_tool_optimize_useOptimizeWorkflow_025 })
         return
       }
       if (configValidationMessage) {
@@ -436,11 +429,26 @@ export function useOptimizeWorkflow(props: Props) {
       setLoading(true)
       const saved = await flushConfigSave().catch(() => false)
       if (!current()) return
-      if (!saved) {
+      // A successful save may have merged edits from another tab before React renders them.
+      const confirmed = saved ? getSavedWorkspace() : null
+      const config = confirmed?.config && normalizeConfig(confirmed.config)
+      if (confirmed?.profile_id !== profileId || !confirmed.operators || !config || !validateScheduleConfig(config).ok) {
         setInlineError({ scope: 'generate', message: copy.optimize.generation.save_failed, retry: 'save' })
         optimizeInFlightRef.current = false
         setLoading(false)
         return
+      }
+      const operators = mergeOperators(confirmed.operators, confirmed.elite_overrides ?? {})
+      const signature = buildOptimizeSignature(operators, config)
+      if (billingOperation === 'incremental_recompute') {
+        const baseline = confirmed.latest_result ?? confirmed.result_history[0]
+        const unchanged = hasResult && lastGeneratedSignature === signature
+        if (unchanged || baseline?.id !== latestWorkspaceResult?.id) {
+          setInlineError({ scope: 'generate', message: unchanged ? copy.optimize.pages_tool_optimize_useOptimizeWorkflow_025 : copy.optimize.pages_tool_optimize_useOptimizeWorkflow_024 })
+          optimizeInFlightRef.current = false
+          setLoading(false)
+          return
+        }
       }
       const startedAt = Date.now()
       const initialProgress: ScheduleProgressState = {
@@ -460,32 +468,15 @@ export function useOptimizeWorkflow(props: Props) {
       }
       try {
         const generated = await runOptimize(
+          { config, operators, signature },
           userCanUseUpgradeFeatures || selectedItems.includes('training_diagnosis_coupon'),
           selectedItems,
           billingOperation,
           billingOperation === 'incremental_recompute' ? latestWorkspaceResult?.id : undefined,
         )
         if (!current()) return
-        setGeneratedConfig(activeConfig)
-        setHistoryItem(null)
-        setCurrentResult(generated)
-        const upgradeList = normalizeUpgradeSuggestions(generated.upgrade_suggestions)
         completed = true
-        setProgress((progressState) => ({
-          ...progressState,
-          mode: 'generate',
-          startedAt: progressState?.startedAt ?? startedAt,
-          completedAt: Date.now(),
-          estimatedRemainingMs: 0,
-          estimatePhase: 'completed',
-          calculationStage: 'completed',
-          upgradeSuggestionsStatus: generated.upgrade_suggestions_status,
-          lastUpdatedAt: Date.now(),
-        }))
-        setSuggestions(upgradeList)
-        setSection('result')
-        setLastGeneratedSignature(optimizeSignature)
-        refreshWorkspaceResults()
+        publishResult(generated, 'generate', config, startedAt, signature)
       } catch (e) {
         if (current() && !isOptimizationJobCancelledError(e)) {
           setInlineError({ scope: 'generate', message: formatOptimizeError((e as Error).message), jobId: getOptimizationFailureJobId(e), ...getOptimizationFailureRecovery(e) })
@@ -505,24 +496,14 @@ export function useOptimizeWorkflow(props: Props) {
         }
       }
       })
-    }, [activeConfig, configValidationMessage, flushConfigSave, flushPendingLicenseSync, guardPersonalUseDeclaration, hasResult, itemBalances.training_diagnosis_coupon, lastGeneratedSignature, latestWorkspaceResult, licenseSyncing, loading, optimizeSignature, priorityCouponBalance?.available, profile, refreshInventory, refreshWorkspaceResults, runOptimize, showConfigValidationToast, usePriorityCoupon, useTrainingDiagnosisCoupon, userCanUseUpgradeFeatures])
+    }, [getSavedWorkspace, profileId, configValidationMessage, flushConfigSave, flushPendingLicenseSync, guardPersonalUseDeclaration, hasResult, itemBalances.training_diagnosis_coupon, lastGeneratedSignature, latestWorkspaceResult, licenseSyncing, loading, priorityCouponBalance?.available, profile, publishResult, refreshInventory, runOptimize, showConfigValidationToast, usePriorityCoupon, useTrainingDiagnosisCoupon, userCanUseUpgradeFeatures])
 
   const handleGenerate = useCallback(() => executeGeneration('main_schedule'), [executeGeneration])
   const handleIncrementalRecompute = useCallback(() => executeGeneration('incremental_recompute'), [executeGeneration])
 
-  const handleDownloadMAA = useCallback(() => {
-      const resultId = currentResult || finalResult
-        ? progress?.historyResultId ?? progress?.jobId
-        : historyItem?.id ?? latestWorkspaceResult?.id
-      void downloadMaaResult(resultId)
-    }, [currentResult, downloadMaaResult, finalResult, historyItem?.id, latestWorkspaceResult?.id, progress?.historyResultId, progress?.jobId])
-
-  const handleDownloadFullResult = useCallback(() => {
-      const resultId = currentResult || finalResult
-        ? progress?.historyResultId ?? progress?.jobId
-        : historyItem?.id ?? latestWorkspaceResult?.id
-      void downloadFullResult(resultId)
-    }, [currentResult, downloadFullResult, finalResult, historyItem?.id, latestWorkspaceResult?.id, progress?.historyResultId, progress?.jobId])
+  const resultId = resultSource ? resultSource.id : latestWorkspaceResult?.id
+  const handleDownloadMAA = useCallback(() => { void downloadMaaResult(resultId) }, [downloadMaaResult, resultId])
+  const handleDownloadFullResult = useCallback(() => { void downloadFullResult(resultId) }, [downloadFullResult, resultId])
 
   return {
     queries,
@@ -537,7 +518,7 @@ export function useOptimizeWorkflow(props: Props) {
     },
     view: {
       inlineError, configToast, workspaceNotice, workspaceError, configChanged, configValidation, configPresetLabel,
-      ...resultView, exportFailure, declarationDialog,
+      ...resultView, resultSource, exportFailure, declarationDialog,
     },
   }
 }

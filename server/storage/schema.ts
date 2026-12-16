@@ -24,6 +24,28 @@ const migrations = [
     sql: `CREATE INDEX IF NOT EXISTS idx_user_game_accounts_value_clock_identity
       ON user_game_accounts (value_clock_identity(id, record_json));`,
   },
+  {
+    version: '2026-12-15.1', minimum: '2.0.0',
+    sql: `ALTER TABLE optimize_jobs ADD COLUMN IF NOT EXISTS result_in_history boolean NOT NULL DEFAULT false;
+    CREATE OR REPLACE FUNCTION optimization_job_result(job optimize_jobs) RETURNS jsonb
+    LANGUAGE sql STABLE AS $$
+      SELECT CASE WHEN job.result_in_history THEN (
+        SELECT h.result_json - 'operator_digest' FROM optimization_result_history h
+        WHERE h.profile_id = job.profile_id AND h.id = job.id AND h.job_id = job.id
+      ) ELSE job.result_json END
+    $$;
+    CREATE OR REPLACE FUNCTION preserve_optimization_job_result() RETURNS trigger
+    LANGUAGE plpgsql AS $$
+    BEGIN
+      UPDATE optimize_jobs SET result_json = OLD.result_json - 'operator_digest', result_in_history = false
+        WHERE id = OLD.job_id AND profile_id = OLD.profile_id AND result_in_history;
+      RETURN NULL;
+    END $$;
+    DROP TRIGGER IF EXISTS preserve_job_result ON optimization_result_history;
+    CREATE TRIGGER preserve_job_result AFTER DELETE OR UPDATE OF profile_id, id, job_id, result_json
+      ON optimization_result_history FOR EACH ROW WHEN (OLD.job_id = OLD.id)
+      EXECUTE FUNCTION preserve_optimization_job_result();`,
+  },
 ]
 const plan = migrations.map((entry, index) => {
   const sql = migrations.slice(0, index + 1).map((step) => step.sql).join('\n')

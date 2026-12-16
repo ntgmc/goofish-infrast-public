@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildFeatureRollouts, featureTestPlansSchema, getFeatureTestPlans } from './feature-test-plans'
-import { computeFeatureAccess, DEFAULT_SITE_FEATURE_SETTINGS, type FeatureTestPlan } from './site-features'
+import { computeEffectiveSiteFeatures, computeFeatureAccess, DEFAULT_SITE_FEATURE_SETTINGS, normalizeSiteFeatureSettings, type FeatureTestPlan } from './site-features'
 
 const plan = (patch: Partial<FeatureTestPlan> = {}): FeatureTestPlan => ({ id: 'one', name: '新功能内测', status: 'active', features: ['faq', 'ai_credits'], user_ids: ['alpha'], ...patch })
 
@@ -14,6 +14,21 @@ describe('feature test plans', () => {
     const settings = { ...DEFAULT_SITE_FEATURE_SETTINGS, rollouts: buildFeatureRollouts(plans) }
     expect(computeFeatureAccess(settings, 'outsider')).toMatchObject({ faq: true, ai_credits: true, pricing: false })
     expect(buildFeatureRollouts([])).toEqual({})
+  })
+
+  it('keeps V3 opt-in and applies each version’s test audience independently', () => {
+    const legacy = normalizeSiteFeatureSettings({ features: { v2: true } })
+    expect(legacy.features).toMatchObject({ v3_alpha: false, v3_beta: false })
+    const plans = featureTestPlansSchema.parse([
+      plan({ features: ['v3_alpha'] }),
+      plan({ id: 'two', features: ['v3_beta'], user_ids: ['beta'] }),
+    ])
+    const settings = { ...legacy, features: { ...legacy.features, v3_alpha: true, v3_beta: true }, rollouts: buildFeatureRollouts(plans) }
+    expect(computeEffectiveSiteFeatures(settings)).toMatchObject({ v2: true, v3_alpha: false, v3_beta: false })
+    expect(computeEffectiveSiteFeatures(settings, 'alpha')).toMatchObject({ v3_alpha: true, v3_beta: false })
+    expect(computeEffectiveSiteFeatures(settings, 'beta')).toMatchObject({ v3_alpha: false, v3_beta: true })
+    settings.features.v3_beta = false
+    expect(computeEffectiveSiteFeatures(settings, 'beta')).toMatchObject({ v2: true, v3_beta: false })
   })
 
   it('keeps old account audiences, including empty and all-account lists, through conversion', () => {

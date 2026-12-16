@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
 import type { CreateOptimizationJobRequest } from '../../../lib/optimization-contracts'
-import { getOptimizePollRetryDelayMs } from '../../../lib/optimize-poll'
+import { pollJobUntilTerminal } from './poll-job'
 import type { OptimizeJobAccepted, OptimizeJobStatusResponse, OptimizeResult } from '../../../lib/types'
 import type { ScheduleProgressState } from '../../../components/ScheduleProgress'
-import { buildOptimizeJobStorageKey, clearActiveOptimizeJob, clearOptimizeSubmissionKey, fetchOptimizeJobStatus, getOrCreateOptimizeSubmissionKey, isOptimizeJobPollCancelled, isRetryableOptimizePollError, mergeOptimizeJobProgress, OptimizeJobPollCancelledError, readActiveOptimizeJob, waitForOptimizePoll, writeActiveOptimizeJob } from './job-progress'
-import { submitOptimizationJob } from './optimization-api'
+import { buildOptimizeJobStorageKey, clearActiveOptimizeJob, clearOptimizeSubmissionKey, getOrCreateOptimizeSubmissionKey, isOptimizeJobPollCancelled, mergeOptimizeJobProgress, OptimizeJobPollCancelledError, readActiveOptimizeJob, writeActiveOptimizeJob } from './job-progress'
+import { submitOptimizationJob, toLegacyJobView } from './optimization-api'
 import { publishLegacyOptimizationJobUpdate, subscribeOptimizationJobUpdates, withOptimizationSubmissionLock } from './optimization-job-events'
 import { copy } from '../../../copy/index'
 
@@ -12,7 +12,6 @@ import { copy } from '../../../copy/index'
 interface UseOptimizationJobOptions {
   profileId: string;
   orderHash: string;
-  signature: string;
   progressRef: MutableRefObject<ScheduleProgressState | null>;
   setProgress: Dispatch<SetStateAction<ScheduleProgressState | null>>;
 }
@@ -54,7 +53,6 @@ export function isOptimizationJobCancelledError(error: unknown): boolean {
 export function useOptimizationJob({
   profileId,
   orderHash,
-  signature,
   progressRef,
   setProgress,
 }: UseOptimizationJobOptions) {
@@ -117,59 +115,39 @@ export function useOptimizationJob({
       updateProgress(job, initialFailures > 0
         ? { connectionStatus: 'reconnecting', consecutivePollFailures: initialFailures }
         : undefined)
-      let consecutivePollFailures = initialFailures
-      let pollAfterMs = job.poll_after_ms || (job.status === 'queued' ? 3_000 : 1_500)
-
-      while (true) {
-        throwIfCancelled()
-        await waitForOptimizePoll(pollAfterMs, cancelled, () => {
-          if (!terminalRefreshRequested) return false
+      const terminal = await pollJobUntilTerminal({
+        jobId: job.job_id, pollToken: job.poll_token, fallbackMessage, cancelled, initialFailures,
+        initialDelay: job.poll_after_ms || (job.status === 'queued' ? 3_000 : 1_500),
+        shouldRefresh: () => {
+          const refresh = terminalRefreshRequested
           terminalRefreshRequested = false
-          return true
-        })
-        throwIfCancelled()
-
-        let status: OptimizeJobStatusResponse
-        try {
-          status = await fetchOptimizeJobStatus(job.job_id, fallbackMessage, latestJob.poll_token, cancelled)
-          throwIfCancelled()
-          if (latestJob.poll_token) status.poll_token = latestJob.poll_token
-        } catch (error) {
-          throwIfCancelled()
-          if (!isRetryableOptimizePollError(error)) throw error
-          consecutivePollFailures += 1
-          updateProgress(latestJob, { connectionStatus: 'reconnecting', consecutivePollFailures })
-          pollAfterMs = getOptimizePollRetryDelayMs(consecutivePollFailures)
-          continue
-        }
-
-        const unchanged = status.status === latestJob.status && status.queue_position === latestJob.queue_position
-          && status.calculation_stage === latestJob.calculation_stage
-          && status.calculation_stage_updated_at === latestJob.calculation_stage_updated_at
-          && status.service_unavailable === latestJob.service_unavailable
-          && status.attempt_count === latestJob.attempt_count && status.execution_phase === latestJob.execution_phase
-          && status.cancellation_requested === latestJob.cancellation_requested
-        unchangedPolls = unchanged && !consecutivePollFailures ? unchangedPolls + 1 : 0
-        latestJob = status
-        consecutivePollFailures = 0
-        if (status.status === 'succeeded') {
+          return refresh
+        },
+        onReconnect: consecutivePollFailures => updateProgress(latestJob, { connectionStatus: 'reconnecting', consecutivePollFailures }),
+        onProgress: (snapshot, reconnected) => {
+          const status = toLegacyJobView(snapshot, job.poll_token)
+          const unchanged = status.status === latestJob.status && status.queue_position === latestJob.queue_position
+            && status.calculation_stage === latestJob.calculation_stage
+            && status.calculation_stage_updated_at === latestJob.calculation_stage_updated_at
+            && status.service_unavailable === latestJob.service_unavailable
+            && status.attempt_count === latestJob.attempt_count && status.execution_phase === latestJob.execution_phase
+            && status.cancellation_requested === latestJob.cancellation_requested
+          unchangedPolls = unchanged && !reconnected ? unchangedPolls + 1 : 0
+          latestJob = status
           updateProgress(status)
-          if (!status.result) throw new Error(copy.optimize.pages_tool_optimize_useOptimizationJob_002)
-          clearActiveOptimizeJob(storageKey)
-          return status.result
-        }
-        if (status.status === 'failed' || status.status === 'cancelled' || status.status === 'dead_lettered') {
-          updateProgress(status)
-          clearActiveOptimizeJob(storageKey)
-          throw new OptimizationJobTerminalError(status, copy.optimize.pages_tool_optimize_useOptimizationJob_003)
-        }
-        updateProgress(status)
-        pollAfterMs = status.poll_after_ms || (status.status === 'queued' ? 3_000 : 1_500)
-        if (unchangedPolls >= 2 && !status.cancellation_requested
-          && status.calculation_stage !== 'persisting_result' && status.calculation_stage !== 'formatting_result') {
-          pollAfterMs = Math.max(pollAfterMs, 3_000)
-        }
-      }
+          const delay = snapshot.pollAfterMs || (snapshot.status === 'queued' ? 3_000 : 1_500)
+          return unchangedPolls >= 2 && !snapshot.cancellationRequested
+            && snapshot.calculationStage !== 'persisting_result' && snapshot.calculationStage !== 'formatting_result'
+            ? Math.max(delay, 3_000) : delay
+        },
+      })
+      throwIfCancelled()
+      unchangedPolls = 0
+      const status = toLegacyJobView(terminal)
+      updateProgress(status)
+      if (terminal.status !== 'succeeded') throw new OptimizationJobTerminalError(status, copy.optimize.pages_tool_optimize_useOptimizationJob_003)
+      if (!terminal.result) throw new Error(copy.optimize.pages_tool_optimize_useOptimizationJob_002)
+      return terminal.result
     } finally {
       unsubscribe()
     }
@@ -179,9 +157,10 @@ export function useOptimizationJob({
     payload: CreateOptimizationJobRequest,
     progressMode: ScheduleProgressState['mode'],
     fallbackMessage: string,
+    submittedSignature: string,
   ): Promise<OptimizeResult> => {
     const lifecycle = lifecycleRef.current
-    const storageKey = buildOptimizeJobStorageKey(profileId, orderHash, signature, progressMode)
+    const storageKey = buildOptimizeJobStorageKey(profileId, orderHash, submittedSignature, progressMode)
     const idempotencyKey = getOrCreateOptimizeSubmissionKey(storageKey, payload)
     const accepted = await withOptimizationSubmissionLock(profileId || orderHash, async () => (
       await submitOptimizationJob(payload, fallbackMessage, idempotencyKey)
@@ -195,7 +174,7 @@ export function useOptimizationJob({
       if (!isOptimizeJobPollCancelled(error)) clearActiveOptimizeJob(storageKey)
       throw error
     }
-  }, [orderHash, pollOptimizationJob, profileId, signature])
+  }, [orderHash, pollOptimizationJob, profileId])
 
   return { pollOptimizationJob, runOptimizationJob }
 }

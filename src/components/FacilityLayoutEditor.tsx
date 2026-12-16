@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { type Ref, useEffect, useId, useRef, useState } from 'react'
 import { SelectedIcon as Check, ExpandIcon as ChevronDown, ManufactureIcon as Factory, TradingStationIcon as Store, PowerPlantIcon as Zap, SuccessIcon } from './icons'
 import { copy } from '../copy'
 import { getFacilityIds, hasConfirmedFacilityLayout } from '../lib/facility-layout'
@@ -16,7 +16,8 @@ type Room = { type: FacilityType; level: number }
 const TYPES = Object.keys(FACILITIES) as FacilityType[]
 const positionLabel = (position: number) => `B${Math.floor(position / 3) + 1} · ${copy.common.facilityLayoutColumns[position % 3]}`
 
-export default function FacilityLayoutEditor({ config, onUpdate, readOnly = false, showLayoutPreview = false }: {
+export default function FacilityLayoutEditor({ config, onUpdate, readOnly = false, showLayoutPreview = false, confirmRef }: {
+  confirmRef?: Ref<HTMLButtonElement>
   readOnly?: boolean
   showLayoutPreview?: boolean
   config: LicenseConfig
@@ -157,7 +158,7 @@ export default function FacilityLayoutEditor({ config, onUpdate, readOnly = fals
         <div className="facility-layout-counts" aria-label={copy.common.facilityLayoutCounts}>
           {TYPES.map((type) => <span key={type}>{FACILITIES[type].label} <strong>{rooms.filter((room) => room.type === type).length}</strong> / {expected.filter((room) => room.type === type).length}</span>)}
         </div>
-        <button type="button" className="tool-primary-action min-h-11 px-4" onClick={confirm}>
+        <button ref={confirmRef} type="button" className="tool-primary-action min-h-11 px-4" onClick={confirm}>
           {reviewed ? copy.common.facilityLayoutConfirmCollapse : copy.common.facilityLayoutConfirm}
         </button>
       </div>}

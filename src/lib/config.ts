@@ -1,6 +1,9 @@
 import type { DormitoryRule, IntermediateProduct, LicenseConfig } from './types'
-import { copy } from '../copy/index'
+import { commonCopy } from '../copy/zh-CN/common'
+import { domainCopy } from '../copy/zh-CN/domain'
 import { hasConfirmedFacilityLayout } from './facility-layout'
+
+const copy = { common: commonCopy, domain: domainCopy }
 
 export const SCHEDULE_MODE_LABELS: Record<string, string> = {
   maa: copy.domain.lib_config_006,

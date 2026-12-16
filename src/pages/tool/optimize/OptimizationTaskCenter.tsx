@@ -2,7 +2,7 @@ import { TasksIcon as Activity, CloseIcon, RefreshIcon } from '../../../componen
 import { useEffect, useRef, type RefObject } from 'react'
 import FeedbackButton from '../../../components/FeedbackDialog'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../../components/ui/dialog'
-import type { OptimizationJobListItem } from '../../../lib/optimization-contracts'
+import { isScheduleGeneration, type OptimizationJobListItem } from '../../../lib/optimization-contracts'
 import { copy, CURRENT_LOCALE } from '../../../copy/index'
 import type { OptimizationTaskCenterController } from './useOptimizationTaskCenter'
 
@@ -51,6 +51,7 @@ export default function OptimizationTaskCenterDialog({
   onClose,
   onRetrySchedule,
   onOpenScenario,
+  onOpenProgress,
   onOpenResult = () => undefined,
   retryEnabled = true,
   feedbackEnabled = false,
@@ -58,14 +59,15 @@ export default function OptimizationTaskCenterDialog({
   open: boolean;
   controller: OptimizationTaskCenterController;
   onClose: () => void;
-  onRetrySchedule: () => void;
+  onRetrySchedule?: () => void;
+  onOpenProgress?: () => void;
   onOpenScenario: (job: OptimizationJobListItem) => void;
   onOpenResult?: (job: OptimizationJobListItem) => void;
   retryEnabled?: boolean;
   feedbackEnabled?: boolean;
 }) {
   const closeButtonRef = useRef<HTMLButtonElement>(null)
-  const { jobs, activeCount, attentionCount, loading, refreshing, loadingMore, error, notice, busyJobId, notificationsEnabled } = controller
+  const { jobs, attentionCount, loading, refreshing, loadingMore, error, notice, busyJobId, notificationsEnabled } = controller
   const groups = [
     { label: copy.optimize.pages_tool_optimize_OptimizationTaskCenter_039, jobs: jobs.filter((job) => job.status === 'queued' || job.status === 'running') },
     { label: copy.optimize.pages_tool_optimize_OptimizationTaskCenter_040, jobs: jobs.filter((job) => job.status !== 'queued' && job.status !== 'running') },
@@ -105,7 +107,6 @@ export default function OptimizationTaskCenterDialog({
         <div className="v2-modal-body task-center-content">
           <div className="task-center-toolbar flex flex-wrap items-center justify-between gap-2">
             <div className="task-center-counts flex flex-wrap gap-2">
-              {activeCount > 0 && <span className="tool-status tool-status--current">{activeCount} {copy.optimize.pages_tool_optimize_OptimizationTaskCenter_030}</span>}
               {attentionCount > 0 && <span className="tool-status tool-status--error">{attentionCount} {copy.optimize.pages_tool_optimize_OptimizationTaskCenter_035}</span>}
             </div>
             <div className="task-center-actions flex flex-wrap gap-2">
@@ -127,7 +128,7 @@ export default function OptimizationTaskCenterDialog({
             <div className="mt-4 space-y-5">
               {groups.filter((group) => group.jobs.length > 0).map((group) => (
                 <section key={group.label} aria-label={group.label}>
-                  <h3 className="mb-2 text-sm font-medium text-ink-secondary">{group.label} · {group.jobs.length}</h3>
+                  <h3 className="mb-3 text-sm font-semibold text-ink-primary">{group.label} · {group.jobs.length}</h3>
                   <div className="space-y-2">
                     {group.jobs.map((job) => (
                       <JobRow
@@ -137,6 +138,7 @@ export default function OptimizationTaskCenterDialog({
                         onCancel={() => void controller.cancel(job)}
                         onRetrySchedule={onRetrySchedule}
                         onOpenScenario={() => onOpenScenario(job)}
+                        onOpenProgress={onOpenProgress}
                         onOpenResult={() => onOpenResult(job)}
                         retryEnabled={retryEnabled}
                         feedbackEnabled={feedbackEnabled}
@@ -158,26 +160,29 @@ export default function OptimizationTaskCenterDialog({
   )
 }
 
-function JobRow({ job, busy, onCancel, onRetrySchedule, onOpenScenario, onOpenResult, retryEnabled, feedbackEnabled }: {
+function JobRow({ job, busy, onCancel, onRetrySchedule, onOpenScenario, onOpenProgress, onOpenResult, retryEnabled, feedbackEnabled }: {
   job: OptimizationJobListItem;
   busy: boolean;
   onCancel: () => void;
-  onRetrySchedule: () => void;
+  onRetrySchedule?: () => void;
+  onOpenProgress?: () => void;
   onOpenScenario: () => void;
   onOpenResult: () => void;
   retryEnabled: boolean;
   feedbackEnabled: boolean;
 }) {
+  const stopping = (job.status === 'queued' || job.status === 'running') && job.cancellationRequested
   const terminalFailure = job.status === 'failed' || job.status === 'cancelled' || job.status === 'dead_lettered'
   return (
     <article className="task-center-job tool-inset p-3">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h4 className="text-sm font-medium text-ink-primary">{kindLabel(job.kind)}</h4>
+            <h4 className="text-sm font-medium text-ink-primary">{kindLabel(job)}</h4>
             <span className={statusClass(job.status)}>{statusLabel(job)}</span>
           </div>
           <p className="mt-2 text-xs leading-5 text-ink-muted">
+            {job.kind === 'schedule' && <span>{copy.common.components_ScheduleProgress_036}{job.id.slice(0, 8)} · </span>}
             <time dateTime={job.timestamps.submittedAt}>{new Date(job.timestamps.submittedAt).toLocaleString(CURRENT_LOCALE)}</time>
             {typeof job.queuePosition === 'number' ? ` · ${copy.optimize.pages_tool_optimize_OptimizationTaskCenter_026} ${job.queuePosition}` : ''}
           </p>
@@ -197,11 +202,12 @@ function JobRow({ job, busy, onCancel, onRetrySchedule, onOpenScenario, onOpenRe
         </div>
         <div className="flex shrink-0 flex-wrap gap-2">
           {feedbackEnabled && (job.status === 'failed' || job.status === 'dead_lettered') && <FeedbackButton failureJobId={job.id} />}
-          {job.canCancel && <button type="button" disabled={busy} onClick={onCancel} className="tool-secondary-action">{copy.optimize.pages_tool_optimize_OptimizationTaskCenter_020}</button>}
+          {onOpenProgress && isScheduleGeneration(job) && (job.status === 'queued' || job.status === 'running') && <button type="button" onClick={onOpenProgress} className="tool-primary-action">{copy.v2.scheduleActivity.view}</button>}
+          {stopping ? <p role="status" className="text-sm text-ink-secondary">{copy.optimize.pages_tool_optimize_OptimizationTaskCenter_021}</p> : job.canCancel && <button type="button" disabled={busy} onClick={onCancel} className="tool-secondary-action">{copy.optimize.pages_tool_optimize_OptimizationTaskCenter_020}</button>}
           {job.status === 'succeeded' && job.resultAvailable && (job.kind !== 'schedule' || job.historyResultId) && (
             <button type="button" onClick={onOpenResult} className="tool-secondary-action">{copy.optimize.pages_tool_optimize_OptimizationTaskCenter_037}</button>
           )}
-          {retryEnabled && job.canRetry && job.kind === 'schedule' && <button type="button" onClick={onRetrySchedule} className="tool-primary-action">{copy.optimize.pages_tool_optimize_OptimizationTaskCenter_022}</button>}
+          {retryEnabled && onRetrySchedule && job.canRetry && isScheduleGeneration(job) && <button type="button" onClick={onRetrySchedule} className="tool-primary-action">{copy.optimize.pages_tool_optimize_OptimizationTaskCenter_022}</button>}
           {retryEnabled && job.canRetry && job.kind === 'scenario_comparison' && <button type="button" onClick={onOpenScenario} className="tool-primary-action">{copy.optimize.pages_tool_optimize_OptimizationTaskCenter_023}</button>}
         </div>
       </div>
@@ -226,7 +232,9 @@ function statusClass(status: OptimizationJobListItem['status']): string {
   return 'tool-status tool-status--current'
 }
 
-function kindLabel(kind: OptimizationJobListItem['kind']): string {
-  if (kind === 'scenario_comparison') return copy.optimize.pages_tool_optimize_OptimizationTaskCenter_019
+function kindLabel(job: OptimizationJobListItem): string {
+  if (job.feature === 'manual_schedule') return copy.tools.manualSchedule.title
+  if (job.feature === 'schedule_comparison') return copy.tools.scheduleComparison.title
+  if (job.kind === 'scenario_comparison') return copy.optimize.pages_tool_optimize_OptimizationTaskCenter_019
   return copy.optimize.pages_tool_optimize_OptimizationTaskCenter_017
 }

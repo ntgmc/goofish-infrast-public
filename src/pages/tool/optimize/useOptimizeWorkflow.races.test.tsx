@@ -8,6 +8,7 @@ import { CONFIG_PRESETS, normalizeConfig } from '../../../lib/config'
 import { getFacilityIds } from '../../../lib/facility-layout'
 import type { AuthSuccessResponse, OptimizeJobAccepted, UserGameAccount, UserWorkspace, WorkspaceResultHistoryItem, WorkspaceResultHistorySummary } from '../../../lib/types'
 import { copy } from '../../../copy'
+import { APP_BUILD_META } from '../../../lib/build-meta'
 import { useToolSession } from '../useToolSession'
 import { createAccountLicense } from '../tool-utils'
 import Comparison from '../../v2/pages/Comparison'
@@ -30,6 +31,7 @@ function deferred<T>() { let resolve!: (value: T) => void; const promise = new P
 function propsFor(selected = profile): Props {
   return { profileId: selected.id, profile: selected, license: createAccountLicense(selected, operators, config), workspace,
     eliteOverrides: {}, configOverride: null, setConfigOverride: vi.fn(), configSyncStatus: 'idle', flushConfigSave: vi.fn(async () => true),
+    getSavedWorkspace: () => workspace,
     retryConfigSave: vi.fn(), onWorkspacePatch: vi.fn(), onWorkspaceUpdated: vi.fn(), onSectionChange: vi.fn(),
     }
 }
@@ -82,7 +84,7 @@ it.each(['late', 'ordered', 'view', 'leave'])('keeps the latest history choice a
 
 it('compares changes with the displayed result and keeps missing configuration separate from a change', async () => {
   vi.stubGlobal('crypto', webcrypto)
-  const matching = { ...detail('older'), operator_digest: await scheduleOperatorDigest(operators), config: { ...config, allow_product_rebalance: false, auto_balance_source: 'limited_config' } }
+  const matching = { ...detail('older'), match_data_version: APP_BUILD_META.data_version, operator_digest: await scheduleOperatorDigest(operators), config: { ...config, allow_product_rebalance: false, auto_balance_source: 'limited_config' } }
   const unknown = { ...detail('legacy'), config: null }
   vi.stubGlobal('fetch', vi.fn(async (input) => {
     const path = String(input)
@@ -222,6 +224,42 @@ it.each(['handleGenerate', 'handleIncrementalRecompute'] as const)('waits for co
   expect(submit.mock.calls.some(([url, options]) => url === '/api/optimization/jobs' && options?.method === 'POST')).toBe(false)
   hook.rerender({ ...props, configSyncStatus: 'idle' })
   expect(hook.result.current.view.inlineError).toBeNull()
+})
+
+it('submits the merged workspace and stores the recovery key for that exact input', async () => {
+  const props = propsFor()
+  const updated = [{ ...operators[0], level: 81 }]
+  let submitted: { config: typeof config; operators: typeof operators } | undefined
+  vi.stubGlobal('fetch', vi.fn(async (input, init) => {
+    const path = String(input)
+    if (path.startsWith('/api/auth/me')) return json(payload())
+    if (init?.method === 'PATCH') {
+      const merged = payload({ ...JSON.parse(String(init.body)).config, Fiammetta: { enable: false } })
+      merged.workspace!.operators = updated
+      return json(merged)
+    }
+    if (path === '/api/optimization/jobs') {
+      submitted = JSON.parse(String(init?.body))
+      return json({ job: { id: 'merged', kind: 'schedule', status: 'queued', priority: { kind: 'paid' },
+        timestamps: { submittedAt: accepted.submitted_at }, estimate: { phase: 'queued' }, upgradeSuggestions: {} } })
+    }
+    return json({ stacks: [], capacities: [], balances: [] })
+  }))
+  const hook = renderHook(() => {
+    const session = useToolSession(profile.id, false, false)
+    const flow = useOptimizeWorkflow({ ...props, license: session.license ?? props.license, workspace: session.workspace,
+      configOverride: session.configOverride, setConfigOverride: session.setConfigOverride,
+      getSavedWorkspace: session.getSavedWorkspace, flushConfigSave: session.flushConfigSave })
+    return { ...flow, authStatus: session.authStatus }
+  })
+  await waitFor(() => expect(hook.result.current.authStatus).toBe('authenticated'))
+  await waitFor(() => expect(hook.result.current.state.licenseSyncing).toBe(false))
+  act(() => hook.result.current.commands.updateConfig(draft => { draft.drones!.enable = false }))
+  act(() => { void hook.result.current.commands.handleGenerate() })
+  await waitFor(() => expect(submitted).toMatchObject({ operators: updated, config: { drones: { enable: false }, Fiammetta: { enable: false } } }))
+  const key = buildOptimizeJobStorageKey(profile.id, props.license.order_hash, buildOptimizeSignature(updated, submitted!.config), 'generate')
+  expect(JSON.parse(sessionStorage.getItem(key)!).job.job_id).toBe('merged')
+  hook.unmount()
 })
 
 it('does not submit a task when the profile changes while its configuration is saving', async () => {

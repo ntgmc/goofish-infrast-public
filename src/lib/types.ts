@@ -867,6 +867,7 @@ export interface WorkspaceResultHistoryPage {
 export interface WorkspaceResultHistoryItem {
   id: string;
   operator_digest?: string;
+  match_data_version?: string;
   job_id?: string;
   name: string;
   created_at: string;

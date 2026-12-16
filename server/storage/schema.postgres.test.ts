@@ -43,8 +43,9 @@ describe('PostgreSQL schema migration', () => {
   it('retries a failed increment without replaying the completed baseline or changing its ledger', async () => {
     const baseline = await query("select * from goofish_schema_migrations where version = '2026-12-09.1'")
     expect(baseline.rows[0]).toMatchObject({ status: 'completed', checksum: '6563cb58e4e8d2fcfee9a4fcf57d753f3b68c9aae4f1c30cc52331210cf22dbd' })
+    const indexVersion = '2026-12-12.1'
     await query('drop index idx_user_game_accounts_value_clock_identity')
-    await query('delete from goofish_schema_migrations where version = $1', [DATABASE_SCHEMA_VERSION])
+    await query('delete from goofish_schema_migrations where version in ($1, $2)', [indexVersion, DATABASE_SCHEMA_VERSION])
     await query("insert into value_clock_pending(identity) values ('test:pending')")
     try {
       await query('alter function value_clock_identity(text, jsonb) rename to unavailable_clock_identity')
@@ -53,13 +54,14 @@ describe('PostgreSQL schema migration', () => {
       } finally {
         await query('alter function unavailable_clock_identity(text, jsonb) rename to value_clock_identity')
       }
-      const failed = await query('select * from goofish_schema_migrations where version = $1', [DATABASE_SCHEMA_VERSION])
+      const failed = await query('select * from goofish_schema_migrations where version = $1', [indexVersion])
       expect(failed.rows[0]).toMatchObject({ status: 'failed', failure_code: '42883' })
       await migrateDatabaseSchema()
-      const version = await query('select * from goofish_schema_migrations where version = $1', [DATABASE_SCHEMA_VERSION])
+      const version = await query('select * from goofish_schema_migrations where version = $1', [indexVersion])
       expect(version.rows[0]).toMatchObject({ status: 'completed', failure_code: null, checksum: failed.rows[0].checksum })
       await migrateDatabaseSchema()
-      expect((await query('select * from goofish_schema_migrations where version = $1', [DATABASE_SCHEMA_VERSION])).rows).toEqual(version.rows)
+      expect((await query('select * from goofish_schema_migrations where version = $1', [indexVersion])).rows).toEqual(version.rows)
+      expect((await query('select status from goofish_schema_migrations where version = $1', [DATABASE_SCHEMA_VERSION])).rows).toEqual([{ status: 'completed' }])
       expect((await query("select * from goofish_schema_migrations where version = '2026-12-09.1'")).rows).toEqual(baseline.rows)
       expect((await query("select 1 from pg_indexes where indexname = 'idx_user_game_accounts_value_clock_identity'")).rowCount).toBe(1)
       expect((await query("select 1 from value_clock_pending where identity = 'test:pending'")).rowCount).toBe(1)
@@ -895,7 +897,7 @@ describe('PostgreSQL schema migration', () => {
 
 async function markCurrentMigrationPending(): Promise<void> {
   // The legacy fixtures in this disposable database predate the entire baseline.
-  await query("delete from goofish_schema_migrations where version in ('2026-12-09.1', $1)", [DATABASE_SCHEMA_VERSION])
+  await query("delete from goofish_schema_migrations where version in ('2026-12-09.1', '2026-12-12.1', $1)", [DATABASE_SCHEMA_VERSION])
 }
 
 async function waitForBlockedRewardMigration(): Promise<void> {

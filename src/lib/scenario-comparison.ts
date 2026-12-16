@@ -1,8 +1,13 @@
 import type { ComparisonGoal } from './workspace-assistant'
 import type { AppBuildMeta, LicenseConfig, OrundumEconomy } from './types'
-import { copy } from '../copy/index'
+import { commonCopy } from '../copy/zh-CN/common'
+import { domainCopy } from '../copy/zh-CN/domain'
+import { optimizeCopy } from '../copy/zh-CN/optimize'
+import { v2Copy } from '../copy/zh-CN/v2'
 import { CONFIG_PRESETS, cloneConfig, isVariableShiftScheduleEnabled, normalizeConfig, normalizeScheduleMode, parseShiftHours } from './config'
 import { canonicalJson } from './crypto'
+
+const copy = { common: commonCopy, domain: domainCopy, optimize: optimizeCopy, v2: v2Copy }
 
 
 const SCENARIO_COMPARISON_MAX_SCENARIOS = 24
