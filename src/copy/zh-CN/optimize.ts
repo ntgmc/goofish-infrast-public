@@ -69,7 +69,7 @@ export const optimizeCopy = {
   // src/components/UpgradeSuggestions.tsx
   components_UpgradeSuggestions_004: "练度优化建议",
   // src/components/UpgradeSuggestions.tsx
-  components_UpgradeSuggestions_005: "刷新森空岛数据后，材料缺口和回本时间会随库存更新。培养完成后，请更新干员数据并重新排班。",
+  components_UpgradeSuggestions_005: "预计收益沿用这份排班的测算。回本时间按当前库存需要补齐的材料成本估算，已有库存仍会消耗。培养后请更新干员并重新排班。",
   upgradeCompleted: '已完成',
   upgradeCompletedHelp: '已达到目标练度。更新干员数据并重新排班，查看新的培养建议。',
   upgradeInventoryLoading: '正在读取养成库存…',
@@ -193,7 +193,7 @@ export const optimizeCopy = {
   // src/components/UpgradeSuggestions.tsx
   components_UpgradeSuggestions_075: " 理智",
   // src/components/UpgradeSuggestions.tsx
-  components_UpgradeSuggestions_076: "部分目标或材料成本无法完整计算，以下数值不能用于判断库存充足。",
+  components_UpgradeSuggestions_076: "部分目标或材料成本暂时无法计算，请核对缺失项后再判断库存是否充足。",
   // src/components/UpgradeSuggestions.tsx
   components_UpgradeSuggestions_077: "未定价材料：",
   // src/components/UpgradeSuggestions.tsx

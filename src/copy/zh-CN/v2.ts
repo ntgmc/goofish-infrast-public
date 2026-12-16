@@ -151,7 +151,7 @@ export const v2Copy = {
     missingSanity: (amount: string) => `缺口折合 ${amount} 理智。`, materialUnknown: '部分材料成本缺少估值。',
     cultivationScope: '每项按同一份库存单独估算。作业需求反映收录作业的使用情况。',
     matchedGain: (amount: string) => `按当前查看的排班计算，该精英化目标预计每日增加 ${amount} 等效理智收益。`,
-    totalCost: (amount: string) => `总投入折合 ${amount} 理智`, gain: (amount: string) => `预计日收益增加 ${amount} 等效理智`, orundumGain: (amount: string) => `预计每日可持续合成玉增加 ${amount}`, payback: (amount: string) => `总投入预计 ${amount} 天回本`,
+    totalCost: (amount: string) => `总投入折合 ${amount} 理智`, gain: (amount: string) => `预计日收益增加 ${amount} 等效理智`, orundumGain: (amount: string) => `预计每日可持续合成玉增加 ${amount}`, payback: (amount: string) => `补齐材料的投入预计 ${amount} 天回本`,
     unknownCost: '培养成本尚不完整。', missingSkill: '练度资料待核对。',
     itemSaving: (amount: string) => `可节省的培养投入折合 ${amount} 理智。`,
     specialItem: '比较这件道具的用法', specialHint: '从这件道具的已有推荐中选人比较，确认适用范围和当前库存后再决定。',

@@ -222,8 +222,8 @@ function OperatorPortraits({ suggestion }: { suggestion: UpgradeSuggestion }) {
 function MetricGrid({ suggestion, cost }: { suggestion: UpgradeSuggestion; cost?: UpgradeTrainingCost }) {
   const roi = suggestion.roi
   const orundumRoi = suggestion.orundum_roi
-  const totalSanity = cost?.totals.equivalent_sanity ?? cost?.equivalent_sanity ?? null
-  const missingSanity = cost?.missing.equivalent_sanity ?? null
+  const totalSanity = cost?.status === 'available' ? cost.totals.equivalent_sanity ?? cost.equivalent_sanity : null
+  const missingSanity = missingCost(cost)
   const metrics = [
     orundumRoi
       ? { label: copy.optimize.components_UpgradeSuggestions_024, value: formatSignedAmount(orundumRoi.daily_orundum_gain), tone: 'success' as const }
@@ -259,12 +259,13 @@ function TrainingCostPanel({ cost }: { cost?: UpgradeTrainingCost }) {
   }
 
   const available = cost.available ?? deriveAvailableBucket(cost)
+  const partial = cost.status === 'partial'
   return (
     <div className="space-y-3">
       <div className="grid gap-3 lg:grid-cols-3">
-        <CostColumn title={copy.optimize.components_UpgradeSuggestions_033} bucket={cost.totals} emptyLabel={copy.optimize.components_UpgradeSuggestions_034} />
-        <CostColumn title={copy.optimize.components_UpgradeSuggestions_035} bucket={available} emptyLabel={copy.optimize.components_UpgradeSuggestions_036} />
-        <CostColumn title={copy.optimize.components_UpgradeSuggestions_037} bucket={cost.missing} emptyLabel={copy.optimize.components_UpgradeSuggestions_038} emphasizeMissing />
+        <CostColumn title={copy.optimize.components_UpgradeSuggestions_033} bucket={cost.totals} partial={partial} emptyLabel={copy.optimize.components_UpgradeSuggestions_034} />
+        <CostColumn title={copy.optimize.components_UpgradeSuggestions_035} bucket={available} partial={partial} emptyLabel={copy.optimize.components_UpgradeSuggestions_036} />
+        <CostColumn title={copy.optimize.components_UpgradeSuggestions_037} bucket={cost.missing} partial={partial} emptyLabel={copy.optimize.components_UpgradeSuggestions_038} emphasizeMissing />
       </div>
       {(cost.status === 'partial' || cost.warnings.length > 0 || cost.unpriced_items.length > 0) && (
         <div className="tool-alert tool-alert--warning space-y-2 text-sm leading-6" role="status">
@@ -286,23 +287,26 @@ function CostColumn({
   title,
   bucket,
   emptyLabel,
+  partial,
   emphasizeMissing = false,
 }: {
   title: string;
   bucket: UpgradeTrainingCostBucket;
   emptyLabel: string;
+  partial: boolean;
   emphasizeMissing?: boolean;
 }) {
   const materials = topMaterials(bucket.materials)
   const materialTotal = bucket.materials.reduce((sum, item) => sum + item.count, 0)
   const isEmpty = bucket.cash === 0 && bucket.exp === 0 && materialTotal === 0
+  if (partial && isEmpty) return null
 
   return (
     <div className="tool-inset p-3">
       <div className="flex items-center justify-between gap-3">
         <p className="text-sm font-semibold text-ink-primary">{title}</p>
         <p className={`text-xs font-semibold ${emphasizeMissing ? 'text-warning' : 'text-ink-muted'}`}>
-          {formatSanity(bucket.equivalent_sanity)}
+          {partial ? copy.optimize.components_UpgradeSuggestions_079 : formatSanity(bucket.equivalent_sanity)}
         </p>
       </div>
       <div className="mt-2 grid gap-1 text-xs text-ink-secondary">
@@ -414,7 +418,7 @@ function compareSuggestions(left: UpgradeSuggestion, right: UpgradeSuggestion, m
   }
   if (mode === 'stock') {
     return Number(isStockEnough(right.training_cost)) - Number(isStockEnough(left.training_cost))
-      || compareNullableAsc(left.training_cost?.missing.equivalent_sanity, right.training_cost?.missing.equivalent_sanity)
+      || compareNullableAsc(missingCost(left.training_cost), missingCost(right.training_cost))
       || compareNullableAsc(getUpgradePaybackDays(left), getUpgradePaybackDays(right))
       || leftIndex - rightIndex
   }
@@ -448,6 +452,10 @@ function compareNullableDesc(left: number | null | undefined, right: number | nu
   if (leftFinite) return -1
   if (rightFinite) return 1
   return 0
+}
+
+function missingCost(cost?: UpgradeTrainingCost) {
+  return cost?.status === 'available' ? cost.missing.equivalent_sanity : null
 }
 
 function isStockEnough(cost?: UpgradeTrainingCost): boolean {
