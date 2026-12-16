@@ -8,7 +8,8 @@
 .ops-overview h2 { font-family: var(--font-display); font-size: var(--text-md); font-weight: 700; line-height: 1.5; overflow-wrap: anywhere; min-width: 0; }
 .ops-overview h3 { font-size: var(--text-sm); font-weight: 600; line-height: 1.6; }
 .ops-overview p { line-height: 1.7; }
-.ops-overview :is(button, a, summary) { white-space: nowrap; }
+.ops-overview :is(button, summary) { white-space: nowrap; }
+.ops-overview a { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .ops-controls, .ops-range-options, .ops-report-actions, .ops-snapshot, .ops-usage-heading, .ops-trend-controls, .ops-question-heading { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); }
 .ops-controls, .ops-snapshot, .ops-usage-heading, .ops-trend-controls, .ops-question-heading { justify-content: space-between; }
 .ops-controls { gap: var(--space-sm); }
@@ -63,7 +64,7 @@
 .ops-overview .ops-observation-note, .ops-no-samples, .ops-data-note { color: var(--color-ink-secondary); font-size: var(--text-xs); }
 .ops-no-samples { padding-block: var(--space-lg); }
 .ops-overview .ops-finding { margin-top: var(--space-sm); font-size: var(--text-sm); color: var(--color-ink-primary); }
-.ops-text-link { display: inline-flex; min-height: 44px; max-width: 100%; white-space: normal; overflow-wrap: anywhere; align-items: center; color: var(--color-brand-500); font-size: var(--text-xs); text-underline-offset: var(--space-3xs); }
+.ops-text-link { display: inline-flex; min-height: 44px; align-items: center; color: var(--color-brand-500); font-size: var(--text-xs); text-underline-offset: var(--space-3xs); }
 .ops-text-link:focus-visible { outline: 2px solid var(--color-brand-500); outline-offset: 2px; border-radius: var(--radius-input); }
 .ops-text-link:active { color: var(--color-brand-600); }
 @media (hover: hover) { .ops-text-link:hover { text-decoration: underline; } }
@@ -135,8 +136,10 @@
 .ops-page-details summary { min-height: 44px; align-content: center; cursor: pointer; white-space: normal; }
 .ops-page-details summary:focus-visible { outline: 2px solid var(--color-brand-500); outline-offset: 2px; }
 @media (max-width: 25rem) {
-  .ops-key-metrics { grid-template-columns: 1fr; }
-  .ops-key-metric:nth-child(even) { padding-inline-start: var(--space-xs); border-inline-start: 0; border-top: 1px solid var(--color-surface-3); }
+  .ops-usage { padding-inline: min(var(--space-md), 4vw); }
+  .ops-key-metrics { grid-template-columns: minmax(0, 1fr); }
+  .ops-key-metric { padding-inline: 0; }
+  .ops-key-metric:nth-child(even) { padding-inline-start: 0; border-inline-start: 0; border-top: 1px solid var(--color-surface-3); }
 }
 @media (max-width: 39.99rem) {
   .ops-trend svg text { font-size: 36px; }
