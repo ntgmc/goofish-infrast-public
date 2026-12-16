@@ -32,6 +32,7 @@ describe('public V2 pricing', () => {
     p.cards.archive_gift = '保留 {count} 份结果'
     p.story.config.body = '自定义配置介绍'
     p.purchase.description = '自定义购买说明'
+    p.purchase.order_help = '自定义下单提醒'
     p.purchase_labels.single_account_monthly = '购买月度方案'
     const plan = content.pricing.plans.single_account_monthly
     plan.audience = '自定义适用人群'
@@ -53,7 +54,15 @@ describe('public V2 pricing', () => {
     expect(screen.getByText('自定义月度签到说明')).toBeInTheDocument()
     expect(screen.queryByRole('rowheader', { name: '森空岛自动签到' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: '购买月度方案' }))
-    expect(within(screen.getByRole('dialog')).getByText('自定义购买说明')).toBeInTheDocument()
+    const purchase = within(screen.getByRole('dialog'))
+    expect(purchase.getByText(plan.account_scope)).toBeVisible()
+    expect(purchase.getByText(p.purchase.delivery_help, { exact: false })).toBeVisible()
+    expect(purchase.getByText(p.attendance_gift.purchase_notice)).not.toBeVisible()
+    fireEvent.click(purchase.getByText(p.purchase.flow_title))
+    expect(purchase.getByText('自定义购买说明')).toBeVisible()
+    expect(purchase.getByText('自定义下单提醒')).toBeVisible()
+    expect(purchase.getByText(p.attendance_gift.purchase_notice)).toBeVisible()
+    expect(purchase.getByRole('textbox', { name: p.purchase.link })).toHaveValue(plan.purchase_url)
     fireEvent.click(screen.getByRole('button', { name: p.account.close }))
     featureState.attendance = false
     page.rerender(<MemoryRouter><PricingPage /></MemoryRouter>)
