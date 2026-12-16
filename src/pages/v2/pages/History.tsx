@@ -31,7 +31,7 @@ export default function History({ workflow: w }: { workflow: V2Workflow }) {
   const details = selected && <RecordDetails key={selected.id} record={selected} workflow={w} archived={archived} historyFull={historyUsed >= historyLimit} archiveLimit={archiveLimit} exportEnabled={features.maa_export} inline={modern} />
   const hasMore = archived ? w.queries.archivedResultsHasMore : w.queries.resultHistoryHasMore
   return <div className="v2-history-workspace">
-    <Notice error>{w.view.workspaceError ?? w.queries.resultHistoryError}</Notice><Notice>{w.view.workspaceNotice}</Notice>
+    <Notice error>{w.view.workspaceError ?? w.queries.resultHistoryError}</Notice><Notice>{w.view.downloadNotice?.message ?? w.view.workspaceNotice}</Notice>
     <nav className="v2-view-switch" aria-label={copy.v2.history}><button aria-pressed={view === 'results'} onClick={() => setView('results')}><FileClock size={18} />{copy.v2.savedResults}<span>{historyUsed}/{historyLimit}</span></button><button aria-pressed={view === 'configs'} onClick={() => setView('configs')}>{copy.v2.savedConfigurations}<span>{w.queries.savedConfigs.length}</span></button></nav>
     <section hidden={view !== 'results'}>
       <div className="v2-record-toolbar">

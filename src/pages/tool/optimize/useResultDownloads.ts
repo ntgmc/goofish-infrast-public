@@ -6,13 +6,15 @@ import { useSiteFeatures } from '../../../lib/site-feature-context'
 
 export type ResultExportFailure = { resultId: string | undefined; format: 'maa' | 'full'; error: unknown }
 
+export type ResultDownloadNotice = { resultId: string; format: ResultExportFailure['format']; message: string }
+
 interface UseResultDownloadsOptions {
   profileId: string
   guardExport: (run: () => void | Promise<void>, onError: (message: string) => void) => Promise<void>
   canExportMaaWithoutCoupon: boolean
   maaExportCouponBalance: number
   refreshInventory: () => void | Promise<void>
-  setWorkspaceNotice: (message: string | null) => void
+  setWorkspaceNotice: (notice: ResultDownloadNotice | null) => void
   setWorkspaceError: (message: string | null) => void
   setWorkspaceBusyAction: (action: string | null) => void
 }
@@ -73,8 +75,10 @@ export function useResultDownloads({
         if (!current()) return
         downloadResultFile(response, resultId, format)
         requestKeys.current.delete(requestKey)
-        if ('consumed_coupon' in response && response.consumed_coupon) {
-          setWorkspaceNotice(copy.inventory.maa_export_coupon_consumed)
+        const consumed = 'consumed_coupon' in response && response.consumed_coupon
+        const message = consumed ? copy.inventory.maa_export_coupon_consumed : maa ? copy.inventory.maa_export_started : copy.inventory.full_export_started
+        setWorkspaceNotice({ resultId, format, message })
+        if (consumed) {
           try { await refreshInventory() }
           catch (error) { if (current()) setWorkspaceError(getApiErrorMessage(error, copy.inventory.balances_load_failed)) }
         }

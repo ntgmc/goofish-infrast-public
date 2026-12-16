@@ -463,7 +463,7 @@ export const v2Copy = {
   calculationFile: '完整计算数据',
   sampleFile: '示例数据',
   sampleExport: '下载示例 JSON',
-  exported: '已下载示例数据。',
+  exported: '已发起示例数据下载，请在浏览器下载记录中确认。',
   resultTabs: '结果视图',
   scheduleTab: '排班安排',
   analysisTab: '收益分析',

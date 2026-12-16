@@ -110,6 +110,8 @@ export const inventoryCopy = {
   maa_export_coupon_confirm: (balance: number) => `背包中有 ${balance} 张 MAA 导出体验券。使用 1 张下载 MAA JSON？`,
   maa_export_coupon_unavailable: '背包里没有可用的 MAA 导出体验券。',
   maa_export_coupon_consumed: '已使用 1 张体验券并发起 MAA JSON 下载，请在浏览器下载记录中确认。',
+  maa_export_started: '已发起 MAA JSON 下载。请在浏览器下载记录中找到文件，再导入 MAA。',
+  full_export_started: '已发起完整计算数据下载，请在浏览器下载记录中确认。',
   invalid_export_file: '收到的排班文件不完整或与所选结果不符，请重试。',
   export_downloading: '正在准备下载…',
   result_data_incompatible: '排班版本过旧或数据不完整，请重新排班后查看。',

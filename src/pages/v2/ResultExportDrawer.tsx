@@ -8,12 +8,12 @@ import { Loading } from './components/WorkspaceUI'
 import type { OptimizeResult } from '../../lib/types'
 import { useOptionalTheme } from '../../lib/theme'
 import { ApiError, getApiErrorMessage } from '../../lib/api-client'
-import type { ResultExportFailure } from '../tool/optimize/useResultDownloads'
+import type { ResultDownloadNotice, ResultExportFailure } from '../tool/optimize/useResultDownloads'
 
 const text = copy.v2
 const imageCopy = copy.domain.result_image
 
-export default function ResultExportDrawer({ open, onOpenChange, result, prepared, shift, busy, failure, exportNotice, onRecover, onDownloadMaa, onDownloadFullResult, onDownloadSample, onRenewMaa, onRenewFullResult }: {
+export default function ResultExportDrawer({ open, onOpenChange, result, prepared, shift, busy, failure, exportNotice, downloadNotice, onRecover, onDownloadMaa, onDownloadFullResult, onDownloadSample, onRenewMaa, onRenewFullResult }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   result: OptimizeResult
@@ -22,6 +22,7 @@ export default function ResultExportDrawer({ open, onOpenChange, result, prepare
   busy: boolean
   failure?: ResultExportFailure | null
   exportNotice: string
+  downloadNotice?: ResultDownloadNotice | null
   onRecover: (action: 'inventory' | 'plans' | 'pricing' | 'generation' | 'login' | 'support') => void
   onDownloadMaa?: () => void
   onDownloadFullResult?: () => void
@@ -32,6 +33,7 @@ export default function ResultExportDrawer({ open, onOpenChange, result, prepare
   const [imageExporting, setImageExporting] = useState(false)
   const [imageError, setImageError] = useState<{ message: string; allPlans: boolean } | null>(null)
   const [sampleError, setSampleError] = useState<string | null>(null)
+  const [sampleStarted, setSampleStarted] = useState(false)
   const imageLock = useRef(false)
   const opener = useRef<HTMLElement | null>(null)
   const isRotationMode = result.schedule_mode === 'rotation'
@@ -60,7 +62,8 @@ export default function ResultExportDrawer({ open, onOpenChange, result, prepare
 
   async function exportSample() {
     setSampleError(null)
-    try { await onDownloadSample?.() }
+    setSampleStarted(false)
+    try { await onDownloadSample?.(); setSampleStarted(true) }
     catch (error) { setSampleError(getApiErrorMessage(error, text.exportSampleFailed)) }
   }
 
@@ -70,6 +73,8 @@ export default function ResultExportDrawer({ open, onOpenChange, result, prepare
         opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
         setImageShift(null)
         setImageError(null)
+        setSampleStarted(false)
+        setSampleError(null)
       }}
       onCloseAutoFocus={(event) => { event.preventDefault(); if (opener.current?.isConnected) opener.current.focus({ preventScroll: true }) }}>
       <div className="v2-drawer-heading">
@@ -83,6 +88,7 @@ export default function ResultExportDrawer({ open, onOpenChange, result, prepare
           {(onDownloadMaa || onRenewMaa) && <button type="button" className="v2-button v2-button-primary" disabled={busy || isRotationMode} aria-busy={busy} onClick={onRenewMaa ?? onDownloadMaa}>
             <ExportMaaIcon size={16} aria-hidden="true" />{busy ? copy.inventory.export_downloading : text.exportMaa}
           </button>}
+          {downloadNotice?.format === 'maa' && <p role="status">{downloadNotice.message}</p>}
           {failure?.format === 'maa' && onDownloadMaa && <ExportFailure failure={failure} busy={busy} onRetry={onDownloadMaa} onRecover={onRecover} />}
         </section>
         <section>
@@ -108,6 +114,7 @@ export default function ResultExportDrawer({ open, onOpenChange, result, prepare
         {onDownloadSample && <section>
           <h3>{text.sampleFile}</h3><p>{text.sampleNotice}</p>
           <button type="button" className="v2-button v2-button-secondary" disabled={busy} onClick={() => void exportSample()}><ExportDataIcon size={16} aria-hidden="true" />{text.sampleExport}</button>
+          {sampleStarted && <p role="status">{text.exported}</p>}
           {sampleError && <div className="v2-export-failure" role="alert"><p className="v2-error">{sampleError}</p><p>{text.exportRetryHelp}</p><button type="button" className="v2-button v2-button-secondary" disabled={busy} onClick={() => void exportSample()}>{text.exportRetry}</button></div>}
         </section>}
         {(onDownloadFullResult || onRenewFullResult) && <section>
@@ -115,6 +122,7 @@ export default function ResultExportDrawer({ open, onOpenChange, result, prepare
           <button type="button" className="v2-button v2-button-secondary" disabled={busy} aria-busy={busy} onClick={onRenewFullResult ?? onDownloadFullResult}>
             <ExportDataIcon size={16} aria-hidden="true" />{busy ? copy.inventory.export_downloading : copy.domain.components_result_panel_ResultPanel_039}
           </button>
+          {downloadNotice?.format === 'full' && <p role="status">{downloadNotice.message}</p>}
           {failure?.format === 'full' && onDownloadFullResult && <ExportFailure failure={failure} busy={busy} onRetry={onDownloadFullResult} onRecover={onRecover} />}
         </section>}
         {!result.preview_limit && <section className="v2-export-guides">

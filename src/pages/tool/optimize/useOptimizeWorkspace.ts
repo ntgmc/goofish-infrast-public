@@ -27,7 +27,7 @@ type UseOptimizeWorkspaceOptions = {
   setSuggestions: Setter<UpgradeSuggestion[]>
   setLastGeneratedSignature: Setter<string | null>
   setInlineError: Setter<{ scope: 'generate' | 'apply'; message: string } | null>
-  setWorkspaceNotice: Setter<string | null>
+  setWorkspaceNotice: (message: string | null) => void
   setWorkspaceError: Setter<string | null>
   setWorkspaceBusyAction: Setter<string | null>
   setSection: (section: OptimizeSection) => void

@@ -16,7 +16,7 @@ import { buildOptimizeSignature, formatConfigPresetLabel, formatOptimizeError, n
 import { copy } from '../../../copy/index'
 import { isProfileExpired } from '../../../lib/product-catalog'
 import { usePersonalUseDeclaration } from '../../../hooks/usePersonalUseDeclaration'
-import { useResultDownloads } from './useResultDownloads'
+import { type ResultDownloadNotice, useResultDownloads } from './useResultDownloads'
 import { submitWithMeteredBillingQuote } from './useMeteredBillingQuote'
 import { useOptimizeQueries } from './useOptimizeQueries'
 import { useScheduleResultView } from './useScheduleResultView'
@@ -68,7 +68,9 @@ export function useOptimizeWorkflow(props: Props) {
     if (configSyncStatus === 'idle') setInlineError((error) => error?.retry === 'save' ? null : error)
   }, [configSyncStatus])
   const [configToast, setConfigToast] = useState<{ id: number; message: string } | null>(null)
-  const [workspaceNotice, setWorkspaceNotice] = useState<string | null>(null)
+  const [notice, setWorkspaceNotice] = useState<string | ResultDownloadNotice | null>(null)
+  const downloadNotice = typeof notice === 'string' ? null : notice
+  const workspaceNotice = typeof notice === 'string' ? notice : null
   const [workspaceError, setWorkspaceError] = useState<string | null>(null)
   const [workspaceBusyAction, setWorkspaceBusyAction] = useState<string | null>(null)
   const [usePriorityCoupon, setUsePriorityCoupon] = useState(false)
@@ -179,6 +181,8 @@ export function useOptimizeWorkflow(props: Props) {
       setHistoryItem(null)
       setProgress(null)
       setInlineError(null)
+      setWorkspaceNotice(null)
+      setWorkspaceError(null)
       setLastGeneratedSignature(null)
       setGeneratedSource(null)
       setUsePriorityCoupon(false)
@@ -518,7 +522,7 @@ export function useOptimizeWorkflow(props: Props) {
     },
     view: {
       inlineError, configToast, workspaceNotice, workspaceError, configChanged, configValidation, configPresetLabel,
-      ...resultView, resultSource, exportFailure, declarationDialog,
+      ...resultView, resultSource, exportFailure, downloadNotice, declarationDialog,
     },
   }
 }

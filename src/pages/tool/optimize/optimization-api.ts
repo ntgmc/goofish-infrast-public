@@ -137,11 +137,16 @@ export function downloadResultFile(response: ResultFile, resultId: string, forma
   if (response?.result_id !== resultId || !Array.isArray(response.result?.plans) || !response.result.plans.length) {
     throw new Error(copy.inventory.invalid_export_file)
   }
-  const blob = new Blob([JSON.stringify(response.result, null, 2)], { type: 'application/json' })
+  const filename = response.filename || `${format === 'maa' ? 'maa_schedule' : 'maatool_full_result'}_${resultId.slice(0, 8)}.json`
+  downloadScheduleJson(response.result, filename)
+}
+
+export function downloadScheduleJson(result: ResultFile['result'], filename: string): void {
+  const blob = new Blob([JSON.stringify(result, null, 2)], { type: 'application/json' })
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
-  link.download = response.filename || `${format === 'maa' ? 'maa_schedule' : 'maatool_full_result'}_${resultId.slice(0, 8)}.json`
+  link.download = filename
   document.body.append(link)
   try { link.click() } finally {
     link.remove()

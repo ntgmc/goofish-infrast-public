@@ -41,6 +41,20 @@ function detail(id: string): WorkspaceResultHistoryItem & WorkspaceResultHistory
 }
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.useRealTimers(); localStorage.clear(); sessionStorage.clear() })
 
+it('reports a direct download for the requested result and clears it on profile change', async () => {
+  vi.stubGlobal('fetch', vi.fn(async input => String(input) === '/api/user/maa-export'
+    ? json({ result_id: 'saved', result: SAMPLE_RESULT, consumed_coupon: false })
+    : json({ stacks: [], capacities: [], balances: [] })))
+  vi.stubGlobal('URL', class extends URL { static createObjectURL() { return 'blob:test' }; static revokeObjectURL() {} })
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+  const hook = renderHook((props: Props) => useOptimizeWorkflow(props), { initialProps: propsFor() })
+  await act(async () => { await hook.result.current.commands.downloadMaaResult('saved') })
+  expect(click).toHaveBeenCalledOnce()
+  expect(hook.result.current.view.downloadNotice).toEqual({ resultId: 'saved', format: 'maa', message: copy.inventory.maa_export_started })
+  hook.rerender(propsFor({ ...profile, id: 'another-profile' }))
+  expect(hook.result.current.view.downloadNotice).toBeNull()
+})
+
 it.each(['late', 'ordered', 'view', 'leave'])('keeps the latest history choice and auto-saved configuration (%s)', async (mode) => {
   const older = deferred<Response>(), newer = deferred<Response>()
   const patches: Array<{ config: { desc: string } }> = []

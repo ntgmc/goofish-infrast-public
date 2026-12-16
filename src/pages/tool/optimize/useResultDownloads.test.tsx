@@ -135,7 +135,7 @@ describe('useResultDownloads', () => {
     const { options, result } = renderDownloads({ maaExportCouponBalance: 1, refreshInventory: vi.fn().mockRejectedValue(new Error('库存刷新失败')) })
     await act(async () => { await result.current.downloadMaaResult('result-1') })
     expect(result.current.exportFailure).toBeNull()
-    expect(options.setWorkspaceNotice).toHaveBeenCalledWith(copy.inventory.maa_export_coupon_consumed)
+    expect(options.setWorkspaceNotice).toHaveBeenCalledWith({ format: 'maa', resultId: 'result-1', message: copy.inventory.maa_export_coupon_consumed })
     expect(requestMaaExport).toHaveBeenCalledOnce()
   })
 
@@ -166,7 +166,7 @@ describe('useResultDownloads', () => {
     )
     expect(requestMaaExport.mock.calls[1]?.[2]).toMatchObject({ useCoupon: true })
     expect(options.setWorkspaceError).toHaveBeenCalledWith('network outcome unknown')
-    expect(options.setWorkspaceNotice).toHaveBeenCalledWith(copy.inventory.maa_export_coupon_consumed)
+    expect(options.setWorkspaceNotice).toHaveBeenCalledWith({ format: 'maa', resultId: 'result-1', message: copy.inventory.maa_export_coupon_consumed })
     expect(refreshInventory).toHaveBeenCalledTimes(1)
   })
 })

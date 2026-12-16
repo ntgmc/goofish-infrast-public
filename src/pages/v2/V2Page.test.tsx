@@ -21,7 +21,7 @@ import { sectionLabels } from './navigation'
 import { SANITY_PER_LMD, SANITY_PER_PURE_GOLD } from '../../lib/orundum-economy'
 import { ApiError } from '../../lib/api-client'
 import { FIRST_SCHEDULE_INTENT_KEY } from '../../lib/first-schedule'
-import type { ResultExportFailure } from '../tool/optimize/useResultDownloads'
+import type { ResultDownloadNotice, ResultExportFailure } from '../tool/optimize/useResultDownloads'
 import type ManualScheduleEditor from '../../components/result-panel/ManualScheduleEditor'
 import { prepareResult } from '../../components/result-panel/formatters'
 
@@ -439,6 +439,7 @@ function connect() {
       workspaceNotice: null,
       declarationDialog: null,
       exportFailure: null as ResultExportFailure | null,
+      downloadNotice: null as ResultDownloadNotice | null,
       configToast: null as { message: string } | null,
     },
   }
@@ -1506,6 +1507,17 @@ describe('V2 results-first workspace', () => {
     await user.click(screen.getByRole('tab', { name: /第2班/ }))
     expect(within(screen.getByRole('button', { name: /制造站.*夜烟/ })).getByTitle(copy.v2.drones)).toBeInTheDocument()
     expect(within(screen.getByRole('button', { name: /制造站.*泡泡/ })).queryByTitle(copy.v2.drones)).not.toBeInTheDocument()
+  })
+
+  it.each([summary.id, 'other'])('only shows download feedback inside the matching result drawer (%s)', async resultId => {
+    const workflow = connect()
+    workflow.view.downloadNotice = { resultId, format: 'maa', message: copy.inventory.maa_export_started }
+    mount()
+    await userEvent.click(screen.getByRole('button', { name: copy.v2.export }))
+    const dialog = within(await screen.findByRole('dialog', { name: copy.v2.exportTitle }))
+    const message = dialog.queryByText(copy.inventory.maa_export_started)
+    if (resultId === summary.id) expect(message).toBeVisible()
+    else expect(message).toBeNull()
   })
 
   it('exports the selected result from one drawer and preserves the selected shift on close', async () => {
