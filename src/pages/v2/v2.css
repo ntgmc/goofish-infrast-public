@@ -325,13 +325,14 @@
   border-radius: var(--radius-v2-control);
   background: var(--color-v2-inset);
 }
-.v2-version-options { grid-template-columns: repeat(3, minmax(6.5rem, 1fr)); }
-@container appearance (width < 21rem) {
-  .v2-version-options { width: 100%; grid-template-columns: repeat(3, auto); }
+.v2-version-options { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(6.5rem, auto); }
+.v2-version-options label > span { white-space: nowrap; }
+@container appearance (width < 26rem) {
+  .v2-version-options { width: 100%; grid-auto-columns: auto; }
   .v2-motion-options.v2-version-options label > span { gap: 3px; padding-inline: 3px; }
 }
-@container appearance (width < 15rem) {
-  .v2-version-options { grid-template-columns: minmax(0, 1fr); }
+@container appearance (width < 21rem) {
+  .v2-version-options { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); }
 }
 .v2-motion-options label { position: relative; min-width: 0; cursor: pointer; }
 .v2-motion-options label > span {

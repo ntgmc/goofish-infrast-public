@@ -180,12 +180,32 @@ describe('App public content routing', () => {
     if (feature === 'v2') expect(apiJson.mock.calls.some(([url]) => url === '/api/site/public-content')).toBe(false)
   })
 
+  it('restores a saved Beta selection only while it is available to the current account', async () => {
+    window.localStorage.setItem('maatool-ui-version', '3')
+    const original = apiJson.getMockImplementation()!
+    let beta = false
+    apiJson.mockImplementation((url: string) => url === '/api/site/features'
+      ? Promise.resolve({ ...DEFAULT_SITE_FEATURE_SETTINGS, features: { ...DEFAULT_SITE_FEATURE_SETTINGS.features, v3_alpha: true, v3_beta: beta } })
+      : original(url))
+    const router = createMemoryRouter([{ path: '*', element: <App /> }], { initialEntries: ['/v2'] })
+    render(<RouterProvider router={router} />)
+    expect(await screen.findByText('V2 test workspace')).toBeVisible()
+    expect(document.documentElement.dataset.uiVersion).toBe('2.5')
+    beta = true
+    await act(async () => router.navigate('/v2?section=tools'))
+    await waitFor(() => expect(document.documentElement.dataset.uiVersion).toBe('3'))
+    beta = false
+    await act(async () => router.navigate('/v2'))
+    await waitFor(() => expect(document.documentElement.dataset.uiVersion).toBe('2.5'))
+    expect(window.localStorage.getItem('maatool-ui-version')).toBe('3')
+  })
+
   it('hides disabled V2 and public page links while preserving legal pages', async () => {
     window.localStorage.setItem('maatool-ui-version', '3-alpha')
     const original = apiJson.getMockImplementation()!
     apiJson.mockImplementation((url: string) => url === '/api/site/features'
       ? Promise.resolve({ ...DEFAULT_SITE_FEATURE_SETTINGS, features: { ...DEFAULT_SITE_FEATURE_SETTINGS.features,
-        v2: false, pricing: false, changelog: false, thanks: false, service_status: false, faq: false } })
+        v2: false, v3_alpha: true, pricing: false, changelog: false, thanks: false, service_status: false, faq: false } })
       : original(url))
     render(<MemoryRouter initialEntries={['/privacy']}><App /></MemoryRouter>)
     await screen.findByRole('heading', { level: 1 })

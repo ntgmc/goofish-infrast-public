@@ -147,6 +147,7 @@ export default function FeatureSettingsSection() {
       {groups.map((group) => (
         <section key={group.label} hidden={!searching && group.id !== groupId} role={searching ? 'region' : 'tabpanel'} className="tool-panel p-5 sm:p-6" aria-labelledby={`feature-group-${group.id}`}>
           <h3 id={`feature-group-${group.id}`} className="text-base font-semibold text-ink-primary">{group.label}</h3>
+          {group.features.some(feature => feature === 'v3_alpha' || feature === 'v3_beta') && <p className="mt-2 text-sm leading-6 text-ink-secondary">{copy.features.admin_version_help}</p>}
           {group.features.some(isPausableSiteFeature) && <p className="mt-2 text-sm leading-6 text-ink-secondary">{text.help}</p>}
           <div className="admin-settings-fields admin-feature-grid mt-4">
             {group.features.map((feature) => {

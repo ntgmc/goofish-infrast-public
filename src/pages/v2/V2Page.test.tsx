@@ -7,7 +7,7 @@ import AuthPage from './AuthPage'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { copy } from '../../copy'
 import { MotionPreferenceProvider } from '../../lib/motion-preference'
-import { ThemeProvider } from '../../lib/theme'
+import { V3ThemeProvider } from '../../test/interface-version'
 import { CONFIG_PRESETS, normalizeConfig, validateScheduleConfig } from '../../lib/config'
 import { DEFAULT_SITE_FEATURES } from '../../lib/site-features'
 import { cloneDefaultPublicContentSettings } from '../../lib/public-content'
@@ -99,7 +99,7 @@ function mount(path = '/v2', version?: '3-alpha' | '3') {
   window.localStorage.setItem('maatool-reduce-motion', 'true')
   if (version) window.localStorage.setItem('maatool-ui-version', version)
   const page = <MemoryRouter initialEntries={[path]}><V2Page /><RouteLocation /></MemoryRouter>
-  return render(version ? <ThemeProvider>{page}</ThemeProvider> : page, { wrapper: MotionPreferenceProvider })
+  return render(version ? <V3ThemeProvider>{page}</V3ThemeProvider> : page, { wrapper: MotionPreferenceProvider })
 }
 
 it.each(['new', 'history'] as const)('preserves the support %s action through the guest login redirect', async (view) => {
@@ -313,7 +313,7 @@ it('closes mobile navigation with Escape and restores the menu trigger', async (
 it('limits V3 jump links to available pages and changes tools from the detail header', async () => {
   window.localStorage.setItem('maatool-ui-version', '3')
   mocks.features.mockReturnValue({ status: 'ready', features: DEFAULT_SITE_FEATURES, access: { cultivation_plan: false }, retry: vi.fn() })
-  render(<ThemeProvider><MemoryRouter initialEntries={['/v2?section=tools']}><V2Page /><RouteLocation /></MemoryRouter></ThemeProvider>, { wrapper: MotionPreferenceProvider })
+  render(<V3ThemeProvider><MemoryRouter initialEntries={['/v2?section=tools']}><V2Page /><RouteLocation /></MemoryRouter></V3ThemeProvider>, { wrapper: MotionPreferenceProvider })
   const nav = await screen.findByRole('navigation', { name: copy.v2.navigation })
   const jump = within(nav).getByRole('searchbox', { name: copy.v2.jump })
   fireEvent.change(jump, { target: { value: sectionLabels.cultivation } })
@@ -1415,7 +1415,7 @@ describe('V2 results-first workspace', () => {
     // Keep CI frame delays from automatically enabling reduced motion before the manual toggle.
     vi.spyOn(window, 'requestAnimationFrame').mockReturnValue(0)
     const user = userEvent.setup()
-    render(<ThemeProvider><MotionPreferenceProvider><MemoryRouter initialEntries={['/v2']}><V2Page /></MemoryRouter></MotionPreferenceProvider></ThemeProvider>)
+    render(<V3ThemeProvider><MotionPreferenceProvider><MemoryRouter initialEntries={['/v2']}><V2Page /></MemoryRouter></MotionPreferenceProvider></V3ThemeProvider>)
     await user.click(screen.getByRole('tab', { name: /第2班/ }))
     const settingsButton = screen.getByRole('button', { name: copy.v2.appearance.title })
     expect(settingsButton).toBeVisible()

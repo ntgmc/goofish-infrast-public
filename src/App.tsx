@@ -13,7 +13,7 @@ import { copy } from './copy/index'
 import { routesCopy } from './copy/zh-CN/routes'
 import { ThemeProvider } from './lib/theme'
 import { MotionPreferenceProvider, useAppReducedMotion } from './lib/motion-preference'
-import { SiteFeatureProvider } from './lib/site-feature-context'
+import { SiteFeatureProvider, useSiteFeatures } from './lib/site-feature-context'
 import { FeatureRoute } from './components/FeatureUnavailablePage'
 import PublicContentRoute from './components/PublicContentRoute'
 import { PublicContentProvider } from './lib/public-content-context'
@@ -50,20 +50,21 @@ const AuthPage = lazy(() => import('./pages/v2/AuthPage'))
 
 export default function App() {
   return (
-    <QueryProvider><TaskDraftProvider><ThemeProvider>
+    <QueryProvider><TaskDraftProvider>
       <MotionPreferenceProvider>
         <SiteFeatureProvider>
           <AnimatedApp />
         </SiteFeatureProvider>
       </MotionPreferenceProvider>
-    </ThemeProvider></TaskDraftProvider></QueryProvider>
+    </TaskDraftProvider></QueryProvider>
   )
 }
 
 function AnimatedApp() {
+  const { features } = useSiteFeatures()
   const reduceMotion = useAppReducedMotion()
   return <MotionConfig reducedMotion={reduceMotion ? 'always' : 'user'} transition={{ duration: reduceMotion ? 0 : motionTokens.duration.enter, ease: motionTokens.ease.enter }}>
-    <AppContent />
+    <ThemeProvider features={features}><AppContent /></ThemeProvider>
   </MotionConfig>
 }
 

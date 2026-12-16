@@ -17,7 +17,8 @@ live in [V2 workspace](docs/v2-workspace.md).
   markers and teal links.
   Facility gradients distinguish trading, manufacturing and power.
   [V3 tokens](src/pages/v3/tokens.css) follow the document `data-ui-version`.
-  Alpha uses `3-alpha` and Beta retains `3` for existing selections. Use
+  Alpha uses `3-alpha` and Beta retains `3` for existing selections. Apply
+  V2.5 until the site features confirm access to the saved version. Use
   `[data-ui-version|="3"]` for styles shared by both. All three versions share
   routes, state and components.
   Map both themes to the shared semantic tokens at the root and within
