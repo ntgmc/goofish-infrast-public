@@ -7,7 +7,7 @@ const cutoff = Date.parse('2030-06-03T12:00:00+08:00') / 1000
 const intent = (id: string, goal: StudyIntent['goal'], ...events: Event[]): StudyIntent => ({
   id, start, user: id === 'B' ? 'A' : id, profile: id, target: goal, goal, events: [{ at: 0, kind: 'ready' }, ...events],
 })
-function delivery(profile: string, target: string, evidence: Extract<Event, { kind: 'delivery' }>['evidence'], at: number, usable = 1): Event {
+function delivery(profile: string, target: string, evidence: Extract<Event, { kind: 'delivery' }>['evidence'], at: number, usable = 1): Extract<Event, { kind: 'delivery' }> {
   return { at, kind: 'delivery', profile, target, evidence, usable }
 }
 function job(id: string, seconds: number, cpu: number, status: 'succeeded' | 'failed' | 'cancelled' = 'succeeded', at = 10): Event[] {
@@ -41,7 +41,8 @@ describe('offline delivery study', () => {
       { ...intent('N', 'maa'), start: cutoff - 30 },
     ], cutoff, 2.5)
     expect(report).toMatchObject({ immature: 1, prepared: 12, delivered: 5, users: 4, rate: 5 / 12, allRate: 5 / 13,
-      submitted: 8, submissions: 10, rejected: 2, accepted: 7, jobs: 8, attempts: 9,
+      submitted: 8, submissions: 10, rejected: 2, accepted: 7, jobs: 8, attempts: 9, pendingRate: 1 / 8,
+      directRate: null, updateRate: null,
       outcomes: { succeeded: 5, failed: 1, cancelled: 1, pending: 1 }, p50: 240, p95: 316,
       execution: 425, cpu: 300, executionPerDelivery: 85, cpuPerDelivery: 60, costPerDelivery: 0.5 })
     expect(report.rows[0]).toMatchObject({ date: '2030-06-01', first: 320, problems: new Set(['rejected', 'retry']) })
@@ -56,6 +57,18 @@ describe('offline delivery study', () => {
     expect(deliveryReport([a], start + 86399, null)).toMatchObject({ immature: 1, rate: null, allRate: null })
     expect(deliveryReport([a], start + 86400, null)).toMatchObject({ rate: 0, p95: null, costPerDelivery: null })
     expect(() => deliveryReport([a, a], cutoff, null)).toThrow('Duplicate intent')
+  })
+
+  it('separates verified direct retrieval from fresh delivery after input changes', () => {
+    const history = { ...delivery('A', 'maa', 'download', 20), source: 'history' as const }
+    const report = deliveryReport([
+      { ...intent('A', 'maa', history, ...job('later', 5, 3, 'succeeded', 30)), returning: 'unchanged' },
+      { ...intent('B', 'maa', { ...history, profile: 'B', evidence: 'restore' }), returning: 'unchanged' },
+      { ...intent('C', 'maa', { ...history, profile: 'C', target: 'old' }), returning: 'changed' },
+      { ...intent('D', 'maa', ...job('new', 5, 2), { ...history, profile: 'D', source: 'updated' }), returning: 'changed' },
+      intent('E', 'maa', { ...history, profile: 'E' }),
+    ], cutoff, null)
+    expect(report).toMatchObject({ delivered: 3, unchanged: 2, directRate: 0.5, changed: 2, updateRate: 0.5 })
   })
 
   it('keeps failed work on recovery in a new job and leaves incomplete resource data unknown', () => {

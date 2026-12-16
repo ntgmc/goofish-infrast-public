@@ -7,10 +7,11 @@ type Event = { at: number } & (
   | { kind: 'accepted'; key: string; job: string }
   | { kind: 'terminal'; job: string; status: Exclude<Outcome, 'pending'> }
   | { kind: 'attempt'; job: string; number: number; seconds: number; cpu: number | null }
-  | { kind: 'delivery'; profile: string; target: string; evidence: 'server' | 'restore' | 'download' | 'checked' | 'compared' | 'decided'; usable: number }
+  | { kind: 'delivery'; profile: string; target: string; evidence: 'server' | 'restore' | 'download' | 'checked' | 'compared' | 'decided'; usable: number; source?: 'history' | 'updated' }
 )
 export type StudyIntent = {
   id: string; user: string; profile: string; target: string; goal: Goal; start: number; events: Event[]
+  returning?: 'unchanged' | 'changed'
 }
 
 const day = 86_400
@@ -33,6 +34,7 @@ export function deliveryReport(intents: StudyIntent[], cutoff: number, costCny: 
     const owned = new Set<string>()
     let ready = false
     let first: number | null = null
+    let direct = false, updated = false
     let last = 'unknown'
     const problems = new Set<string>()
     const usable = intent.goal === 'operators' || intent.goal === 'production' ? 2 : 1
@@ -78,8 +80,14 @@ export function deliveryReport(intents: StudyIntent[], cutoff: number, costCny: 
           break
         }
         case 'delivery':
-          if (ready && e.profile === intent.profile && e.target === intent.target && e.evidence === evidence[intent.goal]
-            && e.usable >= usable) first ??= e.at
+          if (!ready || e.profile !== intent.profile || e.target !== intent.target || e.evidence !== evidence[intent.goal]
+            || e.usable < usable) break
+          if (first === null) {
+            first = e.at
+            direct = e.source === 'history' && !owned.size
+          }
+          if (e.source === 'updated') updated = true
+          break
       }
     }
     if (first !== null) { times.push(first); deliveredUsers.add(intent.user) }
@@ -88,6 +96,7 @@ export function deliveryReport(intents: StudyIntent[], cutoff: number, costCny: 
     rejected += refusals.size
     const pending = [...owned].some(id => jobs.get(id) === 'pending')
     return { id: intent.id, date, ready, submitted: keys.size > 0, accepted: owned.size > 0, first, problems,
+      returning: intent.returning, direct, updated,
       outcome: first !== null ? 'delivered' : pending ? 'pending' : last }
   })
   times.sort((a, b) => a - b)
@@ -98,13 +107,17 @@ export function deliveryReport(intents: StudyIntent[], cutoff: number, costCny: 
     return times[lower] + (times[Math.ceil(index)] - times[lower]) * (index - lower)
   }
   const prepared = rows.filter(row => row.ready).length
+  const unchanged = rows.filter(row => row.ready && row.returning === 'unchanged')
+  const changed = rows.filter(row => row.ready && row.returning === 'changed')
   const count = times.length
   const jobCount = (status: Outcome) => [...jobs.values()].filter(value => value === status).length
   return {
     rows, immature: intents.filter(intent => intent.start <= cutoff && intent.start + day > cutoff).length,
     prepared, delivered: count, users: deliveredUsers.size, rate: ratio(count, prepared), allRate: ratio(count, rows.length),
     submitted: rows.filter(row => row.submitted).length, accepted: rows.filter(row => row.accepted).length,
-    submissions, rejected, jobs: jobs.size, attempts: attempts.size,
+    submissions, rejected, jobs: jobs.size, attempts: attempts.size, pendingRate: ratio(jobCount('pending'), jobs.size),
+    unchanged: unchanged.length, directRate: ratio(unchanged.filter(row => row.direct).length, unchanged.length),
+    changed: changed.length, updateRate: ratio(changed.filter(row => row.updated).length, changed.length),
     outcomes: { succeeded: jobCount('succeeded'), failed: jobCount('failed'), cancelled: jobCount('cancelled'), pending: jobCount('pending') },
     p50: percentile(0.5), p95: percentile(0.95), execution, cpu: cpuComplete ? cpu : null,
     executionPerDelivery: ratio(execution, count), cpuPerDelivery: cpuComplete ? ratio(cpu, count) : null,
