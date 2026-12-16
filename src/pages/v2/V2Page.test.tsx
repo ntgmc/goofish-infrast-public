@@ -1372,6 +1372,29 @@ describe('V2 results-first workspace', () => {
     expect(workflow.commands.handleGenerate).not.toHaveBeenCalled()
   })
 
+  it('keeps unverified rooms distinct from unchanged teams and empty searches', async () => {
+    const workflow = connect()
+    const result = structuredClone(SAMPLE_RESULT)
+    result.plans[1].rooms = structuredClone(result.plans[0].rooms)
+    result.plans[2].rooms = structuredClone(result.plans[0].rooms)
+    for (const plan of result.plans) delete plan.rooms.dormitory
+    result.plans[2].rooms.trading.pop()
+    result.plans[2].rooms.power[0].autofill = true
+    workflow.state.historyItem = { result }
+    const user = userEvent.setup()
+    mount('/v2', '3')
+    const board = within(screen.getByRole('tabpanel'))
+    await user.click(board.getByRole('button', { name: copy.v2.handover }))
+    expect(board.getByRole('status')).toHaveTextContent(/贸易站2/)
+    expect(board.getByRole('status')).toHaveTextContent(/发电站1/)
+    await user.type(board.getByRole('searchbox'), 'zzz')
+    expect(board.getByRole('status')).toHaveTextContent(/游戏内核对/)
+    await user.click(screen.getByRole('tab', { name: /第2班/ }))
+    expect(board.getByRole('status')).toHaveTextContent(copy.v2.noHandover)
+    await user.clear(board.getByRole('searchbox'))
+    expect(board.getByRole('status')).toHaveTextContent(copy.v2.unchangedShift)
+  })
+
   it('exposes only the current team during rapid shift changes and keeps keyboard focus on the selected tab', async () => {
     connect()
     const user = userEvent.setup()
