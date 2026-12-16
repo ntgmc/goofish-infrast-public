@@ -45,22 +45,22 @@ export default function OverviewSection({ model: c, active = true }: Props) {
         {data.coverage.unattributed_successes > 0 && ` 有 ${data.coverage.unattributed_successes} 次成功排班尚无法关联用户。`}
         {data.coverage.unknown_outcomes > 0 && ` 有 ${data.coverage.unknown_outcomes} 条记录尚无结果状态。`}</p>}
       <section className="tool-panel ops-usage" aria-labelledby="ops-usage-title">
-        <div className="ops-usage-heading"><div><h2 id="ops-usage-title">有多少人真正用起来了？</h2><p>成功生成个人排班的用户，同一人使用多个账号也只计一次。</p></div>
+        <div className="ops-usage-heading"><div><h2 id="ops-usage-title">有多少人成功生成了排班？</h2><p>同一网站用户在多个游戏档案生成排班，只计一人。</p></div>
           {canViewUsers && <Link className="tool-secondary-action" to={operationsUsersPath(data, 'successful')}>查看成功排班用户</Link>}</div>
         <div className="ops-usage-summary"><div className="ops-primary-stat"><span>{current.complete ? '成功排班用户' : '已记录成功排班用户'}</span><strong>{number.format(current.successful_users)}<small>人</small></strong>
           {current.complete && previous.complete ? <p>上期 {number.format(previous.successful_users)} 人<span> · {current.successful_users === previous.successful_users ? '与上期持平' : `比上期${current.successful_users > previous.successful_users ? '增加' : '减少'} ${number.format(Math.abs(current.successful_users - previous.successful_users))} 人`}</span></p> : <p>完整记录覆盖前，暂不比较用户增减。</p>}</div>
-          <dl className="ops-usage-facts"><div><dt>成功生成</dt><dd>{number.format(current.successful_generations)} 次</dd></div><div><dt>新注册用户</dt><dd>{number.format(current.registered_users)} 人</dd></div><div><dt>每位使用用户生成</dt><dd>{current.complete && current.successful_users ? number.format(Math.round(current.successful_generations / current.successful_users * 10) / 10) : '—'} 次</dd></div></dl>
+          <dl className="ops-usage-facts"><div><dt>成功生成</dt><dd>{number.format(current.successful_generations)} 次</dd></div><div><dt>新注册用户</dt><dd>{number.format(current.registered_users)} 人</dd></div><div><dt>人均成功生成</dt><dd>{current.complete && current.successful_users ? number.format(Math.round(current.successful_generations / current.successful_users * 10) / 10) : '—'} 次</dd></div></dl>
         </div>
       <div className="ops-key-metrics">
         <BusinessMetric label="新人首次排班率" value={percent(current.activation.rate)} previous={previous.activation.rate === null ? null : percent(previous.activation.rate)}
           detail={current.activation.eligible ? `${current.activation.activated} / ${current.activation.eligible} 人完成首次排班` : current.activation.pending ? '等待新人的 7 天观察期完成' : '该时段暂无新注册用户'}
           href={canViewUsers ? operationsUsersPath(data, 'activation_no_generation') : undefined} action="查看添加账号后未排班用户" />
         <BusinessMetric label="7 日再次排班率" value={percent(current.reuse.rate)} previous={previous.reuse.rate === null ? null : percent(previous.reuse.rate)}
-          detail={current.reuse.eligible ? `${current.reuse.reused} / ${current.reuse.eligible} 人再次使用` : current.reuse.pending ? '等待使用后的 7 天观察期完成' : '暂无可观察的使用用户'}
+          detail={current.reuse.eligible ? `${current.reuse.reused} / ${current.reuse.eligible} 人再次生成` : current.reuse.pending ? '等待生成后的 7 天观察期完成' : '暂无可观察的排班用户'}
           href={canViewUsers ? operationsUsersPath(data, 'reuse_missing') : undefined} action="查看未再次排班用户" />
-        <BusinessMetric label="MAA 文件获取率" value={percent(current.maa.rate)} previous={previous.maa.rate === null ? null : percent(previous.maa.rate)}
-          detail={current.maa.eligible ? `${current.maa.exported} / ${current.maa.eligible} 份方案已获取${current.maa.complete ? '' : '（自文件获取记录开始）'}` : '暂无可导出为 MAA 的新方案'}
-          href={canViewUsers ? operationsUsersPath(data, 'maa_missing') : undefined} action="查看未获取文件用户" />
+        <BusinessMetric label="MAA 文件提供率" value={percent(current.maa.rate)} previous={previous.maa.rate === null ? null : percent(previous.maa.rate)}
+          detail={current.maa.eligible ? `${current.maa.exported} / ${current.maa.eligible} 份方案有服务端导出记录${current.maa.complete ? '' : '（仅含记录开始后的方案）'}` : '暂无可观察的 MAA 方案'}
+          href={canViewUsers ? operationsUsersPath(data, 'maa_missing') : undefined} action="查看有方案未记录导出的用户" />
         <BusinessMetric label="完整等待 P95" value={wait(current.p95_wait_ms)} previous={previous.p95_wait_ms === null ? null : wait(previous.p95_wait_ms)} detail={current.latency_samples ? `从提交到完成，${current.latency_samples} 次成功生成` : '暂无完整等待记录'} />
         <BusinessMetric label="每次成功生成成本" value={money(current.cost.per_success_cny)} previous={previous.cost.per_success_cny === null ? null : money(previous.cost.per_success_cny)}
           detail={costStatus(current.cost)} />
@@ -81,13 +81,14 @@ export default function OverviewSection({ model: c, active = true }: Props) {
           {current.activation.with_profile > current.activation.activated && <p className="ops-finding">{current.activation.with_profile - current.activation.activated} 人添加了账号，但未在 7 天内完成首次排班。{canViewUsers && <Link className="ops-text-link" to={operationsUsersPath(data, 'activation_no_generation')}>查看添加了账号但未完成首次排班的用户 →</Link>}</p>}
           {canViewUsers && <Link className="ops-text-link" to={operationsUsersPath(data, 'registered')}>查看这批新注册用户 →</Link>}
         </section>
-        <section className="tool-panel ops-question" aria-labelledby="ops-reuse-title"><h2 id="ops-reuse-title">用户会继续使用排班吗？</h2><p>关注这批使用用户是否在其他日期再次排班。</p>
+        <section className="tool-panel ops-question" aria-labelledby="ops-reuse-title"><h2 id="ops-reuse-title">用户会再次生成排班吗？</h2><p>从时段内首次成功生成的次日起，观察接下来 7 个自然日。同日重复生成和取回历史结果不计入。</p>
           <dl className="ops-facts"><div><dt>已完成观察</dt><dd>{current.reuse.eligible} 人</dd></div><div><dt>7 天内再次排班</dt><dd>{current.reuse.reused} 人</dd></div><div><dt>仍在观察期</dt><dd>{current.reuse.pending} 人</dd></div></dl>
           {canViewUsers && <Link className="ops-text-link" to={operationsUsersPath(data, 'reused')}>查看再次排班用户 →</Link>}
-          <div className="ops-result-delivery"><h3>生成之后是否获取了 MAA 文件？</h3><p>已记录获取 {current.maa.exported} 份，可观察方案 {current.maa.eligible} 份。</p>
-            {canViewUsers && <Link className="ops-text-link" to={operationsUsersPath(data, 'maa_exported')}>查看已获取文件用户 →</Link>}
-            {data.coverage.maa_tracking_started_at && <p className="ops-observation-note">文件获取记录自 {timestamp(data.coverage.maa_tracking_started_at)} 开始。</p>}
-            {!current.maa.complete && <p className="ops-observation-note">获取率按文件获取记录开始后生成的方案计算。</p>}
+          <div className="ops-result-delivery"><h3>服务器为多少份方案提供了 MAA 文件？</h3><p>可观察的 {current.maa.eligible} 份方案中，{current.maa.exported} 份有导出记录。重复导出同一方案只计一次。</p>
+            <p className="ops-observation-note">服务器在返回文件前记录导出。客户端是否收到文件、玩家是否导入 MAA 或在游戏中执行，均无法从记录确认。</p>
+            {canViewUsers && <Link className="ops-text-link" to={operationsUsersPath(data, 'maa_exported')}>查看有导出记录的用户 →</Link>}
+            {data.coverage.maa_tracking_started_at && <p className="ops-observation-note">文件导出记录自 {timestamp(data.coverage.maa_tracking_started_at)} 开始。</p>}
+            {!current.maa.complete && <p className="ops-observation-note">提供率仅按记录开始后生成的方案计算。</p>}
           </div>
         </section>
       </div>
@@ -118,13 +119,12 @@ export default function OverviewSection({ model: c, active = true }: Props) {
             <div><dt>累计等待（含未完成）</dt><dd>{wait(batch.elapsed_ms)}</dd></div>
             <div><dt>累计计算（含重试）</dt><dd>{wait(batch.execution_ms)}</dd></div>
           </dl>
-          <p className="ops-observation-note">另记录 {batch.rejected} 次未受理，未计入已受理总数。重试成功计入已生成。</p>
+          <p className="ops-observation-note">另记录 {batch.rejected} 次未受理，仅覆盖正式受理时的拒绝。后续提交成功可同时出现在两项中。重试成功计入已生成。</p>
         </> : <p>任务明细保留 7 天，所选时段暂无可用记录。</p>}
       </section>
       <DeletionStatistics data={data} />
       <footer className="ops-data-note"><p>上期：{previous.from} 至 {previous.to}，按相同已过时长比较。观察期尚未完成和暂无样本的指标显示为“—”。</p>
-        <p>MAA 文件获取统计服务器已提供文件的方案；实际导入和执行情况由用户在 MAA 中确认。</p>
-        <p>生成成功率按已记录的成功和失败请求统计；排队中、已取消的任务可在任务监控中查看。</p>
+        <p>生成成功率按已记录的成功和失败请求统计，包含部分受理前的校验失败。已受理任务的进展按任务单独统计。</p>
       </footer>
     </>}
   </section>

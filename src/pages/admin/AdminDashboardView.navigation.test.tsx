@@ -47,6 +47,8 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+const overviewHeading = { name: '有多少人成功生成了排班？', level: 2 }
+
 function mount(path = '/admin/overview', version?: '3-alpha' | '3') {
   const router = createMemoryRouter([{ path: '/admin/*', element: <AdminDashboardView /> }], { initialEntries: [path] })
   render(<MotionPreferenceProvider><RouterProvider router={router} /></MotionPreferenceProvider>, { wrapper: version && v3Wrapper(version) })
@@ -89,7 +91,7 @@ describe('admin page loading and navigation', () => {
     const navigation = screen.getByRole('navigation')
     expect(loading.closest('main')).toBe(main)
     expect(loading.querySelector('.page-loading-spinner')).toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: '有多少人真正用起来了？', level: 2 })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', overviewHeading)).not.toBeInTheDocument()
     await act(async () => { pending.reject(new Error('统计暂不可用')) })
     expect(await screen.findByRole('alert')).toHaveTextContent('统计暂不可用')
     expect(await screen.findByRole('button', { name: '重新加载' })).toBeInTheDocument()
@@ -107,7 +109,7 @@ describe('admin page loading and navigation', () => {
     await user.click(screen.getAllByRole('button', { name: '添加道具' })[0])
     await screen.findByRole('dialog')
     await act(async () => { await router.navigate('/admin/overview') })
-    await screen.findByRole('heading', { name: '有多少人真正用起来了？', level: 2 })
+    await screen.findByRole('heading', overviewHeading)
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     await act(async () => { await router.navigate(-1) })
     expect(await screen.findByRole('spinbutton', { name: /每日获奖邀请人数上限/ })).toHaveValue(25)
@@ -120,7 +122,7 @@ describe('admin page loading and navigation', () => {
     api.json.mockImplementation((url: string) => url === '/api/admin/feature-settings' ? pending.promise : implementation(url))
     const router = mount()
     const user = userEvent.setup()
-    await screen.findByRole('heading', { name: '有多少人真正用起来了？', level: 2 })
+    await screen.findByRole('heading', overviewHeading)
     const header = document.querySelector('.tool-header')
     const navigation = screen.getByRole('navigation')
     await user.click(screen.getByRole('link', { name: '功能开关' }))
@@ -132,12 +134,12 @@ describe('admin page loading and navigation', () => {
     await user.click(registration)
     expect(registration).not.toBeChecked()
     await user.click(screen.getByRole('link', { name: '总览' }))
-    await screen.findByRole('heading', { name: '有多少人真正用起来了？', level: 2 })
+    await screen.findByRole('heading', overviewHeading)
     await act(async () => { await router.navigate(-1) })
     expect(await screen.findByRole('checkbox', { name: /用户注册/ })).toBe(registration)
     expect(registration).not.toBeChecked()
     await act(async () => { await router.navigate(1) })
-    await screen.findByRole('heading', { name: '有多少人真正用起来了？', level: 2 })
+    await screen.findByRole('heading', overviewHeading)
     await act(async () => {
       await router.navigate('/admin/features')
       await router.navigate('/admin/overview')
@@ -169,7 +171,7 @@ describe('admin page loading and navigation', () => {
     api.json.mockImplementation(async (url: string) => url === '/api/admin/session'
       ? { user: { username: 'reviewer', capabilities: ['usage_view', 'user_view'] } } : implementation(url))
     mount('/admin/test-plans')
-    await screen.findByRole('heading', { name: '有多少人真正用起来了？', level: 2 })
+    await screen.findByRole('heading', overviewHeading)
     expect(screen.queryByRole('link', { name: '测试计划' })).not.toBeInTheDocument()
     expect(api.json.mock.calls.some(([url]) => url.startsWith('/api/admin/feature-test-plans'))).toBe(false)
   })
@@ -185,7 +187,7 @@ describe('admin page loading and navigation', () => {
     expect(screen.queryByRole('heading', { name: '重置用户密码' })).not.toBeInTheDocument()
     expect(api.json.mock.calls.some(([url]) => /usage-stats|announcement|\/cdk|risk-settings/.test(url))).toBe(false)
     await act(async () => { await router.navigate('/admin/features') })
-    await screen.findByRole('heading', { name: '有多少人真正用起来了？', level: 2 })
+    await screen.findByRole('heading', overviewHeading)
     expect(api.json.mock.calls.some(([url]) => url === '/api/admin/feature-settings')).toBe(false)
   })
 
@@ -208,7 +210,7 @@ describe('admin page loading and navigation', () => {
       ? { user: { username: 'reviewer', capabilities: ['usage_view', 'user_view', 'risk_view'] } }
       : implementation(url))
     mount('/admin/audit')
-    await screen.findByRole('heading', { name: '有多少人真正用起来了？', level: 2 })
+    await screen.findByRole('heading', overviewHeading)
     expect(screen.queryByRole('link', { name: '操作审计' })).not.toBeInTheDocument()
     expect(api.json.mock.calls.some(([url]) => url.startsWith('/api/admin/operation-audit'))).toBe(false)
   })
@@ -254,19 +256,21 @@ describe('admin page loading and navigation', () => {
     })
     const router = mount()
     const user = userEvent.setup()
-    await screen.findByRole('heading', { name: '有多少人真正用起来了？', level: 2 })
+    await screen.findByRole('heading', overviewHeading)
+    expect(screen.getByText(/服务器在返回文件前记录导出/)).toBeVisible()
+    expect(screen.getByText(/包含部分受理前的校验失败/)).toBeVisible()
     expect(screen.getByText('10 次，其中重试后成功 2 次')).toBeInTheDocument()
     expect(screen.getByText(/另记录 3 次未受理/)).toBeInTheDocument()
-    for (const [label, rate] of [['新人首次排班率', '60%'], ['7 日再次排班率', '40%'], ['MAA 文件获取率', '80%']]) {
+    for (const [label, rate] of [['新人首次排班率', '60%'], ['7 日再次排班率', '40%'], ['MAA 文件提供率', '80%']]) {
       expect(within(screen.getByRole('region', { name: label })).getByText(rate)).toBeInTheDocument()
     }
-    expect(screen.getByText('64 / 80 份方案已获取（自文件获取记录开始）')).toBeInTheDocument()
-    for (const [action, cohort] of [['查看未再次排班用户 →', 'reuse_missing'], ['查看未获取文件用户 →', 'maa_missing']]) {
+    expect(screen.getByText('64 / 80 份方案有服务端导出记录（仅含记录开始后的方案）')).toBeInTheDocument()
+    for (const [action, cohort] of [['查看未再次排班用户 →', 'reuse_missing'], ['查看有方案未记录导出的用户 →', 'maa_missing']]) {
       await user.click(screen.getByRole('link', { name: action }))
       expect(await screen.findByText(account.email)).toBeInTheDocument()
       expect(new URLSearchParams(router.state.location.search).get('cohort')).toBe(cohort)
       await user.click(await screen.findByRole('link', { name: '返回运营看板 →' }))
-      await screen.findByRole('heading', { name: '有多少人真正用起来了？', level: 2 })
+      await screen.findByRole('heading', overviewHeading)
     }
     await user.click(screen.getByRole('link', { name: '查看添加账号后未排班用户 →' }))
     expect(await screen.findByText(account.email)).toBeInTheDocument()
@@ -289,7 +293,7 @@ describe('admin page loading and navigation', () => {
       ? { user: { username: 'viewer', capabilities: ['usage_view', 'risk_view'] } }
       : implementation(url))
     mount()
-    await screen.findByRole('heading', { name: '有多少人真正用起来了？', level: 2 })
+    await screen.findByRole('heading', overviewHeading)
     expect(screen.queryByRole('link', { name: /查看.*用户/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /待回复反馈|待认领反馈|异常任务/ })).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: /待复核风险/ })).toHaveAttribute('href', '/admin/risk?status=pending')
@@ -315,7 +319,7 @@ describe('admin page loading and navigation', () => {
     await waitFor(() => expect(signal).toBeDefined())
     const firstSignal = signal
     await act(async () => { await router.navigate('/admin/overview') })
-    await screen.findByRole('heading', { name: '有多少人真正用起来了？', level: 2 })
+    await screen.findByRole('heading', overviewHeading)
     await waitFor(() => expect(firstSignal?.aborted).toBe(true))
     await act(async () => pending.resolve(queue))
     expect(screen.queryByText('17 / 200')).not.toBeInTheDocument()
