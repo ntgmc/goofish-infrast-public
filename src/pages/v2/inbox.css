@@ -1,3 +1,10 @@
+:root[data-ui-version="2.5"] .inbox-center {
+  .inbox-layout { background: var(--v2-paper); border: 1px solid var(--v2-line); border-radius: var(--radius-v2-panel); }
+  .inbox-toolbar .v2-tabs button.is-active, .inbox-row[aria-current="true"] { background: var(--v2-accent-soft); color: var(--v2-accent); box-shadow: inset 3px 0 var(--v2-accent); }
+  .inbox-row-meta strong { color: var(--color-v2-manufacturing); }
+  .inbox-row[data-unread] > strong { color: var(--color-v2-link); }
+  .inbox-message { max-width: var(--reading-measure); line-height: 1.8; }
+}
 .inbox-center { display: grid; gap: 1.25rem; min-width: 0; }
 .inbox-toolbar, .inbox-filters, .inbox-message-meta, .inbox-detail-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; }
 .inbox-toolbar { justify-content: space-between; }

@@ -32,7 +32,7 @@ export default function UsersSection({ model: c, active, search = '' }: { model:
         <h2 className="text-base font-semibold">{operationsCohortLabels[c.operationsDrilldown.cohort]}</h2>
         <p className="mt-2 text-sm text-ink-secondary">{c.operationsDrilldown.from} 至 {c.operationsDrilldown.to} · 北京时间 · 观察截至 {new Date(c.operationsDrilldown.observed_at).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })}</p>
         {c.operationsDrilldown.reason && <p className="mt-2 text-sm">{operationsFailureLabels[c.operationsDrilldown.reason] ?? '其他生成问题'}</p>}
-        {c.operationsDrilldown.cohort.startsWith('maa_') && <p className="mt-2 text-sm text-ink-muted">按方案的文件获取情况筛选，同一用户的多个方案合并为一行。</p>}
+        {c.operationsDrilldown.cohort.startsWith('maa_') && <p className="mt-2 text-sm text-ink-muted">按方案的服务端导出记录筛选，同一用户的多个方案合并为一行。不同方案可让同一用户出现在两份名单中。</p>}
         <Link className="ops-text-link mt-3 inline-block" to={adminPath('overview')}>返回运营看板 →</Link>
         <Link className="ml-4 text-sm text-brand-600" to={adminPath('users')}>查看全部用户</Link>
       </div>}

@@ -38,6 +38,19 @@ it('uses screening for every row and delta while any successful candidate lacks 
   expect(table).not.toHaveTextContent(text.recommended)
 })
 
+it('does not recommend a lone survivor and keeps the saved skip reasons visible', () => {
+  const data = result(true)
+  data.points[1].status = 'failed'
+  data.failedCount = 1
+  data.verifiedCount = 1
+  data.skipped = [{ code: 'duplicate', message: '重复组合已合并', count: 2 }]
+  render(<ComparisonResults result={data} disabled={false} onApply={vi.fn()} />)
+  expect(screen.getByText(text.insufficientResults)).toBeVisible()
+  expect(screen.getByText(/重复组合已合并/)).toBeVisible()
+  expect(screen.queryByRole('combobox', { name: text.baseline })).not.toBeInTheDocument()
+  expect(screen.getByRole('table')).not.toHaveTextContent(text.recommended)
+})
+
 it('shows website configuration changes and only applies the selected saved configuration', () => {
   const onApply = vi.fn()
   const data = result(true)

@@ -21,7 +21,7 @@ import { sectionLabels } from './navigation'
 import { SANITY_PER_LMD, SANITY_PER_PURE_GOLD } from '../../lib/orundum-economy'
 import { ApiError } from '../../lib/api-client'
 import { FIRST_SCHEDULE_INTENT_KEY } from '../../lib/first-schedule'
-import type { ResultExportFailure } from '../tool/optimize/useResultDownloads'
+import type { ResultDownloadNotice, ResultExportFailure } from '../tool/optimize/useResultDownloads'
 import type ManualScheduleEditor from '../../components/result-panel/ManualScheduleEditor'
 import { prepareResult } from '../../components/result-panel/formatters'
 
@@ -439,6 +439,7 @@ function connect() {
       workspaceNotice: null,
       declarationDialog: null,
       exportFailure: null as ResultExportFailure | null,
+      downloadNotice: null as ResultDownloadNotice | null,
       configToast: null as { message: string } | null,
     },
   }
@@ -1357,11 +1358,11 @@ describe('V2 results-first workspace', () => {
     expect(workflow.commands.handleGenerate).not.toHaveBeenCalled()
   })
 
-  it('compares the first shift with the last and finds departing operators without editing the result', async () => {
+  it.each([undefined, '3'] as const)('compares the first shift with the last and finds departing operators without editing the result (%s)', async (version) => {
     const workflow = connect()
     const user = userEvent.setup()
-    mount('/v2', '3')
-    const board = within(screen.getByRole('tabpanel'))
+    mount('/v2', version)
+    const board = within(await screen.findByRole('tabpanel'))
     await user.click(board.getByRole('button', { name: copy.v2.handover }))
     await user.type(board.getByRole('searchbox'), '贸易站 巫恋')
     const room = board.getByRole('button', { name: /贸易站.*推进之王/ })
@@ -1370,6 +1371,29 @@ describe('V2 results-first workspace', () => {
     await user.click(board.getByRole('button', { name: copy.v2.handover }))
     expect(board.getByText(copy.v2.matchedRooms(0))).toBeVisible()
     expect(workflow.commands.handleGenerate).not.toHaveBeenCalled()
+  })
+
+  it('keeps unverified rooms distinct from unchanged teams and empty searches', async () => {
+    const workflow = connect()
+    const result = structuredClone(SAMPLE_RESULT)
+    result.plans[1].rooms = structuredClone(result.plans[0].rooms)
+    result.plans[2].rooms = structuredClone(result.plans[0].rooms)
+    for (const plan of result.plans) delete plan.rooms.dormitory
+    result.plans[2].rooms.trading.pop()
+    result.plans[2].rooms.power[0].autofill = true
+    workflow.state.historyItem = { result }
+    const user = userEvent.setup()
+    mount('/v2', '3')
+    const board = within(screen.getByRole('tabpanel'))
+    await user.click(board.getByRole('button', { name: copy.v2.handover }))
+    expect(board.getByRole('status')).toHaveTextContent(/贸易站2/)
+    expect(board.getByRole('status')).toHaveTextContent(/发电站1/)
+    await user.type(board.getByRole('searchbox'), 'zzz')
+    expect(board.getByRole('status')).toHaveTextContent(/游戏内核对/)
+    await user.click(screen.getByRole('tab', { name: /第2班/ }))
+    expect(board.getByRole('status')).toHaveTextContent(copy.v2.noHandover)
+    await user.clear(board.getByRole('searchbox'))
+    expect(board.getByRole('status')).toHaveTextContent(copy.v2.unchangedShift)
   })
 
   it('exposes only the current team during rapid shift changes and keeps keyboard focus on the selected tab', async () => {
@@ -1483,6 +1507,17 @@ describe('V2 results-first workspace', () => {
     await user.click(screen.getByRole('tab', { name: /第2班/ }))
     expect(within(screen.getByRole('button', { name: /制造站.*夜烟/ })).getByTitle(copy.v2.drones)).toBeInTheDocument()
     expect(within(screen.getByRole('button', { name: /制造站.*泡泡/ })).queryByTitle(copy.v2.drones)).not.toBeInTheDocument()
+  })
+
+  it.each([summary.id, 'other'])('only shows download feedback inside the matching result drawer (%s)', async resultId => {
+    const workflow = connect()
+    workflow.view.downloadNotice = { resultId, format: 'maa', message: copy.inventory.maa_export_started }
+    mount()
+    await userEvent.click(screen.getByRole('button', { name: copy.v2.export }))
+    const dialog = within(await screen.findByRole('dialog', { name: copy.v2.exportTitle }))
+    const message = dialog.queryByText(copy.inventory.maa_export_started)
+    if (resultId === summary.id) expect(message).toBeVisible()
+    else expect(message).toBeNull()
   })
 
   it('exports the selected result from one drawer and preserves the selected shift on close', async () => {
@@ -2229,14 +2264,20 @@ describe('V2 feature continuity', () => {
     expect(session.persistWorkspacePatch).not.toHaveBeenCalled()
   })
 
-  it('opens schedule comparison from the tools directory with the current profile', async () => {
+  it.each([undefined, '3-alpha', '3'] as const)('opens schedule comparison from the tools directory with the current profile (%s)', async (version) => {
     connect()
     session.workspace = { profile_id: 'profile-1', operators: SAMPLE_OPERATORS, config: SAMPLE_CONFIG,
       elite_overrides: {}, latest_result: summary, result_history: [summary], archived_results: [], saved_configs: [],
       result_history_next_cursor: null, archived_results_next_cursor: null, free_schedule_entitlement: null, updated_at: null }
     const user = userEvent.setup()
-    mount('/v2?section=tools&profile_id=profile-1', '3-alpha')
+    mount('/v2?section=tools&profile_id=profile-1', version)
     const search = await screen.findByRole('searchbox', { name: copy.tools.directory.search })
+    if (version !== '3-alpha') {
+      const categories = screen.getByRole('group', { name: copy.tools.directory.categories })
+      await user.click(within(categories).getByRole('button', { name: /材料与仓库/ }))
+      expect(screen.queryByRole('link', { name: /换布局/ })).not.toBeInTheDocument()
+      expect(screen.getByRole('link', { name: /仓库价值分析/ })).toHaveAttribute('href', '/v2?section=depot&profile_id=profile-1')
+    }
     await user.type(search, '找不到的用途')
     expect(screen.getByText(copy.tools.directory.noMatch)).toBeVisible()
     await user.clear(search)
@@ -2254,7 +2295,12 @@ describe('V2 feature continuity', () => {
     expect(await screen.findByRole('heading', { name: copy.tools.scheduleComparison.title })).toBeVisible()
     expect(await screen.findByLabelText(`${copy.tools.scheduleComparison.before} · ${copy.tools.scheduleComparison.select}`)).toBeVisible()
     expect(screen.getByRole('button', { name: copy.tools.scheduleComparison.start })).toBeDisabled()
-    await user.click(screen.getByRole('link', { name: copy.v2.backToTools }))
+    if (version === '3') {
+      await user.click(screen.getByRole('button', { name: copy.v2.switchTool }))
+      await user.click(screen.getByRole('menuitem', { name: copy.v2.backToTools }))
+    } else {
+      await user.click(screen.getByRole('link', { name: copy.v2.backToTools }))
+    }
     expect(await screen.findByRole('link', { name: new RegExp(copy.tools.scheduleComparison.title) })).toBeVisible()
   })
 

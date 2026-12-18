@@ -16,6 +16,7 @@ import { Loading } from './components/WorkspaceUI'
 import { MotionNavIndicator, motionTokens } from '../../components/MotionPrimitives'
 import { prepareResult } from '../../components/result-panel/formatters'
 import InventoryDepletionWarning from '../../components/result-panel/InventoryDepletionWarning'
+import { downloadScheduleJson } from '../tool/optimize/optimization-api'
 import { getMaaExportNotice } from '../tool/optimize/maa-export-notice'
 import { manualSourceKey } from '../../lib/manual-schedule'
 import { hasCapability, isProfileExpired } from '../../lib/product-catalog'
@@ -88,8 +89,7 @@ function OverviewContent({ session, workflow, generationProgress, result, operat
   useEffect(() => { setRenewalFeature(null) }, [session.activeProfile?.id, session.activeProfile?.expires_at, section])
   const [shift, setShift] = useState(0)
   const [boardView, setBoardView] = useState<'grid' | 'list'>('grid')
-  const [downloadNotice, setDownloadNotice] = useState(false)
-  const feedback = loadingResult ? text.loadingResult : error ?? notice ?? (downloadNotice ? text.exported : null)
+  const feedback = loadingResult ? text.loadingResult : error ?? notice
   const reduceMotion = useAppReducedMotion()
   const prepared = useMemo(() => prepareResult(result, result.schedule_mode === 'rotation', result.dormitory_rule === 'maa_pure_autofill', operators), [result, operators])
   const sampleSuggestions = useMemo(() => sample ? normalizeUpgradeSuggestions(result.upgrade_suggestions) : [], [sample, result.upgrade_suggestions])
@@ -135,17 +135,7 @@ function OverviewContent({ session, workflow, generationProgress, result, operat
   const simulationBaseline = exportResultId && source?.config ? { id: exportResultId, config: source.config } : undefined
   useEffect(() => { setShift(0); setManualOpened(false); setManualDirty(false) }, [manualKey, setManualDirty])
   useEffect(() => { if (!showManual && view === 'manual') setView('schedule') }, [showManual, view])
-  function downloadSample() {
-    const url = URL.createObjectURL(new Blob([JSON.stringify(result, null, 2)], { type: 'application/json' }))
-    const link = document.createElement('a')
-    link.href = url
-    link.download = 'maatool-example-schedule.json'
-    document.body.append(link)
-    link.click()
-    link.remove()
-    window.setTimeout(() => URL.revokeObjectURL(url), 0)
-    setDownloadNotice(true)
-  }
+  const downloadNotice = workflow?.view.downloadNotice
 
   return <>
     {session.activeProfile && <ProfileUpgradeEntry profile={session.activeProfile} />}
@@ -223,8 +213,9 @@ function OverviewContent({ session, workflow, generationProgress, result, operat
     </div>
     <div className="v2-sample-notice"><span className="v2-notice-icon"><Sparkles size={16} /></span><p>{text.estimateNotice}</p>{sample && signedIn && <button type="button" onClick={() => openPanel('account')}>{text.account}<ArrowRight size={14} /></button>}</div>
       <ResultExportDrawer key={`${session.activeProfile?.id ?? 'sample'}:${exportResultId ?? manualKey}`} open={exportOpen} onOpenChange={setExportOpen} result={result} prepared={prepared} shift={shift} busy={busy} failure={exportFailure} exportNotice={exportNotice}
+        downloadNotice={downloadNotice?.resultId === exportResultId ? downloadNotice : null}
         onRecover={(action) => { setExportOpen(false); if (action === 'login') void navigate(authPath('login', returnTo)); else navigateSection(action) }}
-        onDownloadMaa={!sample && features.maa_export ? onExport : undefined} onDownloadSample={sample ? downloadSample : undefined}
+        onDownloadMaa={!sample && features.maa_export ? onExport : undefined} onDownloadSample={sample ? () => downloadScheduleJson(result, 'maatool-example-schedule.json') : undefined}
         onDownloadFullResult={!sample && canViewAnalysis && !result.preview_limit && features.full_result_export && workflow?.queries.userCanDownloadFullResult ? workflow.commands.handleDownloadFullResult : undefined}
         onRenewMaa={renewalProfile && features.maa_export && hasCapability({ permission: renewalProfile.permission }, 'export_maa_json') && workflow?.queries.inventoryLoaded && !workflow.queries.inventoryError && !workflow.queries.userCanExportMaaWithoutCoupon && !(workflow.queries.itemBalances.maa_export_trial_coupon ?? 0) ? () => setRenewalFeature(text.maaFile) : undefined}
         onRenewFullResult={renewalProfile && features.full_result_export && hasCapability({ permission: renewalProfile.permission }, 'export_full_result_json') ? () => setRenewalFeature(text.calculationFile) : undefined} />

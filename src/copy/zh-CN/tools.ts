@@ -104,6 +104,7 @@ export const toolsCopy = {
     metric: '产出指标', delta: '差值（B − A）', percent: '变化比例',
     metrics: { lmd: '龙门币', experience: '作战记录经验', orundum: '合成玉', gold: '赤金产出', goldConsumed: '赤金消耗', goldNet: '赤金净变化', shard: '源石碎片产出', shardConsumed: '源石碎片消耗', shardNet: '源石碎片净变化', sanity: '等效理智' },
     missingProduction: '模拟结果缺少产量数据，请重新模拟。',
+    partialProduction: (side: string) => `${side} 暂无产量，无法计算差值。再次模拟时会保留已完成的一侧。`,
     operators: '干员差异', operatorHint: '上岗时段按各自排班周期展示。',
     operator: '干员', status: '变化',
     statuses: { added: '仅 B 使用', removed: '仅 A 使用', changed: '安排变化', unchanged: '安排相同' },

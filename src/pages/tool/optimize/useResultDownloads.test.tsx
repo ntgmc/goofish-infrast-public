@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { copy } from '../../../copy/index'
 import { useResultDownloads } from './useResultDownloads'
 
-const { requestFullResultExport, requestMaaExport } = vi.hoisted(() => ({
+const { requestFullResultExport, requestMaaExport, downloadResultFile } = vi.hoisted(() => ({
+  downloadResultFile: vi.fn(),
   requestFullResultExport: vi.fn(),
   requestMaaExport: vi.fn(),
 }))
@@ -14,6 +15,7 @@ vi.mock('../../../lib/site-feature-context', () => ({ useSiteFeatures: () => ({ 
 
 vi.mock('./optimization-api', async (importOriginal) => ({
   ...await importOriginal<typeof import('./optimization-api')>(),
+  downloadResultFile,
   requestFullResultExport,
   requestMaaExport,
 }))
@@ -77,7 +79,7 @@ describe('useResultDownloads', () => {
   })
 
   it('clears a full-result failure after retrying the same request successfully', async () => {
-    requestFullResultExport.mockRejectedValueOnce(new Error('完整数据下载失败')).mockResolvedValueOnce(undefined)
+    requestFullResultExport.mockRejectedValueOnce(new Error('完整数据下载失败')).mockResolvedValueOnce({ result_id: 'result-1' })
     const { result } = renderDownloads()
     await act(async () => { await result.current.downloadFullResult('result-1') })
     expect(result.current.exportFailure).toMatchObject({ format: 'full', resultId: 'result-1', error: { message: '完整数据下载失败' } })
@@ -107,13 +109,33 @@ describe('useResultDownloads', () => {
     expect(options.setWorkspaceError).not.toHaveBeenCalledWith('Old profile failed')
   })
 
+  it.each(['downloadFullResult', 'downloadMaaResult'] as const)('discards late %s files across profile changes and unmount', async (command) => {
+    const request = command === 'downloadMaaResult' ? requestMaaExport : requestFullResultExport
+    const { options, result, rerender, unmount } = renderDownloads({ canExportMaaWithoutCoupon: true })
+    for (const leave of [() => {
+      options.profileId = 'profile-2'
+      rerender()
+      options.profileId = 'profile-1'
+      rerender()
+    }, unmount]) {
+      let resolve!: (file: object) => void
+      request.mockReturnValueOnce(new Promise((done) => { resolve = done }))
+      let pending!: Promise<void>
+      act(() => { pending = result.current[command]('result-1') })
+      leave()
+      await act(async () => { resolve({ result_id: 'result-1' }); await pending })
+      expect(downloadResultFile).not.toHaveBeenCalled()
+    }
+    expect(request).toHaveBeenCalledTimes(2)
+  })
+
   it('does not report a successful coupon export as failed when refreshing inventory fails', async () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true)
     requestMaaExport.mockResolvedValueOnce({ consumed_coupon: true })
     const { options, result } = renderDownloads({ maaExportCouponBalance: 1, refreshInventory: vi.fn().mockRejectedValue(new Error('库存刷新失败')) })
     await act(async () => { await result.current.downloadMaaResult('result-1') })
     expect(result.current.exportFailure).toBeNull()
-    expect(options.setWorkspaceNotice).toHaveBeenCalledWith(copy.inventory.maa_export_coupon_consumed)
+    expect(options.setWorkspaceNotice).toHaveBeenCalledWith({ format: 'maa', resultId: 'result-1', message: copy.inventory.maa_export_coupon_consumed })
     expect(requestMaaExport).toHaveBeenCalledOnce()
   })
 
@@ -138,12 +160,13 @@ describe('useResultDownloads', () => {
     expect(window.confirm).toHaveBeenCalledOnce()
     expect(window.confirm).toHaveBeenCalledWith(copy.inventory.maa_export_coupon_confirm(2))
     expect(requestMaaExport).toHaveBeenCalledTimes(2)
+    expect(downloadResultFile).toHaveBeenCalledOnce()
     expect(requestMaaExport.mock.calls[1]?.[2].idempotencyKey).toBe(
       requestMaaExport.mock.calls[0]?.[2].idempotencyKey,
     )
     expect(requestMaaExport.mock.calls[1]?.[2]).toMatchObject({ useCoupon: true })
     expect(options.setWorkspaceError).toHaveBeenCalledWith('network outcome unknown')
-    expect(options.setWorkspaceNotice).toHaveBeenCalledWith(copy.inventory.maa_export_coupon_consumed)
+    expect(options.setWorkspaceNotice).toHaveBeenCalledWith({ format: 'maa', resultId: 'result-1', message: copy.inventory.maa_export_coupon_consumed })
     expect(refreshInventory).toHaveBeenCalledTimes(1)
   })
 })

@@ -7,11 +7,15 @@ live in [V2 workspace](docs/v2-workspace.md).
 
 ## Visual system
 
-- Genre: modern-minimal. Applications use a Workbench layout; documents use a
-  Long Document layout. Keep the existing navigation and route ownership.
-- V2.5 is the default. Use light stone or graphite for the canvas, panels,
-  text and dividers. Reserve gold for primary actions and small position
-  markers. Use muted indigo for text links and keyboard focus.
+- The workspace is a base operations console. Keep routes stable and put
+  readings, assignments and actions ahead of explanatory copy. Documents
+  use a continuous reading column with an index when needed.
+- V2.5 is the default. Use a navy navigation rail, cyan section labels, a
+  gold position marker and warm gold primary actions. Light mode pairs an
+  ice-blue canvas with white surfaces and deep teal selections. Dark mode
+  layers blue-black, slate and lighter insets with bright aqua selections.
+  Links and keyboard focus use dedicated blue tokens. Keep `base-outline.svg`
+  in spare rail space so it never pushes a destination below the fold.
   V3 Alpha uses pale gray or midnight surfaces, slate text and indigo accents.
   V3 Beta uses warm white or charcoal surfaces, ink actions, copper position
   markers and teal links.
@@ -23,6 +27,14 @@ live in [V2 workspace](docs/v2-workspace.md).
   routes, state and components.
   Map both themes to the shared semantic tokens at the root and within
   `.v2-app`, `.v2-drawer`, `.admin-app` and `.admin-dialog`.
+- Scope V2.5 presentation to `:root[data-ui-version="2.5"]`, including
+  portalled content. Keep the two V3 palettes in their existing stylesheet.
+  In V2.5, use the same `data-product` for overview readings, income rows and
+  contribution bars. LMD uses trading blue, experience uses drone violet,
+  gold uses manufacturing amber, orundum uses rose, and equivalents use
+  power green. Keep units quieter and missing readings neutral. Compare
+  changes with signed text and color. A negative gold balance can be planned
+  consumption. Keep its stock duration and configuration action together.
 - Use system fonts for Chinese headings and body text. Keep Geist first for
   Latin body text and the existing monospace stack. When local fonts lack a
   glyph, load the corresponding bundled Noto Sans SC subset. Use tabular
@@ -46,12 +58,12 @@ editors, binding dialogs, task progress and comparison charts.
 
 | Area | Composition |
 | --- | --- |
-| V2 navigation | Fixed brand and bottom help/appearance controls; independently scrolling task links. Destinations are real links preserving the profile; editors open drawers. Tool details retain the tools selection. |
+| V2 navigation | Fixed brand and bottom help/appearance controls with independently scrolling task links. V2.5 and V3 Beta search available destinations. Enter opens a single match and Escape clears the query. Links preserve the profile. Editors open drawers. |
 | Top bar | Breadcrumb and current location beside notification/account utilities. Keep one compact row on phones, moving secondary actions into “更多操作”; preserve full accessible labels. |
-| Overview | Keep readings, tabs and shift times above the assignments. V2.5 and V3 Alpha use a room grid. V3 Beta aligns facilities, people, products and efficiency in rows with a filter for staffing changes. All three preserve the query across shifts. |
+| Overview | Keep readings, tabs and shift times above the assignments. V2.5 and V3 Alpha use a room grid. V3 Beta aligns facilities, people, products and efficiency in rows with a filter for staffing changes. All versions retain search and show match counts per shift. V2.5 and V3 Beta support handovers and independent shift selection inside facility details. Flag unknown teams separately. |
 | First schedule and authentication | Keep the current task and its action together. V3 Beta expands a four-step checklist on demand. Use `shift-map.svg` to illustrate shifts and operator assignments on onboarding and sign-in surfaces. 基建 refers to the in-game base. |
 | Generation | Preparation beside execution, with compact editable summaries and an explicit generate action. Keep the action and charge summary visible without covering content. |
-| Tools | Group by 基建、干员养成、材料与仓库. V3 Alpha uses searchable cards. V3 Beta aligns icons, titles and purposes in a directory with category filters and a switcher on tool pages. Omit empty groups. |
+| Tools | Search by purpose across 基建、干员养成、材料与仓库. V2.5 groups cards by color and heading, with full-width descriptions on phones. V2.5 and V3 Beta offer category filters. V3 Beta uses a directory and switcher on detail pages. Omit empty groups. |
 | Accounts, history, announcements | Searchable index and one selected detail region. V3 Beta shows record actions in the selected row. Keep saved configurations separate. |
 | Cultivation | Separate target queue from resource planning; keep add/edit actions available. Material acquisition, synthesis and calendar have independent views. |
 | Inventory | V3 Beta lists expiring items first and offers an expiry filter. Keep quantity and dates next to the item name. Keep confirmation in the item dialog and separate tasks from activity. |
@@ -86,15 +98,19 @@ Admin operation safeguards are defined in [admin operations](docs/admin-operatio
 - Facility details lead with product, efficiency and shift production. Align
   operator identity, skills and mood tracks. Show actual start/end readings;
   clamp only the drawing, use the selected maximum mood (default 24), and leave
-  missing data unavailable. Collapsed skill details stay inert and hidden.
+  missing data unavailable. V2.5 shows the final level as a solid track and
+  hatches the interval between readings. Collapsed skill details stay inert
+  and hidden. Roster filters distinguish ownership and elite stage.
 - Feedback keeps its tabs and frame steady. Protect drafts and pending requests;
   empty forms may dismiss through the overlay. Associated IDs expand on demand.
 
 ## Feature presentation
 
-- AI explanations use the local Amiya portrait, a short launcher label and a
-  small AI badge. The floating dialog leaves the schedule usable. Launcher and
-  title bar support pointer and arrow-key movement; move them as a group and
+- Launch AI explanations from the result toolbar in V2.5 and on phones.
+  Keep the local Amiya portrait and label next to Export. On V3 desktop the
+  floating avatar stays visible when closed. The floating dialog leaves the
+  schedule usable. Move the desktop avatar and title bar together with the
+  pointer or arrow keys and
   clamp within the visible workspace, clear of the rail. Preserve position and
   generation state per report. Escape returns focus to the launcher.
   Render Markdown and locally scroll tables; show streamed text progressively
@@ -142,7 +158,7 @@ stagger cascades.
   shells. Search results show immediately; focus and large scroll jumps skip
   reveals. Shared geometry updates on selection, not virtual scrolling.
 - Data refresh keeps readable results and drafts. Use row-shaped placeholders on
-  first read and pagination, a compact copper status ring, and a longer-wait
+  first read and pagination, a compact accent status ring, and a longer-wait
   message after eight seconds. Confirm success only for a completed new revision;
   failures, partial updates and cancellation retain their actual state.
 - Changed readings interpolate in place; unchanged cards do not replay. Fresh

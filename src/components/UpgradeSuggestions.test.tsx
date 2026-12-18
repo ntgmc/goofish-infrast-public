@@ -59,6 +59,21 @@ describe('UpgradeSuggestions', () => {
     expect(screen.getByText(/价格来源：stale/)).toBeInTheDocument()
   })
 
+  it('keeps incomplete zero estimates below known shortages and out of stock claims', async () => {
+    const user = userEvent.setup()
+    const unknown = paybackSuggestion('未核实', 0, 10)
+    unknown.training_cost!.status = 'partial'
+    renderComponent([unknown, paybackSuggestion('已核实', 150, 10)])
+    await user.click(screen.getByRole('button', { name: '材料已够' }))
+    const cards = screen.getAllByRole('article')
+    expect(cards[0]).toHaveTextContent('已核实')
+    await user.click(within(cards[1]).getByRole('button', { name: '查看解释' }))
+    expect(cards[1]).not.toHaveTextContent('材料已够')
+    expect(cards[1]).not.toHaveTextContent('无额外需求')
+    expect(within(cards[1]).queryByText('0 理智')).not.toBeInTheDocument()
+    expect(within(cards[1]).getByText('缺口理智').parentElement).toHaveTextContent('暂不可算')
+  })
+
   it('renders suggestions without selection or apply controls', () => {
     renderComponent([suggestion('upgrade-a', '干员 A')])
 

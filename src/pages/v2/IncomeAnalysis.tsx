@@ -58,7 +58,7 @@ function stationProductionRows(daily: DailyProduction | undefined) {
 }
 
 function ProductionAmount({ product, value }: { product: string; value: number }) {
-  return <span className="v2-product-amount"><ProductIcon product={product} size={20} />{outputLabel(product)} {amount(outputAmount(product, value))}</span>
+  return <span className="v2-product-amount" data-product={product}><ProductIcon product={product} size={20} />{outputLabel(product)} {amount(outputAmount(product, value))}</span>
 }
 
 export function RoomProduction({ daily, room, shift }: { daily: DailyProduction; room: BoardRoom; shift?: string }) {
@@ -132,7 +132,7 @@ export default function IncomeAnalysis({ result, prepared, revealedCharts }: { r
       <header className="v2-income-heading"><h3>{text.sanityCalculation}</h3><p>{text.sanityCalculationNote}</p></header>
       <div className="v2-income-sanity-total"><img src="/assets/products/AP_GAMEPLAY.webp" alt="" width={36} height={36} /><strong>{daily ? sanity.value.toFixed(2) : '—'}</strong><span>{text.sanityUnit}</span></div>
       <p className="v2-income-caption">{sanity.note}</p>
-      <ul className="v2-income-contributions">{contributions.map(({ product, label, note, value }, index) => <li key={label}>
+      <ul className="v2-income-contributions">{contributions.map(({ product, label, note, value }, index) => <li key={label} data-product={product}>
         {product && getProductIconSrc(product) ? <ProductIcon product={product} size={32} /> : <img src="/assets/products/AP_GAMEPLAY.webp" alt="" width={32} height={32} />}
         <div className="v2-income-contribution-label"><h4>{label}</h4><p>{note}</p></div>
         <strong className={value < 0 ? 'v2-income-negative' : ''}>{value > 0 ? '+' : ''}{amount(value)}<small>{text.sanityUnit}</small></strong>

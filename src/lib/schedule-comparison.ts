@@ -49,7 +49,8 @@ export function compareScheduleOperators(before: OptimizeResult, after: Optimize
 
 export function scheduleProductionMetrics(result: OptimizeResult | null) {
   const daily = result?.daily_production
-  if (!daily) return null
+  if (!daily || ![daily.manufacturing, daily.trading, daily.consumption, daily.net]
+    .some(group => Object.values(group ?? {}).some(Number.isFinite))) return null
   const manufacturing = daily.manufacturing ?? {}
   const trading = daily.trading ?? {}
   const consumption = daily.consumption ?? {}

@@ -25,7 +25,8 @@ export default function ManualResultExport({ result, resultId, prepared, shift, 
       <ExportIcon size={16} aria-hidden="true" />{copy.v2.export}
     </button>
     <ResultExportDrawer open={open} onOpenChange={setOpen} result={result} prepared={prepared} shift={shift} busy={busy}
-      failure={failure} exportNotice={workflow.view.workspaceNotice ?? getMaaExportNotice(result.schedule_mode, features.maa_export, workflow?.queries)}
+      failure={failure} exportNotice={getMaaExportNotice(result.schedule_mode, features.maa_export, workflow.queries)}
+      downloadNotice={workflow.view.downloadNotice?.resultId === resultId ? workflow.view.downloadNotice : null}
       onRecover={(action) => { setOpen(false); onRecover(action) }}
       onDownloadMaa={features.maa_export ? () => void workflow.commands.downloadMaaResult(resultId) : undefined}
       onDownloadFullResult={features.full_result_export && workflow.queries.userCanDownloadFullResult ? () => void workflow.commands.downloadFullResult(resultId) : undefined} />

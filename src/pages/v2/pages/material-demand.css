@@ -12,6 +12,12 @@
 .material-demand-legend > span { display: inline-flex; align-items: center; gap: var(--space-2xs); }
 .material-demand-legend > span::before { content: ''; width: 20px; border-top: 2px solid; }
 .material-demand-legend-total { color: var(--v2-accent); }
+:root[data-ui-version="2.5"] {
+  .material-demand-legend-operators { color: var(--color-drone); }
+  .material-demand-operators { stroke: var(--color-drone); opacity: 1; }
+  .material-demand-legend-modules { color: var(--color-v2-manufacturing); }
+  .material-demand-modules { stroke: var(--color-v2-manufacturing); }
+}
 .material-demand-legend-operators::before { border-top-style: dashed !important; }
 .material-demand-legend-modules::before { border-top-style: dotted !important; }
 .material-demand-legend-raw::before { width: 5px !important; height: 5px; border: 0 !important; border-radius: 50%; background: var(--v2-muted); }

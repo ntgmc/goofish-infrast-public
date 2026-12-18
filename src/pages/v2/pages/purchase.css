@@ -1,3 +1,4 @@
+:root[data-ui-version="2.5"] .v2-purchase-workspace .v2-purchase-price { color: var(--v2-accent); font-variant-numeric: tabular-nums; }
 .v2-dialog.v2-modal.v2-purchase-dialog {
   max-width: 45rem;
   gap: 0;

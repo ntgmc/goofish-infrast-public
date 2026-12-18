@@ -6,6 +6,7 @@ import { useSklandSnapshot } from '../../hooks/useSklandSnapshot'
 import { apiJson } from '../../lib/api-client'
 import { projectsFromUpgradeSuggestion } from '../../lib/cultivation-project-import'
 import { SKLAND_FRESH_MS } from '../../lib/skland-snapshot'
+import { getUpgradePaybackDays } from '../../lib/upgrade-suggestion-roi'
 import { isUpgradeSuggestionCompleted } from '../../lib/upgrade-suggestion-completion'
 import type { UpgradeSuggestion, WorkspaceResultHistoryItem } from '../../lib/types'
 import { normalizeUpgradeSuggestions } from '../tool/optimize/workflow-utils'
@@ -71,7 +72,8 @@ function baseAdvisorRows(suggestions: UpgradeSuggestion[]): AdvisorRow[] {
       const covered = !cost.missing.cash && !cost.missing.exp && cost.missing.materials.every((item) => !item.count)
       if (covered) facts.push(labels.readyMaterials)
       else if (cost.missing.equivalent_sanity != null) facts.push(labels.missingSanity(format(cost.missing.equivalent_sanity)))
-      if (gain != null && gain > 0 && total != null) facts.push(labels.payback(format(total / gain)))
+      const days = getUpgradePaybackDays(suggestion)
+      if (days != null) facts.push(labels.payback(format(days)))
     } else facts.push(labels.unknownCost)
     return [{ id: `upgrade-${index + 1}`, title, facts: facts.slice(0, 4), projects: projectsFromUpgradeSuggestion(suggestion) }]
   })

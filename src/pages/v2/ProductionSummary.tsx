@@ -69,10 +69,12 @@ export default function ProductionSummary({ result, prepared, sample, userId, pr
     ? formatIntermediateDepletionSummary(prepared.intermediateDepletion.filter((item) => item.product !== 'Pure Gold' && item.daysRemaining !== null)) : ''
   const burstNote = economy?.case === 'inventory_burst' && economy.inventory_depletion_days !== null
     ? text.inventoryBurstHint(formatAmount(economy.inventory_depletion_days)) : ''
-  function change(value: number | undefined, before: number | undefined, unit = '') {
-    if (!daily || !priorDaily || typeof value !== 'number' || !Number.isFinite(value) || typeof before !== 'number' || !Number.isFinite(before)) return text.productionChangeUnavailable
+  function change(value: number | undefined, before: number | undefined, unit: string) {
+    if (!daily || !priorDaily || typeof value !== 'number' || !Number.isFinite(value) || typeof before !== 'number' || !Number.isFinite(before)) return { value: text.productionChangeUnavailable }
     const difference = value - before
-    return Math.abs(difference) < 0.005 ? text.sameAsPrevious : `${signedAmount(difference)} ${unit}`.trim()
+    if (Math.abs(difference) < 0.005) return { value: text.sameAsPrevious }
+    const compact = signedAmount(difference)
+    return { value: `${compact} ${unit}`.trim(), compact, direction: difference > 0 ? 'up' : 'down' }
   }
   const changes = [
     { label: hasLmdCashFlow ? text.lmdNetChange : text.lmd, value: netLmd, before: priorNetLmd, unit: `${text.comparison.lmd} ${text.daily}` },
@@ -82,20 +84,19 @@ export default function ProductionSummary({ result, prepared, sample, userId, pr
       unit: showOrundum ? text.orundumUnit : text.expUnit },
     { label: text.goldNetChange, value: goldNet, before: priorDaily?.net?.['Pure Gold'], unit: text.goldUnit },
     ...(!isOrundum && !previousIsOrundum ? [{ label: text.sanity, value: prepared.productionSanity.value, before: priorDaily ? calculateProductionSanity(priorDaily).value : undefined, unit: text.sanityUnit }] : []),
-  ].map(({ label, value, before, unit }) => ({ label, value: change(value, before, unit), compact: change(value, before) }))
+  ].map(({ label, value, before, unit }) => ({ label, ...change(value, before, unit) }))
   const configChanges = baseline?.config && baseline.item?.config ? describeConfigDiff(baseline.config, baseline.item.config) : null
-  const showChanges = Boolean(daily && priorDaily)
   const goldHint = goldInventoryHint ?? (hasGoldNet ? goldNet > 0 ? text.goldSurplus : text.goldBalanced : text.goldNetUnavailable)
 
   return <>
     <StaggeredReveal className="v2-metrics">
       <Metric label={hasLmdCashFlow ? text.lmdNetChange : text.lmd} value={daily ? netLmd : null} unit={text.daily} product="LMD"
         hint={hasLmdCashFlow && economy ? text.lmdCashFlowHint(formatAmount(economy.daily_lmd_income ?? prepared.productionStats.lmd), formatAmount(economy.hard_lmd_cost)) : undefined}
-        change={showChanges ? changes[0].compact : undefined} />
+        change={changes[0]} />
       <Metric label={showOrundum ? text.orundum : text.exp} value={daily ? showOrundum ? orundum : experience : null}
         unit={showOrundum ? text.daily : text.expUnit} product={showOrundum ? 'Orundum' : 'Battle Record'}
         hint={showOrundum && economy ? [text.shortTermOrundumHint, burstNote].filter(Boolean).join(' · ') : undefined}
-        change={showChanges ? changes[1].compact : undefined} />
+        change={changes[1]} />
       <Metric label={text.goldNetChange} value={hasGoldNet ? goldNet : null} format={signedAmount} unit={text.goldUnit} product="Pure Gold">
         <button type="button" className="v2-text-button v2-metric-inventory" onClick={onConfigure} title={text.adjustProduction}>
           <span>{goldHint}</span><Settings2 size={14} aria-hidden="true" /><span className="sr-only">{text.adjustProduction}</span>
@@ -106,7 +107,7 @@ export default function ProductionSummary({ result, prepared, sample, userId, pr
         hint={text.shortTermPullsHint(formatAmount(orundum), burstNote || (economy ? text.orundumOutputSustainable : text.orundumDurationUnavailable))} />
         : <Metric label={text.sanity} value={daily ? prepared.productionSanity.value : null} format={fixedTwo} unit={text.sanityUnit}
           icon={<img src="/assets/products/AP_GAMEPLAY.webp" alt="" width={24} height={24} decoding="async" />}
-          change={showChanges ? changes[3]?.compact : undefined} />}
+          change={changes[3]} />}
     </StaggeredReveal>
     <div className="v2-metrics-meta">
       <p>{text.outputSubtitle}</p>
@@ -128,7 +129,7 @@ export default function ProductionSummary({ result, prepared, sample, userId, pr
       {baseline?.item && <div className="v2-drawer-body v2-comparison-columns">
         <section aria-label={text.productionChanges}>
           <h3>{text.productionChanges}</h3>
-          {daily && priorDaily ? <dl className="v2-production-changes">{changes.map(({ label, value }) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+          {daily && priorDaily ? <dl className="v2-production-changes">{changes.map(({ label, value, direction }) => <div key={label}><dt>{label}</dt><dd data-direction={direction}>{value}</dd></div>)}</dl>
             : <p className="v2-metrics-note">{text.previousProductionUnavailable}</p>}
         </section>
         <section aria-label={text.resultConfigChanges}>
@@ -147,13 +148,13 @@ export default function ProductionSummary({ result, prepared, sample, userId, pr
 }
 
 function Metric({ label, value, format = formatAmount, unit, hint, change, product, icon, children }: {
-  label: string; value: number | null; format?: (value: number) => string; unit: string; hint?: string; change?: string; product?: string; icon?: ReactNode; children?: ReactNode
+  label: string; value: number | null; format?: (value: number) => string; unit: string; hint?: string; change?: { compact?: string; direction?: string }; product?: string; icon?: ReactNode; children?: ReactNode
 }) {
-  return <RevealItem className="v2-metric"><section aria-label={label}>
+  return <RevealItem className="v2-metric"><section aria-label={label} data-product={product ?? 'equivalent'}>
     <div className="v2-metric-top"><span className="v2-metric-icon" aria-hidden="true">{product ? <ProductIcon product={product} size={26} /> : icon}</span><span>{label}</span></div>
-    <p className="v2-metric-value">{value === null ? '—' : <TweenValue value={value} format={format} />}<small>{unit}</small></p>
+    <p className="v2-metric-value" data-unavailable={value === null || undefined}>{value === null ? '—' : <TweenValue value={value} format={format} />}<small>{unit}</small></p>
     {hint && <p className="v2-metric-hint">{hint}</p>}
-    {change && change !== text.sameAsPrevious && change !== text.productionChangeUnavailable && <p className="v2-metric-change"><span>{text.changeFromPrevious} </span><AnimatedValue value={change} /></p>}
+    {change?.compact && <p className="v2-metric-change" data-direction={change.direction}><span>{text.changeFromPrevious} </span><AnimatedValue value={change.compact} /></p>}
     {children}
   </section></RevealItem>
 }

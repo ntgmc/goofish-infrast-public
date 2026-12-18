@@ -2,7 +2,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { apiJson } from '../../../lib/api-client'
-import { getOrCreateExportIdempotencyKey, requestMaaExport } from './optimization-api'
+import { downloadResultFile, getOrCreateExportIdempotencyKey, requestMaaExport } from './optimization-api'
 
 vi.mock('../../../lib/api-client', () => ({ apiJson: vi.fn() }))
 
@@ -21,7 +21,7 @@ describe('requestMaaExport', () => {
     Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: revokeObjectURL })
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined)
     vi.mocked(apiJson).mockResolvedValueOnce({
-      result: { title: '导出结果' },
+      result: { title: '导出结果', plans: [{ rooms: {} }] },
       result_id: 'result-1',
       filename: 'schedule.json',
       consumed_coupon: true,
@@ -43,6 +43,11 @@ describe('requestMaaExport', () => {
       },
     }))
     expect(response).toMatchObject({ consumed_coupon: true, operation_id: 'operation-1' })
+    expect(click).not.toHaveBeenCalled()
+    expect(() => downloadResultFile(response, 'other-result', 'maa')).toThrow()
+    expect(() => downloadResultFile({ ...response, result: { plans: [] } }, 'result-1', 'full')).toThrow()
+    expect(createObjectURL).not.toHaveBeenCalled()
+    downloadResultFile(response, 'result-1', 'maa')
     expect(click).toHaveBeenCalledOnce()
     expect(document.querySelector('a[download="schedule.json"]')).toBeNull()
     expect(revokeObjectURL).not.toHaveBeenCalled()

@@ -13,7 +13,7 @@ export const adminCopy = {
     registered: '新注册用户', successful: '成功排班用户',
     activation_missing_profile: '7 天内未添加游戏账号', activation_no_generation: '添加了账号但未完成首次排班', activated: '7 天内完成首次排班',
     reuse_missing: '7 日内未再次排班', reused: '7 日内再次排班',
-    maa_missing: '尚未获取 MAA 文件', maa_exported: '已获取 MAA 文件', failed: '生成失败用户',
+    maa_missing: '有方案未记录 MAA 导出', maa_exported: '有 MAA 导出记录', failed: '生成失败用户',
   },
   operations_failure_labels: {
     optimizer_runtime_error: '排班计算失败', workspace_save_failed: '排班结果保存失败',

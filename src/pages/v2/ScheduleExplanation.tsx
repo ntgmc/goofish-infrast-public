@@ -12,6 +12,7 @@ import { apiJson, apiStream } from '../../lib/api-client'
 import { readScheduleExplanationResponse, scheduleExplanationStateSchema } from '../../lib/schedule-explanation'
 import type { OptimizeResult } from '../../lib/types'
 import { useSiteFeatures } from '../../lib/site-feature-context'
+import { useInterfaceVersion } from '../../lib/theme'
 import { useAppReducedMotion } from '../../lib/motion-preference'
 import './schedule-explanation.css'
 
@@ -107,11 +108,12 @@ function PersonalExplanation({ userId, profileId, resultId, generationEnabled, p
 
 function ExplanationWindow({ children, sample = false, busy = false }: { children: ReactNode; sample?: boolean; busy?: boolean }) {
   const [open, setOpen] = useState(false)
-  const [toolbar, setToolbar] = useState(() => Boolean(window.matchMedia?.(TOOLBAR_MEDIA).matches))
+  const [mobile, setMobile] = useState(() => Boolean(window.matchMedia?.(TOOLBAR_MEDIA).matches))
+  const toolbar = useInterfaceVersion() === '2.5' || mobile
   useEffect(() => {
     const media = window.matchMedia?.(TOOLBAR_MEDIA)
     if (!media) return
-    const update = () => setToolbar(media.matches)
+    const update = () => setMobile(media.matches)
     update()
     media.addEventListener('change', update)
     return () => media.removeEventListener('change', update)
@@ -199,7 +201,7 @@ function ExplanationWindow({ children, sample = false, busy = false }: { childre
   }
   const identity = <><img src="/webp96/char_002_amiya.webp" alt="" width={36} height={36} draggable={false} /><span className="v2-explanation-identity"><span>{text.title}</span><small>{sample ? text.sampleTitle : text.context}</small></span></>
   return <Dialog modal={false} open={open} onOpenChange={setOpen}>
-    {toolbar && <button ref={toolbarTrigger} type="button" className="v2-button v2-button-secondary v2-explanation-toolbar" aria-label={text.title}
+    {toolbar && <button ref={toolbarTrigger} aria-busy={busy} type="button" className="v2-button v2-button-secondary v2-explanation-toolbar" aria-label={text.title}
       aria-haspopup="dialog" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
       <img src="/webp96/char_002_amiya.webp" alt="" width={20} height={20} />{text.launcher}
     </button>}
@@ -210,7 +212,7 @@ function ExplanationWindow({ children, sample = false, busy = false }: { childre
         onCloseAutoFocus={(event) => { event.preventDefault(); (toolbarTrigger.current ?? trigger.current)?.focus({ preventScroll: true }) }}>
         <header className="v2-explanation-titlebar">
           <DialogTitle className="sr-only">{text.title}</DialogTitle>
-          {toolbar ? <div className="v2-explanation-drag">{identity}</div> : <button type="button" className="v2-explanation-drag" aria-label={text.moveHint} {...dragHandlers}>{identity}</button>}
+          {mobile ? <div className="v2-explanation-drag">{identity}</div> : <button type="button" className="v2-explanation-drag" aria-label={text.moveHint} {...dragHandlers}>{identity}</button>}
           <DialogClose className="v2-icon-button" aria-label={text.close}><CloseIcon size={20} aria-hidden="true" /></DialogClose>
         </header>
         <div className="v2-explanation-content" aria-busy={busy}>{children}</div>

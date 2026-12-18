@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="216" height="144" viewBox="0 0 216 144" fill="none" stroke-linejoin="round">
+  <defs>
+    <pattern id="grid" width="48" height="24" patternUnits="userSpaceOnUse"><path d="m0 0 48 24m0-24L0 24" stroke="#83cde7" opacity=".12"/></pattern>
+    <g id="unit" stroke="#8acde2">
+      <path d="m0 0 24-12L48 0v16L24 28 0 16Z" fill="#142d48"/>
+      <path d="m0 0 24 12L48 0M24 12v16M6 0l18-9 18 9-18 9Z"/>
+      <path d="m4 7 15 7m9 0 16-8" stroke="currentColor" stroke-width="2"/>
+    </g>
+  </defs>
+  <path fill="url(#grid)" d="M0 44h216v100H0z"/>
+  <g stroke="#77b5d0"><path d="m-8 98 113-56 118 59M-8 105l113 56 118-59M-8 110l113 56 118-59"/><path d="M30 116V46l48-24m107 93V33l-36-18" stroke-dasharray="3 4"/></g>
+  <g color="#73deef">
+    <use href="#unit" x="53" y="76"/><use href="#unit" x="109" y="76"/>
+    <use href="#unit" x="81" y="90" color="#ffca56"/>
+    <use href="#unit" x="109" y="56"/><use href="#unit" x="53" y="56" color="#ffca56"/>
+  </g>
+  <g stroke="#9ed5e4"><path fill="#1d405c" d="m81 70 24-12 24 12v16l-24 12-24-12Z"/><path d="m81 70 24 12 24-12m-24 12v16"/>
+    <path fill="#142d48" d="M93 69V36l12-6 12 6v33l-12 6Z"/><path d="m93 36 12 6 12-6m-12 6v33m0-40V10m6 23V22"/>
+    <path stroke="#73deef" d="m96 46 6 3m6 0 6-3m-18 6 6 3m6 0 6-3m-18 6 6 3m6 0 6-3"/>
+  </g>
+  <g fill="#ffca56"><circle cx="105" cy="9" r="2.5"/><circle cx="30" cy="46" r="2"/><circle cx="185" cy="33" r="2"/></g>
+</svg>

@@ -58,6 +58,15 @@
 .v2-income-inventory dt { display: flex; align-items: center; gap: var(--space-2xs); color: var(--v2-secondary); }
 .v2-income-inventory dd { font-weight: 600; }
 
+:root[data-ui-version="2.5"] {
+  .v2-income-station .v2-product-amount { color: var(--reading, var(--v2-ink)); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .v2-income-sanity-total strong { color: var(--color-v2-power); }
+  .v2-income-contributions li > strong:not(.v2-income-negative) { color: var(--reading, var(--v2-accent)); }
+  .v2-income-contribution-track { height: .375rem; }
+  .v2-income-contribution-track > span:not(.v2-income-negative-bar) { background: var(--reading, var(--v2-accent)); }
+  .v2-income-station details[open] h4 { color: var(--v2-accent); }
+  .v2-income-station details[open] > ul { background: linear-gradient(var(--color-v2-inset), transparent 5rem); padding-inline: var(--space-xs); }
+}
 .v2-income-stations { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-md) var(--space-lg); }
 .v2-income-station { align-self: start; border-bottom: 1px solid var(--v2-line); }
 .v2-income-station summary { display: grid; gap: var(--space-xs); padding-block: var(--space-sm); cursor: pointer; list-style: none; }

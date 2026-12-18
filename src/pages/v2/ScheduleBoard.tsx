@@ -77,14 +77,14 @@ export default memo(function ScheduleBoard({ result, prepared, expanded, onExpan
   const version = useInterfaceVersion()
   const modern = version === '3'
   const [changesOnly, setChangesOnly] = useState(false)
-  const canCompare = modern && result.plans.length > 1
+  const canCompare = version !== '3-alpha' && result.plans.length > 1
   const comparing = canCompare && changesOnly
-  const acrossShifts = version !== '2.5' && Boolean(query.trim())
+  const acrossShifts = Boolean(query.trim())
   const previous = (index: number) => (index || result.plans.length) - 1
   const matching = (index: number) => shiftRooms(prepared.plans[index], result, query, comparing ? prepared.plans[previous(index)] : undefined)
-  const rooms = matching(selected)
+  const { rooms, unknown } = matching(selected)
   const detailRooms = roomKey && canCompare ? prepared.plans.map((entry, index) =>
-    (index === selected ? rooms : shiftRooms(entry, result, '')).find(room => room.key === roomKey)) : []
+    (index === selected ? rooms : shiftRooms(entry, result, '').rooms).find(room => room.key === roomKey)) : []
   const detailIndex = detailRooms[detailShift] ? detailShift : selected
   const openedRoom = detailRooms[detailIndex] ?? rooms.find(room => room.key === roomKey)
   const roomGroups = [
@@ -112,7 +112,7 @@ export default memo(function ScheduleBoard({ result, prepared, expanded, onExpan
       <div className="v2-shifts" role="tablist" aria-label={text.shiftTabs}>
         {result.plans.map((plan, index) => {
           const start = hours.slice(0, index).reduce((sum, value) => sum + value, 0)
-          const matches = acrossShifts && (index === selected ? rooms : matching(index))
+          const matches = acrossShifts && (index === selected ? rooms : matching(index).rooms)
           return (
             <button type="button" role="tab" key={index} id={`${id}-tab-${index}`}
               aria-selected={selected === index} aria-controls={`${id}-panel`} tabIndex={selected === index ? 0 : -1}
@@ -156,7 +156,9 @@ export default memo(function ScheduleBoard({ result, prepared, expanded, onExpan
             </div>
           </div>
         </div>
-        {comparing && !rooms.length && <p className="v3-empty-shift" role="status">{text.noHandover}<button className="v2-text-button" type="button" onClick={() => { setChangesOnly(false); setQuery(''); searchInput.current?.focus() }}>{text.allRooms}</button></p>}
+        {comparing && (unknown.length > 0 || !rooms.length) && <p className="v3-empty-shift" role="status">
+          {unknown.length > 0 ? text.unknownHandover(unknown.join('、')) : query.trim() ? text.noHandover : text.unchangedShift}
+          <button className="v2-text-button" type="button" onClick={() => { setChangesOnly(false); setQuery(''); searchInput.current?.focus() }}>{text.allRooms}</button></p>}
         {roomGroups.filter((group) => group.rooms.length > 0).map((group) => (
           <section key={group.label} className="v2-room-group" aria-label={group.label}>
             <h3 className="v2-room-group-title">{group.label}<span aria-hidden="true">{group.rooms.length}</span></h3>
@@ -190,8 +192,14 @@ export default memo(function ScheduleBoard({ result, prepared, expanded, onExpan
 function shiftRooms(plan: PreparedResult['plans'][number], result: OptimizeResult, query: string, previous?: PreparedResult['plans'][number]) {
   const rotation = result.schedule_mode === 'rotation'
   const prior = previous && new Map(buildBoardV2Rooms(previous, rotation).map(room => [room.key, room]))
+  const unknown: string[] = []
   const rooms = buildBoardV2Rooms(plan, rotation)
-    .map(room => ({ ...room, handover: prior && roomHandover(prior.get(room.key), room) }))
+    .map(room => {
+      const handover = prior && roomHandover(prior.get(room.key), room)
+      if (handover === null) unknown.push(room.label + (room.row?.isAutofill ? '' : room.roomIndex + 1))
+      prior?.delete(room.key)
+      return { ...room, handover }
+    })
     .filter(room => !prior || room.handover)
     .map((room) => ({ ...room, level: room.level ?? (String(result.buildingType).endsWith('3') ? MAXIMUM_LEVELS[room.roomType] : undefined) }))
     .map((room) => ({ ...room, indexLabel: [plan?.rooms[room.roomType]?.length > 1 ? String(room.roomIndex + 1) : '', roomLevelLabel(room)].filter(Boolean).join(' · ') }))
@@ -201,12 +209,15 @@ function shiftRooms(plan: PreparedResult['plans'][number], result: OptimizeResul
       const bRank = ROOM_ORDER.indexOf(b.roomType)
       return (aRank < 0 ? ROOM_ORDER.length : aRank) - (bRank < 0 ? ROOM_ORDER.length : bRank)
     })
-  return query.trim() ? filterSearch(rooms, query, (room) =>
+  prior?.forEach(room => unknown.push(room.label + (room.roomIndex + 1)))
+  const matches = query.trim() ? filterSearch(rooms, query, (room) =>
     `${room.label}${room.indexLabel} ${room.product} ${room.row?.operators.map((operator) => operator.name).join(' ') ?? ''} ${room.handover?.leaving.join(' ') ?? ''}`) : rooms
+  return { rooms: matches, unknown }
 }
 
 function roomHandover(previous: BoardRoom | undefined, room: BoardRoom) {
-  if (!previous || previous.row?.isAutofill || room.row?.isAutofill || previous.data?.autofill || room.data?.autofill) return
+  if (!previous || !Array.isArray(previous.data?.operators) || !Array.isArray(room.data?.operators)
+    || previous.row?.isAutofill || room.row?.isAutofill || previous.data?.autofill || room.data?.autofill) return null
   const before = previous.row?.operators.map(operator => operator.name) ?? []
   const after = room.row?.operators.map(operator => operator.name) ?? []
   const leaving = before.filter(name => !after.includes(name))

@@ -16,7 +16,9 @@ export default function History({ workflow: w }: { workflow: V2Workflow }) {
   const { features } = useSiteFeatures()
   const [view, setView] = useState('results')
   const [archived, setArchived] = useState(false)
-  const modern = useOptionalTheme()?.version === '3'
+  const version = useOptionalTheme()?.version
+  const modern = version === '3'
+  const searchDetails = version !== '3-alpha'
   const [chosen, setChosen] = useState<string | null>(w.state.historyItem?.id ?? '')
   const [search, setSearch] = useState('')
   const [draftName, setDraftName] = useState(formatPlanName(w.state.activeConfig))
@@ -25,17 +27,17 @@ export default function History({ workflow: w }: { workflow: V2Workflow }) {
   const historyLimit = w.queries.profileCapacity?.history_slots.limit ?? WORKSPACE_RESULT_HISTORY_LIMIT
   const historyUsed = w.queries.profileCapacity?.history_slots.used ?? w.queries.resultHistory.length
   const archiveLimit = w.queries.profileCapacity?.archive_slots.limit ?? 0
-  const records = filterSearch(archived ? w.queries.archivedResults : w.queries.resultHistory, search, (item) => modern
+  const records = filterSearch(archived ? w.queries.archivedResults : w.queries.resultHistory, search, (item) => searchDetails
     ? `${item.name} ${formatWorkspaceDate(item.created_at)} ${formatResultHistorySummary(item)} ${item.layout ?? ''}` : item.name)
   const selected = modern && chosen === null ? undefined : records.find((item) => item.id === chosen) ?? records[0]
   const details = selected && <RecordDetails key={selected.id} record={selected} workflow={w} archived={archived} historyFull={historyUsed >= historyLimit} archiveLimit={archiveLimit} exportEnabled={features.maa_export} inline={modern} />
   const hasMore = archived ? w.queries.archivedResultsHasMore : w.queries.resultHistoryHasMore
   return <div className="v2-history-workspace">
-    <Notice error>{w.view.workspaceError ?? w.queries.resultHistoryError}</Notice><Notice>{w.view.workspaceNotice}</Notice>
+    <Notice error>{w.view.workspaceError ?? w.queries.resultHistoryError}</Notice><Notice>{w.view.downloadNotice?.message ?? w.view.workspaceNotice}</Notice>
     <nav className="v2-view-switch" aria-label={copy.v2.history}><button aria-pressed={view === 'results'} onClick={() => setView('results')}><FileClock size={18} />{copy.v2.savedResults}<span>{historyUsed}/{historyLimit}</span></button><button aria-pressed={view === 'configs'} onClick={() => setView('configs')}>{copy.v2.savedConfigurations}<span>{w.queries.savedConfigs.length}</span></button></nav>
     <section hidden={view !== 'results'}>
       <div className="v2-record-toolbar">
-        <label className="v2-search"><Search size={18} aria-hidden="true" /><input aria-label={copy.v2.searchRecords} value={search} placeholder={modern ? copy.v2.searchRecordHint : copy.v2.searchRecords} onChange={(event) => setSearch(event.target.value)} /></label>
+        <label className="v2-search"><Search size={18} aria-hidden="true" /><input aria-label={copy.v2.searchRecords} value={search} placeholder={searchDetails ? copy.v2.searchRecordHint : copy.v2.searchRecords} onChange={(event) => setSearch(event.target.value)} /></label>
         {(archiveLimit > 0 || archived) && <div className="v2-filter-group" role="group" aria-label={copy.v2.savedResults}>
           <button aria-pressed={!archived} onClick={() => setArchived(false)}>{copy.v2.savedResults}</button>
           <button aria-pressed={archived} onClick={() => setArchived(true)}><Archive size={16} />{copy.inventory.archive_title} {w.queries.profileCapacity?.archive_slots.used ?? w.queries.archivedResults.length}/{archiveLimit}</button>

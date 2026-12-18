@@ -104,6 +104,29 @@ textarea.v2-input { resize: vertical; }
 
 /* Hallmark · component: first schedule checklist · theme: existing V2
  * states: current, completed, upcoming · pre-emit critique: P5 H5 E4 S5 R5 V4 */
+:root[data-ui-version="2.5"] {
+  .v2-first-schedule-guide li[data-complete="true"] .v2-first-schedule-node { background: var(--color-positive-bg); color: var(--color-positive); border-color: currentColor; }
+  .v2-first-schedule-guide li[aria-current] strong { color: var(--v2-accent); font-weight: 650; }
+  .v2-generation-preparation .v2-preparation-row > svg { background: var(--v2-accent-soft); color: var(--v2-accent); }
+  .v2-generation-execution .v2-facts dd, .v2-generation-quote strong { color: var(--color-v2-manufacturing); }
+  .v2-record[aria-current="true"] strong, .v2-record-details h2 { color: var(--v2-accent); }
+  .v2-settings-index svg, .v2-release-index time, .v2-account-choice[aria-pressed="true"] strong { color: var(--v2-accent); }
+  .v2-filter-group button[aria-pressed="true"] { font-weight: 650; box-shadow: inset 0 0 0 1px currentColor; }
+  .v2-notice { border-radius: 0 var(--radius-v2-control) var(--radius-v2-control) 0; }
+  .v2-notice:not(.v2-notice-error) > svg { color: var(--v2-accent); }
+  .v2-empty { background: linear-gradient(165deg, var(--v2-paper), transparent); padding: clamp(var(--space-sm), 4vw, var(--space-lg)); }
+  .v2-empty > svg { color: var(--v2-accent); }
+  .v2-page-section .v2-empty h2 { font-size: var(--text-md); color: var(--v2-secondary); line-height: 1.6; max-width: 40ch; }
+  .v2-empty > .v2-actions { margin: 0; }
+  .v2-comparison-table { font-variant-numeric: tabular-nums; }
+  .v2-comparison-table tbody tr:focus-within { background: var(--v2-accent-soft); }
+  .v2-comparison-delta[data-direction="up"] { color: var(--color-positive); }
+  .v2-comparison-delta[data-direction="down"] { color: var(--color-negative); }
+  .v2-manual-preparation > section { border-radius: var(--radius-v2-panel); }
+  .v2-manual-preparation > section:first-child { border-color: var(--color-v2-trading); }
+  .v2-manual-preparation .v2-step-number { color: var(--v2-accent); font-weight: 700; margin-bottom: var(--space-xs); }
+  .v2-depot-upload .v2-input { background: var(--v2-paper); line-height: 1.65; }
+}
 .v2-first-schedule-layout { max-width: 64rem; }
 .v2-first-schedule-guide { margin-bottom: var(--space-md); color: var(--v2-ink); }
 .v2-first-schedule-bar { display: block; width: 100%; height: 4px; margin-bottom: var(--space-xs); appearance: none; border: 0; border-radius: var(--radius-pill); overflow: hidden; background: var(--v2-line); color: var(--v2-accent); }
@@ -298,6 +321,43 @@ textarea.v2-input { resize: vertical; }
 }
 
 /* Tools are grouped by task, with compact links inside each group. */
+:root[data-ui-version="2.5"] .v2-tools-directory {
+  container: directory / inline-size;
+  grid-template-columns: minmax(0, 1fr);
+  .v3-tool-controls { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-md); }
+  .v2-search { flex: 1 1 17rem; }
+  .v2-filter-group { gap: var(--space-3xs); }
+  .v2-filter-group button { min-width: 0; background: var(--v2-paper); }
+  .v2-filter-group button:not([aria-pressed="true"]):hover { background: var(--color-v2-hover); }
+  .v2-filter-group button[aria-pressed="true"] { background: var(--v2-accent); color: var(--color-v2-accent-ink); }
+  .v2-filter-group small { color: inherit; font-variant-numeric: tabular-nums; }
+  section { --tool-color: var(--color-v2-manufacturing); --tool-bg: var(--color-v2-manufacturing-soft); }
+  section:has(#v2-tool-group-cultivation) { --tool-color: var(--color-v2-power); }
+  section:has(#v2-tool-group-materials) { --tool-color: var(--color-v2-trading); }
+  h2 { display: flex; align-items: center; gap: var(--space-xs); color: var(--tool-color); }
+  h2::after { content: ''; flex: 1; border-bottom: 1px solid var(--v2-line); }
+  .v2-tool-list a { box-shadow: var(--shadow-v2-panel); }
+  .v2-tool-enter { color: var(--tool-color); }
+  .v2-tool-list a:is(:hover, :focus-visible) h3 { color: var(--tool-color); }
+  @container directory (min-width: 62rem) {
+    .v2-tool-list:has(> li:nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .v2-tool-list > li:nth-child(3):last-child { grid-column: auto; }
+  }
+  @container directory (max-width: 30rem) {
+    .v2-filter-group { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+    .v2-filter-group button { justify-content: space-between; white-space: normal; text-align: start; }
+    .v2-tool-list a { grid-template-columns: 36px minmax(0, 1fr) 20px; gap: var(--space-2xs); white-space: normal; }
+    .v2-tool-list a > svg { width: 36px; height: 36px; padding: var(--space-2xs); }
+    .v2-tool-list a > div { display: contents; }
+    .v2-tool-list p { grid-column: 1 / -1; margin: 0; }
+    .v2-tool-enter { grid-column: 3; grid-row: 1; }
+  }
+  @container directory (max-width: 16rem) {
+    .v2-filter-group { grid-template-columns: minmax(0, 1fr); }
+    .v2-tool-list a { grid-template-columns: 36px minmax(0, 1fr); }
+    .v2-tool-enter { display: none; }
+  }
+}
 .v2-tools-directory {
   display: grid; gap: var(--space-md);
   > section { min-width: 0; }

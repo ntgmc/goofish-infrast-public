@@ -60,7 +60,9 @@ it('recovers missing stored costs and updates stock and payback when the shared 
   rerender(<LiveUpgradeSuggestions suggestions={[suggestion]} session={session} resultId="result-1" />)
   expect(await within(screen.getByRole('article')).findByText('材料已够', { selector: 'span' })).toBeInTheDocument()
   expect(screen.getByText('0 天')).toBeInTheDocument()
-  expect(mocks.advisor.mock.lastCall?.[0]).toMatchObject({ rows: [{ facts: expect.arrayContaining([copy.v2.workspaceAssistant.readyMaterials]) }] })
+  expect(mocks.advisor.mock.lastCall?.[0]).toMatchObject({ rows: [{ facts: expect.arrayContaining([
+    copy.v2.workspaceAssistant.readyMaterials, copy.v2.workspaceAssistant.totalCost('100'), copy.v2.workspaceAssistant.payback('0'),
+  ]) }] })
   expect(screen.getByRole('button', { name: '收起解释' })).toBeInTheDocument()
   expect(mocks.api).toHaveBeenCalledTimes(2)
   expect(mocks.api).toHaveBeenCalledWith('/api/user/results/result-1?profile_id=profile-1&training_costs=latest', expect.objectContaining({ signal: expect.any(AbortSignal) }))
