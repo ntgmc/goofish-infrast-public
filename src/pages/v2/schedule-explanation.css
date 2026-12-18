@@ -23,6 +23,11 @@
 }
 .v2-dialog.v2-explanation-float { background: transparent; }
 .v2-explanation-toolbar { white-space: nowrap; }
+:root[data-ui-version="2.5"] .v2-explanation-toolbar {
+  position: relative;
+  &[aria-expanded="true"] { background: var(--v2-accent-soft); border-color: var(--v2-accent); }
+  &[aria-busy="true"]::after { content: ''; position: absolute; top: 3px; right: 3px; width: 7px; height: 7px; border-radius: 50%; background: var(--v2-accent); }
+}
 .v2-explanation-toolbar > img { flex: none; border-radius: 50%; }
 .v2-explanation-launcher {
   position: absolute;

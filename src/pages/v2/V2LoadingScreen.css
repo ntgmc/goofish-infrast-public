@@ -22,6 +22,13 @@
   text-align: center;
 }
 
+:root[data-ui-version="2.5"] .v2-loading-screen {
+  background: radial-gradient(ellipse at center, var(--color-v2-surface), var(--color-v2-canvas) 65%);
+  .v2-loading-status[role="alert"] { color: var(--color-v2-error); }
+  button.v2-loading-retry { background: var(--color-v2-action); border-color: var(--color-v2-marker); color: var(--color-v2-action-ink); font-weight: 600; }
+  button.v2-loading-retry:hover { background: var(--color-v2-action-hover); }
+  .v2-loading-retry:focus-visible { outline: 2px solid var(--color-v2-focus); outline-offset: 3px; }
+}
 .v2-loading-brand {
   margin-bottom: 1.25rem;
 }

@@ -9,12 +9,20 @@
   > section { min-width: 0; padding: var(--space-lg); background: var(--v2-paper); border-top: 2px solid var(--v2-accent); }
   .v2-field { min-width: 0; }
 }
+:root[data-ui-version="2.5"] .v2-schedule-comparison-inputs > section {
+  --side: var(--color-v2-trading);
+  border-color: var(--side);
+  border-radius: var(--radius-v2-panel);
+  box-shadow: var(--shadow-v2-panel);
+  &:last-child { --side: var(--color-drone); }
+  h2, .v2-schedule-comparison-choice strong { color: var(--side); }
+}
 .v2-schedule-comparison-upload {
   position: relative;
   overflow: clip;
   cursor: pointer;
   input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
-  &:focus-within { outline: 2px solid var(--v2-focus); outline-offset: 3px; }
+  &:focus-within { outline: 2px solid var(--color-v2-focus); outline-offset: 3px; }
   &[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; }
 }
 .v2-schedule-comparison-choice {

@@ -79,6 +79,11 @@
   .v2-button:disabled { opacity: 1; color: var(--v2-muted); background: transparent; border-color: var(--v2-line); }
 }
 .v2-pricing-mark { float: right; width: 40px; height: 40px; margin: calc(-1 * var(--space-3xs)) 0 0 var(--space-2xs); color: var(--v2-accent); }
+:root[data-ui-version="2.5"] {
+  .v2-pricing-plan:not(.v2-pricing-plan-featured) .v2-pricing-price strong { color: var(--v2-accent); }
+  .v2-pricing-plan-featured .v2-pricing-price strong { color: var(--color-v2-action); }
+  .v2-pricing-plan-featured { background: var(--color-v2-console); }
+}
 .v2-pricing-price {
   display: flex;
   flex-wrap: wrap;

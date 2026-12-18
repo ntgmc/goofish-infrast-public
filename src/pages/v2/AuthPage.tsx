@@ -20,7 +20,7 @@ export default function AuthPage() {
   const returnTo = params.has('return_to') ? safeAuthReturn(params.get('return_to')) : '/v2'
   const backTo = safeAuthBack(params.get('back_to') ?? returnTo)
   const target = new URL(returnTo, window.location.origin)
-  const resume = useOptionalTheme()?.version === '3' && mode === 'login' && target.pathname === '/v2' && target.searchParams.has('section')
+  const resume = useOptionalTheme()?.version !== '3-alpha' && mode === 'login' && target.pathname === '/v2' && target.searchParams.has('section')
   const session = useToolSession(undefined, false, false)
   const features = useSiteFeatures()
   const checked = useRef(false)

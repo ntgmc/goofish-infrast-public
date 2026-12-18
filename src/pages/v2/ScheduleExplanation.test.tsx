@@ -7,6 +7,7 @@ import { copy } from '../../copy'
 import type { ScheduleExplanationState } from '../../lib/schedule-explanation'
 import { DEFAULT_SITE_FEATURES } from '../../lib/site-features'
 import type { OptimizeResult } from '../../lib/types'
+import { v3Wrapper } from '../../test/interface-version'
 import ScheduleExplanation from './ScheduleExplanation'
 
 const mocks = vi.hoisted(() => ({ api: vi.fn(), features: vi.fn() }))
@@ -206,14 +207,14 @@ it('renders saved Markdown and safe links without executing HTML or loading imag
   expect(body.querySelector('script, img')).toBeNull()
 })
 
-it('docks the fixed launcher at either edge and keeps its position across reopening', async () => {
+it('keeps the V3 launcher docked at either edge across reopening', async () => {
   const user = userEvent.setup()
   vi.spyOn(document.documentElement, 'getBoundingClientRect').mockReturnValue({ width: 1024 } as DOMRect)
   const workspace = document.createElement('main')
   workspace.className = 'v2-main'
   document.body.append(workspace)
   vi.spyOn(workspace, 'getBoundingClientRect').mockReturnValue({ left: 216 } as DOMRect)
-  mount()
+  render(<ScheduleExplanation sample result={report} />, { wrapper: v3Wrapper('3') })
   const launcher = screen.getByRole('button', { name: text.title })
   const group = launcher.parentElement!
   vi.spyOn(group, 'getBoundingClientRect').mockImplementation(() => ({
@@ -246,9 +247,18 @@ it('opens the public sample in the same window without requesting an AI explanat
   const user = userEvent.setup()
   render(<ScheduleExplanation sample result={report} />)
   expect(screen.queryByText(text.sampleAction)).not.toBeInTheDocument()
-  await user.click(screen.getByRole('button', { name: text.title }))
+  const toolbar = screen.getByRole('button', { name: text.title })
+  expect(toolbar).toHaveAttribute('aria-expanded', 'false')
+  await user.click(toolbar)
+  expect(toolbar).toHaveAttribute('aria-expanded', 'true')
+  screen.getByRole('button', { name: text.moveHint }).focus()
+  await user.keyboard('{ArrowLeft}')
+  expect(screen.getByRole('button', { name: text.collapse }).parentElement).toHaveAttribute('data-side', 'left')
   expect(screen.getByRole('dialog', { name: text.title })).toBeVisible()
   expect(screen.getByText(text.sampleTitle, { exact: true })).toBeVisible()
+  await user.keyboard('{Escape}')
+  expect(toolbar).toHaveFocus()
+  expect(screen.queryByRole('button', { name: text.collapse })).toBeNull()
   expect(mocks.api).not.toHaveBeenCalled()
 })
 

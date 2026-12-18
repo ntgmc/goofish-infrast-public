@@ -91,8 +91,9 @@ export default function ComparisonResults({ result, goal: requestedGoal, current
           {columns.map((column) => {
             const value = metricValue(point, column.key)
             const reference = baseline ? metricValue(baseline, column.key) : null
+            const delta = value != null && reference != null && point.id !== baseline?.id ? value - reference : null
             return <td key={column.key}><strong>{format(value)}</strong>
-              {value != null && reference != null && point.id !== baseline?.id && <small className="v2-comparison-delta">{signed(value - reference)}</small>}
+              {delta != null && <small className="v2-comparison-delta" data-direction={delta >= .05 ? 'up' : delta <= -.05 ? 'down' : undefined}>{signed(delta)}</small>}
             </td>
           })}
         </tr>)}</tbody>

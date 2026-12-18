@@ -32,9 +32,9 @@ export default function V2Navigation({ section, session, operatorCount, sampleOp
 }) {
   const { features, pauseNotices, access, grayFeatures } = useSiteFeatures()
   const location = useLocation()
-  const modern = useOptionalTheme()?.version === '3'
+  const canSearch = useOptionalTheme()?.version !== '3-alpha'
   const [query, setQuery] = useState('')
-  const searching = modern && Boolean(query.trim())
+  const searching = canSearch && Boolean(query.trim())
   const searchResults = useRef<HTMLDivElement>(null)
   const more = useRef<HTMLDetailsElement>(null)
   useEffect(() => {
@@ -72,7 +72,7 @@ export default function V2Navigation({ section, session, operatorCount, sampleOp
     .map(entry => item(entry)).filter(Boolean) : []
   return <nav aria-label={text.navigation}>
     <div className="v2-nav-scroll">
-      {modern && <input className="v3-nav-search" type="search" aria-label={text.jump} placeholder={text.jump} value={query} onChange={event => setQuery(event.target.value)}
+      {canSearch && <input className="v3-nav-search" type="search" aria-label={text.jump} placeholder={text.jump} value={query} onChange={event => setQuery(event.target.value)}
         onKeyDown={event => {
           if (event.nativeEvent.isComposing) return
           if (event.key === 'Escape' && query) { event.stopPropagation(); event.preventDefault(); setQuery('') }

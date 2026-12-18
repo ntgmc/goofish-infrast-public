@@ -33,7 +33,6 @@ export default function OperatorManagementPanel({ session, config, operators, bu
 }) {
   const { features } = useSiteFeatures()
   const version = useInterfaceVersion()
-  const modern = version !== '2.5'
   const [search, setSearch] = useState('')
   const [stage, setStage] = useState('')
   const searchInput = useRef<HTMLInputElement>(null)
@@ -186,15 +185,15 @@ export default function OperatorManagementPanel({ session, config, operators, bu
           <div className="v2-operator-section-heading">
             <h3>{text.list}</h3>
             <span className="v2-muted" aria-live="polite">{stage || deferredSearch.trim() ? text.matchingCount(filtered.length) : text.ownedCount(ownedCount)}</span>
-            {modern && <select className="tool-field" aria-label={text.filterStage} value={stage} onChange={(event) => setStage(event.target.value)}>
+            <select className="tool-field" aria-label={text.filterStage} value={stage} onChange={(event) => setStage(event.target.value)}>
               <option value="">{text.allOperators}</option>
               <option value="owned">{copy.v2.ownedLabel}</option>
               {[2, 1, 0].map((level) => <option value={level} key={level}>{copy.v2.elite(level)}</option>)}
               {(ownedCount < operators.length || stage === 'missing') && <option value="missing">{copy.v2.notOwnedLabel}</option>}
-            </select>}
+            </select>
           </div>
           <div className="v2-search">
-            {modern && (stage || search)
+            {stage || search
               ? <button type="button" className="v2-icon-button" aria-label={stage ? text.resetFilters : text.clearSearch} onClick={clearFilters}><CloseIcon size={16} aria-hidden="true" /></button>
               : <SearchIcon size={17} aria-hidden="true" />}
             <input ref={searchInput} value={search} placeholder={version === '3' ? text.searchSkills : text.searchPlaceholder} onChange={(event) => setSearch(event.target.value)} aria-label={copy.v2.searchOperators} />
@@ -203,7 +202,6 @@ export default function OperatorManagementPanel({ session, config, operators, bu
         <div className="v2-operator-rows" aria-busy={search !== deferredSearch}>
           <OperatorRows operators={filtered} roster={operators} config={config} reveal={!search.trim() && !deferredSearch.trim()} />
           {filtered.length === 0 && <div className="v2-operator-empty"><p className="v2-muted">{operators.length ? copy.v2.noOperators : text.empty}</p>
-            {!modern && deferredSearch && <button type="button" className="v2-text-button" onClick={clearFilters}>{text.clearSearch}</button>}
           </div>}
         </div>
       </section>

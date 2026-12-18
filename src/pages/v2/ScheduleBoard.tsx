@@ -77,9 +77,9 @@ export default memo(function ScheduleBoard({ result, prepared, expanded, onExpan
   const version = useInterfaceVersion()
   const modern = version === '3'
   const [changesOnly, setChangesOnly] = useState(false)
-  const canCompare = modern && result.plans.length > 1
+  const canCompare = version !== '3-alpha' && result.plans.length > 1
   const comparing = canCompare && changesOnly
-  const acrossShifts = version !== '2.5' && Boolean(query.trim())
+  const acrossShifts = Boolean(query.trim())
   const previous = (index: number) => (index || result.plans.length) - 1
   const matching = (index: number) => shiftRooms(prepared.plans[index], result, query, comparing ? prepared.plans[previous(index)] : undefined)
   const { rooms, unknown } = matching(selected)

@@ -1,4 +1,11 @@
 .v2-auth-page { display: flex; flex-direction: column; }
+:root[data-ui-version="2.5"] .v2-auth-page {
+  background: radial-gradient(ellipse at 20% 15%, var(--v2-accent-soft), transparent 52%), var(--v2-bg);
+  .v2-auth-back, .v2-auth-legal a { color: var(--color-v2-link); }
+  .v2-auth-panel { box-shadow: 0 1.5rem 4rem color-mix(in srgb, var(--color-v2-rail) 12%, transparent); }
+  .v2-auth-fields .tool-inset button[aria-pressed="true"] { box-shadow: inset 0 -3px var(--v2-accent), var(--shadow-v2-panel); font-weight: 650; }
+  .v2-auth-fields [aria-invalid="true"] { border-color: var(--color-negative); }
+}
 .v2-auth-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1.25rem clamp(1rem, 4vw, 3rem); }
 .v2-auth-header .v2-brand { color: var(--v2-ink); }
 .v2-auth-header .v2-brand small { color: var(--v2-secondary); }
