@@ -376,10 +376,10 @@ it.each(['succeeded', 'failed'] as const)('updates the configuration reminder th
   await confirmLayout()
   await user.click(screen.getByRole('button', { name: copy.v2.done }))
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-  expect(await screen.findByText(copy.v2.configChanged)).toBeVisible()
+  expect(await screen.findByText(copy.v2.scheduleCheck.config)).toBeVisible()
   await user.click(screen.getByRole('button', { name: copy.v2.regenerate }))
   await waitFor(() => expect(apiJson).toHaveBeenCalledWith('/api/optimization/jobs/new-job', expect.anything()))
-  expect(screen.queryByText(copy.v2.configChanged)).not.toBeInTheDocument()
+  expect(screen.queryByText(copy.v2.scheduleCheck.config)).not.toBeInTheDocument()
   const output = document.querySelector('.v2-overview-metrics .v2-output-source')!
   expect(output).toHaveTextContent(copy.v2.previousOutput)
   expect(output).toHaveTextContent(SAMPLE_CONFIG.layout)
@@ -396,15 +396,15 @@ it.each(['succeeded', 'failed'] as const)('updates the configuration reminder th
   if (status === 'failed') {
     await waitFor(() => expect(screen.getByRole('button', { name: copy.v2.regenerate })).toBeEnabled())
     expect(screen.getAllByRole('alert').some((alert) => alert.textContent?.includes('排班失败，请重试。'))).toBe(true)
-    expect(screen.getByText(copy.v2.configChanged)).toBeVisible()
+    expect(screen.getByText(copy.v2.scheduleCheck.config)).toBeVisible()
   } else {
     await waitFor(() => expect(screen.queryByRole('button', { name: copy.v2.regenerate })).toBeNull())
     expect(within(screen.getByRole('region', { name: copy.v2.lmd })).getByText('12,345')).toBeVisible()
-    expect(screen.queryByText(copy.v2.configChanged)).not.toBeInTheDocument()
+    expect(screen.queryByText(copy.v2.scheduleCheck.config)).not.toBeInTheDocument()
     view.unmount()
     render(page())
     await screen.findByText(copy.v2.ownSource)
-    expect(screen.queryByText(copy.v2.configChanged)).not.toBeInTheDocument()
+    expect(screen.queryByText(copy.v2.scheduleCheck.config)).not.toBeInTheDocument()
   }
 }, 15_000)
 
@@ -444,17 +444,102 @@ it('recovers a job authorization failure in place and offers an explicit retry a
   expect(vi.mocked(apiJson).mock.calls.filter(([url, options]) => url === '/api/optimization/jobs' && options?.method === 'POST')).toHaveLength(1)
 })
 
-it.each(['2.5', '3-alpha', '3'] as const)('opens verified history without submitting another job in %s', async (version) => {
-  vi.stubGlobal('crypto', webcrypto)
-  const operator_digest = await scheduleOperatorDigest(SAMPLE_OPERATORS)
-  vi.mocked(apiJson).mockImplementation(async (url) => {
-    if (url === '/api/auth/me') return auth
-    if (url.startsWith('/api/user/results/previous-result?')) return { item: { ...previous, config: SAMPLE_CONFIG, result: SAMPLE_RESULT, operator_digest, match_data_version: APP_BUILD_META.data_version } }
+function mockReturnVisit(saved: UserWorkspace, readDetail: (url: string) => unknown) {
+  vi.mocked(apiJson).mockImplementation(async url => {
+    if (url === '/api/auth/me') return { ...auth, workspace: saved }
+    if (url.startsWith('/api/user/results/')) return readDetail(url)
     if (url.startsWith('/api/optimization/jobs?')) return { jobs: [], nextCursor: null }
     if (url === '/api/user/inventory') return { stacks: [], capacities: [], recent_events: [] }
     if (url.startsWith('/api/user/status?')) return {}
-    throw new Error(`Unexpected API request: ${url}`)
+    throw new Error(`Unexpected request: ${url}`)
   })
+}
+
+it('keeps a manually selected older schedule when opening history directly on return', async () => {
+  const manual = { ...previous, source: 'manual' as const, name: '手动调整的早班' }
+  const reads: string[] = []
+  mockReturnVisit({ ...workspace, latest_result: latest, result_history: [latest, manual] }, url => {
+    reads.push(url)
+    return { item: url.includes(manual.id) ? { ...manual, config: SAMPLE_CONFIG, result: SAMPLE_RESULT } : { ...latest, config: SAMPLE_CONFIG, result: newResult } }
+  })
+  render(<MemoryRouter initialEntries={['/v2?section=plans']}><MotionPreferenceProvider><V2Page /></MotionPreferenceProvider></MemoryRouter>)
+  const row = await screen.findByRole('article', { name: manual.name }, { timeout: 5000 })
+  await userEvent.click(within(row).getByRole('button', { name: copy.optimize.pages_tool_optimize_PlansSection_030 }))
+  await screen.findByRole('region', { name: copy.v2.lmd })
+  await userEvent.click(screen.getByRole('link', { name: copy.v2.generation }))
+  expect(reads).toEqual([`/api/user/results/${manual.id}?profile_id=${profile.id}`])
+  expect(await screen.findByRole('button', { name: copy.v2.generationPage.viewSelected })).toBeVisible()
+  expect(within(screen.getByRole('region', { name: copy.v2.generation })).getByText(copy.v2.scheduleCheck.manual)).toBeVisible()
+  expect(vi.mocked(apiJson).mock.calls.some(([url]) => url === '/api/optimization/jobs')).toBe(false)
+})
+
+it.each([
+  ['elite', '干员数据已变化'],
+  ['config', '基建配置已变化'],
+  ['both', '干员数据和基建配置均已变化'],
+  ['removed-job', '无法核对'],
+  ['different-version', '无法核对'],
+  ['no-crypto', '无法核对'],
+  ['missing-config', '无法核对'],
+  ['manual', '手动排班'],
+] as const)('explains the saved result on both pages and lets the player view it without a job (%s)', async (scenario, reason) => {
+  vi.stubGlobal('crypto', webcrypto)
+  const operator = SAMPLE_OPERATORS.find(op => op.own && op.elite === 2)!
+  const changedConfig: typeof SAMPLE_CONFIG = { ...SAMPLE_CONFIG, calculation_mode: SAMPLE_CONFIG.calculation_mode === 'quick' ? 'standard' : 'quick' }
+  const saved: UserWorkspace = { ...workspace,
+    config: scenario === 'config' || scenario === 'both' ? changedConfig : SAMPLE_CONFIG,
+    elite_overrides: scenario === 'elite' || scenario === 'both' ? { [operator.id]: 1 } : {},
+  }
+  const item = { ...previous, config: scenario === 'missing-config' ? null : SAMPLE_CONFIG, result: SAMPLE_RESULT,
+    source: scenario === 'manual' ? 'manual' : 'generated',
+    ...(scenario !== 'removed-job' && { operator_digest: await scheduleOperatorDigest(SAMPLE_OPERATORS),
+      match_data_version: scenario === 'different-version' ? 'other' : APP_BUILD_META.data_version }),
+  }
+  if (scenario === 'no-crypto') vi.stubGlobal('crypto', { randomUUID: () => webcrypto.randomUUID() })
+  mockReturnVisit(saved, () => ({ item }))
+  render(<MemoryRouter initialEntries={['/v2?section=generation']}><MotionPreferenceProvider><V2Page /></MotionPreferenceProvider></MemoryRouter>)
+  const view = await screen.findByRole('button', { name: '查看上次排班' }, { timeout: 3000 })
+  const status = document.querySelector('.v2-generation-state')!
+  expect(status).toHaveTextContent(reason)
+  expect(status).not.toHaveTextContent(/产量|增产|减产/)
+  expect(status).not.toHaveTextContent(operator.name)
+  if (scenario !== 'both' && scenario !== 'config') expect(status).not.toHaveTextContent(/配置.*(变|调|改)/)
+  if (scenario === 'removed-job') expect(status).toHaveTextContent('仍可查看')
+  expect(screen.getByRole('button', { name: copy.v2.regenerate })).toBeEnabled()
+  expect(screen.queryByRole('button', { name: copy.v2.generationPage.viewCurrent })).toBeNull()
+  view.focus()
+  await userEvent.keyboard('{Enter}')
+  expect(await screen.findByRole('region', { name: copy.v2.lmd })).toBeVisible()
+  expect(document.querySelector('.v2-overview-stale')).toHaveTextContent(reason)
+  expect(document.querySelector('.v2-output-source')).toHaveTextContent(copy.v2.previousOutput)
+  expect(vi.mocked(apiJson).mock.calls.filter(([url]) => url.startsWith('/api/user/results/'))).toHaveLength(1)
+  expect(vi.mocked(apiJson).mock.calls.some(([url]) => url === '/api/optimization/jobs')).toBe(false)
+})
+
+it('keeps reading, read failure and retry separate from generation on return', async () => {
+  vi.stubGlobal('crypto', webcrypto)
+  let fail!: (error: Error) => void
+  const first = new Promise<never>((_, reject) => { fail = reject })
+  let reads = 0
+  mockReturnVisit(workspace, async () => ++reads === 1 ? first : { item: { ...previous,
+    config: SAMPLE_CONFIG, result: SAMPLE_RESULT, operator_digest: await scheduleOperatorDigest(SAMPLE_OPERATORS), match_data_version: APP_BUILD_META.data_version } })
+  render(<MemoryRouter initialEntries={['/v2?section=generation']}><MotionPreferenceProvider><V2Page /></MotionPreferenceProvider></MemoryRouter>)
+  expect(await screen.findByText(copy.v2.loadingResult)).toBeVisible()
+  expect(screen.queryByRole('button', { name: copy.v2.execute })).toBeNull()
+  await act(async () => fail(new Error('历史详情暂时不可用')))
+  expect(await screen.findByRole('alert')).toHaveTextContent('历史详情暂时不可用')
+  expect(screen.queryByRole('button', { name: copy.v2.execute })).toBeNull()
+  screen.getByRole('button', { name: copy.v2.retry }).focus()
+  await userEvent.keyboard('{Enter}')
+  expect(await screen.findByRole('button', { name: copy.v2.generationPage.viewCurrent })).toBeEnabled()
+  expect(reads).toBe(2)
+  expect(vi.mocked(apiJson).mock.calls.some(([url]) => url === '/api/optimization/jobs')).toBe(false)
+})
+
+it.each(['2.5', '3-alpha', '3'] as const)('opens verified history without submitting another job in %s', async (version) => {
+  vi.stubGlobal('crypto', webcrypto)
+  const operator_digest = await scheduleOperatorDigest(SAMPLE_OPERATORS)
+  mockReturnVisit(workspace, () => ({ item: { ...previous, config: SAMPLE_CONFIG, result: SAMPLE_RESULT, operator_digest, match_data_version: APP_BUILD_META.data_version } }))
   render(<MemoryRouter initialEntries={['/v2?section=generation']}><MotionPreferenceProvider><V2Page /></MotionPreferenceProvider></MemoryRouter>, version === '2.5' ? {} : { wrapper: v3Wrapper(version) })
   await screen.findByRole('button', { name: copy.v2.generationPage.viewCurrent })
   expect(screen.queryByRole('button', { name: copy.v2.regenerate })).toBeNull()
@@ -514,11 +599,11 @@ it.each(['submitted', 'restored'])('automatically displays a %s job result and k
   expect(screen.queryByText(copy.common.components_ScheduleProgress_060)).not.toBeInTheDocument()
   await act(async () => refreshWorkspace({ ...auth, workspace: { ...workspace, latest_result: latest, result_history: [latest, previous] } }))
   await waitFor(() => expect(screen.getByRole('region', { name: copy.v2.lmd })).toHaveTextContent('-41,249.99'))
-  await waitFor(() => expect(screen.queryByText(copy.v2.configChanged)).not.toBeInTheDocument())
+  await waitFor(() => expect(screen.queryByText(copy.v2.scheduleCheck.config)).not.toBeInTheDocument())
   await userEvent.click(screen.getByRole('link', { name: copy.v2.generation }))
   await userEvent.click(await screen.findByRole('button', { name: copy.v2.generationPage.viewCurrent }))
   expect(await screen.findByRole('region', { name: copy.v2.lmd })).toHaveTextContent('12,345')
-  expect(screen.queryByText(copy.v2.configChanged)).not.toBeInTheDocument()
+  expect(screen.queryByText(copy.v2.scheduleCheck.config)).not.toBeInTheDocument()
   expect(screen.queryByRole('region', { name: copy.v2.productionChanges })).not.toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: copy.v2.comparePrevious }))
   const comparison = within(await screen.findByRole('dialog', { name: copy.v2.resultComparison }))
@@ -539,11 +624,11 @@ it.each(['submitted', 'restored'])('automatically displays a %s job result and k
   fireEvent.click(within(unlockedDialog).getByRole('button', { name: copy.v2.done }))
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   await waitFor(() => expect(apiJson).toHaveBeenCalledWith('/api/user/workspace', expect.objectContaining({ method: 'PATCH' })))
-  expect(await screen.findByText(copy.v2.configChanged)).toBeVisible()
+  expect(await screen.findByText(copy.v2.scheduleCheck.config)).toBeVisible()
   await userEvent.click(screen.getByRole('link', { name: copy.v2.generation }))
   expect(await screen.findByRole('button', { name: copy.v2.regenerate })).toBeEnabled()
   await userEvent.click(screen.getByRole('link', { name: copy.v2.overview }))
-  expect(screen.getByText(copy.v2.configChanged)).toBeVisible()
+  expect(screen.getByText(copy.v2.scheduleCheck.config)).toBeVisible()
   expect(vi.mocked(apiJson).mock.calls.filter(([url, options]) => url === '/api/optimization/jobs' && options?.method === 'POST'))
     .toHaveLength(mode === 'submitted' ? 1 : 0)
   expect(vi.mocked(apiJson).mock.calls.filter(([url]) => url.startsWith('/api/user/results/new-result?'))).toHaveLength(1)

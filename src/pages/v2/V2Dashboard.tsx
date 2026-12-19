@@ -43,7 +43,7 @@ type DashboardProps = {
   config: LicenseConfig
   sample: boolean
   sampleOperators?: boolean
-  configChanged: boolean
+  configChanged?: boolean
   onUpdateConfig: (mutate: (config: LicenseConfig) => void) => void
   onImportOperators: (operators: LicenseOperator[]) => Promise<void>
   onGenerate?: () => void
@@ -276,7 +276,7 @@ export default function V2Dashboard(props: DashboardProps) {
               <div className="v2-banner-actions">
                 <button type="button" className="v2-button v2-button-white" aria-label={text.configure} title={text.configure} onClick={() => openPanel('config')}><Settings2 size={16} aria-hidden="true" /><span>{text.configure}</span></button>
                 {workflow?.scheduleActivity ? null : workflow?.view.resultIsCurrent && !workflow.state.historyItem && !busy ? <button type="button" className="v2-button v2-button-secondary" onClick={() => navigateSection('plans')}>{text.history}</button> :
-                <button type="button" className={`v2-button ${workflow?.view.resultIsCurrent ? 'v2-button-secondary' : 'v2-button-primary'}`} disabled={busy || loadingResult || Boolean(startDisabledReason)}
+                <button type="button" className={`v2-button ${workflow?.view.resultIsCurrent ? 'v2-button-secondary' : 'v2-button-primary'}`} disabled={busy || loadingResult || workflow?.view.resultCheck === 'checking' || Boolean(startDisabledReason)}
                   aria-describedby={sample && startDisabledReason ? 'v2-start-unavailable' : undefined} title={startDisabledReason ?? undefined}
                   onClick={() => sample ? navigateSection('generation') : onGenerate?.()}>{busy ? <LoadingIcon size={16} className="v2-spin" aria-hidden="true" /> : <GenerateIcon size={16} aria-hidden="true" />}{busy ? text.generating : sample ? text.generateMine : text.regenerate}</button>}
               </div>

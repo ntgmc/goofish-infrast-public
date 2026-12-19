@@ -90,6 +90,8 @@ function OverviewContent({ session, workflow, generationProgress, result, operat
   const [shift, setShift] = useState(0)
   const [boardView, setBoardView] = useState<'grid' | 'list'>('grid')
   const feedback = loadingResult ? text.loadingResult : error ?? notice
+  const check = workflow?.view.resultCheck
+  const reminder = sample ? configChanged && text.demoConfigChanged : check && check !== 'current' && text.scheduleCheck[check]
   const reduceMotion = useAppReducedMotion()
   const prepared = useMemo(() => prepareResult(result, result.schedule_mode === 'rotation', result.dormitory_rule === 'maa_pure_autofill', operators), [result, operators])
   const sampleSuggestions = useMemo(() => sample ? normalizeUpgradeSuggestions(result.upgrade_suggestions) : [], [sample, result.upgrade_suggestions])
@@ -149,9 +151,9 @@ function OverviewContent({ session, workflow, generationProgress, result, operat
         : onRetryResult && <button type="button" onClick={onRetryResult}>{text.retry}</button>)}
       {error === workflow?.view.inlineError?.message && workflow?.view.inlineError?.jobId && <FeedbackButton key={workflow.view.inlineError.jobId} failureJobId={workflow.view.inlineError.jobId} className="v2-button v2-button-secondary" />}
     </div></FeedbackRegion>}
-    {configChanged && !workflow?.scheduleActivity && !workflow?.state.loading && !loadingResult && <FeedbackRegion key="config-changed">
+    {reminder && !workflow?.scheduleActivity && !workflow?.state.loading && !loadingResult && <FeedbackRegion key="result-check">
       <div className="v2-feedback v2-overview-stale" role={feedback && !error ? undefined : 'status'}>
-        <Settings2 size={16} aria-hidden="true" />{sample ? text.demoConfigChanged : text.configChanged}
+        <Settings2 size={16} aria-hidden="true" />{reminder}
       </div>
     </FeedbackRegion>}
     </AnimatePresence>

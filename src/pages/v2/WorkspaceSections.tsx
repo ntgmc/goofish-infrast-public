@@ -52,6 +52,7 @@ const AppearanceSettings = lazy(() => import('./AppearanceSettings'))
 export type V2Workflow = ReturnType<typeof useOptimizeWorkflow> & {
   optimizationTasks?: OptimizationTaskCenterController
   scheduleActivity?: boolean
+  resultRead?: { error: string | null; retry: () => void }
 }
 const descriptions: Partial<Record<V2Section, string>> = {
   generation: copy.v2.generationDescription, plans: copy.v2.plansDescription, benchmarks: copy.siteBenchmark.introduction,
@@ -106,7 +107,7 @@ export default function WorkspaceSections({ section, session, workflow, generati
   const operatorsReady = Boolean(session.license?.operators.some((operator) => operator.own))
   const step = !signedIn ? 0 : !workflow || !operatorsReady ? 1 : !configConfirmed ? 2 : 3
   return <section hidden={section === 'overview'} className={`v2-feature-content v2-page-section${guided ? ' v2-first-schedule-layout' : ''}`} data-v2-section={section} aria-label={heading}>
-    <div className="v2-section-heading"><div><h1>{heading}</h1>{!activity && !guided && !upgrading && !renewalRequested && !(section === 'generation' && workflow?.view.resultIsCurrent) && descriptions[section] && <p>{descriptions[section]}</p>}</div>
+    <div className="v2-section-heading"><div><h1>{heading}</h1>{!activity && !guided && !upgrading && !renewalRequested && !(section === 'generation' && (workflow?.view.hasResult || workflow?.resultRead)) && descriptions[section] && <p>{descriptions[section]}</p>}</div>
       {destinations.length > 0 && <CompactHeaderMenu ariaLabel={menuLabel} triggerLabel={menuLabel} className="v3-section-menu"
         items={destinations.map(entry => ({ type: 'link', id: entry, label: entry === 'tools' ? copy.v2.backToTools : sectionLabels[entry], to: v2Path(entry, session.activeProfile?.id) }))} />}
       {!modern && toolPage && <Link className="v2-button v2-button-secondary" to={v2Path('tools', session.activeProfile?.id)}><ArrowLeft size={16} />{copy.v2.backToTools}</Link>}
