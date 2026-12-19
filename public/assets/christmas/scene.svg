@@ -1,0 +1,114 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="220" viewBox="0 0 1440 220">
+  <!-- 远山雪坡 -->
+  <path d="M0 168 C140 140 260 150 380 168 C500 186 600 152 720 158 C840 164 960 138 1080 154 C1200 170 1320 150 1440 160 L1440 220 L0 220 Z" fill="#e4eef9"/>
+  <!-- 远处红色小松树 -->
+  <g>
+    <rect x="658" y="150" width="4" height="12" fill="#d9bfb6"/>
+    <rect x="698" y="154" width="4" height="10" fill="#d9bfb6"/>
+    <rect x="740" y="152" width="4" height="12" fill="#d9bfb6"/>
+    <path d="M660 126 l18 34 h-36 z" fill="#f2d6d2"/>
+    <path d="M700 138 l14 26 h-28 z" fill="#f7e3df"/>
+    <path d="M742 130 l16 32 h-32 z" fill="#f2d6d2"/>
+  </g>
+  <!-- 白雪坡 -->
+  <path d="M0 186 C180 166 340 176 520 190 C700 204 860 174 1040 182 C1200 189 1330 176 1440 186 L1440 220 L0 220 Z" fill="#ffffff"/>
+  <path d="M0 186 C180 166 340 176 520 190 C700 204 860 174 1040 182 C1200 189 1330 176 1440 186" fill="none" stroke="#d5e4f3" stroke-width="2"/>
+
+  <!-- 左侧：红色圣诞树与礼物 -->
+  <g transform="translate(-22 0)">
+    <rect x="166" y="184" width="12" height="24" rx="2" fill="#8a5a3c"/>
+    <path d="M172 118 L206 186 Q172 194 138 186 Z" fill="#d43b33"/>
+    <path d="M172 96 L198 150 Q172 157 146 150 Z" fill="#c0342c"/>
+    <path d="M172 74 L192 122 Q172 128 152 122 Z" fill="#a92a24"/>
+    <path d="M153 121 Q172 129 191 121" fill="none" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round" opacity=".95"/>
+    <path d="M147 149 Q172 158 197 149" fill="none" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round" opacity=".95"/>
+    <path d="M139 185 Q172 195 205 185" fill="none" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round" opacity=".95"/>
+    <circle cx="162" cy="137" r="3" fill="#ffd452"/>
+    <circle cx="183" cy="140" r="3" fill="#ffffff"/>
+    <circle cx="172" cy="112" r="2.6" fill="#ffd452"/>
+    <circle cx="164" cy="168" r="3" fill="#ffffff"/>
+    <circle cx="181" cy="174" r="3" fill="#ffd452"/>
+    <path d="M172 56 l3.8 8.6 9.4 .9 -7.1 6.3 2.1 9.2 -8.2 -4.8 -8.2 4.8 2.1 -9.2 -7.1 -6.3 9.4 -.9 z" fill="#ffd452" stroke="#e0a92e" stroke-width="1.2" stroke-linejoin="round"/>
+    <rect x="118" y="180" width="32" height="26" rx="3" fill="#c7362f"/>
+    <rect x="131" y="180" width="6" height="26" fill="#ffd452"/>
+    <rect x="118" y="188" width="32" height="6" fill="#ffd452"/>
+    <ellipse cx="131" cy="178" rx="3.6" ry="2.6" fill="#ffd452"/>
+    <ellipse cx="138" cy="178" rx="3.6" ry="2.6" fill="#ffd452"/>
+    <rect x="150" y="188" width="18" height="18" rx="2.5" fill="#ffffff" stroke="#c7362f" stroke-width="1.4"/>
+    <rect x="157" y="188" width="4" height="18" fill="#c7362f"/>
+    <rect x="150" y="194" width="18" height="4" fill="#c7362f"/>
+  </g>
+
+  <!-- 右侧：圣诞老人与驯鹿 -->
+  <g transform="translate(1081 2)">
+    <path d="M118 166 q14 -8 21 4 q5 11 -6 16 q-10 3 -15 -5 z" fill="#d4a373"/>
+    <path d="M120 168 q4 5 12 2" fill="none" stroke="#c7362f" stroke-width="2" stroke-linecap="round"/>
+    <path d="M88 160 Q79 158 76 150" fill="none" stroke="#d9413f" stroke-width="8.5" stroke-linecap="round"/>
+    <circle cx="74.5" cy="149" r="4.4" fill="#f6cfae"/>
+    <path d="M112 162 Q121 168 122 177" fill="none" stroke="#d9413f" stroke-width="8.5" stroke-linecap="round"/>
+    <circle cx="123" cy="179" r="4.2" fill="#f6cfae"/>
+    <path d="M86 157 Q99 151 113 157 L116 192 Q100 198 83 192 Z" fill="#d9413f"/>
+    <rect x="82" y="190" width="35" height="7" rx="3.5" fill="#fff7ee"/>
+    <rect x="85" y="176" width="30" height="6" fill="#2e2a2a"/>
+    <rect x="95" y="174.5" width="9" height="9" rx="2" fill="none" stroke="#ffd452" stroke-width="2"/>
+    <rect x="89" y="197" width="12" height="9" rx="3" fill="#2e2a2a"/>
+    <rect x="104" y="197" width="12" height="9" rx="3" fill="#2e2a2a"/>
+    <circle cx="99" cy="141" r="11.5" fill="#f6cfae"/>
+    <path d="M87 143 Q90 164 99 166 Q108 164 111 143 Q99 150 87 143 Z" fill="#ffffff"/>
+    <circle cx="93.5" cy="141" r="1.4" fill="#2e2a2a"/>
+    <circle cx="104.5" cy="141" r="1.4" fill="#2e2a2a"/>
+    <circle cx="99" cy="145" r="2.2" fill="#e8a087"/>
+    <path d="M86 136 Q99 123 114 135 L129 108 Q110 97 98 106 Q89 114 86 136 Z" fill="#d9413f"/>
+    <rect x="85" y="132" width="30" height="7.5" rx="3.75" fill="#fff7ee"/>
+    <circle cx="130" cy="106" r="5.2" fill="#fff7ee"/>
+  </g>
+  <g transform="translate(1220 152)">
+    <path d="M12 28 l-1 16 M21 29 l0 15 M35 29 l1 15 M43 27 l3 16" fill="none" stroke="#8a5a3c" stroke-width="3.4" stroke-linecap="round"/>
+    <ellipse cx="28" cy="24" rx="20" ry="11" fill="#b07850"/>
+    <ellipse cx="26" cy="28.5" rx="14" ry="4.6" fill="#f1dfc6" opacity=".85"/>
+    <circle cx="8.5" cy="20" r="4" fill="#f5e7d2"/>
+    <path d="M38 21 Q45 14 49 9 L57 13 Q52 18 49 26 Z" fill="#b07850"/>
+    <ellipse cx="58" cy="10" rx="9" ry="6.6" fill="#c08a5f"/>
+    <path d="M53 4 l-2 -9 M51 -5 l-5 -4 M52 -3 l4 -5 M61 3 l2 -9 M63 -6 l-4 -4 M64 -5 l4 -4" fill="none" stroke="#7a4e33" stroke-width="2" stroke-linecap="round"/>
+    <ellipse cx="52" cy="7" rx="3.4" ry="2" transform="rotate(-32 52 7)" fill="#d6a379"/>
+    <circle cx="67" cy="11" r="3.5" fill="#e04b45"/>
+    <circle cx="59" cy="9" r="1.4" fill="#2b1d14"/>
+  </g>
+
+  <!-- 中段空白处少量点缀：姜饼人与糖果手杖 -->
+  <g transform="translate(520 146) scale(0.62)">
+    <g fill="#c98a52" stroke="#a86a3d" stroke-width="1.4" stroke-linejoin="round">
+      <circle cx="32" cy="15" r="11"/>
+      <path d="M22 27 Q32 23 42 27 L45 45 Q47 54 39 55 L25 55 Q17 54 19 45 Z"/>
+      <path d="M22 31 Q11 32 7 39 Q4 46 10 48 Q16 49 20 42 L25 39 Z"/>
+      <path d="M42 31 Q53 32 57 39 Q60 46 54 48 Q48 49 44 42 L39 39 Z"/>
+      <path d="M23 53 L19 65 Q17 72 23 72 Q29 72 29 65 L31 55 Z"/>
+      <path d="M41 53 L45 65 Q47 72 41 72 Q35 72 35 65 L33 55 Z"/>
+    </g>
+    <g fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round">
+      <path d="M22 10 Q27 6 32 9 T42 10"/>
+      <path d="M9 44 Q12 42 15 38"/>
+      <path d="M55 44 Q52 42 49 38"/>
+      <path d="M21 66 Q24 68 27 66"/>
+      <path d="M37 66 Q40 68 43 66"/>
+    </g>
+    <circle cx="28" cy="15" r="1.8" fill="#3a2418"/>
+    <circle cx="36" cy="15" r="1.8" fill="#3a2418"/>
+    <path d="M28 20 Q32 23.6 36 20" fill="none" stroke="#3a2418" stroke-width="1.9" stroke-linecap="round"/>
+    <circle cx="24.5" cy="18.5" r="1.9" fill="#e77f6f" opacity=".75"/>
+    <circle cx="39.5" cy="18.5" r="1.9" fill="#e77f6f" opacity=".75"/>
+    <path d="M32 27 L24 23.5 L24 30.5 Z" fill="#c7362f"/>
+    <path d="M32 27 L40 23.5 L40 30.5 Z" fill="#c7362f"/>
+    <circle cx="32" cy="27" r="2.2" fill="#a92a24"/>
+    <circle cx="32" cy="37" r="2.3" fill="#c7362f"/>
+    <circle cx="32" cy="45" r="2.3" fill="#c7362f"/>
+  </g>
+  <g transform="translate(850 150) scale(0.62) rotate(10)">
+    <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M16 63 V28 Q16 10 30 10 Q42 10 42 22 Q42 31 33 34" stroke="#e9cfcb" stroke-width="13"/>
+      <path d="M16 63 V28 Q16 10 30 10 Q42 10 42 22 Q42 31 33 34" stroke="#ffffff" stroke-width="10.5"/>
+      <path d="M16 63 V28 Q16 10 30 10 Q42 10 42 22 Q42 31 33 34" stroke="#c7362f" stroke-width="10.5"/>
+      <path d="M16 63 V28 Q16 10 30 10 Q42 10 42 22 Q42 31 33 34" stroke="#ffffff" stroke-width="10.5" stroke-dasharray="4.5 7" stroke-linecap="butt"/>
+    </g>
+  </g>
+</svg>

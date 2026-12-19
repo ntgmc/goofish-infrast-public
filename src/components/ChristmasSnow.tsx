@@ -1,10 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { copy } from '../copy'
 import {
+  christmasSnowSpeedFactor,
+  hasSeenChristmasSkinNotice,
   hasSeenChristmasSnowNotice,
   isChristmasSnowSeason,
+  markChristmasSkinNoticeSeen,
   markChristmasSnowNoticeSeen,
   useChristmasSnowDisabled,
+  useChristmasSnowSpeed,
+  type ChristmasSnowSpeed,
 } from '../lib/christmas-snow'
 import { useAppReducedMotion } from '../lib/motion-preference'
 import { useOptionalTheme } from '../lib/theme'
@@ -49,17 +54,22 @@ const PALETTE: Record<SnowPalette, Record<SnowLayerName, Rgb>> = {
   light: { back: [92, 132, 196], front: [70, 110, 176] },
 }
 
+// 少量雪花用圣诞红，给整屏加一点红色元素（白雪仍是主体）。
+const ACCENT_COLOR: Rgb = [201, 54, 47]
+const ACCENT_RATIO: Record<SnowLayerName, number> = { back: 0.12, front: 0.2 }
+
 type Flake = {
   x: number
   y: number
   size: number
-  speed: number
+  fallSpeed: number
   opacity: number
   swayAmplitude: number
   swayFrequency: number
   phase: number
   rotation: number
   spin: number
+  accent: boolean
 }
 
 function rgba([red, green, blue]: Rgb, alpha: number): string {
@@ -130,13 +140,16 @@ function createSoftDotSprite(color: Rgb): HTMLCanvasElement {
   return canvas
 }
 
-function startSnowfall(canvas: HTMLCanvasElement, layer: SnowLayerName, palette: SnowPalette): () => void {
+function startSnowfall(canvas: HTMLCanvasElement, layer: SnowLayerName, palette: SnowPalette, speed: ChristmasSnowSpeed): () => void {
   const initialContext = canvas.getContext('2d')
   if (!initialContext) return () => undefined
   // 显式固定为非空类型，闭包里的动画帧才能安全复用。
   const context: CanvasRenderingContext2D = initialContext
   const spec = LAYER_SPECS[layer]
-  const sprite = layer === 'front' ? createCrystalSprite(PALETTE[palette][layer]) : createSoftDotSprite(PALETTE[palette][layer])
+  const timeScale = christmasSnowSpeedFactor(speed)
+  const buildSprite = layer === 'front' ? createCrystalSprite : createSoftDotSprite
+  const sprite = buildSprite(PALETTE[palette][layer])
+  const accentSprite = buildSprite(ACCENT_COLOR)
   let width = 0
   let height = 0
   let ratio = 1
@@ -151,13 +164,14 @@ function startSnowfall(canvas: HTMLCanvasElement, layer: SnowLayerName, palette:
       x: randomBetween(-0.05, 1.05) * width,
       y: initial ? Math.random() * height : -size - Math.random() * 24,
       size,
-      speed: randomBetween(spec.minSpeed, spec.maxSpeed),
+      fallSpeed: randomBetween(spec.minSpeed, spec.maxSpeed),
       opacity: randomBetween(spec.minOpacity, spec.maxOpacity),
       swayAmplitude: randomBetween(spec.minSway, spec.maxSway),
       swayFrequency: randomBetween(0.35, 1.05),
       phase: Math.random() * Math.PI * 2,
       rotation: Math.random() * Math.PI * 2,
       spin: randomBetween(-spec.maxSpin, spec.maxSpin),
+      accent: Math.random() < ACCENT_RATIO[layer],
     }
   }
 
@@ -178,7 +192,8 @@ function startSnowfall(canvas: HTMLCanvasElement, layer: SnowLayerName, palette:
   function tick(now: number) {
     frame = 0
     if (document.visibilityState === 'hidden') return
-    const delta = previous === 0 ? 0 : Math.min(64, now - previous) / 1000
+    // 速度档位统一缩放下落、摆动与旋转的时间步长。
+    const delta = (previous === 0 ? 0 : Math.min(64, now - previous) / 1000) * timeScale
     previous = now
     elapsed += delta
     // 缓慢变化的全局风，让两层雪花保持同一风向。
@@ -187,7 +202,7 @@ function startSnowfall(canvas: HTMLCanvasElement, layer: SnowLayerName, palette:
     context.clearRect(0, 0, width, height)
     for (const flake of flakes) {
       flake.x += (wind + Math.sin(elapsed * flake.swayFrequency + flake.phase) * flake.swayAmplitude) * delta
-      flake.y += flake.speed * delta
+      flake.y += flake.fallSpeed * delta
       flake.rotation += flake.spin * delta
       if (flake.y - flake.size > height) {
         Object.assign(flake, spawn(false))
@@ -199,7 +214,7 @@ function startSnowfall(canvas: HTMLCanvasElement, layer: SnowLayerName, palette:
       context.globalAlpha = flake.opacity
       context.translate(flake.x, flake.y)
       context.rotate(flake.rotation)
-      context.drawImage(sprite, -flake.size / 2, -flake.size / 2, flake.size, flake.size)
+      context.drawImage(flake.accent ? accentSprite : sprite, -flake.size / 2, -flake.size / 2, flake.size, flake.size)
       context.restore()
     }
     frame = window.requestAnimationFrame(tick)
@@ -233,25 +248,44 @@ function startSnowfall(canvas: HTMLCanvasElement, layer: SnowLayerName, palette:
   }
 }
 
-function SnowLayer({ layer, palette }: { layer: SnowLayerName; palette: SnowPalette }) {
+function SnowLayer({ layer, palette, speed }: { layer: SnowLayerName; palette: SnowPalette; speed: ChristmasSnowSpeed }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     if (!canvas.current) return
-    return startSnowfall(canvas.current, layer, palette)
-  }, [layer, palette])
+    return startSnowfall(canvas.current, layer, palette, speed)
+  }, [layer, palette, speed])
   return <canvas ref={canvas} className={`christmas-snow christmas-snow--${layer}`} />
+}
+
+const NOTICE_DURATION_MS = 9000
+
+/** 圣诞功能共用的轻提示：右上角堆叠显示，每个提示独立计时与关闭。 */
+function ChristmasToast({ message, onClose }: { message: string; onClose: () => void }) {
+  return <div role="status" aria-live="polite" aria-atomic="true" className="pointer-events-auto flex w-full max-w-md items-center gap-3 bg-surface-1 shadow-lg tool-alert tool-alert--info">
+    <p className="min-w-0 flex-1 text-sm font-medium leading-6">{message}</p>
+    <button type="button" className="-my-2 -mr-2 flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md text-lg text-ink-muted hover:bg-surface-2 hover:text-ink-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+      onClick={onClose} aria-label={copy.common.animationDismissToast}>
+      <span aria-hidden="true">×</span>
+    </button>
+  </div>
 }
 
 export default function ChristmasSnow() {
   const reducedMotion = useAppReducedMotion()
   const snowDisabled = useChristmasSnowDisabled()
+  const snowSpeed = useChristmasSnowSpeed()
   const theme = useOptionalTheme()
   const [inSeason] = useState(() => isChristmasSnowSeason())
   const [noticeOpen, setNoticeOpen] = useState(false)
+  const [skinNoticeOpen, setSkinNoticeOpen] = useState(false)
   const noticeShown = useRef(false)
+  const skinNoticeShown = useRef(false)
   const active = inSeason && !snowDisabled && !reducedMotion
-  const palette: SnowPalette = theme?.resolvedTheme === 'dark' ? 'dark' : 'light'
+  // 圣诞皮肤始终是白雪浅色底，开启时雪花用浅色主题的冰蓝配色。
+  const skinEnabled = theme?.christmasSkin === true
+  const palette: SnowPalette = !skinEnabled && theme?.resolvedTheme === 'dark' ? 'dark' : 'light'
 
+  // 飘雪与圣诞皮肤各自独立：首次实际生效时各提示一次，只记录各自的年度标记。
   useEffect(() => {
     if (!active) {
       setNoticeOpen(false)
@@ -264,24 +298,36 @@ export default function ChristmasSnow() {
   }, [active])
 
   useEffect(() => {
+    if (!skinEnabled) {
+      setSkinNoticeOpen(false)
+      return
+    }
+    if (skinNoticeShown.current || hasSeenChristmasSkinNotice()) return
+    skinNoticeShown.current = true
+    markChristmasSkinNoticeSeen()
+    setSkinNoticeOpen(true)
+  }, [skinEnabled])
+
+  useEffect(() => {
     if (!noticeOpen) return
-    const timer = window.setTimeout(() => setNoticeOpen(false), 9000)
+    const timer = window.setTimeout(() => setNoticeOpen(false), NOTICE_DURATION_MS)
     return () => window.clearTimeout(timer)
   }, [noticeOpen])
 
+  useEffect(() => {
+    if (!skinNoticeOpen) return
+    const timer = window.setTimeout(() => setSkinNoticeOpen(false), NOTICE_DURATION_MS)
+    return () => window.clearTimeout(timer)
+  }, [skinNoticeOpen])
+
   return <>
     {active && <div aria-hidden="true">
-      <SnowLayer layer="back" palette={palette} />
-      <SnowLayer layer="front" palette={palette} />
+      <SnowLayer layer="back" palette={palette} speed={snowSpeed} />
+      <SnowLayer layer="front" palette={palette} speed={snowSpeed} />
     </div>}
-    {noticeOpen && <div className="pointer-events-none fixed inset-x-4 top-4 z-[70] flex justify-center sm:inset-x-auto sm:right-6 sm:top-6" role="status" aria-live="polite" aria-atomic="true">
-      <div className="tool-alert tool-alert--info pointer-events-auto flex w-full max-w-md items-center gap-3 bg-surface-1 shadow-lg">
-        <p className="min-w-0 flex-1 text-sm font-medium leading-6">{copy.common.christmasSnowNotice}</p>
-        <button type="button" className="-my-2 -mr-2 flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md text-lg text-ink-muted hover:bg-surface-2 hover:text-ink-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
-          onClick={() => setNoticeOpen(false)} aria-label={copy.common.animationDismissToast}>
-          <span aria-hidden="true">×</span>
-        </button>
-      </div>
+    {(noticeOpen || skinNoticeOpen) && <div className="pointer-events-none fixed inset-x-4 top-4 z-[70] flex flex-col items-stretch gap-3 sm:inset-x-auto sm:right-6 sm:top-6 sm:items-end">
+      {noticeOpen && <ChristmasToast message={copy.common.christmasSnowNotice} onClose={() => setNoticeOpen(false)} />}
+      {skinNoticeOpen && <ChristmasToast message={copy.common.christmasSkinNotice} onClose={() => setSkinNoticeOpen(false)} />}
     </div>}
   </>
 }

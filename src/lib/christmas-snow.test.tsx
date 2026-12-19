@@ -9,6 +9,7 @@ import { MotionPreferenceProvider } from './motion-preference'
 vi.mock('../pages/v2/useAdminPreviewSession', () => ({ useAdminPreviewSession: () => false }))
 
 const STORAGE_KEY = 'maatool-christmas-snow'
+const SPEED_KEY = 'maatool-christmas-snow-speed'
 const NOTICE_KEY = 'maatool-christmas-snow-notice:2026'
 
 function useSeasonTime(date = new Date(2026, 11, 19, 12, 0, 0)) {
@@ -27,6 +28,7 @@ function mountSettings() {
 beforeEach(() => {
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
   window.localStorage.removeItem(STORAGE_KEY)
+  window.localStorage.removeItem(SPEED_KEY)
   window.localStorage.removeItem(NOTICE_KEY)
   window.localStorage.removeItem('maatool-reduce-motion')
 })
@@ -36,6 +38,7 @@ afterEach(() => {
   vi.useRealTimers()
   vi.restoreAllMocks()
   window.localStorage.removeItem(STORAGE_KEY)
+  window.localStorage.removeItem(SPEED_KEY)
   window.localStorage.removeItem(NOTICE_KEY)
   window.localStorage.removeItem('maatool-reduce-motion')
 })
@@ -101,6 +104,26 @@ describe('ChristmasSnow', () => {
     expect(screen.queryByText(/圣诞飘雪已开启/)).not.toBeInTheDocument()
   })
 
+  it('lets the snowfall speed be chosen and remembers it per browser', () => {
+    useSeasonTime()
+    const page = mountSettings()
+    expect(screen.getByRole('radiogroup', { name: '飘雪速度' })).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: '标准' })).toBeChecked()
+    fireEvent.click(screen.getByRole('radio', { name: '快' }))
+    expect(window.localStorage.getItem(SPEED_KEY)).toBe('fast')
+    expect(screen.getByRole('radio', { name: '快' })).toBeChecked()
+    page.unmount()
+
+    render(<MotionPreferenceProvider><AppearanceSettings /></MotionPreferenceProvider>)
+    expect(screen.getByRole('radio', { name: '快' })).toBeChecked()
+    fireEvent.click(screen.getByRole('radio', { name: '慢' }))
+    expect(window.localStorage.getItem(SPEED_KEY)).toBe('slow')
+    expect(screen.getByRole('radio', { name: '慢' })).toBeChecked()
+
+    fireEvent.click(screen.getByRole('switch', { name: '圣诞飘雪' }))
+    expect(screen.getByRole('radio', { name: '慢' })).toBeDisabled()
+  })
+
   it('stays off when animation is reduced and explains why in the settings', () => {
     useSeasonTime()
     window.localStorage.setItem('maatool-reduce-motion', 'reduced')
@@ -118,5 +141,6 @@ describe('ChristmasSnow', () => {
     expect(page.container.querySelectorAll('canvas.christmas-snow')).toHaveLength(0)
     expect(screen.queryByText(/圣诞飘雪已开启/)).not.toBeInTheDocument()
     expect(screen.queryByRole('switch', { name: '圣诞飘雪' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('radiogroup', { name: '飘雪速度' })).not.toBeInTheDocument()
   })
 })
