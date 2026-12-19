@@ -50,6 +50,10 @@ export type AuthStatus = 'loading' | 'authenticated' | 'anonymous' | 'error'
 
 const CONFIG_SAVE_DEBOUNCE_MS = 600
 
+function rememberedProfile(userId: string) {
+  try { return window.localStorage.getItem(`maatool:v2:last-profile:${userId}`) } catch { return null }
+}
+
 export function useToolSession(requestedProfileId?: string | null, rememberLastProfile = false, loadAnnouncementPopups = true) {
   const queryClient = useQueryClient()
   const { access, userId: featureAccount } = useSiteFeatures()
@@ -57,7 +61,8 @@ export function useToolSession(requestedProfileId?: string | null, rememberLastP
   const [authError, setAuthError] = useState<Error | null>(null)
   const [authRequestVersion, setAuthRequestVersion] = useState(0)
   const [user, setUser] = useState<AuthUser | null>(null)
-  const featureUser = useRef<string | null | undefined>(undefined)
+  const featureUser = useRef(featureAccount ?? undefined)
+  const profileOwner = rememberLastProfile ? featureAccount : undefined
   const [profiles, setProfiles] = useState<UserGameAccount[]>([])
   const [activeProfile, setActiveProfile] = useState<UserGameAccount | null>(null)
   const [workspace, setWorkspace] = useState<UserWorkspace | null>(null)
@@ -214,8 +219,9 @@ export function useToolSession(requestedProfileId?: string | null, rememberLastP
     setAuthError(null)
     setAuthStatus('loading')
 
-    const authUrl = requestedProfileId
-      ? `/api/auth/me?profile_id=${encodeURIComponent(requestedProfileId)}`
+    const profileId = requestedProfileId || (profileOwner && rememberedProfile(profileOwner))
+    const authUrl = profileId
+      ? `/api/auth/me?profile_id=${encodeURIComponent(profileId)}`
       : '/api/auth/me'
     void apiJson<Partial<AuthSuccessResponse> & { user: AuthUser | null }>(authUrl, { fallbackMessage: copy.common.pages_tool_useToolSession_001 })
       .then(async (data) => {
@@ -226,8 +232,8 @@ export function useToolSession(requestedProfileId?: string | null, rememberLastP
         }
         if (!data.user) throw new Error(copy.common.pages_tool_useToolSession_001)
         if (rememberLastProfile && !requestedProfileId) {
-          let remembered: string | null = null
-          try { remembered = window.localStorage.getItem(`maatool:v2:last-profile:${data.user.id}`) } catch { /* Storage may be disabled. */ }
+          // Without a confirmed feature identity, only the session response can select the preference.
+          const remembered = profileOwner === data.user.id ? null : rememberedProfile(data.user.id)
           if (remembered && remembered !== data.active_profile?.id) {
             data = await apiJson<AuthSuccessResponse>(`/api/auth/me?profile_id=${encodeURIComponent(remembered)}`, {
               fallbackMessage: copy.common.pages_tool_useToolSession_001,
@@ -252,7 +258,7 @@ export function useToolSession(requestedProfileId?: string | null, rememberLastP
     return () => {
       cancelled = true
     }
-  }, [applyAuthPayload, authRequestVersion, invalidateWorkspaceRequest, requestedProfileId, rememberLastProfile])
+  }, [applyAuthPayload, authRequestVersion, invalidateWorkspaceRequest, requestedProfileId, rememberLastProfile, profileOwner])
 
   useEffect(() => () => {
     pendingConfigRef.current = null
