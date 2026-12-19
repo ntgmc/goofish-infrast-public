@@ -59,6 +59,12 @@ export function InventoryDistributionPanel({ data, busy, run, recipients }: Inve
     }
   }
 
+  const itemSummary = (draft: ItemDraft) => {
+    const name = data.definitions.find(item => item.code === draft.itemCode)?.name ?? draft.itemCode
+    const version = payload(draft).gift_pack_version_id
+    return `${name}${version ? `（版本 ${version}）` : ''} · ${draft.validityDays ? `有效期 ${draft.validityDays} 天` : '永久有效'}`
+  }
+
   return <div className="min-w-0 space-y-6">
     <section className="grid min-w-0 items-start gap-5 xl:grid-cols-2">
       <form className="tool-panel min-w-0 p-5" onSubmit={(event) => {
@@ -66,7 +72,7 @@ export function InventoryDistributionPanel({ data, busy, run, recipients }: Inve
         if (!grantValid) return
         void run<{ grant_id: string | null }>('/api/admin/inventory', {
           action: 'grant', user_id: userId.trim(), ...payload(grant), reason: grantReason.trim(),
-        }, '道具已发放。', { idempotencyScope: 'grant', confirmation: `确认向用户 ${userId.trim()} 发放 ${grant.quantity} 个 ${grant.itemCode}？` }).then((response) => {
+        }, `已向 ${userId.trim()} 发放 ${grant.quantity} 个${itemSummary(grant)}。`, { idempotencyScope: 'grant', confirmation: `确认向用户 ${userId.trim()} 发放 ${grant.quantity} 个${itemSummary(grant)}？` }).then((response) => {
           if (response?.grant_id) {
             setLastGrantId(response.grant_id)
             setRevokeGrantId(response.grant_id)
@@ -113,7 +119,7 @@ export function InventoryDistributionPanel({ data, busy, run, recipients }: Inve
         reason: campaignReason.trim(),
       }, '发放任务已创建，系统正在处理。', {
         idempotencyScope: 'create_campaign',
-        confirmation: `确认向 ${recipientCount} 位用户各发放 ${campaignDraft.quantity} 个道具，共 ${recipientCount * campaignDraft.quantity} 个？`,
+        confirmation: `${targetMode === 'all_users' ? '全站发放' : '指定账号发放'} · ${itemSummary(campaignDraft)}\n确认向 ${recipientCount} 位用户各发放 ${campaignDraft.quantity} 个道具，共 ${recipientCount * campaignDraft.quantity} 个？`,
       }).then((response) => { if (response !== null) setRootPassword('') })
     }}>
       <h3 className="text-base font-semibold text-ink-primary">批量与全站发放</h3>
@@ -140,8 +146,9 @@ export function InventoryDistributionPanel({ data, busy, run, recipients }: Inve
           </Field>
         </div>
       </div>
-      <div className="tool-alert mt-4">
-        预计用户数：{recipientCount}；预计道具总量：{totalQuantity}。提交时会固定目标用户集合；之后注册的用户不会被包含。
+      <div className={`tool-alert mt-4 ${targetMode === 'all_users' ? 'tool-alert--warning' : ''}`}>
+        <strong>{targetMode === 'all_users' ? '全站用户' : '指定用户'} · {itemSummary(campaignDraft)}</strong>
+        <p>预计 {recipientCount} 位用户，每人 {campaignDraft.quantity} 个，共 {totalQuantity} 个。名单在提交时确定，不含之后注册的用户。</p>
       </div>
       <button className="tool-primary-action mt-4" disabled={busy || !campaignValid}>创建发放活动</button>
     </form>

@@ -74,6 +74,7 @@ function UserDetailPanel({
   onClearWorkspace,
   onViewOperators,
   onDownloadOperators,
+  inline,
   onDownloadWorkspaces,
   onLoadProfilePage,
   onAdjustBalance,
@@ -105,17 +106,17 @@ function UserDetailPanel({
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           <Link className="tool-secondary-action" to={`${adminPath('feedback')}?${new URLSearchParams({ user_id: user.id })}`}>相关反馈</Link>
           {capabilities.includes('optimization_view') && <Link className="tool-secondary-action" to={`${adminPath('queue')}?${new URLSearchParams({ query: user.email })}`}>相关任务</Link>}
+          {capabilities.includes('sensitive_data_view') && <Link className="tool-secondary-action" to={`${adminPath('audit')}?${new URLSearchParams({ target_type: 'user', target_id: user.id })}`}>账号审计</Link>}
           <SmallButton onClick={() => setWorkspaceExportOpen(true)}>导出工作区</SmallButton>
           {canManage && user.status === 'active' && <SmallButton onClick={() => void onFreezeUser(user)} loading={busyAction === `app-user:freeze_account:${user.id}`}>冻结用户</SmallButton>}
           {canManage && user.status === 'frozen' && <SmallButton onClick={() => void onUnfreezeUser(user)} loading={busyAction === `app-user:unfreeze_account:${user.id}`} tone="success">解冻用户</SmallButton>}
           {capabilities.includes('user_delete') && <SmallButton onClick={() => void onDeleteUser(user)} loading={busyAction === `app-user:delete_account:${user.id}`} tone="danger">删除用户</SmallButton>}
-          <SmallButton onClick={onClose} autoFocus>关闭</SmallButton>
+          {!inline && <SmallButton onClick={onClose} autoFocus>关闭</SmallButton>}
         </div>
       </div>
 
       <div className="p-4">
-        <dl className="grid gap-3 text-sm sm:grid-cols-2 xl:grid-cols-4">
-          <DetailItem label="账号状态" value={getAppUserStatusLabel(user.status, user.email_verified_at)} />
+        <dl className="grid gap-3 text-sm sm:grid-cols-2 xl:grid-cols-5">
           <DetailItem label="档案数量" value={String(detail.profile_pagination?.total ?? detail.profiles.length)} />
           <DetailItem label="CDK 订单标识" value={user.cdk_order_hash || '-'} />
           <DetailItem label="创建时间" value={formatDate(user.created_at)} />
@@ -160,8 +161,15 @@ function UserDetailPanel({
 
         <div hidden={view !== 'profiles'} className="mt-5 admin-selection">
           <aside className="admin-selection-index" aria-label="选择账号档案">{detail.profiles.map((profile) => <button key={profile.id} type="button" aria-pressed={selectedProfile?.id === profile.id} onClick={() => setProfileId(profile.id)}>
-            <strong>{profile.display_name || '账号档案'}</strong><small>{getAdminProfileAccessLabel(profile)}</small>
+            <strong>{profile.display_name || '账号档案'}</strong><small>{getAdminProfileAccessLabel(profile)} · {getAppUserStatusLabel(profile.status)}</small><small>{profile.id}</small>
           </button>)}</aside><div className="min-w-0">
+          {selectedProfile && <div className="admin-actions">
+            <span className="text-sm text-ink-secondary">当前档案 · {selectedProfile.display_name || selectedProfile.id}</span>
+            <div className="flex flex-wrap gap-3 text-sm text-brand-600">
+              {capabilities.includes('optimization_view') && <Link to={`${adminPath('queue')}?${new URLSearchParams({ query: selectedProfile.id })}`}>档案任务 →</Link>}
+              {capabilities.includes('sensitive_data_view') && <Link to={`${adminPath('audit')}?${new URLSearchParams({ target_type: 'profile', target_id: selectedProfile.id })}`}>档案审计 →</Link>}
+            </div>
+          </div>}
           {detail.profiles.length === 0 ? (
             <div className="tool-inset border-dashed px-4 py-8 text-center text-sm text-ink-muted">该用户暂无档案。</div>
           ) : selectedProfile && [selectedProfile].map((profile) => (

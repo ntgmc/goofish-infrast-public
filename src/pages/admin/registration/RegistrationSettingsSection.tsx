@@ -17,6 +17,7 @@ export default function RegistrationSettingsSection() {
   const [view, setView] = useState<'policy' | 'mail' | 'invites'>('policy')
   const [invitesVisited, setInvitesVisited] = useState(false)
   const [settings, setSettings] = useState<RegistrationSettings | null>(null)
+  const [saved, setSaved] = useState<RegistrationSettings | null>(null)
   const [emailStats, setEmailStats] = useState<BrevoEmailStats | null>(null)
   const [saving, setSaving] = useState(false)
   const [writeError, setError] = useState<string | null>(null)
@@ -24,7 +25,7 @@ export default function RegistrationSettingsSection() {
 
   const apply = useCallback((data: RegistrationSettingsResponse) => {
     if (!data.settings || !data.email_stats) throw new Error(copy.admin.registration_load_failed)
-    setSettings(data.settings); setEmailStats(data.email_stats)
+    setSaved(data.settings); setSettings(data.settings); setEmailStats(data.email_stats)
   }, [])
   const query = useAdminDraftQuery('registration', '/api/admin/registration-settings', apply)
   const loading = query.isFetching
@@ -62,8 +63,7 @@ export default function RegistrationSettingsSection() {
       })
       if (!data.settings || !data.email_stats) throw new Error(copy.admin.registration_save_failed)
       await query.write(data)
-      setSettings(data.settings)
-      setEmailStats(data.email_stats)
+      apply(data)
       setNotice(copy.admin.registration_saved)
     } catch (caught) {
       setError((caught as Error).message)
@@ -87,6 +87,7 @@ export default function RegistrationSettingsSection() {
     )
   }
 
+  const dirty = JSON.stringify(settings) !== JSON.stringify(saved)
   const standardCapacity = Math.max(0, emailStats.today.remaining_count - settings.admin_invite_email_reserve - settings.password_reset_email_reserve)
   const adminInviteCapacity = Math.max(0, emailStats.today.remaining_count - settings.password_reset_email_reserve)
   const passwordResetCapacity = emailStats.today.remaining_count
@@ -193,6 +194,10 @@ export default function RegistrationSettingsSection() {
         </p>
       </section>
       <section hidden={view !== 'policy'} role="tabpanel" className="tool-panel p-5 sm:p-6" aria-labelledby="admin-registration-title">
+        <div className="admin-actions text-sm">
+          <span>Brevo 今日剩余 <strong>{emailStats.today.remaining_count}</strong> 封 · 扣除预留后普通注册可用 <strong>{standardCapacity}</strong> 封</span>
+          <button type="button" className="tool-secondary-action" onClick={() => setView('mail')}>核对邮件容量</button>
+        </div>
         <div className="admin-registration-heading">
           <div>
             <p className="tool-eyebrow">{copy.admin.registration_eyebrow}</p>
@@ -344,7 +349,8 @@ export default function RegistrationSettingsSection() {
         )}
         <div className="admin-savebar mt-5">
           <button type="submit" disabled={saving || loading} className="tool-primary-action">{saving ? copy.admin.registration_saving : copy.admin.registration_save}</button>
-          <button type="button" disabled={saving || loading} onClick={() => void load()} className="tool-secondary-action">{copy.admin.registration_reload}</button>
+          <button type="button" disabled={saving || loading} onClick={() => { if (!dirty || window.confirm('重新载入会丢弃未保存的注册策略，是否继续？')) void load() }} className="tool-secondary-action">{copy.admin.registration_reload}</button>
+          {dirty && <span className="text-sm font-medium" role="status">待保存 · {settings.invite_code_required ? '仅邀请注册' : '无需邀请'} · {settings.email_verification_required ? '验证邮箱' : '免邮箱验证'} · Bot 注册{settings.bot_registration_enabled ? '开启' : '关闭'}</span>}
           <span className="text-xs text-ink-muted">
             {copy.admin.registration_updated}{settings.updated_at ? new Date(settings.updated_at).toLocaleString('zh-CN') : copy.admin.registration_default}
           </span>

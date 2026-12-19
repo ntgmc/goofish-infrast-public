@@ -43,7 +43,10 @@ const StatusPage = lazy(() => import('./pages/StatusPage'))
 // Load the module alongside the feature check, but only mount the session after access is confirmed.
 const V2Workspace = lazy(async () => {
   const { default: V2Page } = await import('./pages/v2/V2Page')
-  return { default: () => <V2Access><PublicContentProvider><V2Page /></PublicContentProvider></V2Access> }
+  return { default: function Workspace() {
+    const { userId } = useSiteFeatures()
+    return <V2Access><PublicContentProvider><V2Page key={userId} /></PublicContentProvider></V2Access>
+  } }
 })
 const ValueClock = lazy(() => import('./pages/v2/pages/ValueClock'))
 const AuthPage = lazy(() => import('./pages/v2/AuthPage'))
@@ -143,7 +146,7 @@ function AppContent() {
       </Routes>
       {import.meta.env.PROD && <DeploymentUpdatePrompt />}
       <MobileBrowserPrompt />
-      {location.pathname !== '/' && location.pathname !== '/v2' && location.pathname !== '/v2/benchmarks' && <BuildMetaStrip placement="corner" />}
+      {location.pathname !== '/' && location.pathname !== '/v2' && location.pathname !== '/v2/benchmarks' && <BuildMetaStrip placement="corner" className={location.pathname.startsWith('/admin') ? 'sm:relative! sm:inset-auto! sm:mx-3 sm:mb-3' : ''} />}
     </div>
   )
 }

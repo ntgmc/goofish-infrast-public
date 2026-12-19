@@ -1,6 +1,8 @@
-.admin-messages { display: grid; gap: 1.5rem; min-width: 0; }
-.admin-message-tabs, .message-checks, .message-submit-actions, .message-record-actions, .message-pagination { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
-.admin-message-tabs [aria-pressed=true] { background: var(--color-surface-2); color: var(--color-ink-primary); border-color: var(--color-primary); }
+.admin-messages { display: grid; grid-template-columns: minmax(0,1fr); gap: 1rem; font-size: .875rem; }
+.admin-messages .admin-tabs { margin-bottom: 0; }
+.message-checks, .message-submit-actions, .message-record-actions, .message-pagination { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+.admin-messages > form, .message-records { background: var(--color-v2-surface); border: var(--admin-rule); border-radius: var(--radius-v2-panel); padding: clamp(12px, 1.5vw, 24px); }
+@media (min-width: 64rem) { .message-draft-preview { position: sticky; top: 5rem; max-height: calc(100dvh - 7rem); overflow: auto; } }
 .message-template-select { display: grid; gap: .5rem; max-width: 32rem; }
 .message-compose-layout { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr); gap: 2rem; align-items: start; }
 .message-editor-fields, .message-audience { display: grid; gap: 1rem; min-width: 0; }
@@ -20,7 +22,7 @@
 .message-preview-buttons { display: flex; flex-wrap: wrap; gap: .5rem; margin-block-start: 1rem; }
 .message-preview-buttons span { border: 1px solid var(--color-surface-3); border-radius: .5rem; padding: .5rem .75rem; font-size: .875rem; }
 .message-submit-actions { margin-block-start: 1.5rem; }
-.message-send-review { padding: 1.5rem; border: 1px solid var(--color-primary); border-radius: .75rem; }
+.message-send-review { padding: 1.25rem; background: var(--color-v2-surface); border: 1px solid var(--color-v2-accent); border-radius: var(--radius-v2-panel); }
 .message-send-review > p { margin-block: .75rem; }
 .message-recipient-preview { padding-block: 1rem; border-top: 1px solid var(--color-surface-3); overflow-wrap: anywhere; }
 .message-recipient-preview > p { font-size: .8125rem; color: var(--color-ink-secondary); margin-block-end: .75rem; }

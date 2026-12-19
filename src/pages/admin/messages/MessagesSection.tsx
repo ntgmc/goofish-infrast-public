@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { AdminTabs } from '../shared/AdminTabs'
 import { useAdminPanelQuery } from '../../../lib/admin-panel-query'
 import { adminApiJson } from '../../../lib/admin-api-client'
 import { audienceSchema, messageContentSchema, type InboxAudience, type InboxCampaign, type InboxPreview, type InboxTemplate, type MessageContent } from '../../../lib/inbox-contracts'
@@ -16,8 +17,10 @@ const destinationOptions = [{ value: '/v2?section=add-account&mode=renew', label
 export default function MessagesSection() {
   const [tab, setTab] = useState<'compose' | 'templates' | 'records'>('compose')
   const [page, setPage] = useState(1)
-  const data = useAdminPanelQuery<{ templates: InboxTemplate[]; campaigns: InboxCampaign[]; total: number }>('messages', `/api/admin/messages?page=${page}`, true, { refetchInterval: 10000 })
-  const [content, setContent] = useState<MessageContent>(initialContent)
+  const data = useAdminPanelQuery<{ templates: InboxTemplate[]; campaigns: InboxCampaign[]; total: number }>('messages', `/api/admin/messages?page=${page}`, true, { refetchInterval: 10000, staleTime: 0 })
+  const composeDraft = useState<MessageContent>(initialContent)
+  const templateDraft = useState<MessageContent>(initialContent)
+  const [content, setContent] = tab === 'templates' ? templateDraft : composeDraft
   const [audience, setAudience] = useState<InboxAudience>(initialAudience)
   const [recipients, setRecipients] = useState('')
   const [userSearchInput, setUserSearchInput] = useState('')
@@ -28,6 +31,7 @@ export default function MessagesSection() {
   const [test, setTest] = useState(false)
   const [preview, setPreview] = useState<InboxPreview | null>(null)
   const [requestId, setRequestId] = useState(() => crypto.randomUUID())
+  const [sourceId, setSourceId] = useState('')
   const [templateId, setTemplateId] = useState('')
   const [templateName, setTemplateName] = useState('')
   const [templateRevision, setTemplateRevision] = useState(0)
@@ -35,19 +39,30 @@ export default function MessagesSection() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const failure = useRef<HTMLParagraphElement>(null)
+  useEffect(() => { if (error) failure.current?.focus() }, [error])
+  const review = useRef<HTMLElement>(null)
+  useEffect(() => { if (preview) review.current?.focus() }, [preview])
   function changeContent(patch: Partial<MessageContent>) { setContent((current) => ({ ...current, ...patch })); setPreview(null); setRequestId(crypto.randomUUID()) }
   function applyTemplate(id: string) {
     const template = data.data?.templates.find((row) => row.id === id)
-    setTemplateId(id); setTemplateName(template?.name ?? ''); setTemplateRevision(template?.revision ?? 0); setPublished(template?.published ?? true)
+    if (tab === 'templates') {
+      setTemplateId(id); setTemplateName(template?.name ?? ''); setTemplateRevision(template?.revision ?? 0); setPublished(template?.published ?? true)
+    } else setSourceId(id)
     setContent(template?.content ?? initialContent); setPreview(null); setRequestId(crypto.randomUUID())
   }
   async function operate(action: () => Promise<void>) {
+    if (busy) return
     setBusy(true); setError(null); setNotice(null)
     try { await action() } catch (cause) { setError(cause instanceof Error ? cause.message : '操作失败，请重试。') } finally { setBusy(false) }
   }
   function parseAudience(): InboxAudience {
     const split = (value: string) => [...new Set(value.split(/[\s,，;；]+/).filter(Boolean))]
-    return audienceSchema.parse({ ...audience, recipients: split(recipients), profile_ids: split(profileIds) })
+    const ids = split(recipients)
+    if (test && ids.length !== 1) throw new Error('测试发送需要明确指定一个用户 ID 或邮箱。')
+    const parsed = audienceSchema.safeParse({ ...audience, recipients: ids, profile_ids: split(profileIds) })
+    if (!parsed.success) throw new Error(parsed.error.issues[0]?.message ?? '请核对收件人和档案筛选条件。')
+    return parsed.data
   }
   async function makePreview() {
     const parsed = messageContentSchema.safeParse(content)
@@ -68,11 +83,15 @@ export default function MessagesSection() {
     </div>)}{content.ctas.length < 3 && <button type="button" className="tool-secondary-action" onClick={() => changeContent({ ctas: [...content.ctas, { label: '查看权益', href: '/v2?section=pricing' }] })}>添加按钮</button>}</fieldset>
   </div>
   return <div className="admin-messages">
-    <div className="admin-message-tabs" role="group" aria-label="消息管理">{([['compose', '发送消息'], ['templates', '消息模板'], ['records', '发送记录']] as const).map(([value, label]) => <button type="button" className="tool-secondary-action" aria-pressed={tab === value} key={value} onClick={() => { setTab(value); setError(null); setNotice(null); setPreview(null) }}>{label}</button>)}<button type="button" className="tool-secondary-action" disabled={data.isFetching} onClick={() => void data.refetch()}>{data.isFetching ? '正在刷新…' : '刷新消息记录'}</button></div>
-    {(error || data.error) && <div className="tool-alert tool-alert--error" role="alert">{error ?? '消息记录加载失败。'}<button type="button" className="tool-secondary-action" onClick={() => void data.refetch()}>重新加载</button></div>}
+    <AdminTabs label="消息管理" value={tab} disabled={busy} items={[{ id: 'compose', label: '发送消息' }, { id: 'templates', label: '消息模板' }, { id: 'records', label: '发送记录' }]}
+      onChange={value => { if (value !== tab) { setTab(value); setError(null); setNotice(null); setPreview(null) } }} />
+    <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-ink-secondary"><span>{tab === 'records' ? '按发送任务核对进度与收件人' : tab === 'compose' ? '编写消息 → 预览收件人 → 确认发送' : '发布模板后可用于新消息'}</span>
+      <button type="button" className="tool-secondary-action" disabled={data.isFetching || busy} onClick={() => void data.refetch()}>{data.isFetching ? '正在刷新…' : '刷新消息记录'}</button></div>
+    {error && <p ref={failure} tabIndex={-1} className="tool-alert tool-alert--error" role="alert">{error}</p>}
+    {data.error && <div className="tool-alert tool-alert--error" role="alert">{notice ? '操作已确认，记录刷新失败。请重新加载核对，无需再次提交。' : '消息记录加载失败。'}<button type="button" className="tool-secondary-action" onClick={() => void data.refetch()}>重新加载</button></div>}
     {notice && <p role="status" className="tool-alert">{notice}</p>}
-    {tab === 'records' ? <MessageRecords campaigns={data.data?.campaigns ?? []} total={data.data?.total ?? 0} page={page} onPage={setPage} loading={data.isLoading} onChanged={() => void data.refetch()} /> : <>
-      <label className="message-template-select"><span>{tab === 'templates' ? '选择模板' : '使用已发布模板'}</span><select className="tool-field" value={templateId} onChange={(event) => applyTemplate(event.target.value)}><option value="">{tab === 'templates' ? '新建模板' : '自行编写'}</option>{data.data?.templates.filter((template) => tab === 'templates' || template.published).map((template) => <option key={template.id} value={template.id}>{template.name}{!template.published ? '（草稿）' : ''}</option>)}</select></label>
+    {tab === 'records' ? (!data.error || data.data) && <MessageRecords campaigns={data.data?.campaigns ?? []} total={data.data?.total ?? 0} page={page} onPage={setPage} loading={data.isLoading} stale={data.isError} onChanged={async message => { setNotice(message); await data.refetch() }} /> : <>
+      <label className="message-template-select"><span>{tab === 'templates' ? '选择模板' : '使用已发布模板'}</span><select className="tool-field" disabled={busy} value={tab === 'templates' ? templateId : sourceId} onChange={(event) => applyTemplate(event.target.value)}><option value="">{tab === 'templates' ? '新建模板' : '自行编写'}</option>{data.data?.templates.filter((template) => tab === 'templates' || template.published).map((template) => <option key={template.id} value={template.id}>{template.name}{!template.published ? '（草稿）' : ''}</option>)}</select></label>
       <form onSubmit={(event) => { event.preventDefault(); void operate(tab === 'compose' ? makePreview : async () => {
         const parsed = messageContentSchema.safeParse(content)
         if (!parsed.success) throw new Error('请检查标题、正文和按钮。')
@@ -80,6 +99,7 @@ export default function MessagesSection() {
         await adminApiJson('/api/admin/messages', { method: 'POST', json: { action: 'template', id, name: templateName, content: parsed.data, expected_revision: templateRevision, published }, fallbackMessage: '模板保存失败。' })
         setTemplateId(id); setTemplateRevision(templateRevision + 1); setNotice(published ? '模板已发布。' : '模板草稿已保存。'); await data.refetch()
       }) }}>
+        <fieldset disabled={busy} className="min-w-0">
         {tab === 'templates' && <div className="message-editor-fields"><label><span>模板名称</span><input className="tool-field" required maxLength={100} value={templateName} onChange={(event) => setTemplateName(event.target.value)} /></label><label className="message-checks"><input type="checkbox" checked={published} onChange={(event) => setPublished(event.target.checked)} />发布后用于新消息</label></div>}
         <div className="message-compose-layout"><div>{editor}{tab === 'compose' && <fieldset className="message-audience"><legend>收件人</legend>
           <label><span id="message-recipients-label">用户 ID 或邮箱</span><textarea aria-labelledby="message-recipients-label" aria-describedby="message-recipients-help" className="tool-field" rows={3} value={recipients} onChange={(event) => { setRecipients(event.target.value); setPreview(null) }} placeholder="每行一个，也可用逗号分隔" /><small id="message-recipients-help">留空时按下方条件筛选全部符合条件的账号。</small></label>
@@ -96,13 +116,15 @@ export default function MessagesSection() {
           <label><span id="message-schedule-label">发送时间（北京时间）</span><input aria-labelledby="message-schedule-label" aria-describedby="message-schedule-help" className="tool-field" type="datetime-local" value={schedule} onChange={(event) => { setSchedule(event.target.value); setPreview(null) }} /><small id="message-schedule-help">留空为确认后发送。</small></label>
           <label className="message-checks"><input type="checkbox" checked={test} onChange={(event) => { setTest(event.target.checked); setPreview(null) }} />测试发送，仅向上方明确指定的一个账号发送</label>
         </fieldset>}</div><aside className="message-draft-preview" aria-label="正文预览"><p className="message-preview-label">正文预览</p><h2>{content.title || '消息标题'}</h2><InboxMarkdown>{content.body || '填写正文后在这里预览。'}</InboxMarkdown><div className="message-preview-buttons">{content.ctas.map((cta, index) => <span key={index}>{cta.label}</span>)}</div></aside></div>
-        <div className="message-submit-actions"><button className="tool-primary-action" type="submit" disabled={busy}>{busy ? '正在处理…' : tab === 'compose' ? '预览收件人并核对内容' : published ? '保存并发布模板' : '保存模板草稿'}</button></div>
+        </fieldset>
+        <div className="message-submit-actions"><button className="tool-primary-action" type="submit" disabled={busy || Boolean(preview)}>{busy ? '正在处理…' : tab === 'compose' ? '预览收件人并核对内容' : published ? '保存并发布模板' : '保存模板草稿'}</button></div>
       </form>
-      {preview && tab === 'compose' && <section className="message-send-review" aria-label="发送确认"><h2>确认{test ? '测试' : ''}发送</h2><p><strong>{preview.recipients}</strong> 位收件人 · <strong>{preview.total}</strong> 封消息 · {preview.excluded} 条因接收偏好排除</p><p>{schedule ? `北京时间 ${schedule.replace('T', ' ')} 发送` : '确认后发送'}</p>
+      {preview && tab === 'compose' && <section className="message-send-review" aria-label="发送确认" tabIndex={-1} ref={review}><h2>确认{test ? '测试' : ''}发送「{content.title}」</h2>
+        <p>{audience.recipients.length ? `指定 ${audience.recipients.length} 个账号标识` : '未指定账号，将覆盖所有符合筛选条件的用户'} · {categoryLabels[content.category]} · 已发送的消息无法撤回</p><p><strong>{preview.recipients}</strong> 位收件人 · <strong>{preview.total}</strong> 封消息 · {preview.excluded} 条因接收偏好排除</p><p>{schedule ? `北京时间 ${schedule.replace('T', ' ')} 发送` : '确认后发送'}</p>
         <details><summary>核对实际内容{preview.truncated ? '（前 20 条）' : ''}</summary>{preview.deliveries.map((delivery, index) => <div className="message-recipient-preview" key={index}><p>{delivery.email}{delivery.facts ? ` · ${delivery.facts.profile}` : ''}</p><h3>{delivery.content.title}</h3><InboxMarkdown>{delivery.content.body}</InboxMarkdown></div>)}</details>
         <div className="message-submit-actions"><button className="tool-primary-action" type="button" disabled={busy || !preview.total} onClick={() => void operate(async () => {
           await adminApiJson('/api/admin/messages', { method: 'POST', json: { action: 'send', preview_id: preview.id, request_id: requestId, content, audience: parseAudience(), scheduled_at: schedule ? new Date(`${schedule}+08:00`).toISOString() : null, test }, fallbackMessage: '发送结果尚未确认，请重试本次提交。' })
-          setPreview(null); setNotice('发送任务已确认，可在发送记录中查看进度。'); setTab('records'); setRequestId(crypto.randomUUID()); await data.refetch()
+          setPreview(null); setNotice(`「${content.title}」发送任务已确认，共 ${preview.total} 封。请在发送记录中核对进度。`); setPage(1); setTab('records'); setRequestId(crypto.randomUUID()); if (page === 1) await data.refetch()
         })}>{busy ? '正在确认…' : test ? '确认测试发送' : schedule ? '确认定时发送' : '确认发送'}</button><button className="tool-secondary-action" type="button" disabled={busy} onClick={() => setPreview(null)}>返回修改</button></div>
       </section>}
     </>}

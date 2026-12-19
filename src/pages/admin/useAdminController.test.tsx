@@ -581,7 +581,7 @@ describe('useAdminController announcement drafts', () => {
       method: 'DELETE', json: { code_hashes: hashes.slice(0, 2) },
     }))
     expect(result.current.selectedCdkHashes).toEqual([hashes[1]])
-    expect(result.current.notice).toContain('成功 1 个，跳过 1 个')
+    expect(result.current.notice).toContain('成功 1 个，跳过 1 个，失败 1 个')
     expect(result.current.error).toContain('已被兑换')
   })
 
@@ -638,7 +638,7 @@ describe('useAdminController announcement drafts', () => {
       },
     }))
     expect(result.current.selectedUserIds).toEqual(['user-2'])
-    expect(result.current.notice).toContain('跳过 1 个')
+    expect(result.current.notice).toContain('跳过 1 个，失败 1 个')
     expect(result.current.error).toContain('用户已注销')
   })
 
@@ -673,6 +673,7 @@ describe('useAdminController announcement drafts', () => {
     expect(createObjectURL).not.toHaveBeenCalled()
     const snapshot = createOperationsOverview(22)
     await act(async () => { pending.resolve(snapshot); await refresh })
+    await waitFor(() => expect(result.current.businessOverview).toEqual(snapshot))
     await act(() => result.current.handleExportUsageReport(format))
     expect(filename).toBe(`admin-business-report-${snapshot.current.from}_${snapshot.current.to}.${format}`)
     const blob = createObjectURL.mock.calls[0]?.[0] as unknown as Blob
@@ -703,6 +704,7 @@ describe('useAdminController announcement drafts', () => {
       newer.resolve(createOperationsOverview(22))
       await newerLoad
     })
+    await waitFor(() => expect(result.current.businessOverview?.current.successful_users).toBe(22))
     await act(async () => {
       older.resolve(createOperationsOverview(11))
       await olderLoad

@@ -42,6 +42,7 @@ test('attests the final tarball and calls Semgrep from main pull requests and pu
 test('runs the full application suite once inside the independent public export', async () => {
   const validation = job('public-validation')
   assert.match(validation, /pnpm run check:public-export/)
+  assert.match(validation, /pnpm run test:browser[\s\S]*record public/)
   assert.doesNotMatch(validation, /pnpm (test|run build)\b/)
   const exporter = await readFile('scripts/check-public-export.mjs', 'utf8')
   assert.match(exporter, /runPnpm\(\['run', 'build'\], temporaryRoot\)/)

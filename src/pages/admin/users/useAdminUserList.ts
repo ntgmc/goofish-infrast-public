@@ -39,7 +39,8 @@ export function useAdminUserList(options: Options, operationsSearch = '') {
     setUserSearchInput('')
     setUserSearch('')
     setUserFilters(DEFAULT_ADMIN_USER_FILTERS)
-    closeDetail()
+    // UsersSection may already have opened the destination in this render.
+    if (!new URLSearchParams(operationsSearch).get('user_id')) closeDetail()
   }, [operationsSearch])
 
   useEffect(() => {
@@ -114,7 +115,10 @@ export function useAdminUserList(options: Options, operationsSearch = '') {
     if (!targets.length) return
     const reason = await requestAdminOperationReason({
       title: `批量${label}用户`,
-      description: `确认${label} ${targets.length} 个用户？${action === 'freeze' ? '冻结后现有登录会话会失效，用户无法登录。' : '解冻后用户可以重新登录。'}`,
+      description: [`确认${label} ${targets.length} 个用户？${action === 'freeze' ? '冻结后现有登录会话会失效，用户无法登录。' : '解冻后用户可以重新登录。'}`,
+        targets.slice(0, 5).map(user => user.email).join('、') + (targets.length > 5 ? ` 等 ${targets.length} 人` : ''),
+        selectedUsers.length > targets.length ? `另有 ${selectedUsers.length - targets.length} 人状态不适用，将跳过。` : '',
+      ].filter(Boolean).join('\n'),
       confirmLabel: `确认${label}`,
     })
     if (!reason) return
@@ -131,17 +135,18 @@ export function useAdminUserList(options: Options, operationsSearch = '') {
       const failed = data.results.filter((item) => !item.ok)
       setSelectedUserIds(failed.map((item) => item.user_id))
       closeDetail()
-      setNotice(`已${label} ${data.succeeded} 个用户，跳过 ${selectedUsers.length - targets.length} 个状态不适用的用户。`)
-      setError(failed.length ? `${data.failed} 个用户失败：${failed.map((item) => `${item.user_id}：${item.error ?? '操作失败'}`).join('；')}` : null)
+      setNotice(`已${label} ${data.succeeded} 个用户，跳过 ${selectedUsers.length - targets.length} 个，失败 ${failed.length} 个。`)
+      const failures = failed.map(item => `${item.user_id}：${item.error ?? '操作失败'}`)
       try { await loadUsersPage() }
-      catch (caught) { setError(`${failed.length ? `${data.failed} 个用户操作失败；` : ''}操作结果已保存，列表刷新失败：${(caught as Error).message}`) }
+      catch (caught) { failures.push(`操作结果已保存，列表刷新失败：${(caught as Error).message}`) }
+      if (failures.length) setError(failures.join('；'))
     } catch (caught) { setError((caught as Error).message) }
     finally { setBusyAction(null) }
   }
 
   return {
     appUsers, userSearchInput, setUserSearchInput, userPage, setUserPage, userPageSize, setUserPageSize,
-    userPagination, usersLoading, usersLoaded, usersUpdatedAt: query.dataUpdatedAt, userFilters, setUserFilters, selectedUserIds, setSelectedUserIds,
+    userPagination, usersLoading, usersLoaded, usersUpdatedAt: query.dataUpdatedAt, usersListFailed: query.isError, userFilters, setUserFilters, selectedUserIds, setSelectedUserIds,
     operationsDrilldown: operations?.success ? operations.data : null,
     loadUsersPage, handleCopyUsers, handleExportUsers, handleBulkUsers,
   }

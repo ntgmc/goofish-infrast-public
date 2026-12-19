@@ -219,10 +219,6 @@ export const optimizeCopy = {
   pages_tool_optimize_ConfigSection_014: "当前配置与上次生成配置一致。",
   // src/pages/tool/optimize/ConfigSection.tsx
   // src/pages/tool/optimize/GenerateControlBar.tsx
-  pages_tool_optimize_GenerateControlBar_001: "已有匹配的排班",
-  // src/pages/tool/optimize/GenerateControlBar.tsx
-  pages_tool_optimize_GenerateControlBar_002: "已有历史结果",
-  // src/pages/tool/optimize/GenerateControlBar.tsx
   pages_tool_optimize_GenerateControlBar_003: "待生成",
   // src/pages/tool/optimize/GenerateControlBar.tsx
   pages_tool_optimize_GenerateControlBar_004: "正在同步授权…",
@@ -233,8 +229,6 @@ export const optimizeCopy = {
   // src/pages/tool/optimize/GenerateControlBar.tsx
   pages_tool_optimize_GenerateControlBar_007: "正在计算…",
   // src/pages/tool/optimize/GenerateControlBar.tsx
-  // src/pages/tool/optimize/GenerateControlBar.tsx
-  pages_tool_optimize_GenerateControlBar_009: "配置已调整",
   // src/pages/tool/optimize/GenerateControlBar.tsx
   // src/pages/tool/optimize/GenerateControlBar.tsx
   // src/pages/tool/optimize/GenerateControlBar.tsx

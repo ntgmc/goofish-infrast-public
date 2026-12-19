@@ -21,6 +21,8 @@ const numberGroups = [
 
 export default function AiSettingsSection() {
   const [data, setData] = useState<AdminAiSettings | null>(null)
+  const [savedConfig, setSavedConfig] = useState<AdminAiSettings | null>(null)
+  const [conflict, setConflict] = useState(false)
   const [apiKey, setApiKey] = useState('')
   const [clearKey, setClearKey] = useState(false)
   const [reason, setReason] = useState('')
@@ -31,6 +33,8 @@ export default function AiSettingsSection() {
   const [notice, setNotice] = useState<string | null>(null)
   const errorRef = useRef<HTMLDivElement>(null)
   const apply = useCallback((value: AdminAiSettings) => {
+    setSavedConfig(value)
+    setConflict(false)
     const creditPrices = { ...value.settings.creditPrices }
     for (const service of AI_CREDIT_SERVICES) {
       const price = creditPrices[service]
@@ -52,6 +56,7 @@ export default function AiSettingsSection() {
     requestAnimationFrame(() => errorRef.current?.focus())
   }
   const save = async () => {
+    if (saving || conflict) return
     if (!data) return
     setNotice(null)
     const parsed = adminAiSettingsUpdateSchema.safeParse({ settings: data.settings, enabled: data.enabled,
@@ -71,6 +76,7 @@ export default function AiSettingsSection() {
       void client.invalidateQueries({ queryKey: SITE_FEATURE_QUERY_KEY, exact: true })
       setNotice(text.saved)
     } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 409) setConflict(true)
       fail(cause instanceof ApiError && cause.status === 409 ? text.conflict : cause instanceof Error ? cause.message : text.save_failed)
     } finally { setSaving(false) }
   }
@@ -110,7 +116,16 @@ export default function AiSettingsSection() {
             className={inputClassName(Boolean(issues[path]))} {...a11y(path, 'ai-credits-help')} />{fieldError(path)}</div>
       })}</div>
     </fieldset>
+    {dirty && savedConfig && <section className="admin-change-list" aria-label="AI 服务保存前核对">
+      <strong>保存后用于新请求</strong>
+      <ul><li>服务开关<span>{savedConfig.enabled ? '开启' : '关闭'} → {data.enabled ? '开启' : '关闭'}</span></li>
+        <li>模型<span>{savedConfig.settings.model || '未设置'} → {data.settings.model || '未设置'}</span></li>
+        {(['requestCap', 'dailyBudget', 'monthlyBudget', 'inputPrice', 'outputPrice', 'cachedInputPrice', 'cacheWritePrice', 'cacheWrite1hPrice'] as const).map(key =>
+          savedConfig.settings[key] !== data.settings[key] && <li key={key}>{text.fields[key]}<span>{savedConfig.settings[key] ?? '未设置'} → {data.settings[key] ?? '未设置'}</span></li>)}
+        {(clearKey || apiKey.trim()) && <li>服务密钥<span>{clearKey ? '清除已保存的密钥' : '使用新密钥'}</span></li>}
+      </ul>
+    </section>}
     <section className="tool-panel p-5 sm:p-6"><label className="block" htmlFor="ai-reason"><span className="mb-2 block text-sm">{text.reason}</span></label><input id="ai-reason" name="reason" value={reason} disabled={saving} onChange={(event) => { setReason(event.currentTarget.value); change('reason') }} minLength={2} maxLength={500} required className={inputClassName(Boolean(issues.reason))} {...a11y('reason')} /><span className="mt-1 block text-xs text-ink-muted">{text.reason_help}</span>{fieldError('reason')}</section>
-    <div className="admin-savebar"><span className="text-sm text-ink-muted">{dirty ? '有待保存的修改' : '已与线上配置同步'}</span><button type="submit" disabled={saving} className="tool-primary-action">{saving ? text.saving : text.save}</button><button type="button" disabled={saving} onClick={reload} className="tool-secondary-action">{text.reload}</button></div>
+    <div className="admin-savebar"><span className="text-sm text-ink-muted">{dirty ? '有待保存的修改' : '已与线上配置同步'}</span><button type="submit" disabled={saving || conflict} className="tool-primary-action">{saving ? text.saving : text.save}</button><button type="button" disabled={saving} onClick={reload} className="tool-secondary-action">{text.reload}</button></div>
   </form>
 }

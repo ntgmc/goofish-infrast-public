@@ -18,17 +18,19 @@ type FeatureSettingsResponse = {
 }
 
 import { FEATURE_GROUPS as GROUPS } from './feature-groups'
-import { useOptionalTheme } from '../../../lib/theme'
 import { filterSearch } from '../../../lib/search'
 
 export default function FeatureSettingsSection() {
   const [groupId, setGroupId] = useState('registration')
-  const modern = useOptionalTheme()?.version === '3'
+  const [saved, setSaved] = useState<AdminSiteFeatureSettingsV1 | null>(null)
   const [search, setSearch] = useState('')
   const [settings, setSettings] = useState<AdminSiteFeatureSettingsV1 | null>(null)
   const [saving, setSaving] = useState(false)
   const [reason, setReason] = useState('')
-  const [dirty, setDirty] = useState(false)
+  const changes = GROUPS.flatMap(group => group.features).filter(key => saved && settings && (
+    saved.features[key] !== settings.features[key] || (isPausableSiteFeature(key) && saved.pause_notices?.[key] !== settings.pause_notices?.[key])
+  ))
+  const dirty = changes.length > 0
   const [conflict, setConflict] = useState(false)
   const [writeError, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -41,7 +43,7 @@ export default function FeatureSettingsSection() {
     const nextSettings = { ...normalizeSiteFeatureSettings(data.settings), revision: data.settings.revision }
     setSettings(nextSettings)
     setInvalidNotice(null)
-    setDirty(false)
+    setSaved(nextSettings)
     setConflict(false)
     setReason('')
   }, [])
@@ -64,13 +66,11 @@ export default function FeatureSettingsSection() {
       return next
     })
     if (feature === invalidNotice && (pauseNotice === undefined || pauseNotice.trim())) setInvalidNotice(null)
-    setDirty(true)
-    setConflict(false)
     setNotice(null)
   }
 
   const save = async () => {
-    if (!settings) return
+    if (!settings || saving || conflict) return
     if (reason.trim().length < 2) {
       setError(copy.features.rollout.reason_required)
       document.getElementById('feature-change-reason')?.focus()
@@ -125,7 +125,7 @@ export default function FeatureSettingsSection() {
     )
   }
 
-  const searching = modern && Boolean(search.trim())
+  const searching = Boolean(search.trim())
   const groups = GROUPS.map(group => {
     const features = group.features.filter(feature => feature !== 'metered_billing' || METERED_BILLING_AVAILABLE)
     return { ...group, id: group.features[0], features: searching ? filterSearch(features, search, feature => `${group.label} ${copy.features.feature_labels[feature]}`) : features }
@@ -141,7 +141,9 @@ export default function FeatureSettingsSection() {
         {notice && <AdminToast message={notice} onDismiss={() => setNotice(null)} />}
       </section>
 
-      {modern && <input type="search" className="admin-feature-search tool-field" aria-label="搜索功能开关" placeholder="搜索所有分组的功能" value={search} onChange={event => setSearch(event.target.value)} />}
+      <div className="admin-actions"><input type="search" className="admin-feature-search tool-field" aria-label="搜索功能开关" placeholder="搜索所有分组的功能" value={search} onChange={event => setSearch(event.target.value)} />
+        {searching && <button className="tool-secondary-action" type="button" onClick={() => setSearch('')}>返回分组</button>}
+      </div>
       {!searching && <AdminTabs label="功能配置任务" items={groups.map(({ id, label }) => ({ id, label }))} value={groupId} onChange={setGroupId} />}
       {!groups.length && <p role="status">没有匹配的功能</p>}
       {groups.map((group) => (
@@ -215,11 +217,20 @@ export default function FeatureSettingsSection() {
         </section>
       ))}
 
+      {dirty && saved && <section className="admin-change-list" aria-label="待保存的开关">
+        <strong>本次修改涉及 {changes.length} 项功能</strong>
+        <ul>{changes.map(key => {
+          const describe = (snapshot: AdminSiteFeatureSettingsV1) => snapshot.features[key] ? '开启'
+            : isPausableSiteFeature(key) && snapshot.pause_notices?.[key] !== undefined ? `暂停（${snapshot.pause_notices[key]}）` : '关闭'
+          return <li key={key}><span>{copy.features.feature_labels[key]}</span><span>{describe(saved)} → {describe(settings)}</span></li>
+        })}</ul>
+        <p>保存后立即影响站点访问。已设内测的功能仍受测试计划限制。</p>
+      </section>}
       <label className="grid max-w-2xl gap-2 text-sm" htmlFor="feature-change-reason"><span>{copy.features.rollout.reason}</span>
         <input id="feature-change-reason" className="tool-field" value={reason} minLength={2} maxLength={500} required disabled={saving} onChange={(event) => setReason(event.currentTarget.value)} />
       </label>
-      <div className="admin-savebar"><span className="text-sm text-ink-muted">{dirty ? '有待保存的修改' : '已与线上配置同步'}</span>
-        <button type="button" onClick={() => void save()} disabled={saving} className="tool-primary-action">
+      <div className="admin-savebar"><span className="text-sm text-ink-muted">{conflict ? '版本已变化，请重新加载后再修改' : dirty ? `${changes.length} 项待保存` : '已与线上配置同步'}</span>
+        <button type="button" onClick={() => void save()} disabled={saving || conflict} className="tool-primary-action">
           {saving ? copy.features.admin_saving : copy.features.admin_save}
         </button>
         <button type="button" onClick={reload} disabled={saving} className="tool-secondary-action">

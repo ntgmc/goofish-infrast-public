@@ -12,5 +12,6 @@
 .ai-usage tbody tr:last-child > * { border-block-end: 0; }
 .ai-usage small { display: block; margin-block-start: .25rem; color: var(--color-v2-muted); font-size: .75rem; }
 .ai-usage .ai-model-name { display: block; min-inline-size: 8rem; max-inline-size: 16rem; white-space: normal; overflow-wrap: anywhere; }
-.ai-usage .ai-record-id { display: block; max-inline-size: 15rem; white-space: normal; overflow-wrap: anywhere; }
+.ai-usage .ai-table-scroll td button { white-space: nowrap; }
+.ai-usage .ai-record-id { display: block; min-inline-size: 8rem; max-inline-size: 15rem; white-space: normal; overflow-wrap: anywhere; }
 .ai-usage .ai-table-scroll:focus-visible { outline: 2px solid var(--color-v2-focus); outline-offset: 3px; }

@@ -19,7 +19,7 @@ const SiteFeatureContext = createContext<SiteFeatureContextValue>({ status: 'rea
 
 export function SiteFeatureProvider({ children }: { children: ReactNode }) {
   const client = useQueryClient()
-  const [account, setAccount] = useState<string | null | undefined>(undefined)
+  const [session, setSession] = useState<{ account?: string | null; revision: number }>({ revision: 0 })
   const identity = useRef<string | null | undefined>(undefined)
   const location = useLocation()
   useEffect(() => {
@@ -27,7 +27,8 @@ export function SiteFeatureProvider({ children }: { children: ReactNode }) {
       const next = (event as CustomEvent<string | null>).detail
       if (identity.current === next) return
       identity.current = next
-      setAccount(next)
+      // A focus refresh can change the Cookie identity without changing the original query key.
+      setSession(({ revision }) => ({ account: next, revision: revision + 1 }))
       void client.cancelQueries({ queryKey: SITE_FEATURE_QUERY_KEY })
       client.removeQueries({ queryKey: SITE_FEATURE_QUERY_KEY })
     }
@@ -41,7 +42,7 @@ export function SiteFeatureProvider({ children }: { children: ReactNode }) {
       window.removeEventListener(USER_SESSION_EXPIRED_EVENT, cleared)
     }
   }, [client])
-  const query = useQuery({ queryKey: [...SITE_FEATURE_QUERY_KEY, account], staleTime: 0, refetchOnWindowFocus: 'always',
+  const query = useQuery({ queryKey: [...SITE_FEATURE_QUERY_KEY, session], staleTime: 0, refetchOnWindowFocus: 'always',
     queryFn: ({ signal }) => apiJson<FeatureResponse>('/api/site/features', { signal, fallbackMessage: copy.features.load_failed_body }) })
   const previousLocation = useRef(location.key)
   useEffect(() => {
@@ -62,6 +63,7 @@ export function SiteFeatureProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!query.data) return
     const next = query.data
+    if (next.user_id !== undefined) identity.current = next.user_id
     const previous = previousResponse.current
     previousResponse.current = next
     if (previous && (previous.user_id !== next.user_id || SITE_FEATURE_KEYS.some((key) => previous.access?.[key] && next.access?.[key] === false))) {

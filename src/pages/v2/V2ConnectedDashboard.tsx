@@ -26,7 +26,6 @@ export default function ConnectedDashboard({ session }: { session: V2Session }) 
   const [reading, setReading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [retained, setRetained] = useState<OptimizeResult | null>(null)
-  const [operatorsChanged, setOperatorsChanged] = useState(false)
   const loadedId = useRef<string | null>(null)
   const readingLatest = useRef(false)
   const manualDirty = useRef(false)
@@ -85,15 +84,18 @@ export default function ConnectedDashboard({ session }: { session: V2Session }) 
   }, [latest, workflow.commands.handleViewHistory])
 
   useEffect(() => { if (current) setRetained(current) }, [current])
-  useEffect(() => { if (workflow.state.currentResult || workflow.state.finalResult) setOperatorsChanged(false) }, [workflow.state.currentResult, workflow.state.finalResult])
   useEffect(() => {
     if ((section !== 'overview' && section !== 'generation') || !latest || loadedId.current === latest.id || workflow.state.loading) return
-    if (workflow.state.currentResult || workflow.state.finalResult) { loadedId.current = latest.id; return }
+    // A visit can start in history, where the player already chose a result.
+    if (workflow.state.currentResult || workflow.state.finalResult || (!loadedId.current && workflow.state.historyItem?.id)) {
+      loadedId.current = latest.id
+      return
+    }
     let cancelled = false
     // Let mount effects settle before starting a request that StrictMode cleanup would abort.
     queueMicrotask(() => { if (!cancelled) void readLatestResult() })
     return () => { cancelled = true }
-  }, [section, latest, readLatestResult, workflow.state.loading, workflow.state.currentResult, workflow.state.finalResult])
+  }, [section, latest, readLatestResult, workflow.state.loading, workflow.state.currentResult, workflow.state.finalResult, workflow.state.historyItem?.id])
 
   async function generate() {
     if (activity.showActivity || !confirmResultChange()) return
@@ -132,14 +134,18 @@ export default function ConnectedDashboard({ session }: { session: V2Session }) 
     onOpenProgress={() => { closeTaskCenter(); void navigate(v2Path('generation', profile.id)) }} onOpenResult={openTaskResult} />
   const result = current ?? retained
   const progress = activity.content
-  if (!result && latest && section === 'overview') {
-    const pending = reading || loadedId.current !== latest.id
-    return <V2LoadingScreen error={pending ? null : error ?? workflow.view.workspaceError ?? copy.v2.resultLoadFailed} onRetry={() => void readLatestResult()}>
+  const resultRead = !result && latest ? {
+    error: reading || loadedId.current !== latest.id || workflow.state.workspaceBusyAction === `detail:${latest.id}`
+      ? null : error ?? workflow.view.workspaceError ?? copy.v2.resultLoadFailed,
+    retry: () => void readLatestResult(),
+  } : undefined
+  if (resultRead && section === 'overview') {
+    return <V2LoadingScreen error={resultRead.error} onRetry={resultRead.retry}>
       {progress}
     </V2LoadingScreen>
   }
   return <ResultErrorBoundary resetKey={[profile.id, workflow.state.historyItem?.id ?? workflow.state.progress?.jobId ?? 'none', section].join(':')} onDownloadDiagnostic={features.features.full_result_export && workflow.queries.userCanDownloadFullResult ? workflow.commands.handleDownloadFullResult : undefined} diagnosticDownloadBusy={Boolean(workflow.state.workspaceBusyAction?.startsWith('download'))}
-    loadErrorFallback={<V2LoadingScreen error={copy.common.pageLoadFailed} onRetry={() => window.location.reload()} retryLabel={copy.common.pageReload} />}><V2Dashboard session={session} workflow={{ ...workflow, optimizationTasks: tasks, scheduleActivity: activity.showActivity, commands: { ...workflow.commands, handleGenerate: generate, handleViewHistory: async (item) => {
+    loadErrorFallback={<V2LoadingScreen error={copy.common.pageLoadFailed} onRetry={() => window.location.reload()} retryLabel={copy.common.pageReload} />}><V2Dashboard session={session} workflow={{ ...workflow, resultRead, optimizationTasks: tasks, scheduleActivity: activity.showActivity, commands: { ...workflow.commands, handleGenerate: generate, handleViewHistory: async (item) => {
       if (!confirmResultChange()) return
       await workflow.commands.handleViewHistory(item)
     }, handleIncrementalRecompute: async () => {
@@ -148,12 +154,11 @@ export default function ConnectedDashboard({ session }: { session: V2Session }) 
       setError(null)
       await workflow.commands.handleIncrementalRecompute()
     } } }} taskCenterAction={taskCenterAction} generationProgress={progress} result={result} operators={workflow.state.mergedOperators} config={workflow.state.activeConfig}
-    sample={!result} configChanged={Boolean(result && !workflow.view.resultIsCurrent && (operatorsChanged || workflow.view.resultConfigChanged))}
+    sample={!result}
     onUpdateConfig={workflow.commands.updateConfig}
     onImportOperators={async (operators) => {
       if (!await session.flushConfigSave()) throw new Error(copy.v2.saveFailed)
       await session.persistWorkspacePatch({ operators, elite_overrides: {} })
-      setOperatorsChanged(true)
     }}
     onManualDirtyChange={onManualDirtyChange} onGenerate={() => void generate()} onExport={features.features.maa_export ? workflow.commands.handleDownloadMAA : undefined}
     busy={activity.running || workflow.state.loading || Boolean(workflow.state.workspaceBusyAction?.startsWith('download'))} loadingResult={reading} generationDisabledReason={generationDisabledReason}

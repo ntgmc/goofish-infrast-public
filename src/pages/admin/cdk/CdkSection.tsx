@@ -16,7 +16,7 @@ export default function CdkSection({ model: c, active }: { model: AdminControlle
   return <section className="space-y-5">
     <AdminTabs label="CDK 管理任务" items={tabs} value={view} onChange={setView} />
     <div hidden={view !== 'records'} role="tabpanel" aria-label="记录检索"><CdkTable records={c.visibleRecords} selected={c.selectedCdkHashes} filters={c.cdkFilters}
-      search={c.cdkSearchInput} pagination={c.cdkPagination} loading={c.cdkLoading} busyAction={c.busyAction}
+      search={c.cdkSearchInput} pagination={c.cdkPagination} loading={c.cdkLoading} failed={c.cdkListFailed} busyAction={c.busyAction}
       onSearchChange={c.setCdkSearchInput} onPageChange={c.setCdkPage} onPageSizeChange={(size) => { c.setCdkPageSize(size); c.setCdkPage(1) }}
       onFilterChange={(patch) => { if (patch.status) c.setStatusFilter(patch.status); if (patch.cdk_type) c.setCdkTypeFilter(patch.cdk_type);
         if (patch.permission) c.setPermissionFilter(patch.permission); if (patch.risk) c.setRiskFilter(patch.risk); if (patch.generated) c.setGeneratedFilter(patch.generated); c.setCdkPage(1) }}
@@ -45,7 +45,7 @@ export default function CdkSection({ model: c, active }: { model: AdminControlle
         <ul className="max-h-64 overflow-auto">{c.generatedCodes.map((item) => <li key={item.code} className="flex flex-wrap justify-between gap-2 border-b border-surface-3 py-3"><span className="break-all font-mono text-sm">{item.code}</span><span className="text-xs text-ink-muted">{formatDate(item.created_at)}</span></li>)}</ul>
       </div>}
     </form></div>
-    <div hidden={view !== 'analysis'} role="tabpanel" aria-label="分布分析"><CdkRecordDistributionPanel summary={c.cdkOpsSummary} /></div>
-    {c.selectedCdkDetail && active && view === 'records' && <CdkDetailDialog detail={c.selectedCdkDetail} busyAction={c.busyAction} onClose={() => c.setSelectedCdkDetail(null)} onPatch={c.patchCdk} onUpdateNote={c.handleUpdateCdkNote} onSetPermission={c.handleSetCdkPermission} />}
+    <div hidden={view !== 'analysis'} role="tabpanel" aria-label="分布分析">{c.cdkSummary ? <CdkRecordDistributionPanel summary={c.cdkSummary} /> : <p className="tool-panel p-5" role="status">{c.loading ? '正在加载全站分布…' : '全站分布暂不可用，请刷新后重试。'}</p>}</div>
+    {c.selectedCdkDetail && active && view === 'records' && <CdkDetailDialog canViewUser={c.adminCapabilities.includes('user_view') && c.adminCapabilities.includes('sensitive_data_view')} detail={c.selectedCdkDetail} busyAction={c.busyAction} onClose={() => c.setSelectedCdkDetail(null)} onPatch={c.patchCdk} onUpdateNote={c.handleUpdateCdkNote} onSetPermission={c.handleSetCdkPermission} />}
   </section>
 }

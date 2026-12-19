@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import type { AnnouncementAdminResponse } from '../../lib/types'
 import { ADMIN_SESSION_EXPIRED_EVENT, adminApiJson as apiJson, adminApiVoid as apiVoid } from '../../lib/admin-api-client'
 import { ApiError } from '../../lib/api-client'
-import { type GeneratedPermission, type CdkType, type FieldErrors, type GeneratedCdk, type AdminCdkCreateResponse, type AdminCdkRecord, type AdminCdkDetail, type RiskControlSettingsPatch, type AdminSessionUser, type AdminCapability, type AppUserSummary, type AdminProfileSummary, type AdminUserDetail, type AdminProfileOperatorData, cdkProductPermissions, MAX_CDK_BATCH_COUNT, buildCdkOpsSummary, validateEmailInput, validatePasswordInput, normalizeGeneratedCdks, normalizeProductPermission, buildGeneratedCdkCsv, downloadBlob, downloadOperatorsJson, formatDownloadTimestamp } from './modules'
+import { type GeneratedPermission, type CdkType, type FieldErrors, type GeneratedCdk, type AdminCdkCreateResponse, type AdminCdkRecord, type AdminCdkDetail, type RiskControlSettingsPatch, type AdminSessionUser, type AdminCapability, type AppUserSummary, type AdminProfileSummary, type AdminUserDetail, type AdminProfileOperatorData, cdkProductPermissions, MAX_CDK_BATCH_COUNT, validateEmailInput, validatePasswordInput, normalizeGeneratedCdks, normalizeProductPermission, buildGeneratedCdkCsv, downloadBlob, downloadOperatorsJson, formatDownloadTimestamp } from './modules'
 import type { AdminSection } from './contracts'
 import { useAdminCdkData } from './cdk/useAdminCdkData'
 import { useAdminOverview } from './overview/useAdminOverview'
@@ -29,7 +29,6 @@ export function useAdminController(section: AdminSection = 'overview', search = 
   const queryClient = useQueryClient()
   const [adminUsername, setAdminUsername] = useState<string | null>(null)
   const [adminCapabilities, setAdminCapabilities] = useState<AdminCapability[]>([])
-  const [lastSuccessfulSyncAt, setLastSuccessfulSyncAt] = useState<string | null>(null)
 
   const [loginUser, setLoginUser] = useState('')
   const [loginPassword, setLoginPassword] = useState('')
@@ -121,7 +120,7 @@ export function useAdminController(section: AdminSection = 'overview', search = 
     enabled: authenticated && section === 'users' && adminCapabilities.includes('user_view'),
     setBusyAction, setError, setNotice,
     closeDetail: () => setSelectedUserDetail(null),
-  }, section === 'users' ? search : '')
+  }, search)
   const { loadUsersPage, setSelectedUserIds, usersUpdatedAt } = userList
 
   const cdkData = useAdminCdkData({ adminUsername, authenticated, capabilities: adminCapabilities, section, setError })
@@ -129,9 +128,11 @@ export function useAdminController(section: AdminSection = 'overview', search = 
     cdkTypeFilter, cdkFilters } = cdkData
   const overview = useAdminOverview({ adminUsername, authenticated, capabilities: adminCapabilities, section })
   const { businessOverview, announcementData, announcementUpdatedAt, updateAnnouncementSnapshot, riskSettings, setRiskSettings,
-    cdkSummary, overviewLoading, overviewError, overviewUpdatedAt, overviewPartialFailure } = overview
+    overviewLoading, overviewError, overviewUpdatedAt, overviewPartialFailure } = overview
   const loading = loginLoading || overviewLoading
-  const cdkOpsSummary = useMemo(() => cdkSummary ?? buildCdkOpsSummary(records), [cdkSummary, records])
+  const updatedAt = section === 'users' ? (selectedUserDetail ? userDetailQuery.updatedAt : usersUpdatedAt)
+    : section === 'cdk' ? cdkData.cdkUpdatedAt : overviewUpdatedAt
+  const lastSuccessfulSyncAt = authenticated && updatedAt ? new Date(updatedAt).toISOString() : null
   const visibleRecords = records
 
   const selectedRecords = useMemo(() => {
@@ -143,7 +144,6 @@ export function useAdminController(section: AdminSection = 'overview', search = 
       queryClient.removeQueries({ queryKey: ['admin'] })
       setAdminUsername(null)
       setAdminCapabilities([])
-      setLastSuccessfulSyncAt(null)
       setBusyAction(null)
       cancelAdminOperation()
       setAuthenticated(false)
@@ -175,7 +175,6 @@ export function useAdminController(section: AdminSection = 'overview', search = 
     if (failures.length > 0) {
       setError(`部分数据刷新失败：${failures.map((result) => errorMessage(result.reason)).join('；')}`)
     }
-    if (!failures.length && families.length) setLastSuccessfulSyncAt(new Date().toISOString())
   }, [authenticated, adminUsername, queryClient, section])
 
   const loadDashboard = refreshAdminData
@@ -202,7 +201,6 @@ export function useAdminController(section: AdminSection = 'overview', search = 
   useEffect(() => {
     setError(null)
     setNotice(null)
-    setLastSuccessfulSyncAt(null)
     return cancelAdminOperation
   }, [section])
 
@@ -210,17 +208,7 @@ export function useAdminController(section: AdminSection = 'overview', search = 
     if (adminUsername && announcementData) reconcileLoadedAnnouncementData(adminUsername, announcementData)
   }, [adminUsername, announcementData, announcementUpdatedAt, reconcileLoadedAnnouncementData])
 
-  useEffect(() => {
-    if (['overview', 'announcement', 'cdk', 'risk'].includes(section)) {
-      setLastSuccessfulSyncAt(overviewUpdatedAt ? new Date(overviewUpdatedAt).toISOString() : null)
-    }
-  }, [overviewUpdatedAt, section])
-
   useEffect(() => { setSelectedCdkHashes([]) }, [cdkPage, cdkPageSize, cdkSearchInput, statusFilter, cdkTypeFilter, permissionFilter, riskFilter, generatedFilter])
-
-  useEffect(() => {
-    if (authenticated && section === 'users' && usersUpdatedAt) setLastSuccessfulSyncAt(new Date(usersUpdatedAt).toISOString())
-  }, [authenticated, section, usersUpdatedAt])
 
   useEffect(() => {
       const handleSessionExpired = () => {
@@ -511,7 +499,7 @@ export function useAdminController(section: AdminSection = 'overview', search = 
   const handleBulkCdk = (action: BulkCdkAction, targetPermission?: GeneratedPermission, note?: string) => mutateSelectedCdks({
       action, permission: targetPermission, orderNote: note, records: selectedRecords, selectedDetailHash: selectedCdkDetail?.code_hash ?? null,
       setBusyAction, setNotice, setError, setSelectedHashes: setSelectedCdkHashes,
-      clearSelectedDetail: () => setSelectedCdkDetail(null), refresh: refreshAdminData,
+      clearSelectedDetail: () => setSelectedCdkDetail(null), refresh: cdkData.loadCdkPage,
     })
 
   const loadUserDetail = async (user: Pick<AppUserSummary, 'id'>, profilePage = 1, profileId?: string) => {
@@ -677,7 +665,9 @@ export function useAdminController(section: AdminSection = 'overview', search = 
     }
 
   return {
-    ...userList, ...cdkData, ...overview, cdkOpsSummary, adminCapabilities, lastSuccessfulSyncAt, overviewPartialFailure,
+    ...userList, ...cdkData, ...overview, adminCapabilities, lastSuccessfulSyncAt, overviewPartialFailure,
+    userDetailFailed: Boolean(userDetailQuery.error), userDetailLoading: userDetailQuery.loading,
+    refreshUserDetail: () => userDetailQuery.selection && userDetailQuery.load(userDetailQuery.selection),
     permission, cdkType, setCdkType, balanceAmount, setBalanceAmount,
     adminUsername, loginUser, setLoginUser, loginPassword, setLoginPassword, authenticated, sessionChecking,
     setPermission,

@@ -1,5 +1,4 @@
 import type { PaginationMeta } from '../contracts'
-import { useOptionalTheme } from '../../../lib/theme'
 
 export function PaginationControls({ pagination, loading, onPageChange, onPageSizeChange }: {
   pagination: PaginationMeta;
@@ -7,7 +6,6 @@ export function PaginationControls({ pagination, loading, onPageChange, onPageSi
   onPageChange: (page: number) => void;
   onPageSizeChange: (pageSize: number) => void;
 }) {
-  const modern = useOptionalTheme()?.version === '3'
   const current = pagination.page
   const last = pagination.total_pages
   const pages = compactPages(current, last)
@@ -21,10 +19,10 @@ export function PaginationControls({ pagination, loading, onPageChange, onPageSi
             {[25, 50, 100].map((size) => <option key={size} value={size}>{size}</option>)}
           </select>
         </label>
-        {modern && last > 7 && <form className="admin-jump-page" onSubmit={event => {
+        {last > 7 && <form className="admin-jump-page" onSubmit={event => {
           event.preventDefault()
           const page = Number(new FormData(event.currentTarget).get('page'))
-          if (!loading && page !== current) onPageChange(page)
+          if (!loading && Number.isInteger(page) && page >= 1 && page <= last && page !== current) onPageChange(page)
         }}>
           <input key={`${current}-${last}`} className="tool-field" aria-label="目标页码" name="page" type="number" inputMode="numeric" required min={1} max={last} disabled={loading} defaultValue={current} />
           <button type="submit" disabled={loading} className="tool-secondary-action">跳转</button>

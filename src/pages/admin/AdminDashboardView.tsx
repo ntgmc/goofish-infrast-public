@@ -4,6 +4,7 @@ import { Link, Navigate, useLocation } from 'react-router'
 import { adminPath, fallbackAdminPath, resolveAdminSection } from '../../lib/app-routes'
 import { PageTransition } from '../../components/MotionPrimitives'
 import SessionLoader, { SectionLoader } from '../../components/SessionLoader'
+import { AdminIcon } from '../../components/icons'
 import ThemeSwitcher from '../../components/ThemeSwitcher'
 import { DialogSurfaceProvider } from '../../components/ui/dialog'
 import AdminShell, { canAccessAdminSection } from './AdminShell'
@@ -33,22 +34,25 @@ const SklandAttendanceSection = lazy(() => import('./SklandAttendanceSection'))
 export default function AdminDashboardView() {
   const location = useLocation()
   const activeSection = resolveAdminSection(location.pathname)
-  const c = useAdminController(activeSection ?? 'overview', location.search)
+  const [visited, setVisited] = useState<Partial<Record<AdminSection, string>>>({})
+  const searchFor = (section: AdminSection) => section === activeSection ? location.search : visited[section] ?? ''
+  const c = useAdminController(activeSection ?? 'overview', searchFor('users'))
   const visibleSections = (Object.keys(sectionLabels) as AdminSection[]).filter((section) => canAccessAdminSection(section, c.adminCapabilities))
-  const [visitedSections, setVisitedSections] = useState<AdminSection[]>([])
   const [passwordVisible, setPasswordVisible] = useState(false)
   useEffect(() => {
     setPasswordVisible(false)
-    if (!c.authenticated) setVisitedSections([])
-    else if (activeSection && canAccessAdminSection(activeSection, c.adminCapabilities)) setVisitedSections((current) => current.includes(activeSection) ? current : [...current, activeSection])
-  }, [activeSection, c.authenticated, c.adminCapabilities])
+    if (!c.authenticated) setVisited({})
+    else if (activeSection && canAccessAdminSection(activeSection, c.adminCapabilities)) {
+      setVisited(current => ({ ...current, [activeSection]: location.search }))
+    }
+  }, [activeSection, location.search, c.authenticated, c.adminCapabilities])
 
   if (!activeSection) return <Navigate to={fallbackAdminPath()} replace />
   if (c.sessionChecking) return <div className="admin-app"><SessionLoader label="正在检查管理员会话…" /></div>
   if (c.authenticated && !canAccessAdminSection(activeSection, c.adminCapabilities)) return <Navigate to={adminPath(visibleSections[0] ?? 'overview')} replace />
   if (!c.authenticated) return <DialogSurfaceProvider value="admin-dialog"><main className="admin-app admin-login" tabIndex={-1} data-route-focus>
-    <div className="admin-login-frame"><div className="admin-login-heading"><p className="text-sm text-ink-muted">MAA 基建管理后台</p><h1>管理工作台</h1></div>
-      <form onSubmit={c.handleLogin} noValidate className="tool-panel p-6"><div className="flex items-center justify-between gap-3"><h2 className="text-lg font-semibold">账号登录</h2><ThemeSwitcher iconOnly /></div>
+    <div className="admin-login-frame"><div className="admin-login-heading"><AdminIcon size={28} aria-hidden="true" /><h1>MAA 基建管理后台</h1></div>
+      <form onSubmit={c.handleLogin} noValidate className="tool-panel p-6"><div className="flex items-center justify-between gap-3"><h2 className="text-lg font-semibold">管理员登录</h2><ThemeSwitcher iconOnly /></div>
         <label className="mt-5 block"><span className="mb-2 block text-sm">账号</span><input id="admin-login-user" name="username" required autoCapitalize="none" autoCorrect="off" spellCheck={false} value={c.loginUser}
           onChange={(e) => { c.setLoginUser(e.currentTarget.value); c.setLoginFieldErrors((current) => omitFieldError(current, 'loginUser')) }} className={inputClassName(Boolean(c.loginFieldErrors.loginUser))}
           autoComplete="username" aria-invalid={Boolean(c.loginFieldErrors.loginUser)} aria-describedby={c.loginFieldErrors.loginUser ? 'admin-login-user-error' : undefined} />
@@ -68,34 +72,39 @@ export default function AdminDashboardView() {
 
   const sectionLoading = (section: AdminSection) => (c.loading && section === 'overview' && !c.businessOverview)
     || (section === 'cdk' && c.cdkLoading && !c.cdkLoaded) || (section === 'users' && c.usersLoading && !c.usersLoaded)
-  const syncStatus = c.loading ? '正在同步数据' : c.lastSuccessfulSyncAt ? `最近成功同步 ${formatDate(c.lastSuccessfulSyncAt)}${c.overviewPartialFailure ? '（部分数据失败）' : ''}` : '选择栏目查看数据'
+  const syncing = c.loading || (activeSection === 'users' && (c.selectedUserDetail ? c.userDetailLoading : c.usersLoading || c.userDetailLoading)) || (activeSection === 'cdk' && c.cdkLoading)
+  const listFailed = (activeSection === 'users' && !c.selectedUserDetail && c.usersListFailed) || (activeSection === 'cdk' && c.cdkListFailed)
+  const detailFailed = activeSection === 'users' && c.userDetailFailed
+  const syncStatus = syncing ? '正在同步数据' : c.lastSuccessfulSyncAt
+    ? `${listFailed || detailFailed || c.overviewPartialFailure ? '部分刷新失败 · ' : ''}${activeSection === 'users' && c.selectedUserDetail ? '详情' : ''}更新于 ${formatDate(c.lastSuccessfulSyncAt)}`
+    : c.error ? '数据加载失败' : '尚未同步'
   return <AdminShell section={activeSection} username={c.adminUsername} capabilities={c.adminCapabilities} syncStatus={syncStatus}
     onRefresh={['overview', 'users', 'cdk', 'announcement'].includes(activeSection) ? () => {
-      if (activeSection === 'users' && c.selectedUserDetail) void c.loadUserDetail(c.selectedUserDetail.user, c.selectedUserDetail.profile_pagination?.page ?? 1)
+      if (activeSection === 'users' && (c.selectedUserDetail || detailFailed)) void c.refreshUserDetail()
       else void c.loadDashboard()
     } : undefined}
-    refreshing={Boolean(c.busyAction) || c.loading || (activeSection === 'users' && c.usersLoading) || (activeSection === 'cdk' && c.cdkLoading) || (activeSection === 'risk' && c.riskLoading)} onLogout={c.handleLogout}>
-    {c.error && <div className="tool-alert tool-alert--error mb-5" role="alert">{c.error}</div>}
-    {c.notice && <AdminToast message={c.notice} onDismiss={c.clearNotice} />}
+    refreshing={Boolean(c.busyAction) || syncing} onLogout={c.handleLogout}>
+    {c.error && <div className="tool-alert tool-alert--error mb-5" role="alert">{c.error}{detailFailed && c.selectedUserDetail && ' 当前详情保留上次结果，请刷新后核对。'}{listFailed && c.lastSuccessfulSyncAt && ' 当前列表保留上次结果，请刷新后核对。'}</div>}
+    {c.notice && <AdminToast message={c.notice} warning={Boolean(c.error)} onDismiss={c.clearNotice} />}
     <PageTransition motionKey={activeSection} className="tool-page-transition">{(displayedSection) => <>
-      {visibleSections.filter((section) => section === displayedSection || visitedSections.includes(section)).map((section) => <AdminQueryScope.Provider key={`${c.adminUsername}:${section}`} value={{ username: c.adminUsername, capabilities: c.adminCapabilities, active: section === displayedSection }}><div
-        hidden={section !== displayedSection} className="admin-section tool-section-content" data-loading={sectionLoading(section) || undefined}>
+      {visibleSections.filter((section) => section === displayedSection || visited[section] !== undefined).map((section) => <AdminQueryScope.Provider key={`${c.adminUsername}:${section}`} value={{ username: c.adminUsername, capabilities: c.adminCapabilities, active: section === displayedSection }}><div
+        hidden={section !== displayedSection} className="admin-section tool-section-content" data-section={section} data-loading={sectionLoading(section) || undefined}>
         <SectionLoader label={`正在加载${sectionLabels[section]}…`} /><div className="admin-section-body tool-page-content">
           <Suspense fallback={<SectionLoader label={`正在加载${sectionLabels[section]}…`} />}>
           {section === 'overview' && <OverviewSection model={c} active={displayedSection === 'overview'} />}
-          {section === 'users' && <UsersSection model={c} active={displayedSection === 'users'} search={activeSection === 'users' ? location.search : ''} />}
+          {section === 'users' && <UsersSection model={c} active={displayedSection === 'users'} search={searchFor('users')} />}
           {section === 'messages' && <MessagesSection />}
-          {section === 'attendance' && <SklandAttendanceSection />}
-          {section === 'feedback' && <FeedbackSection search={activeSection === 'feedback' ? location.search : ''} active={displayedSection === 'feedback'} canManage={c.adminCapabilities.includes('user_manage')} canViewUser={c.adminCapabilities.includes('sensitive_data_view')} canViewTasks={c.adminCapabilities.includes('optimization_view')} />}
+          {section === 'attendance' && <SklandAttendanceSection canViewUser={c.adminCapabilities.includes('user_view') && c.adminCapabilities.includes('sensitive_data_view')} />}
+          {section === 'feedback' && <FeedbackSection search={searchFor('feedback')} active={displayedSection === 'feedback'} canManage={c.adminCapabilities.includes('user_manage')} canViewUser={c.adminCapabilities.includes('sensitive_data_view')} canViewTasks={c.adminCapabilities.includes('optimization_view')} />}
           {section === 'cdk' && <CdkSection model={c} active={displayedSection === 'cdk'} />}
-          {section === 'risk' && <RiskSection model={c} search={activeSection === 'risk' ? location.search : ''} active={displayedSection === 'risk'} />}
-          {section === 'queue' && <QueueMonitorPanel adminUsername={c.adminUsername} capabilities={c.adminCapabilities} search={activeSection === 'queue' ? location.search : ''} active={displayedSection === 'queue'} />}
+          {section === 'risk' && <RiskSection model={c} search={searchFor('risk')} active={displayedSection === 'risk'} />}
+          {section === 'queue' && <QueueMonitorPanel adminUsername={c.adminUsername} capabilities={c.adminCapabilities} search={searchFor('queue')} active={displayedSection === 'queue'} />}
           {section === 'features' && <FeatureSettingsSection />}
           {section === 'test-plans' && <FeatureTestPlansSection />}
           {section === 'ai' && <AiServiceSection />}
           {section === 'content' && <PublicContentSettingsSection />}
           {section === 'items' && <InventoryAdminSection />}
-          {section === 'audit' && <OperationAuditSection />}
+          {section === 'audit' && <OperationAuditSection key={searchFor('audit')} search={searchFor('audit')} canViewUser={c.adminCapabilities.includes('user_view')} />}
           {section === 'registration' && <RegistrationSettingsSection />}
           {section === 'invitation' && <InvitationSettingsSection active={displayedSection === 'invitation'} />}
           {section === 'announcement' && <AnnouncementSettingsSection banner={c.banner} announcements={c.announcements} stats={c.announcementStats}

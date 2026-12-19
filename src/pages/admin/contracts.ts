@@ -1,4 +1,4 @@
-import type { AnnouncementStats as AnnouncementReachStats, LicenseOperator, ProductPermissionMode, RawPermissionMode, UserGameAccountKind } from '../../lib/types'
+import type { LicenseOperator, ProductPermissionMode, RawPermissionMode, UserGameAccountKind } from '../../lib/types'
 import type { AdminSection } from '../../lib/app-routes'
 import type { AdminCdkRecord, CdkStatus, CdkType, ItemCdkCode, ProfileCdkDuration } from '../../lib/admin-cdk-contracts'
 import type { OperationsUserProgress } from '../../lib/operations-drilldown'
@@ -258,15 +258,6 @@ export interface AdminProfileOperatorData {
   total_operator_records: number;
   owned_operator_count: number;
   generated_at: string;
-}
-
-export const EMPTY_ANNOUNCEMENT_REACH_STATS: AnnouncementReachStats = {
-  impressions: 0,
-  reads: 0,
-  server_reads: 0,
-  visitor_reads: 0,
-  unread: 0,
-  read_rate: 0,
 }
 
 export const permissionLabels = new Proxy({} as Record<Permission, string>, {

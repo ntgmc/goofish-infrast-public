@@ -1,5 +1,8 @@
 import { ExpandIcon as ChevronDown, CollapsedIcon as ChevronRight, RefreshIcon as RefreshCw, SearchIcon as Search } from '../../../components/icons'
-import { useEffect, useMemo, useState } from 'react'
+import { useContext, useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router'
+import { AdminQueryScope } from '../../../lib/private-query-scope'
+import { adminPath } from '../../../lib/app-routes'
 import { useQuery } from '@tanstack/react-query'
 import { adminApiJson } from '../../../lib/admin-api-client'
 import { filterSearch } from '../../../lib/search'
@@ -140,6 +143,7 @@ function QueueMonitor({ adminUsername, capabilities, active = true, search = '' 
         )}
       </section>
 
+      {relatedQuery && <div className="admin-actions tool-notice text-sm"><span>关联查询 · {relatedQuery}　最近结束仅含该对象的记录</span><Link className="underline" to={adminPath('queue')}>取消关联，查看全部任务</Link></div>}
       <QueueFilters filters={filters} sources={sources} onChange={setFilters} />
 
       <AdminTabs label="任务状态" items={[{ id: 'queued', label: '等待执行' }, { id: 'running', label: '正在执行' }, { id: 'recent', label: '最近结束' }]} value={jobView} onChange={setJobView} />
@@ -339,6 +343,7 @@ function JobTableRows({ job, heartbeatStaleMs, expanded, onToggle }: { job: Admi
 }
 
 function JobDetails({ job }: { job: AdminOptimizationQueueJob }) {
+  const { capabilities } = useContext(AdminQueryScope)
   const fields: Array<[string, string]> = [
     ['任务 ID', job.id],
     ['用户', job.user ? `${job.user.email} (${job.user.id})` : '未关联'],
@@ -362,6 +367,10 @@ function JobDetails({ job }: { job: AdminOptimizationQueueJob }) {
         {fields.map(([label, value]) => <div key={label} className="min-w-0"><dt className="text-xs font-semibold text-ink-muted">{label}</dt><dd className="mt-1 break-all text-sm text-ink-secondary">{value}</dd></div>)}
       </dl>
       {job.error_summary && <div className="tool-alert tool-alert--error mt-4" role="status">{job.error_summary}</div>}
+      {job.user && capabilities.includes('user_view') && <div className="mt-3 flex flex-wrap gap-3 text-sm text-brand-600">
+        {capabilities.includes('sensitive_data_view') && <Link to={`${adminPath('users')}?${new URLSearchParams({ user_id: job.user.id, ...(job.profile && { profile_id: job.profile.id }) })}`}>查看关联{job.profile ? '档案' : '用户'} →</Link>}
+        <Link to={`${adminPath('feedback')}?${new URLSearchParams({ user_id: job.user.id })}`}>查看用户反馈 →</Link>
+      </div>}
     </div>
   )
 }

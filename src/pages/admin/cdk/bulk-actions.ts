@@ -1,5 +1,5 @@
 import { adminApiJson } from '../../../lib/admin-api-client'
-import type { AdminCdkRecord, GeneratedPermission } from '../contracts'
+import { permissionLabels, type AdminCdkRecord, type GeneratedPermission } from '../contracts'
 import { getPermissionRank } from '../../../lib/product-catalog'
 
 export type BulkCdkAction = 'revoke' | 'delete' | 'upgrade' | 'unfreeze' | 'update_note'
@@ -39,7 +39,13 @@ export async function mutateSelectedCdks(options: BulkCdkOptions): Promise<void>
     options.setError('所选 CDK 均不适用于该操作，请调整选择。')
     return
   }
-  if (!window.confirm(`确认${label}，共 ${targets.length} 个 CDK？${skipped ? `另有 ${skipped} 个不适用的 CDK 将跳过。` : ''}${action === 'delete' ? '删除后无法恢复。' : ''}`)) return
+  const effect = action === 'upgrade' && options.permission ? `升级至${permissionLabels[options.permission]}`
+    : action === 'update_note' ? options.orderNote ? `覆盖订单备注为「${options.orderNote}」` : '清除已有订单备注'
+    : action === 'delete' ? '删除后无法恢复。' : ''
+  if (!window.confirm([`确认${label}，共 ${targets.length} 个 CDK？`, effect,
+    targets.slice(0, 5).map(item => item.cdk_id).join('、') + (targets.length > 5 ? ` 等 ${targets.length} 个` : ''),
+    skipped ? `另有 ${skipped} 个不适用的 CDK 将跳过。` : '',
+  ].filter(Boolean).join('\n'))) return
   options.setBusyAction(`cdk-bulk-${action}`)
   options.setNotice(null)
   options.setError(null)
@@ -59,15 +65,18 @@ export async function mutateSelectedCdks(options: BulkCdkOptions): Promise<void>
       fallbackMessage: `批量${label}失败`,
     })
     const failedItems = data.results.filter((result) => !result.ok)
-    options.setNotice(`${label}成功 ${data.succeeded} 个，跳过 ${skipped} 个。`)
+    options.setNotice(`${label}成功 ${data.succeeded} 个，跳过 ${skipped} 个，失败 ${data.failed} 个。`)
     if (options.selectedDetailHash && targets.some((record) => record.code_hash === options.selectedDetailHash)) {
       options.clearSelectedDetail()
     }
     options.setSelectedHashes(failedItems.map((item) => item.code_hash))
-    await options.refresh()
-    if (failedItems.length > 0) {
-      options.setError(`${data.failed} 个 CDK 操作失败：${failedItems.map((item) => `${item.code_hash.slice(0, 12)}：${item.error ?? '操作失败'}`).join('；')}`)
-    }
+    const failures = failedItems.map(item => {
+      const record = targets.find(record => record.code_hash === item.code_hash)
+      return `${record?.cdk_id ?? '未知 CDK'}：${item.error ?? '操作失败'}`
+    })
+    try { await options.refresh() }
+    catch (caught) { failures.push(`操作结果已保存，列表刷新失败：${(caught as Error).message}`) }
+    if (failures.length) options.setError(failures.join('；'))
   } catch (caught) {
     options.setError((caught as Error).message)
   } finally {

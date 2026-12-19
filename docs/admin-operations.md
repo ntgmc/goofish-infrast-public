@@ -5,6 +5,36 @@ sends `expected_updated_at`, the handler checks it against the current profile,
 and the storage transaction checks it again while holding the profile row lock.
 Keep both checks so an administrator cannot overwrite a newer change.
 
+## Console workflows
+
+`/admin` keeps the existing section URLs and uses the same permission model in
+V2.5, V3 Alpha and V3 Beta. Start at 总览 for outstanding feedback, risk reviews
+and abnormal jobs. Operators can also search permitted destinations in the
+sidebar. Enter opens a unique match and Escape clears the search. On small
+screens, open the current section name to switch tasks.
+
+- **Operations**. Use the reporting period to open the corresponding user list.
+  Pending observations, unavailable values and incomplete comparisons have
+  separate explanations. Daily detail remains available below the trend. The
+  CDK distribution and site risk totals require the site summary response.
+  A page of filtered records cannot establish site totals.
+- **Support**. Follow an account from feedback or a linked CDK, select a profile,
+  then open its tasks or audit records. Audit links use `target_type=user` or
+  `target_type=profile` with `target_id`. The console retains visited sections
+  in memory during the session. Browser Back restores the originating URL.
+  Access to the destination and its sensitive data is checked independently.
+- **Batch work**. Select records on the current page. Changes to list filters or
+  pages clear the selection. Review the eligible targets and skipped count
+  before confirming. Partial success leaves failed IDs selected for review.
+  When a write succeeds and the following read fails, refresh and verify the
+  result before retrying. The dead-letter list shows up to 50 recent records.
+  Discarding all pending entries includes records outside this list.
+- **Configuration**. Check the combined changes before saving switches or
+  test plans. A version conflict keeps the draft available for comparison.
+  Copy any changes you need before reloading the current server version.
+  Announcement drafts are local to the browser. Publishing updates the banner
+  and announcements together.
+
 ## Tool availability
 
 Supported tools and model assistants offer three states under 功能开关. Open

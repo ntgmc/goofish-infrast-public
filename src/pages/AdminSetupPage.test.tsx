@@ -64,7 +64,7 @@ describe('AdminSetupPage', () => {
       reason: '工单 OPS-300 替换管理员角色',
     })
     await userEvent.selectOptions(screen.getByLabelText('风控角色'), 'security_admin')
-    await userEvent.click(screen.getByRole('button', { name: copy.common.pages_AdminSetupPage_018 }))
+    await userEvent.click(screen.getByRole('button', { name: copy.common.admin_replace_credentials }))
 
     expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('撤销全部现有会话'))
     expect(adminApi.json).toHaveBeenLastCalledWith('/api/admin/users', expect.objectContaining({

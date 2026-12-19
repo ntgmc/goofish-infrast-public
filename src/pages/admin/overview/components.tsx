@@ -4,25 +4,25 @@ import { StatusPill, SmallButton, formatDate } from '../shared/helpers'
 import { Metric } from '../cdk/components'
 import { copy } from '../../../copy'
 
-export function AnnouncementReachMetrics({ stats }: { stats: AnnouncementReachStats }) {
+export function AnnouncementReachMetrics({ stats }: { stats: Partial<AnnouncementReachStats> }) {
   return (
     <dl className="mt-4 grid gap-y-3 border-y border-surface-3 py-3 text-sm sm:grid-cols-4 sm:divide-x sm:divide-surface-3">
       <div className="sm:px-3 first:sm:pl-0">
         <dt className="text-xs text-ink-muted">触达</dt>
-        <dd className="mt-1 font-semibold text-ink-primary">{stats.impressions}</dd>
+        <dd className="mt-1 font-semibold text-ink-primary">{stats.impressions ?? '—'}</dd>
       </div>
       <div className="sm:px-3">
         <dt className="text-xs text-ink-muted">独立访客已读</dt>
-        <dd className="mt-1 font-semibold text-ink-primary">{stats.reads}</dd>
-        <dd className="mt-0.5 text-xs text-ink-muted">账号已读 {stats.server_reads}（单独统计）</dd>
+        <dd className="mt-1 font-semibold text-ink-primary">{stats.reads ?? '—'}</dd>
+        <dd className="mt-0.5 text-xs text-ink-muted">账号已读 {stats.server_reads ?? '—'}（单独统计）</dd>
       </div>
       <div className="sm:px-3">
         <dt className="text-xs text-ink-muted">未读估算</dt>
-        <dd className="mt-1 font-semibold text-ink-primary">{stats.unread}</dd>
+        <dd className="mt-1 font-semibold text-ink-primary">{stats.unread ?? '—'}</dd>
       </div>
       <div className="sm:px-3">
         <dt className="text-xs text-ink-muted">阅读率</dt>
-        <dd className="mt-1 font-semibold text-ink-primary">{stats.read_rate}%</dd>
+        <dd className="mt-1 font-semibold text-ink-primary">{stats.impressions && stats.read_rate != null ? `${stats.read_rate}%` : '—'}</dd>
       </div>
     </dl>
   )

@@ -2012,7 +2012,7 @@ describe('V2 results-first workspace', () => {
     expect(session.persistWorkspacePatch).not.toHaveBeenCalled()
     expect(workflow.commands.handleGenerate).not.toHaveBeenCalled()
     await dismissDrawer(user)
-    expect(screen.queryByText(copy.v2.configChanged)).not.toBeInTheDocument()
+    expect(screen.queryByText(copy.v2.scheduleCheck.config)).not.toBeInTheDocument()
   })
 
   it('imports personal operators through workspace validation without triggering calculation and clears obsolete elite overrides', async () => {
@@ -2035,7 +2035,7 @@ describe('V2 results-first workspace', () => {
     expect(vi.mocked(session.flushConfigSave).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(session.persistWorkspacePatch).mock.invocationCallOrder[0])
     expect(workflow.commands.handleGenerate).not.toHaveBeenCalled()
     await dismissDrawer(user)
-    expect(screen.getByText(copy.v2.configChanged).closest('[role="status"]')).toBeVisible()
+    expect(screen.queryByText(copy.v2.scheduleCheck.config)).not.toBeInTheDocument()
   })
 
   it('keeps personal operator data and the result unchanged when import is rejected by risk control', async () => {
@@ -2057,7 +2057,7 @@ describe('V2 results-first workspace', () => {
     expect(cards.getByText(copy.v2.elite(2))).toBeInTheDocument()
     expect(workflow.commands.handleGenerate).not.toHaveBeenCalled()
     await dismissDrawer(user)
-    expect(screen.queryByText(copy.v2.configChanged)).not.toBeInTheDocument()
+    expect(screen.queryByText(copy.v2.scheduleCheck.config)).not.toBeInTheDocument()
     expect(within(screen.getByRole('region', { name: copy.v2.lmd })).getByText('53,595')).toBeInTheDocument()
   })
 

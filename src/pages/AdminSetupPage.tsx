@@ -55,13 +55,14 @@ export default function AdminSetupPage() {
     return () => window.removeEventListener('goofish:admin-session-expired', expired)
   }, [client])
 
+  const existing = users.find(item => item.username === username.trim())
   const handleCreate = async (event: FormEvent) => {
     event.preventDefault()
     setLoading(true)
     setError(null)
     setNotice(null)
     try {
-      const replaceExisting = users.some((item) => item.username === username.trim())
+      const replaceExisting = Boolean(existing)
       if (replaceExisting && !window.confirm(copy.common.pages_AdminSetupPage_026(username.trim()))) return
       const data = await adminApiJson<{ user?: AdminUserSummary; replaced?: boolean }>('/api/admin/users', {
         method: 'POST',
@@ -142,7 +143,7 @@ export default function AdminSetupPage() {
             </label>
             <label className="mt-4 block">
               <span className="mb-2 block text-sm font-medium text-ink-secondary">{copy.common.pages_AdminSetupPage_016}</span>
-              <input type="password" value={password} onChange={(event) => setPassword(event.currentTarget.value)} className="tool-field" autoComplete="new-password" />
+              <input id="admin-new-password" type="password" value={password} onChange={(event) => setPassword(event.currentTarget.value)} className="tool-field" autoComplete="new-password" />
             </label>
             <label className="mt-4 block">
               <span className="mb-2 block text-sm font-medium text-ink-secondary">{copy.common.pages_AdminSetupPage_028}</span>
@@ -156,10 +157,12 @@ export default function AdminSetupPage() {
                 <option value="security_admin">{copy.common.pages_AdminSetupPage_032}</option>
               </select>
             </label>
+            <p className="mt-2 text-sm text-ink-secondary">{copy.common.admin_role_help[role]}</p>
+            {existing && <p className="tool-alert tool-alert--warning mt-3" role="status">{copy.common.admin_replace_summary(existing.username, adminRoleLabel(existing.role), adminRoleLabel(role))}</p>}
             {error && <div className="tool-alert tool-alert--error mt-4" role="alert">{error}</div>}
             {notice && <div className="tool-alert tool-alert--success mt-4" role="status" aria-live="polite">{notice}</div>}
             <button type="submit" disabled={loading || !rootPassword || !username.trim() || password.length < 8 || password.length > 128 || operationReason.trim().length < 2} className="tool-primary-action mt-5 w-full">
-              {loading ? copy.common.pages_AdminSetupPage_017 : copy.common.pages_AdminSetupPage_018}
+              {loading ? copy.common.pages_AdminSetupPage_017 : existing ? copy.common.admin_replace_credentials : copy.common.pages_AdminSetupPage_018}
             </button>
           </form>
 
@@ -179,11 +182,12 @@ export default function AdminSetupPage() {
               ) : users.map((user) => (
                 <div key={user.username} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
                   <div>
-                    <div className="font-medium text-ink-primary">{user.username}</div>
+                    <div className="flex flex-wrap items-center gap-2 font-medium text-ink-primary">{user.username}{identity?.username === user.username && <span className="tool-status tool-status--current">{copy.common.admin_current_account}</span>}</div>
                     <div className="mt-1 text-xs text-ink-muted">{copy.common.pages_AdminSetupPage_035}{adminRoleLabel(user.role)}</div>
                     <div className="mt-1 text-xs text-ink-muted">{copy.common.pages_AdminSetupPage_022}{formatDate(user.created_at)} {copy.common.pages_AdminSetupPage_023}{formatDate(user.updated_at)}</div>
                   </div>
-                  <button type="button" onClick={() => handleDelete(user.username)} disabled={loading || !rootPassword || operationReason.trim().length < 2} className="tool-secondary-action border-error/35 bg-error/10 text-error hover:bg-error/20">{copy.common.pages_AdminSetupPage_024}</button>
+                  <div className="flex shrink-0 flex-wrap items-center gap-2"><button type="button" aria-label={`${copy.common.admin_replace_credentials} · ${user.username}`} disabled={loading} className="tool-secondary-action" onClick={() => { setUsername(user.username); setRole(user.role); setPassword(''); document.getElementById('admin-new-password')?.focus() }}>{copy.common.admin_replace_credentials}</button>
+                  <button type="button" onClick={() => handleDelete(user.username)} disabled={loading || !rootPassword || operationReason.trim().length < 2} className="tool-secondary-action border-error/35 bg-error/10 text-error hover:bg-error/20">{copy.common.pages_AdminSetupPage_024}</button></div>
                 </div>
               ))}
             </div>

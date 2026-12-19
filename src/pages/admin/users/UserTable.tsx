@@ -16,6 +16,7 @@ interface Props {
   search: string
   pagination: PaginationMeta
   loading: boolean
+  failed: boolean
   busyAction: string | null
   capabilities: AdminCapability[]
   onFilters: (filters: AdminUserFilters) => void
@@ -39,10 +40,17 @@ export function UserTable(props: Props) {
   const canManage = capabilities.includes('user_manage')
   const owner = usePrivateQueryScope('admin')
   const filter = (key: keyof AdminUserFilters, value: string) => props.onFilters({ ...filters, [key]: value })
+  const timeSort = (field: 'registered' | 'last_seen', label: string) => {
+    const active = filters.sort.startsWith(field)
+    const descending = filters.sort.endsWith('_desc')
+    return <button type="button" className="admin-sort" aria-pressed={active} aria-label={`按${label}时间${active && descending ? '升序' : '降序'}排列`}
+      onClick={() => filter('sort', `${field}_${active && descending ? 'asc' : 'desc'}`)}>{label}{active ? descending ? ' ↓' : ' ↑' : ''}</button>
+  }
   const advancedCount = (Object.keys(filters) as Array<keyof AdminUserFilters>).filter((key) => key !== 'status' && key !== 'permission' && filters[key] !== DEFAULT_ADMIN_USER_FILTERS[key]).length
   return <section className="tool-panel admin-user-records">
     <div className="border-b border-surface-3 p-4">
-      <h2 className="text-base font-semibold text-ink-primary">注册用户</h2>
+      <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-base font-semibold text-ink-primary">注册用户</h2>
+        {!loading && !props.failed && <span className="text-sm text-ink-muted">共 {props.pagination.total.toLocaleString('zh-CN')} 人</span>}</div>
       <fieldset disabled={Boolean(busyAction)} className="admin-user-filters admin-record-filters mt-3">
         <label className="admin-record-search">
           <span className="mb-1.5 block text-xs font-medium text-ink-muted">搜索</span>
@@ -112,11 +120,11 @@ export function UserTable(props: Props) {
       {loading && users.length > 0 && <div className="border-b border-surface-3 px-4 py-2 text-sm text-ink-muted" role="status">正在更新用户列表…</div>}
       <table className="admin-records-table admin-users-table w-full text-left text-sm" aria-label="注册用户" role="table">
         <thead className="bg-surface-2 text-xs text-ink-muted" role="rowgroup"><tr role="row">
-          <th scope="col" className="px-4 py-3"><label className="admin-record-check"><input className="h-4 w-4 accent-brand-500" type="checkbox" aria-label="选择当前页全部用户" disabled={busy} checked={allSelected} onChange={(event) => props.onSelect(event.currentTarget.checked ? users.map((user) => user.id) : [])} /></label></th>
-          <th scope="col" className="px-4 py-3">邮箱／用户 ID</th><th scope="col" className="px-4 py-3">状态</th><th scope="col" className="px-4 py-3">权限</th><th scope="col" className="px-4 py-3">档案</th><th scope="col" className="px-4 py-3">时间</th><th scope="col" className="px-4 py-3">操作</th>
+          <th scope="col" className="px-4 py-3"><label className="admin-record-check"><input className="h-4 w-4 accent-brand-500" type="checkbox" aria-label="选择当前页全部用户" ref={input => { if (input) input.indeterminate = !allSelected && selectedUsers.length > 0 }} disabled={busy || !users.length} checked={allSelected} onChange={(event) => props.onSelect(event.currentTarget.checked ? users.map((user) => user.id) : [])} /><span>全选本页</span></label></th>
+          <th scope="col" className="px-4 py-3">邮箱／用户 ID</th><th scope="col" className="px-4 py-3">状态</th><th scope="col" className="px-4 py-3">权限</th><th scope="col" className="px-4 py-3">档案</th><th scope="col" className="px-4 py-3" aria-sort={filters.sort.endsWith('_desc') ? 'descending' : 'ascending'}>{timeSort('registered', '注册')}{timeSort('last_seen', '上线')}</th><th scope="col" className="px-4 py-3">操作</th>
         </tr></thead>
         <tbody className="divide-y divide-surface-3" role="rowgroup">
-          {!users.length ? <tr><td colSpan={7} className="px-4 py-10 text-center text-ink-muted">{loading ? '正在查找用户…' : '没有匹配的用户，请调整筛选条件。'}</td></tr> : users.map((user) => <tr key={user.id} role="row" aria-selected={selected.includes(user.id)} className="hover:bg-surface-2/50">
+          {!users.length ? <tr><td colSpan={7} className="px-4 py-10 text-center text-ink-muted">{loading ? '正在查找用户…' : props.failed ? '用户列表加载失败，请刷新重试。' : '没有匹配的用户，请调整筛选条件。'}</td></tr> : users.map((user) => <tr key={user.id} role="row" aria-selected={selected.includes(user.id)} className="hover:bg-surface-2/50">
             <td role="cell" className="admin-record-select px-4 py-4"><label className="admin-record-check"><input className="h-4 w-4 accent-brand-500" type="checkbox" aria-label={`选择用户 ${user.email}`} disabled={busy} checked={selected.includes(user.id)} onChange={(event) => props.onSelect(event.currentTarget.checked ? [...selected, user.id] : selected.filter((id) => id !== user.id))} /></label></td>
             <td role="cell" className="admin-record-identity px-4 py-4 font-medium text-ink-primary"><span>{user.email}</span><div className="mt-1 break-all font-mono text-xs text-ink-muted">{user.id}</div>
               {user.operations_progress && <div className="mt-2 text-xs text-ink-secondary">
@@ -137,6 +145,6 @@ export function UserTable(props: Props) {
         </tbody>
       </table>
     </div>
-    <PaginationControls pagination={props.pagination} loading={busy} onPageChange={props.onPage} onPageSizeChange={props.onPageSize} />
+    {(!props.failed || users.length > 0) && <PaginationControls pagination={props.pagination} loading={busy} onPageChange={props.onPage} onPageSizeChange={props.onPageSize} />}
   </section>
 }

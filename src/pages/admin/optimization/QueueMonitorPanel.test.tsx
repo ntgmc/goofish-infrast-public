@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, fireEvent, render, screen } from '../../../test/private-query-render'
+import { act, cleanup, fireEvent, render as renderWithQueries, screen } from '../../../test/private-query-render'
+import { MemoryRouter } from 'react-router'
+import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AdminCapability, AdminOptimizationQueueSnapshot } from '../contracts'
 
@@ -9,6 +11,7 @@ vi.mock('../../../lib/admin-api-client', () => ({ adminApiJson }))
 
 import QueueMonitorPanel from './QueueMonitorPanel'
 
+const render = (ui: ReactNode) => renderWithQueries(ui, { wrapper: MemoryRouter })
 const identity = { adminUsername: 'operator', capabilities: ['optimization_view'] as AdminCapability[] }
 
 async function flushRequests() {
@@ -19,7 +22,10 @@ describe('QueueMonitorPanel', () => {
   beforeEach(() => {
     vi.useFakeTimers()
     Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' })
-    adminApiJson.mockReset().mockImplementation(async (url: string) => url.includes('view=queue') ? snapshot() : { dead_letters: [] })
+    adminApiJson.mockReset().mockImplementation(async (url: string) => {
+      if (url.includes('service-status')) return { history: { buckets: [], to: '2026-07-19T10:00:00.000Z' }, incidents: [] }
+      return url.includes('view=queue') ? snapshot() : { dead_letters: [] }
+    })
   })
 
   afterEach(() => {

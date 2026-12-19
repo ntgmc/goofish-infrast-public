@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useContext, useEffect, useState } from 'react'
+import { AdminQueryScope } from '../../../lib/private-query-scope'
 import { SectionLoader } from '../../../components/SessionLoader'
 import {
   behaviorRiskCasePageSchema,
@@ -56,7 +57,7 @@ export default function BehaviorRiskPanel({ active = true, search = '' }: { acti
     if (new URLSearchParams(search).get('status') === 'pending') { setStatus('pending'); setPage(1); setSelectedCaseId('') }
   }, [search])
 
-  const load = async () => { setError(null); await query.refetch({ cancelRefetch: false }) }
+  const load = async () => { setError(null); return query.refetch({ cancelRefetch: false }) }
   useEffect(() => {
     if (!query.data || query.error) return
     cleanupCaseFormState(query.data.cases.map((riskCase) => riskCase.id), setNotes, setRootPasswords, setSelections)
@@ -90,7 +91,9 @@ export default function BehaviorRiskPanel({ active = true, search = '' }: { acti
     const prompt = outcome === 'dismiss'
       ? '确认将该复核单标记为误报并关闭？'
       : `确认执行 ${members.length} 项限制操作？账号冻结会立即清除该账号的全部登录会话。`
-    if (!window.confirm(prompt)) return
+    const targets = outcome === 'restrict' ? members.map(member => member.profile_id
+      ? `冻结档案 ${member.profile_id}（用户 ${member.user_id}）` : `冻结账号 ${member.user_id}`) : []
+    if (!window.confirm([`复核单 ${riskCase.id}`, ...targets, prompt].join('\n'))) return
     setBusyCase(riskCase.id)
     setError(null)
     setNotice(null)
@@ -106,21 +109,24 @@ export default function BehaviorRiskPanel({ active = true, search = '' }: { acti
         },
         fallbackMessage: '提交行为风控复核失败。',
       })
-      setNotice(outcome === 'dismiss' ? '复核单已按误报关闭。' : '所选成员的限制操作已执行并写入长期审计。')
-      await load()
+      const result = await load()
+      setNotice(`复核单 ${riskCase.id} ${outcome === 'dismiss' ? '已按误报关闭。' : '限制操作已执行并写入长期审计。'}`)
+      if (result.isError) setError('复核已提交，列表刷新失败。请重试查询核对结果。')
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 409) {
-        setNotice('该复核单已由其他管理员处理，列表已自动刷新。')
-        await load()
+        const result = await load()
+        if (result.isError) setError('该复核单已由其他管理员处理，刷新失败，请重新查询。')
+        else setNotice('该复核单已由其他管理员处理，列表已自动刷新。')
       } else {
         setError((caught as Error).message)
       }
     } finally {
+      setRootPasswords(current => ({ ...current, [riskCase.id]: '' }))
       setBusyCase(null)
     }
   }
 
-  const canReview = data.capabilities?.includes('risk_review') === true
+  const canReview = useContext(AdminQueryScope).capabilities.includes('risk_review') && data.capabilities?.includes('risk_review') === true
   const controlsDisabled = loading || Boolean(error) || busyCase !== null
 
   return (<>
@@ -135,7 +141,7 @@ export default function BehaviorRiskPanel({ active = true, search = '' }: { acti
           状态
           <select
             className="tool-field min-h-10 w-32"
-            value={status}
+            value={status} disabled={busyCase !== null}
             onChange={(event) => { setStatus(event.currentTarget.value as RiskStatus); setPage(1) }}
           >
             <option value="pending">待复核</option>
@@ -157,7 +163,7 @@ export default function BehaviorRiskPanel({ active = true, search = '' }: { acti
 
       <div className="admin-selection p-4" aria-busy={loading}>
         <aside className="admin-selection-index" aria-label="选择复核单">{data.cases.map((riskCase) => <button key={riskCase.id} type="button"
-          aria-pressed={riskCase.id === (data.cases.find((item) => item.id === selectedCaseId)?.id ?? data.cases[0]?.id)} onClick={() => setSelectedCaseId(riskCase.id)}>
+          disabled={busyCase !== null} aria-pressed={riskCase.id === (data.cases.find((item) => item.id === selectedCaseId)?.id ?? data.cases[0]?.id)} onClick={() => setSelectedCaseId(riskCase.id)}>
           <strong>风险 {riskCase.score} · {statusLabel(riskCase.status)}</strong><small>{riskCase.members.length} 个关联账号 · {riskCase.id.slice(0, 12)}</small>
         </button>)}</aside><div className="min-w-0">
         {loading && <div className="p-4 text-sm text-ink-muted" role="status">正在加载行为复核单…</div>}

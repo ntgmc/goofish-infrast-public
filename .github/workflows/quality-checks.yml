@@ -98,6 +98,22 @@ jobs:
       - name: Build and test public export
         run: pnpm run check:public-export
 
+      - name: Run schedule browser regression
+        id: schedule-browser
+        run: pnpm run test:browser
+
+      - name: Upload schedule failure diagnostics
+        if: failure() && steps.schedule-browser.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: schedule-browser-failures
+          path: |
+            .cache/schedule-browser/*/viewport.png
+            .cache/schedule-browser/*/requests.json
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: ${{ vars.CI_ARTIFACT_RETENTION_DAYS || '3' }}
+
       - name: Record successful public validation
         env:
           VALIDATION_KEY: ${{ needs.validation-reuse.outputs.public_key }}

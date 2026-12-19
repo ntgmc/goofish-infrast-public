@@ -5,7 +5,6 @@ import type { Announcement, AnnouncementStats } from '../../../lib/types'
 import type { AnnouncementDraftStatus } from './announcement-draft'
 import {
   AnnouncementReachMetrics,
-  EMPTY_ANNOUNCEMENT_REACH_STATS,
   formatDate,
 } from '../modules'
 import { SortableMasterDetailList } from '../shared/SortableMasterDetailList'
@@ -14,7 +13,7 @@ import { AdminTabs } from '../shared/AdminTabs'
 interface AnnouncementSettingsSectionProps {
   banner: Announcement
   announcements: Announcement[]
-  stats: Record<string, AnnouncementStats>
+  stats: Record<string, Partial<AnnouncementStats>>
   saving: boolean
   discarding: boolean
   draftStatus: AnnouncementDraftStatus
@@ -96,9 +95,9 @@ export default function AnnouncementSettingsSection({
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <h2 className="text-base font-semibold text-ink-primary">站内公告</h2>
-            <p className="mt-1 text-sm leading-6 text-ink-secondary">发布后可在公告中心查看，最新公告以简短公告条展示，用户可主动展开。设置提醒截止时间后，登录用户每次访问最多弹窗提醒一条，按列表顺序优先展示。</p>
+            <p className="mt-1 text-sm leading-6 text-ink-secondary">最新公告显示在公告条。设置提醒截止时间后，登录用户每次访问按列表顺序最多收到一条弹窗提醒。</p>
           </div>
-          <button type="button" onClick={addAnnouncement} className="tool-secondary-action shrink-0 px-3 text-sm">新增公告</button>
+          <button type="button" onClick={addAnnouncement} className="tool-primary-action shrink-0 px-3 text-sm">新增公告</button>
         </div>
 
         <div className="mt-5">
@@ -118,7 +117,7 @@ export default function AnnouncementSettingsSection({
               <article className="tool-inset p-5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="tool-status">站内公告</span>
+                    <span className="tool-status">第 {selectedIndex + 1} / {announcements.length} 条</span>
                     <label className="tool-inset flex min-h-11 items-center gap-2 px-3 text-sm font-medium text-ink-secondary">
                       <input type="checkbox" checked={selected.active} onChange={(event) => onUpdate(selected.id, { active: event.currentTarget.checked })} className="h-4 w-4 accent-brand-600" />
                       启用
@@ -130,7 +129,7 @@ export default function AnnouncementSettingsSection({
                   </div>
                 </div>
 
-                <AnnouncementReachMetrics stats={stats[selected.id] ?? EMPTY_ANNOUNCEMENT_REACH_STATS} />
+                {stats[selected.id] ? <AnnouncementReachMetrics stats={stats[selected.id]} /> : <p className="mt-3 text-sm text-ink-muted">暂无这条公告的触达记录。</p>}
                 <label className="mt-4 block">
                   <span className="mb-2 block text-sm font-medium text-ink-secondary">标题</span>
                   <input value={selected.title} maxLength={80} onChange={(event) => onUpdate(selected.id, { title: event.currentTarget.value })} className="tool-field" />
@@ -144,7 +143,7 @@ export default function AnnouncementSettingsSection({
                 <p className="mt-3 text-xs text-ink-muted">更新时间：{formatDate(selected.updated_at)}</p>
                 <div className="admin-danger-actions"><button type="button" onClick={deleteSelected} className="tool-danger-action px-3 text-sm">删除</button></div>
               </article>
-            ) : <div className="tool-inset border-dashed p-6 text-sm text-ink-muted">请从左侧列表选择一条公告查看和编辑详细内容。</div>}
+            ) : <div className="tool-inset border-dashed p-6 text-sm text-ink-muted">{announcements.length ? '选择公告后可编辑正文和提醒时间。' : '新增公告后可预览正文、设置提醒时间。'}</div>}
           />
         </div>
 
@@ -159,7 +158,7 @@ export default function AnnouncementSettingsSection({
             >
               {draftStatusMessage(draftStatus, draftSavedAt, draftRestored, draftConflict, draftError)}
             </p>
-            <p className="mt-1 text-xs leading-5 text-ink-muted">草稿只保存在当前浏览器，不会自动发布，也不会跨设备同步。</p>
+            <p className="mt-1 text-xs leading-5 text-ink-muted">草稿仅存本机。发布范围 · 横幅{banner.active ? '启用' : '停用'} · 站内公告启用 {announcements.filter(item => item.active).length} / {announcements.length} 条</p>
           </div>
           {draftDirty && (
             <button type="button" onClick={onDiscardDraft} disabled={saving || discarding} className="tool-secondary-action shrink-0 px-3 text-sm">

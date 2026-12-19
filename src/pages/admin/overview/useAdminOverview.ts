@@ -84,6 +84,7 @@ export function useAdminOverview({ adminUsername, authenticated, capabilities, s
     businessOverview: usageEnabled ? usageQuery.data ?? null : null,
     announcementData: announcementEnabled ? announcementQuery.data : undefined,
     announcementUpdatedAt: announcementEnabled ? announcementQuery.dataUpdatedAt : 0, updateAnnouncementSnapshot,
+    hasRiskSettings: Boolean(riskQuery.data?.settings),
     riskSettings: normalizeRiskSettings(riskEnabled ? riskQuery.data?.settings : undefined), setRiskSettings,
     cdkSummary: cdkEnabled ? cdkQuery.data?.summary ?? null : null,
     overviewLoading, overviewError, overviewUpdatedAt, overviewPartialFailure: failures.length > 0,

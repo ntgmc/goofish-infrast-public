@@ -29,12 +29,28 @@ describe('ServiceStatusHistoryPanel', () => {
     expect(screen.getByRole('combobox', { name: '事件状态' })).toBeEnabled()
     expect(screen.getByRole('combobox', { name: '更新后状态' })).toBeEnabled()
     expect(within(screen.getByRole('article', { name: '状态事件' })).getByText('调查中', { selector: 'span' })).toBeInTheDocument()
+    const price = screen.getByRole('spinbutton', { name: /常驻 Worker（2 核）每小时单价/ })
+    fireEvent.change(price, { target: { value: '0.36' } })
     fireEvent.change(screen.getByRole('textbox', { name: '追加公开更新' }), { target: { value: '正在观察恢复情况。' } })
     fireEvent.click(screen.getByRole('button', { name: '追加更新' }))
     await waitFor(() => expect(adminApiJson).toHaveBeenCalledWith('/api/admin/service-status', expect.objectContaining({
       method: 'PATCH',
       json: expect.objectContaining({ action: 'append_update', incident_id: 'incident-1', body: '正在观察恢复情况。' }),
     })))
+    await screen.findByText('事件进展已公开。')
+    await waitFor(() => expect(price).toBeEnabled())
+    expect(price).toHaveValue(0.36)
+  })
+
+  it('keeps a published incident confirmed when the status refresh fails', async () => {
+    adminApiJson.mockResolvedValueOnce(response()).mockResolvedValueOnce({ incident: incident() }).mockRejectedValueOnce(new Error('读取超时'))
+    render(<ServiceStatusHistoryPanel />)
+    fireEvent.change(await screen.findByLabelText('事件标题'), { target: { value: '服务延迟' } })
+    fireEvent.change(screen.getByLabelText('公开更新内容'), { target: { value: '排班时间增加。' } })
+    fireEvent.click(screen.getByRole('button', { name: '创建事件' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('无需重复提交')
+    expect(screen.getByText('已发布服务事件「服务延迟」。')).toBeVisible()
+    expect(screen.getByLabelText('事件标题')).toBeDisabled()
   })
 
   it('disables price edits while saving resident and burst prices and clears obsolete peak/valley settings', async () => {
