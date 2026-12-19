@@ -1,0 +1,24 @@
+/* 圣诞飘雪：两层全屏画布，不拦截任何指针事件。 */
+.christmas-snow {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* 背景雪铺在页面内容上方、侧栏（z-30）之下。 */
+.christmas-snow--back {
+  z-index: 15;
+}
+
+/* 前景雪飘过侧栏，但保持在对话框（z-50）与各种提示之下。 */
+.christmas-snow--front {
+  z-index: 35;
+}
+
+@media print {
+  .christmas-snow {
+    display: none;
+  }
+}

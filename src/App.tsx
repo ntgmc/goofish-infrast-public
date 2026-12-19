@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect } from 'react'
 import { MotionConfig } from 'motion/react'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
 import BuildMetaStrip from './components/BuildMetaStrip'
+import ChristmasSnow from './components/ChristmasSnow'
 import DeploymentUpdatePrompt from './components/DeploymentUpdatePrompt'
 import MobileBrowserPrompt from './components/MobileBrowserPrompt'
 import { motionTokens } from './components/MotionPrimitives'
@@ -109,6 +110,7 @@ function AppContent() {
 
   return (
     <div className="min-h-screen bg-surface-0 text-ink-primary">
+      <ChristmasSnow />
       <RouteMetadata />
       <RouteLifecycle />
       <Routes>

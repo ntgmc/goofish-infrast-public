@@ -330,6 +330,12 @@ export const v2Copy = {
     theme: '界面主题',
     motionModes: { full: '完整', reduced: '精简', off: '关闭' },
     motionHelp: '完整保留所有效果，精简仅保留淡入和颜色过渡，关闭后立即切换。设置自动保存在当前浏览器；持续卡顿时会自动切到精简，手动选择后本次访问不再自动调整。',
+    snow: {
+      title: '圣诞飘雪',
+      help: '12 月 1 日至 30 日显示飘雪效果，12 月 31 日起自动结束。设置只保存在当前浏览器。',
+      motionHelp: '当前动画效果为精简或关闭，飘雪不会播放；切换为「完整」后生效。',
+      systemHelp: '系统已开启「减少动态效果」，飘雪不会播放。',
+    },
   },
   announcements: '查看公告',
   guestAccount: {

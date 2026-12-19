@@ -1,6 +1,8 @@
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import ThemeSwitcher from '../../components/ThemeSwitcher'
+import { Switch } from '../../components/ui/switch'
 import { copy } from '../../copy'
+import { isChristmasSnowSeason, setChristmasSnowDisabled, useChristmasSnowDisabled } from '../../lib/christmas-snow'
 import { useMotionPreference } from '../../lib/motion-preference'
 import { useSiteFeatures } from '../../lib/site-feature-context'
 import { useOptionalTheme } from '../../lib/theme'
@@ -10,6 +12,8 @@ export default function AppearanceSettings() {
   const theme = useOptionalTheme()
   const { grayFeatures } = useSiteFeatures()
   const preference = useMotionPreference()
+  const [snowSeason] = useState(() => isChristmasSnowSeason())
+  const snowDisabled = useChristmasSnowDisabled()
   const id = useId()
   const text = copy.v2.appearance
   return <div className="v2-appearance-settings">
@@ -42,6 +46,14 @@ export default function AppearanceSettings() {
       </div>
       <p id={`${id}-help`} className="mt-2 text-sm leading-6 text-ink-secondary">{preference.systemReducedMotion ? copy.dashboard.animation.system : text.motionHelp}</p>
       {preference.storageError && <p className="mt-2 text-sm text-error" role="status">{copy.dashboard.animation.storageError}</p>}
+    </section>}
+    {snowSeason && <section aria-labelledby={`${id}-snow`}>
+      <div className="v2-appearance-theme">
+        <h3 id={`${id}-snow`}>{text.snow.title}</h3>
+        <Switch aria-label={text.snow.title} aria-describedby={`${id}-snow-help`} checked={!snowDisabled}
+          onChange={(event) => setChristmasSnowDisabled(!event.target.checked)} />
+      </div>
+      <p id={`${id}-snow-help`} className="mt-2 text-sm leading-6 text-ink-secondary">{preference?.systemReducedMotion ? text.snow.systemHelp : preference?.reducedMotion ? text.snow.motionHelp : text.snow.help}</p>
     </section>}
     <GenerationProgressDemo />
   </div>
