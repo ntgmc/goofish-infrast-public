@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="44" height="50" viewBox="0 0 44 50">
+  <!-- 红色蝴蝶结 -->
+  <path d="M22 13 C13 3 2 5 4 14 C6 22 16 20 22 16 Z" fill="#c7362f"/>
+  <path d="M22 13 C31 3 42 5 40 14 C38 22 28 20 22 16 Z" fill="#d94a42"/>
+  <path d="M20 17 L14 36 l6 2 3 -18 z" fill="#b32c26"/>
+  <path d="M24 17 L31 36 l-6 2 -3 -18 z" fill="#c7362f"/>
+  <circle cx="22" cy="15" r="4.2" fill="#a92a24"/>
+  <circle cx="22" cy="15" r="1.6" fill="#ffd9d4"/>
+  <!-- 两只金色铃铛 -->
+  <g transform="translate(14 42)">
+    <path d="M-5 0 a5 5 0 0 1 10 0 v4 l2 3 h-14 l2 -3 z" fill="#ffd452" stroke="#d4a12a" stroke-width="1" stroke-linejoin="round"/>
+    <circle cx="0" cy="8.6" r="1.7" fill="#d4a12a"/>
+  </g>
+  <g transform="translate(31 41)">
+    <path d="M-5 0 a5 5 0 0 1 10 0 v4 l2 3 h-14 l2 -3 z" fill="#ffd452" stroke="#d4a12a" stroke-width="1" stroke-linejoin="round"/>
+    <circle cx="0" cy="8.6" r="1.7" fill="#d4a12a"/>
+  </g>
+</svg>

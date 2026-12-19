@@ -4,6 +4,7 @@
 @import "@fontsource-variable/noto-sans-sc";
 @import "../tokens.css";
 @import "./pages/v3/tokens.css";
+@import "./christmas-theme.css";
 @import "./pages/v2/components/data-activity.css";
 @import "./pages/v2/V2LoadingScreen.css";
 @import "./pages/v3/components.css";
