@@ -21,7 +21,7 @@ import {
 export function useAnnouncementDraft() {
   const [banner, setBanner] = useState<Announcement>(() => createDraftBanner())
   const [announcements, setAnnouncements] = useState<Announcement[]>([])
-  const [stats, setStats] = useState<Record<string, AnnouncementStats>>({})
+  const [stats, setStats] = useState<Record<string, Partial<AnnouncementStats>>>({})
   const [status, setStatus] = useState<AnnouncementDraftStatus>('clean')
   const [savedAt, setSavedAt] = useState<string | null>(null)
   const [restored, setRestored] = useState(false)
@@ -125,7 +125,7 @@ export function useAnnouncementDraft() {
     recoveryPendingRef.current = false
     skipNextAutosaveRef.current = true
     applySnapshot(snapshot)
-    if (data.stats) setStats(normalizeAnnouncementStatsMap(data.stats, nextAnnouncements))
+    setStats(normalizeAnnouncementStatsMap(data.stats, nextAnnouncements))
 
     if (clearStoredDraft) {
       const clearError = clearAnnouncementDraft(owner)
@@ -153,7 +153,7 @@ export function useAnnouncementDraft() {
     publishedRef.current = serverSnapshot
     documentRevisionRef.current = normalizeDocumentRevision(data.revision, documentRevisionRef.current)
     serverRevisionRef.current = serverRevision
-    if (data.stats) setStats(normalizeAnnouncementStatsMap(data.stats, nextAnnouncements))
+    setStats(normalizeAnnouncementStatsMap(data.stats, nextAnnouncements))
 
     if (sameOwner && dirtyRef.current) {
       const currentSnapshot = { banner: bannerRef.current, announcements: announcementsRef.current }

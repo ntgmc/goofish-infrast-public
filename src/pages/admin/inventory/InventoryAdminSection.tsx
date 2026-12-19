@@ -51,7 +51,7 @@ export default function InventoryAdminSection() {
   const [notice, setNotice] = useState<string | null>(null)
   const pending = useRef(new Map<string, { requestJson: string; key: string }>())
   const inFlight = useRef(false)
-  const load = async () => { setError(null); await query.refetch({ cancelRefetch: false }) }
+  const load = async () => { setError(null); return query.refetch({ cancelRefetch: false }) }
 
   const run: InventoryPanelProps['run'] = async <T,>(url: string, json: Record<string, unknown>, success: string,
     options: { idempotencyScope?: string; confirmation?: string } = {}) => {
@@ -70,7 +70,8 @@ export default function InventoryAdminSection() {
       const response = await adminApiJson<T>(url, { method: 'POST', json: key ? { ...json, idempotency_key: key } : json })
       if (options.idempotencyScope) pending.current.delete(options.idempotencyScope)
       setNotice(success)
-      await load()
+      const result = await load()
+      if (result.isError) setError(`${success} 刷新失败（${result.error.message}），请刷新道具数据核对结果，无需重新提交。`)
       return response
     } catch (caught) {
       setError((caught as Error).message)

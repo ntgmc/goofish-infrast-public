@@ -1,4 +1,7 @@
 import { useId, useState } from 'react'
+import { Link } from 'react-router'
+import { adminPath } from '../../../lib/app-routes'
+import { ReportFilters } from '../shared/ReportFilters'
 import { useAdminPanelQuery } from '../../../lib/admin-panel-query'
 import { getApiErrorMessage } from '../../../lib/api-client'
 import type { AdminAuditDetail, AdminAuditFilters, AdminAuditPage, AdminAuditRecord, AdminAuditSource } from '../../../lib/admin-audit-contracts'
@@ -11,9 +14,15 @@ const sourceLabels: Record<AdminAuditSource, string> = { admin: '后台操作', 
 const emptyFilters = { actor: '', from: '', to: '', action: '', target_type: '', target_id: '', request_id: '' }
 type FilterDraft = typeof emptyFilters
 
-export default function OperationAuditSection() {
-  const [draft, setDraft] = useState<FilterDraft>(emptyFilters)
-  const [filters, setFilters] = useState<AdminAuditFilters>({})
+export default function OperationAuditSection({ search = '', canViewUser = false }: { search?: string; canViewUser?: boolean }) {
+  const [draft, setDraft] = useState<FilterDraft>(() => {
+    const params = new URLSearchParams(search)
+    const type = params.get('target_type')
+    const id = params.get('target_id')?.trim()
+    return (type === 'user' || type === 'profile') && id && id.length <= 256
+      ? { ...emptyFilters, target_type: type, target_id: id } : emptyFilters
+  })
+  const [filters, setFilters] = useState<AdminAuditFilters>(draft)
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(25)
   const [selected, setSelected] = useState<Pick<AdminAuditRecord, 'source' | 'id'> | null>(null)
@@ -27,8 +36,9 @@ export default function OperationAuditSection() {
       onChange={(event) => { setDraft({ ...draft, [name]: event.target.value }); setValidation(null) }} />
   </label>
   return <section className="tool-panel min-w-0 p-4 sm:p-6">
-    <p className="text-sm leading-6 text-ink-secondary">检索管理员操作，查看操作原因、变更内容与关联记录。</p>
-    <form className="mt-5 grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-4" onSubmit={(event) => {
+    {filters.target_id && <p className="mb-3 text-sm font-medium">当前对象　{filters.target_type} / {filters.target_id}</p>}
+    <ReportFilters applied={filters}>
+    <form className="admin-report-fields" onSubmit={(event) => {
       event.preventDefault()
       const from = draft.from ? new Date(draft.from).toISOString() : ''
       const to = draft.to ? new Date(draft.to).toISOString() : ''
@@ -49,19 +59,21 @@ export default function OperationAuditSection() {
         <button className="tool-secondary-action" type="button" disabled={query.isFetching} onClick={() => void query.refetch()}>刷新</button>
       </div>
     </form>
-    <p className="mt-3 text-xs leading-5 text-ink-muted">按完整账号、动作或对象标识匹配；时间使用当前设备时区。</p>
+    <p className="mt-3 text-xs leading-5 text-ink-muted">账号、动作和标识需完整匹配。时间按设备时区填写。</p>
+    </ReportFilters>
     {validation && <p role="alert" className="tool-alert tool-alert--error mt-4">{validation}</p>}
     {error && <p role="alert" className="tool-alert tool-alert--error mt-4">{error}</p>}
     {query.isFetching && <p role="status" className="mt-4 text-sm text-ink-muted">正在加载操作审计…</p>}
     <div className="mt-5" aria-busy={query.isFetching}>
       {query.data?.items.length === 0 && <p className="py-8 text-sm text-ink-muted">没有符合条件的操作记录。</p>}
-      <ol className="divide-y divide-surface-3">{query.data?.items.map((item) => <li key={`${item.source}:${item.id}`} className="grid min-w-0 gap-3 py-4 sm:grid-cols-[1fr_auto]">
+      <ol className="admin-audit-log divide-y divide-surface-3">{query.data?.items.map((item) => <li key={`${item.source}:${item.id}`}>
         <div className="min-w-0"><div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
           <strong className="break-all">{item.action}</strong><span className="tool-status">{sourceLabels[item.source]}</span>
           <span className="break-all text-ink-secondary">{item.actor_username ?? '未记录管理员'}</span>
           <time className="text-xs text-ink-muted" dateTime={item.created_at}>{formatDate(item.created_at)}</time>
-        </div><p className="mt-2 break-all text-xs text-ink-secondary">{item.target_type} / {item.target_id}</p>
-          <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6">{item.reason}</p></div>
+        </div><p className="mt-1 break-all text-xs text-ink-secondary">{item.target_type} / {item.target_id}
+          {canViewUser && item.target_type === 'user' && item.target_id && <Link className="ml-3 text-brand-600 underline" to={`${adminPath('users')}?${new URLSearchParams({ user_id: item.target_id })}`}>查看账号</Link>}</p></div>
+          <p className="line-clamp-3 whitespace-pre-wrap break-words text-sm leading-6">{item.reason}</p>
         <button type="button" className="tool-secondary-action self-start" onClick={() => setSelected(item)}>查看详情</button>
       </li>)}</ol>
       {query.data && <PaginationControls pagination={query.data.pagination} loading={query.isFetching} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(1) }} />}

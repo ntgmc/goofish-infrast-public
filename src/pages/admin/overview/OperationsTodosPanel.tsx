@@ -22,15 +22,15 @@ export default function OperationsTodosPanel({ adminUsername, active, capabiliti
   const data = query.data
   const error = query.error?.message
   const loading = query.isFetching
-  return <section className="tool-panel p-5" aria-labelledby="ops-todos-title" aria-busy={loading}>
-    <div className="ops-question-heading"><h2 id="ops-todos-title">今日待办</h2>
+  const visible = items.filter(item => capabilities.includes(item.capability))
+  if (!visible.length) return null
+  return <section className="tool-panel ops-todos" aria-labelledby="ops-todos-title" aria-busy={loading}>
+    <div className="ops-question-heading"><h2 id="ops-todos-title">待处理</h2><span>含此前积压</span>
+      {data && !error && <time dateTime={data.generated_at}>更新于 {new Date(data.generated_at).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })}</time>}
       <button type="button" className="tool-secondary-action" disabled={loading || !enabled} onClick={() => void query.refetch({ cancelRefetch: false })}>{loading ? '正在刷新…' : '刷新待办'}</button></div>
-    <p className="mt-2 text-sm text-ink-secondary">当前未处理事项，包含此前积压。</p>
     {error && <p role="alert" className="tool-alert tool-alert--error mt-4">{error}</p>}
-    <div className="ops-todos-index mt-4">{items.filter((item) => capabilities.includes(item.capability)).map((item) => <Link key={item.key} to={item.path} className="ops-todo-link tool-inset">
-      <span className="ops-todo-label">{item.label}<span aria-hidden="true">→</span></span>
-      <strong>{error || !data ? '—' : data[item.key] ?? '—'}</strong>
+    <div className="ops-todos-index">{visible.map(item => <Link key={item.key} to={item.path} className="ops-todo-link" data-pending={Boolean(!error && data?.[item.key]) || undefined}>
+      <span>{item.label}</span><strong>{error || !data ? '—' : data[item.key] ?? '—'}</strong><span aria-hidden="true">→</span>
     </Link>)}</div>
-    {data && !error && <p className="mt-3 text-xs text-ink-muted">更新于 {new Date(data.generated_at).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })}{loading ? ' · 正在更新' : ''}</p>}
   </section>
 }

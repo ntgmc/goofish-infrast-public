@@ -5,6 +5,7 @@ import { useAdminPanelQuery } from '../../../lib/admin-panel-query'
 import { AdminQueryScope } from '../../../lib/private-query-scope'
 import { getApiErrorMessage } from '../../../lib/api-client'
 import { AdminDetailDialog } from '../shared/AdminDetailDialog'
+import { ReportFilters } from '../shared/ReportFilters'
 import { PaginationControls } from '../shared/PaginationControls'
 import { formatDate } from '../shared/helpers'
 import './ai-usage.css'
@@ -36,14 +37,15 @@ export default function AiUsageSection() {
   const data = query.data
   return <section className="ai-usage min-w-0 space-y-5" aria-labelledby="ai-usage-title">
     <header><h2 id="ai-usage-title" className="text-lg font-semibold">{text.title}</h2><p className="mt-2 text-sm leading-6 text-ink-secondary">{text.description}</p></header>
-    <form className="tool-panel p-4 sm:p-6" onSubmit={(event) => {
+    <div className="tool-panel p-4"><ReportFilters applied={filters}>
+    <form onSubmit={(event) => {
       event.preventDefault()
       const from = draft.from ? Date.parse(draft.from) : Date.now() - 30 * 86400000
       const to = draft.to ? Date.parse(draft.to) : Date.now()
       if (!Number.isFinite(from) || !Number.isFinite(to) || to < from || to - from > 366 * 86400000) { setValidation(text.invalid_range); return }
       setFilters(applyFilters(draft)); setPage(1); setValidation(null)
     }}>
-      <div className="grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-3">{(['from', 'to', 'provider', 'model', 'user_id'] as const).map((name) => <label key={name} className="grid min-w-0 gap-2 text-sm"><span>{name === 'user_id' ? text.user : text[name]}</span>
+      <div className="admin-report-fields">{(['from', 'to', 'provider', 'model', 'user_id'] as const).map((name) => <label key={name} className="grid min-w-0 gap-2 text-sm"><span>{name === 'user_id' ? text.user : text[name]}</span>
         <input className="tool-field min-w-0 w-full" type={name === 'from' || name === 'to' ? 'datetime-local' : 'text'} value={draft[name]} maxLength={name === 'provider' ? 80 : 128}
           onChange={(event) => { setDraft({ ...draft, [name]: event.currentTarget.value }); setValidation(null) }} /></label>)}
         <label className="grid min-w-0 gap-2 text-sm"><span>{text.status}</span><select className="tool-field" value={draft.status} onChange={(event) => setDraft({ ...draft, status: event.currentTarget.value })}>
@@ -52,16 +54,16 @@ export default function AiUsageSection() {
       <div className="mt-4 flex flex-wrap gap-2"><button className="tool-primary-action" type="submit">{text.query}</button><button className="tool-secondary-action" type="button" onClick={() => { const next = initialDraft(); setDraft(next); setFilters(applyFilters(next)); setPage(1); setValidation(null) }}>{text.reset}</button>
         <button className="tool-secondary-action" type="button" disabled={query.isFetching} onClick={() => void query.refetch()}>{text.refresh}</button></div>
       <p className="mt-3 text-xs leading-6 text-ink-muted">{text.filters_help}</p>
-    </form>
+    </form></ReportFilters></div>
     {validation && <p role="alert" className="tool-alert tool-alert--error">{validation}</p>}
     {query.error && <p role="alert" className="tool-alert tool-alert--error">{getApiErrorMessage(query.error, text.load_failed)}</p>}
     {query.isFetching && <p role="status" className="text-sm text-ink-muted">{text.loading}</p>}
     {data && <div className="min-w-0 space-y-5" aria-busy={query.isFetching}>
-      <section aria-label={text.totals}><h3 className="mb-3 text-base font-semibold">{text.totals}</h3><dl className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-4">{[
+      <section aria-label={text.totals}><h3 className="mb-3 text-base font-semibold">{text.totals}</h3><dl className="admin-metrics">{[
         [text.requests, count(data.totals.requests)], [text.cost, money(data.totals.cost_micro_cny)],
         [text.input, count(data.totals.metered_requests ? data.totals.input_tokens : null)], [text.output, count(data.totals.metered_requests ? data.totals.output_tokens : null)],
-      ].map(([label, value]) => <div key={label} className="tool-panel min-w-0 p-4"><dt className="text-xs text-ink-muted">{label}</dt><dd className="mt-2 break-words text-2xl font-semibold tabular-nums">{value}</dd></div>)}</dl>
-        <p className="mt-3 text-sm leading-7 text-ink-secondary">{text.succeeded} {count(data.totals.succeeded)} · {text.failed} {count(data.totals.failed)} · {text.pending} {count(data.totals.pending)}<br />
+      ].map(([label, value]) => <div key={label} className="min-w-0 p-4"><dt className="text-xs text-ink-muted">{label}</dt><dd className="mt-2 break-words text-2xl font-semibold tabular-nums">{value}</dd></div>)}</dl>
+        <p className="mt-3 text-sm leading-7 text-ink-secondary">{text.succeeded} {count(data.totals.succeeded)} · <span className={data.totals.failed ? 'font-semibold text-error' : undefined}>{text.failed} {count(data.totals.failed)}</span> · {text.pending} {count(data.totals.pending)}<br />
           {text.metered} {count(data.totals.metered_requests)} / {count(data.totals.requests)} · {text.cache_reported} {count(data.totals.cache_reported_requests)} / {count(data.totals.requests)}<br />
           {text.cached} {count(data.totals.cache_reported_requests ? data.totals.cached_input_tokens : null)} · {text.writes} {count(data.totals.metered_requests ? data.totals.cache_write_tokens : null)}</p>
         <p className="mt-2 text-sm leading-7 text-ink-secondary">{text.input_fee} {money(data.totals.input_cost_micro_cny)} · {text.output_fee} {money(data.totals.output_cost_micro_cny)}<br />{text.cached_fee} {money(data.totals.cached_input_cost_micro_cny)} · {text.write_fee} {money(data.totals.cache_write_cost_micro_cny)}</p>
@@ -71,7 +73,7 @@ export default function AiUsageSection() {
       {data.items.length === 0 ? <p className="tool-panel p-6 text-sm text-ink-muted">{text.empty}</p> : <>
         <section className="tool-panel min-w-0 p-4 sm:p-6"><h3 className="mb-2 text-base font-semibold">{text.calls}</h3><p className="mb-3 text-xs text-ink-muted">{text.table_hint}</p><div role="region" aria-label={text.calls} tabIndex={0} className="ai-table-scroll"><table><thead><tr>{[text.time, text.identity, text.model_column, text.status, text.tokens, text.fee, text.actions].map((label) => <th scope="col" key={label}>{label}</th>)}</tr></thead><tbody>{data.items.map((item) => <tr key={item.id}>
           <th scope="row"><time dateTime={item.created_at}>{formatDate(item.created_at)}</time></th><td><span className="ai-record-id">{item.user_id ?? text.deleted_user}</span><small className="ai-record-id">{item.profile_id ?? text.no_profile}</small></td>
-          <td><span className="ai-model-name">{item.pricing?.provider ?? text.no_data}<small>{item.pricing?.model ?? text.no_data}</small></span></td><td>{text.statuses[item.status]}</td>
+          <td><span className="ai-model-name">{item.pricing?.provider ?? text.no_data}<small>{item.pricing?.model ?? text.no_data}</small></span></td><td><span className={`tool-status tool-status--${item.status === 'failed' ? 'error' : item.status === 'succeeded' ? 'success' : 'warning'}`}>{text.statuses[item.status]}</span></td>
           <td>{text.input} / {text.output}<small>{count(item.usage?.input_tokens)} / {count(item.usage?.output_tokens)}</small><small>{text.cache_read} {count(item.usage?.cached_input_tokens)} · {text.writes} {count(item.usage?.cache_write_tokens)}</small></td>
           <td>{money(item.cost_micro_cny)}<small>{text.bases[item.cost_basis]}</small></td><td><button className="tool-secondary-action" type="button" onClick={() => setSelected(item.id)}>{text.detail}</button></td>
         </tr>)}</tbody></table></div><PaginationControls pagination={data.pagination} loading={query.isFetching} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(1) }} /></section>

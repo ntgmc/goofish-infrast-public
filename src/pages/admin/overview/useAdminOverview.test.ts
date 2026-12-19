@@ -3,11 +3,14 @@ import { useQueryClient } from '@tanstack/react-query'
 import { act, cleanup, renderHook, waitFor } from '../../../test/query-render'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createOperationsOverview } from '../../../test/operations-overview-fixture'
-import type { AdminCapability, AdminSection } from '../contracts'
-import { buildCdkOpsSummary } from '../shared/helpers'
+import type { AdminCapability, AdminSection, CdkOpsSummary } from '../contracts'
 import { useAdminCdkData } from '../cdk/useAdminCdkData'
 import { useAdminOverview } from './useAdminOverview'
 
+const emptySummary: CdkOpsSummary = {
+  type_distribution: [], permission_distribution: [], status_distribution: [], risk_reasons: [], risk_trend: [],
+  soft_blocks: 0, freezes: 0, escalations: 0, risk_records: 0, generated_records: 0,
+}
 const api = vi.hoisted(() => ({ json: vi.fn() }))
 vi.mock('../../../lib/admin-api-client', () => ({ adminApiJson: api.json }))
 const options = { adminUsername: 'alice', authenticated: true, capabilities: ['usage_view', 'risk_view', 'admin_manage'] as AdminCapability[], section: 'overview' as AdminSection }
@@ -102,7 +105,7 @@ it('keeps successful risk settings available while the independent CDK summary f
   expect(result.current.overview.overviewPartialFailure).toBe(true)
   expect(result.current.overview.overviewUpdatedAt).toBeGreaterThan(0)
   expect(result.current.overview.overviewError).toContain('CDK summary unavailable')
-  const summary = buildCdkOpsSummary([])
+  const summary = emptySummary
   api.json.mockResolvedValueOnce({ summary })
   await act(async () => { await result.current.client.invalidateQueries({ queryKey: ['admin', 'alice', 'cdks'] }) })
   await waitFor(() => expect(result.current.overview.overviewError).toBeNull())
@@ -110,7 +113,7 @@ it('keeps successful risk settings available while the independent CDK summary f
 })
 
 it('shares CDK summaries between CDK and risk pages and invalidates them with list mutations', async () => {
-  let summary = buildCdkOpsSummary([])
+  let summary = emptySummary
   api.json.mockImplementation(async (url) => url.includes('view=summary') ? { summary } : {})
   const { result, rerender } = renderHook(({ section }) => ({
     overview: useAdminOverview({ ...options, section }),

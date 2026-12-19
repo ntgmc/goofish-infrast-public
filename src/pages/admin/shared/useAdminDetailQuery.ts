@@ -37,5 +37,5 @@ export function useAdminDetailQuery<T, Selection>(options: {
     select(target)
   }
   return { data: enabled && selection ? query.data ?? null : null, selection, setData, load,
-    loading: query.isFetching, error: query.error }
+    loading: query.isFetching, updatedAt: query.dataUpdatedAt, error: query.error }
 }

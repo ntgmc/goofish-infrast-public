@@ -68,7 +68,10 @@ editors, binding dialogs, task progress and comparison charts.
 | Cultivation | Separate target queue from resource planning; keep add/edit actions available. Material acquisition, synthesis and calendar have independent views. |
 | Inventory | V3 Beta lists expiring items first and offers an expiry filter. Keep quantity and dates next to the item name. Keep confirmation in the item dialog and separate tasks from activity. |
 | Settings and documents | One settings task at a time. Legal documents use a reading region with an adjacent index; FAQ uses search and disclosure. |
-| Admin records | Lead with search, common filters and records. Advanced filters expand on demand; batch actions appear after selection. User detail selects one profile. |
+| Admin navigation | Group permitted destinations by task. All three versions use the same section search, compact header and collapsible sidebar on desktop. Keep section switching and refresh accessible in the mobile header. |
+| Admin overview | Start with actionable work, reporting period and four counts. Keep the date selector, trend and daily table together. Show observation windows, data coverage and the population behind each rate near its value. |
+| Admin records | Lead with search and common filters. Expand advanced filters on demand. Use table rows in wide containers and labelled records in narrow containers. Keep page selection, sort and page jump reachable in both layouts. Show batch actions after selection and distinguish failures and skipped targets. |
+| Admin detail and editing | Identify the account and selected profile before offering related tasks or mutations. Summarize pending changes across tabs before saving. Keep reasons with the affected record and put destructive actions apart from routine edits. |
 | Admin monitoring | Separate queue, service history and dead letters. Risk uses a case index and one evidence region. Preserve visited drafts and stop inactive polling. |
 
 Menus retain keyboard navigation, visible focus, Escape dismissal and focus return.

@@ -7,9 +7,10 @@ type AdminToastProps = {
   message: string
   onDismiss: () => void
   duration?: number
+  warning?: boolean
 }
 
-export function AdminToast({ message, onDismiss, duration = DEFAULT_DURATION_MS }: AdminToastProps) {
+export function AdminToast({ message, onDismiss, warning, duration = DEFAULT_DURATION_MS }: AdminToastProps) {
   const onDismissRef = useRef(onDismiss)
   onDismissRef.current = onDismiss
 
@@ -25,8 +26,8 @@ export function AdminToast({ message, onDismiss, duration = DEFAULT_DURATION_MS 
       aria-live="polite"
       aria-atomic="true"
     >
-      <div className="tool-alert tool-alert--success pointer-events-auto flex w-full max-w-md items-start gap-3 bg-surface-1 shadow-lg">
-        <span className="mt-0.5 text-success" aria-hidden="true">✓</span>
+      <div className={`tool-alert ${warning ? 'tool-alert--warning' : 'tool-alert--success'} pointer-events-auto flex w-full max-w-md items-start gap-3 bg-surface-1 shadow-lg`}>
+        <span className="mt-0.5" aria-hidden="true">{warning ? '!' : '✓'}</span>
         <p className="min-w-0 flex-1 text-sm font-medium leading-6">{message}</p>
         <button
           type="button"

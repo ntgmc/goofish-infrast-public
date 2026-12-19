@@ -687,6 +687,14 @@ export const commonCopy = {
   pages_AdminSetupPage_034: "重试",
   // src/pages/AdminSetupPage.tsx
   pages_AdminSetupPage_035: "角色：",
+  admin_role_help: {
+    security_admin: '可管理站点、账号、权益及敏感数据。',
+    risk_reviewer: '可查看运营数据和用户列表，并复核风险案件。',
+    risk_viewer: '可查看运营数据和风控记录。',
+  },
+  admin_replace_summary: (name: string, before: string, after: string) => `将替换 ${name} 的密码和角色（${before} → ${after}），并撤销该账号现有会话。`,
+  admin_current_account: '当前账号',
+  admin_replace_credentials: '替换凭据',
   // src/pages/ToolPage.tsx
   // src/pages/ToolPage.tsx
   // src/pages/ToolPage.tsx

@@ -45,12 +45,15 @@ export default function FeatureTestPlansSection() {
     return () => window.removeEventListener('beforeunload', protect)
   }, [dirty])
   const selected = plans.find((plan) => plan.id === selectedId)
+  const original = new Map((settings ? getFeatureTestPlans(settings) : []).map(plan => [plan.id, plan]))
+  const changed = dirty ? plans.filter(plan => JSON.stringify(plan) !== JSON.stringify(original.get(plan.id))) : []
+  const removed = dirty ? [...original.values()].filter(plan => !plans.some(next => next.id === plan.id)) : []
   const rollouts = buildFeatureRollouts(plans)
   const released = settings ? ROLLOUT_FEATURE_KEYS.filter((feature) => settings.rollouts?.[feature]?.mode === 'selected' && rollouts[feature]?.mode !== 'selected') : []
   const globalFeatures = settings && computeEffectiveSiteFeatures({ ...settings, rollouts: undefined })
   const closedFeatures = selected?.status === 'active' ? selected.features.filter((feature) => !settings?.features[feature]) : []
   const accounts = [...(query.data?.accounts ?? []), ...addedAccounts]
-  const edit = (next: FeatureTestPlan[]) => { setPlans(next); setDirty(true); setNotice(null); setError(null) }
+  const edit = (next: FeatureTestPlan[]) => { setPlans(next); setDirty(true); setNotice(null); if (!conflict) setError(null) }
   const update = (patch: Partial<FeatureTestPlan>) => edit(plans.map((plan) => plan.id === selectedId ? { ...plan, ...patch } : plan))
   const select = (id: string) => { setSelectedId(id); setFeatureSearch('') }
   const create = () => {
@@ -136,6 +139,16 @@ export default function FeatureTestPlansSection() {
           <button type="button" className="tool-secondary-action text-error" disabled={saving} onClick={() => { edit(plans.filter((plan) => plan.id !== selectedId)); select(plans.find((plan) => plan.id !== selectedId)?.id ?? '') }}>移除当前计划</button></div>
       </section>}
     </div>}
+    {(changed.length > 0 || removed.length > 0) && <section className="admin-change-list" aria-label="全部计划修改">
+      <strong>保存时将同时更新以下计划</strong><ul>
+        {changed.map(plan => {
+          const before = original.get(plan.id)
+          return <li key={plan.id}><span>{plan.name || '未命名测试计划'}</span>
+            <span>{before ? statuses[before.status] : '新建'} → {statuses[plan.status]} · {before?.user_ids.length ?? 0} → {plan.user_ids.length} 位用户 · {before?.features.length ?? 0} → {plan.features.length} 项功能</span></li>
+        })}
+        {removed.map(plan => <li key={plan.id} className="text-error">移除计划「{plan.name}」</li>)}
+      </ul>
+    </section>}
     {released.length > 0 && <p className="tool-notice" role="status">保存后将全量开放：{released.map((feature) => copy.features.feature_labels[feature]).join('、')}。</p>}
     {(error || query.error || conflict) && <p id="test-plan-error" tabIndex={-1} className="tool-alert tool-alert--error" role="alert">{conflict ? '功能配置或测试计划已更新。草稿已保留，请重新加载后再编辑和保存。' : error ?? query.error?.message}</p>}
     <label className="grid max-w-2xl gap-2 text-sm" htmlFor="test-plan-reason"><span>修改原因（必填）</span><input id="test-plan-reason" name="reason" className="tool-field" minLength={2} maxLength={500} required disabled={saving} value={reason} onChange={(event) => setReason(event.currentTarget.value)} /></label>

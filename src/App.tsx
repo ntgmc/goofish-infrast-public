@@ -143,7 +143,7 @@ function AppContent() {
       </Routes>
       {import.meta.env.PROD && <DeploymentUpdatePrompt />}
       <MobileBrowserPrompt />
-      {location.pathname !== '/' && location.pathname !== '/v2' && location.pathname !== '/v2/benchmarks' && <BuildMetaStrip placement="corner" />}
+      {location.pathname !== '/' && location.pathname !== '/v2' && location.pathname !== '/v2/benchmarks' && <BuildMetaStrip placement="corner" className={location.pathname.startsWith('/admin') ? 'sm:relative! sm:inset-auto! sm:mx-3 sm:mb-3' : ''} />}
     </div>
   )
 }

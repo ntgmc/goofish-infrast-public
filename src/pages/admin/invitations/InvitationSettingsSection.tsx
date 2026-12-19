@@ -211,6 +211,10 @@ export default function InvitationSettingsSection({ active = true }: { active?: 
         </div>
 
       </section>
+        {dirty && <div className="admin-change-list" role="status">
+          <strong>{settings.enabled ? `保存后每位邀请人每日最多获得 ${settings.daily_inviter_reward_limit} 次奖励` : '保存后停止邀请奖励活动'}</strong>
+          <p>邀请人奖励 {settings.rewards.filter(reward => reward.recipient === 'inviter').length} 项 · 新用户奖励 {settings.rewards.filter(reward => reward.recipient === 'invitee').length} 项。已激活的邀请沿用原配置。</p>
+        </div>}
         <div className="admin-savebar">
           <button type="submit" disabled={cannotSave} className="tool-primary-action disabled:cursor-not-allowed disabled:opacity-50">{saving ? '保存中...' : dirty ? '保存邀请设置' : '已保存'}</button>
           <button type="button" disabled={saving} onClick={() => { if (!dirty || window.confirm('重新载入将丢弃当前未保存的邀请设置，是否继续？')) void load() }} className="tool-secondary-action">重新载入</button>

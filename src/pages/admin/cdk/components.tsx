@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { Link } from 'react-router'
+import { adminPath } from '../../../lib/app-routes'
 import { type GeneratedPermission, type StatusFilter, type CdkTypeFilter, type PermissionFilter, type BinaryFilter, type CdkTableFilters, type AdminCdkRecord, type AdminCdkDetail, type RiskControlSettings, type RiskControlSettingsPatch, type PaginationMeta, permissionLabels, statusLabels, cdkProductPermissions } from '../contracts'
 import { AdminDetailDialog } from '../shared/AdminDetailDialog'
 import { DetailItem, StatusPill, SmallButton, formatDate, getNextProductPermission, formatNullableNumber, formatRiskDetail } from '../shared/helpers'
@@ -9,13 +11,14 @@ import type { BulkCdkAction } from './bulk-actions'
 import { copy } from '../../../copy'
 import { formatPoints } from '../../../lib/balance-contracts'
 
-export function CdkTable({ records, selected, filters, search, pagination, loading, busyAction, onSearchChange, onPageChange, onPageSizeChange, onFilterChange, onSelect, onBulk, onPatch, onOpenDetail, onDelete }: {
+export function CdkTable({ records, selected, filters, search, pagination, loading, failed, busyAction, onSearchChange, onPageChange, onPageSizeChange, onFilterChange, onSelect, onBulk, onPatch, onOpenDetail, onDelete }: {
   records: AdminCdkRecord[];
   selected: string[];
   filters: CdkTableFilters;
   search: string;
   pagination: PaginationMeta;
   loading: boolean;
+  failed?: boolean;
   busyAction: string | null;
   onFilterChange: (patch: Partial<CdkTableFilters>) => void;
   onSearchChange: (value: string) => void;
@@ -51,7 +54,7 @@ export function CdkTable({ records, selected, filters, search, pagination, loadi
           ))}
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <span className="text-sm text-ink-secondary">{loading ? '正在更新 CDK 列表…' : `共 ${pagination.total} 个 CDK`}</span>
+          <span className="text-sm text-ink-secondary">{loading ? '正在更新 CDK 列表…' : failed ? '列表更新失败' : `共 ${pagination.total.toLocaleString('zh-CN')} 个 CDK`}</span>
           <button type="button" className="tool-secondary-action text-sm" disabled={Boolean(busyAction)} onClick={() => {
             onSearchChange('')
             onFilterChange({ status: 'all', cdk_type: 'all', permission: 'all', risk: 'all', generated: 'all' })
@@ -109,10 +112,10 @@ export function CdkTable({ records, selected, filters, search, pagination, loadi
           <table className="admin-records-table admin-cdk-table w-full text-left text-sm" aria-label="CDK 记录" role="table">
             <thead className="bg-surface-2 text-xs text-ink-muted" role="rowgroup">
               <tr role="row">
-                <th scope="col" className="w-12 px-4 py-3"><label className="admin-record-check"><input className="h-4 w-4 accent-brand-500" type="checkbox" disabled={busy} aria-label="选择当前页全部 CDK" checked={allSelected} onChange={(event) => onSelect(event.currentTarget.checked ? records.map((record) => record.code_hash) : [])} /></label></th>
+                <th scope="col" className="w-12 px-4 py-3"><label className="admin-record-check"><input className="h-4 w-4 accent-brand-500" type="checkbox" disabled={busy || !records.length} ref={input => { if (input) input.indeterminate = !allSelected && selectedRecords.length > 0 }} aria-label="选择当前页全部 CDK" checked={allSelected} onChange={(event) => onSelect(event.currentTarget.checked ? records.map((record) => record.code_hash) : [])} /><span>全选本页</span></label></th>
                 <th className="w-36 px-4 py-3">CDK</th>
                 <th className="w-32 px-4 py-3">状态</th>
-                <th className="w-56 px-4 py-3">数据</th>
+                <th className="w-56 px-4 py-3">使用与风险</th>
                 <th className="w-44 px-4 py-3">时间</th>
                 <th className="w-48 px-4 py-3">备注</th>
                 <th className="w-44 px-4 py-3">操作</th>
@@ -120,7 +123,7 @@ export function CdkTable({ records, selected, filters, search, pagination, loadi
             </thead>
             <tbody className="divide-y divide-surface-3" role="rowgroup">
             {records.length === 0 ? (
-              <tr><td colSpan={7} className="px-4 py-10 text-center text-ink-muted">{loading ? '正在查找 CDK…' : search ? '没有匹配的 CDK，请调整搜索条件。' : '当前筛选没有记录。'}</td></tr>
+              <tr><td colSpan={7} className="px-4 py-10 text-center text-ink-muted">{loading ? '正在查找 CDK…' : failed ? 'CDK 列表加载失败，请刷新重试。' : search ? '没有匹配的 CDK，请调整搜索条件。' : '当前筛选没有记录。'}</td></tr>
             ) : records.map((record) => {
               const nextPermission = record.cdk_type === 'profile' ? getNextProductPermission(record.permission) : null
               return (
@@ -129,8 +132,8 @@ export function CdkTable({ records, selected, filters, search, pagination, loadi
                     <td role="cell" className="admin-record-identity px-4 py-4 align-top font-mono text-ink-primary">{record.cdk_id}</td>
                     <td role="cell" className="px-4 py-4 align-top"><StatusPill status={record.status} /><div className="mt-1 text-xs text-ink-muted">{record.cdk_type === 'balance' ? copy.balance.cdk_value(formatPoints(record.amount!)) : record.cdk_type === 'item' ? itemCdkLabel(record) : profileCdkLabel(record)}</div></td>
                     <td role="cell" data-label="数据" className="px-4 py-4 align-top text-ink-secondary">
-                      <div>{record.operator_count ?? '-'} 干员 / 生成 {record.schedule_generate_count ?? 0}</div>
-                      <div className="mt-1 text-xs text-ink-muted">风险 {record.risk_event_count ?? 0}</div>
+                      <div>{record.operator_count ?? '-'} 干员 / 生成 {record.schedule_generate_count ?? '—'}</div>
+                      <div className="mt-1 text-xs text-ink-muted">风险 {record.risk_event_count ?? '—'}</div>
                     </td>
                     <td role="cell" className="admin-record-wide px-4 py-4 align-top text-xs text-ink-secondary"><div>创建 {formatDate(record.created_at)}</div><div className="mt-1">使用 {formatDate(record.used_at)}</div></td>
                     <td role="cell" data-label="备注" className="admin-record-wide px-4 py-4 align-top text-ink-secondary"><div>{record.order_note || '-'}</div></td>
@@ -149,7 +152,7 @@ export function CdkTable({ records, selected, filters, search, pagination, loadi
           </tbody>
         </table>
       </div>
-      <PaginationControls pagination={pagination} loading={busy} onPageChange={onPageChange} onPageSizeChange={onPageSizeChange} />
+      {(!failed || records.length > 0) && <PaginationControls pagination={pagination} loading={busy} onPageChange={onPageChange} onPageSizeChange={onPageSizeChange} />}
     </section>
   )
 }
@@ -168,6 +171,7 @@ function BinaryFilterSelect({ label, value, onChange }: { label: string; value: 
 }
 
 interface CdkDetailPanelProps {
+  canViewUser?: boolean;
   canManage?: boolean;
   detail: AdminCdkDetail;
   busyAction: string | null;
@@ -188,6 +192,7 @@ export function CdkDetailDialog(props: CdkDetailPanelProps) {
 
 function CdkDetailPanel({
   canManage = true,
+  canViewUser,
   detail,
   busyAction,
   onClose,
@@ -243,7 +248,7 @@ function CdkDetailPanel({
             <DetailItem label="工作区干员" value={formatNullableNumber(detail.operator_count)} />
             <DetailItem label="当前基线干员" value={formatNullableNumber(detail.baseline_operator_count)} />
             <DetailItem label="最近干员数" value={formatNullableNumber(detail.latest_operator_count)} />
-            <DetailItem label="排班生成" value={String(detail.schedule_generate_count ?? 0)} />
+            <DetailItem label="排班生成" value={formatNullableNumber(detail.schedule_generate_count)} />
             <DetailItem label="配置摘要" value={detail.config_desc || '-'} />
             <DetailItem label="创建时间" value={formatDate(detail.created_at)} />
             <DetailItem label="使用时间" value={formatDate(detail.used_at)} />
@@ -286,6 +291,7 @@ function CdkDetailPanel({
           {detail.linked_account && (
             <p className="tool-inset mt-4 break-all px-3 py-2 text-xs text-ink-secondary">
               关联用户：{detail.linked_account.account_id} / 档案 {detail.linked_account.profile_id}
+              {canViewUser && <Link className="ml-3 text-brand-600 underline" to={`${adminPath('users')}?${new URLSearchParams({ user_id: detail.linked_account.account_id, profile_id: detail.linked_account.profile_id })}`}>查看关联档案</Link>}
             </p>
           )}
         </section>
@@ -345,7 +351,7 @@ export function RiskSettingsPanel({
           <p className="mt-1 text-sm text-ink-muted">设置档案是否检测干员数据异常。异常提交会被暂时拦截并计入全站行为评分，授权会保留，冻结需另行复核。</p>
           {!settings.can_configure && <p className="mt-1 text-xs text-ink-muted">当前账号仅有查看权限；修改开关需要 risk_config 能力。</p>}
         </div>
-        <span className="text-xs text-ink-muted" role="status" aria-live="polite">{saving ? '保存中...' : `revision ${settings.revision} · 更新 ${formatDate(settings.updated_at)}`}</span>
+        <span className="text-xs text-ink-muted" role="status" aria-live="polite">{saving ? '保存中...' : `版本 ${settings.revision} · 更新 ${formatDate(settings.updated_at)}`}</span>
       </div>
       <div className="grid gap-3 p-4">
         <div className="grid gap-3 sm:grid-cols-2">
@@ -423,7 +429,7 @@ export function RiskTable({ records, pagination, loading, busyAction, canManage 
             <div><div className="font-mono text-sm text-ink-primary">{record.cdk_id}</div><StatusPill status={record.status} /></div>
             <div className="text-sm text-ink-secondary">
               <div>{record.freeze_reason || record.latest_risk_event?.reason || '记录了风控事件'}</div>
-              <div className="mt-1 text-xs text-ink-muted">风险 {record.risk_event_count ?? 0} / 冻结 {formatDate(record.frozen_at ?? null)}</div>
+              <div className="mt-1 text-xs text-ink-muted">风险 {record.risk_event_count ?? '—'} / 冻结 {formatDate(record.frozen_at ?? null)}</div>
             </div>
             <div className="flex flex-wrap gap-2">
               <SmallButton onClick={() => void onOpenDetail(record)} loading={busyAction === `cdk-detail:${record.code_hash}`}>详情</SmallButton>

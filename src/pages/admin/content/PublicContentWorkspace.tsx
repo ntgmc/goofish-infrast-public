@@ -67,6 +67,10 @@ export default function PublicContentWorkspace({ settings, activeTask, onTask, o
             <div><p className="mb-1 text-xs text-ink-muted">{activeTask === 'plans' ? text.display_price : text.display_copy}</p><h2 id="public-content-task-title" tabIndex={-1} className="text-base font-semibold">{text.tasks[activeTask]}</h2><p className="mt-1 text-sm leading-6 text-ink-secondary">{text.locations[activeTask]}</p></div>
             <a href={publishedContentUrl(activeTask)} target="_blank" rel="noopener noreferrer" className="tool-secondary-action text-sm">{text.online}</a>
           </div>}
+        {!review && changes.length > 0 && <div className="admin-change-list" role="status">
+          <strong>发布将同时更新 {new Set(changes.map(change => change.task)).size} 个分区，共 {changes.length} 处修改</strong>
+          <span>{CONTENT_TASKS.filter(task => changes.some(change => change.task === task)).map(task => text.tasks[task]).join('、')}</span>
+        </div>}
         <div hidden={review}>{children}</div>
       </div>
     </div>

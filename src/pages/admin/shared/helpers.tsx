@@ -1,7 +1,7 @@
 import type { Announcement, AnnouncementStats as AnnouncementReachStats } from '../../../lib/types'
 import type { ReactNode } from 'react'
 
-import { type Permission, type GeneratedPermission, type CdkStatus, type AppUserStatus, type FieldErrors, type GeneratedCdk, type AdminCdkCreateResponse, type AdminCdkRecord, type CdkPermissionDistribution, type CdkStatusDistribution, type RiskReasonStats, type RiskTrendDay, type CdkOpsSummary, type RiskControlSettings, type AdminProfileAccessSummary, type AdminProfileOperatorData, permissionLabels, statusLabels, appUserStatusLabels, cdkProductPermissions, cdkProductPermissionRank } from '../contracts'
+import { type Permission, type GeneratedPermission, type CdkStatus, type AppUserStatus, type FieldErrors, type GeneratedCdk, type AdminCdkCreateResponse, type RiskControlSettings, type AdminProfileAccessSummary, type AdminProfileOperatorData, permissionLabels, statusLabels, appUserStatusLabels, cdkProductPermissions, cdkProductPermissionRank } from '../contracts'
 
 export function DetailItem({ label, value }: { label: ReactNode; value: string }) {
   return (
@@ -47,95 +47,6 @@ export function SmallButton({ children, onClick, loading, tone = 'default', auto
   return <button type="button" onClick={onClick} disabled={loading} data-dialog-initial-focus={autoFocus ? '' : undefined} className={`tool-secondary-action min-h-11 px-3 text-xs ${className}`}>{loading ? '处理中' : children}</button>
 }
 
-export function buildCdkOpsSummary(records: AdminCdkRecord[]): CdkOpsSummary {
-  const permissionMap = new Map<Permission, CdkPermissionDistribution>()
-  for (const permission of cdkProductPermissions) {
-    permissionMap.set(permission, { permission, total: 0, unused: 0, claiming: 0, used: 0, frozen: 0, revoked: 0 })
-  }
-  const statusMap = new Map<CdkStatus, CdkStatusDistribution>(
-    (['unused', 'claiming', 'used', 'frozen', 'revoked'] as CdkStatus[]).map((status) => [status, { status, total: 0 }]),
-  )
-  const reasonMap = new Map<string, RiskReasonStats>()
-  const trendMap = new Map<string, RiskTrendDay>()
-  let softBlocks = 0
-  let escalations = 0
-
-  for (const record of records) {
-    if (record.cdk_type === 'profile' && record.permission) {
-      const permission = normalizeProductPermission(record.permission) ?? record.permission
-      const distribution = permissionMap.get(permission) ?? { permission, total: 0, unused: 0, claiming: 0, used: 0, frozen: 0, revoked: 0 }
-      distribution.total += 1
-      distribution[record.status] += 1
-      permissionMap.set(permission, distribution)
-    }
-
-    const statusDistribution = statusMap.get(record.status)
-    if (statusDistribution) statusDistribution.total += 1
-
-    for (const event of record.risk_events ?? []) {
-      const date = event.at.slice(0, 10)
-      const trend = trendMap.get(date) ?? { date, soft_blocks: 0, freezes: 0, escalations: 0, total: 0 }
-      trend.total += 1
-      if (event.soft_block) {
-        trend.soft_blocks += 1
-        softBlocks += 1
-      }
-      if (event.escalation) {
-        trend.escalations += 1
-        escalations += 1
-      }
-      if (record.status === 'frozen' && record.latest_risk_event?.at === event.at) {
-        trend.freezes += 1
-      }
-      trendMap.set(date, trend)
-
-      const key = `${event.type}:${event.reason}`
-      const current = reasonMap.get(key) ?? {
-        type: event.type,
-        reason: event.reason,
-        count: 0,
-        last_seen_at: null,
-        latest_record: null,
-      }
-      current.count += 1
-      if (!current.last_seen_at || Date.parse(event.at) > Date.parse(current.last_seen_at)) {
-        current.last_seen_at = event.at
-        current.latest_record = record
-      }
-      reasonMap.set(key, current)
-    }
-  }
-
-  return {
-    type_distribution: (['profile', 'balance', 'item'] as const).map((cdk_type) => ({
-      cdk_type,
-      total: records.filter((record) => record.cdk_type === cdk_type).length,
-    })),
-    permission_distribution: [...permissionMap.values()].filter((item) => item.total > 0),
-    status_distribution: [...statusMap.values()],
-    risk_reasons: [...reasonMap.values()].sort((left, right) => {
-      if (left.count !== right.count) return right.count - left.count
-      return (Date.parse(right.last_seen_at ?? '') || 0) - (Date.parse(left.last_seen_at ?? '') || 0)
-    }),
-    risk_trend: buildRiskTrendDays(trendMap),
-    soft_blocks: softBlocks,
-    freezes: records.filter((record) => record.status === 'frozen').length,
-    escalations,
-    risk_records: records.filter((record) => (record.risk_event_count ?? 0) > 0 || record.status === 'frozen').length,
-    generated_records: records.filter((record) => (record.schedule_generate_count ?? 0) > 0).length,
-  }
-}
-
-function buildRiskTrendDays(trendMap: Map<string, RiskTrendDay>): RiskTrendDay[] {
-  const dates: string[] = []
-  const now = new Date()
-  for (let offset = 13; offset >= 0; offset -= 1) {
-    const date = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - offset)).toISOString().slice(0, 10)
-    dates.push(date)
-  }
-  return dates.map((date) => trendMap.get(date) ?? { date, soft_blocks: 0, freezes: 0, escalations: 0, total: 0 })
-}
-
 export function normalizeRiskSettings(value: Partial<RiskControlSettings> | null | undefined): RiskControlSettings {
   return {
     operator_data_risk_enabled: value?.operator_data_risk_enabled !== false,
@@ -145,12 +56,8 @@ export function normalizeRiskSettings(value: Partial<RiskControlSettings> | null
   }
 }
 
-function normalizeCount(value: unknown): number {
-  return Number.isInteger(value) && Number(value) >= 0 ? Number(value) : 0
-}
-
-function normalizeNumber(value: unknown): number {
-  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.round(value * 10) / 10 : 0
+function normalizeCount(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : undefined
 }
 
 export function normalizeAnnouncementBanner(value: Announcement | null | undefined): Announcement {
@@ -183,21 +90,22 @@ function normalizeAnnouncement(value: Announcement | null | undefined, kind: Ann
 export function normalizeAnnouncementStatsMap(
   value: Partial<Record<string, Partial<AnnouncementReachStats>>> | null | undefined,
   announcements: Announcement[],
-): Record<string, AnnouncementReachStats> {
+): Record<string, Partial<AnnouncementReachStats>> {
   const source = value && typeof value === 'object' ? value : {}
   return Object.fromEntries(
-    announcements.map((announcement) => [announcement.id, normalizeAnnouncementReachStats(source[announcement.id])]),
+    announcements.filter(({ id }) => source[id]).map(({ id }) => [id, normalizeAnnouncementReachStats(source[id])]),
   )
 }
 
-function normalizeAnnouncementReachStats(value: Partial<AnnouncementReachStats> | undefined): AnnouncementReachStats {
+function normalizeAnnouncementReachStats(value: Partial<AnnouncementReachStats> | undefined): Partial<AnnouncementReachStats> {
+  const rate = value?.read_rate
   return {
     impressions: normalizeCount(value?.impressions),
     reads: normalizeCount(value?.reads),
     server_reads: normalizeCount(value?.server_reads),
     visitor_reads: normalizeCount(value?.visitor_reads),
     unread: normalizeCount(value?.unread),
-    read_rate: normalizeNumber(value?.read_rate),
+    read_rate: typeof rate === 'number' && Number.isFinite(rate) && rate >= 0 ? Math.round(rate * 10) / 10 : undefined,
   }
 }
 

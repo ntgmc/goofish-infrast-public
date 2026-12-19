@@ -47,7 +47,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-const overviewHeading = { name: '有多少人成功生成了排班？', level: 2 }
+const overviewHeading = { name: '排班与增长', level: 2 }
 
 function mount(path = '/admin/overview', version?: '3-alpha' | '3') {
   const router = createMemoryRouter([{ path: '/admin/*', element: <AdminDashboardView /> }], { initialEntries: [path] })
@@ -235,6 +235,25 @@ describe('admin page loading and navigation', () => {
     await user.click(screen.getByRole('button', { name: '返回用户列表' }))
     expect(await screen.findByRole('button', { name: '详情' })).toHaveFocus()
     expect(api.json).toHaveBeenCalledTimes(1)
+  })
+
+  it('opens an incoming account link after the user list has already mounted', async () => {
+    const account = { id: 'linked', email: 'linked@example.test', status: 'active', profile_count: 0, profile_access: [] }
+    const implementation = api.json.getMockImplementation()!
+    api.json.mockImplementation(async (url: string) => {
+      if (url === '/api/admin/session') return { user: { username: 'admin', capabilities: ['user_view', 'sensitive_data_view', 'usage_view'] } }
+      if (url.startsWith('/api/admin/users?user_id=linked')) return { detail: { user: account, profiles: [], personal_use_declarations: [] } }
+      if (url.startsWith('/api/admin/users?')) return { app_users: [account] }
+      return implementation(url)
+    })
+    const router = mount('/admin/users')
+    await screen.findByRole('button', { name: '详情' })
+    await act(() => router.navigate('/admin/overview'))
+    await screen.findByRole('heading', overviewHeading)
+    await act(() => router.navigate('/admin/users?user_id=linked'))
+    await screen.findByRole('heading', { name: account.email })
+    await userEvent.click(screen.getByRole('button', { name: '返回用户列表' }))
+    expect(router.state.location.search).toBe('')
   })
 
   it('opens exact operational cohorts with partial coverage and a feedback todo without a manual search', async () => {

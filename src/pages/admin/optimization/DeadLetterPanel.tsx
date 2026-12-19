@@ -1,8 +1,8 @@
 import { ExpandIcon as ChevronDown, CollapsedIcon as ChevronRight, RefreshIcon as RefreshCw } from '../../../components/icons'
-import { useEffect, useState } from 'react'
+import { useContext, useEffect, useState } from 'react'
 import { useQueries } from '@tanstack/react-query'
 import { useAdminPanelQuery } from '../../../lib/admin-panel-query'
-import { usePrivateQueryScope } from '../../../lib/private-query-scope'
+import { AdminQueryScope, usePrivateQueryScope } from '../../../lib/private-query-scope'
 import { adminApiBlob as apiBlob, adminApiJson as apiJson } from '../../../lib/admin-api-client'
 import type { AdminOptimizationDeadLetter, AdminOptimizationDeadLetterDetail } from '../contracts'
 import { requestAdminOperationReason } from '../../../lib/admin-operation-reason'
@@ -16,6 +16,9 @@ export default function DeadLetterPanel({ active = true, pendingOnly = false }: 
   const [writeError, setError] = useState<string | null>(null)
   const owner = usePrivateQueryScope('admin', active)
   const query = useAdminPanelQuery<{ dead_letters?: AdminOptimizationDeadLetter[] }>('dead-letters', `/api/admin/optimization?limit=50${pendingOnly ? '&status=pending_review' : ''}`, active, { refetchInterval: 15_000, staleTime: 0, refetchOnWindowFocus: 'always' })
+  const { capabilities } = useContext(AdminQueryScope)
+  const canManage = capabilities.includes('optimization_manage')
+  const canInspect = capabilities.includes('sensitive_data_view')
   const records = query.data?.dead_letters ?? []
   useEffect(() => {
     if (query.data && expandedRecordId && !query.data.dead_letters?.some((record) => record.id === expandedRecordId)) setExpandedRecordId(null)
@@ -23,7 +26,12 @@ export default function DeadLetterPanel({ active = true, pendingOnly = false }: 
   const loading = query.isFetching
   const loaded = Boolean(query.data || query.error) || !owner.enabled
   const error = writeError ?? query.error?.message
-  const load = async () => { setError(null); await query.refetch({ cancelRefetch: false }) }
+  const load = async (success?: string) => {
+    setError(null)
+    const result = await query.refetch({ cancelRefetch: false })
+    if (success && result.isError) setError(`${success} 刷新失败，请刷新死信列表核对结果，无需再次提交。`)
+    else if (success) setNotice(success)
+  }
   const detailQueries = useQueries({ queries: records.map((record) => ({
     queryKey: [...owner.key, 'dead-letter-detail', record.id], enabled: owner.enabled && expandedRecordId === record.id, gcTime: 0,
     queryFn: async ({ signal }: { signal: AbortSignal }) => {
@@ -53,8 +61,7 @@ export default function DeadLetterPanel({ active = true, pendingOnly = false }: 
     setNotice(null)
     try {
       await apiJson('/api/admin/optimization', { method: 'POST', json: { action, id, reason }, fallbackMessage: action === 'replay' ? '重放失败' : '丢弃失败' })
-      await load()
-      setError(null)
+      await load(`死信 ${id} ${action === 'replay' ? '已提交重放' : '已丢弃'}。`)
     } catch (caught) {
       setError((caught as Error).message)
     } finally {
@@ -65,7 +72,7 @@ export default function DeadLetterPanel({ active = true, pendingOnly = false }: 
     if (pendingCount === 0) return
     const reason = await requestAdminOperationReason({
       title: '确认丢弃全部待处理死信',
-      description: '全部待处理优化死信将被丢弃，之后无法重放。请填写本次批量丢弃原因。',
+      description: `将丢弃全站所有待处理死信，包括本页 ${pendingCount} 条和未显示的记录。丢弃后无法重放。请填写批量丢弃原因。`,
       confirmLabel: '确认全部丢弃',
     })
     if (!reason) return
@@ -78,8 +85,7 @@ export default function DeadLetterPanel({ active = true, pendingOnly = false }: 
         json: { action: 'discard_all', reason },
         fallbackMessage: '批量丢弃死信失败',
       })
-      await load()
-      setNotice(`已丢弃 ${response.discarded_count ?? pendingCount} 条待处理死信。`)
+      await load(response.discarded_count == null ? '已执行批量丢弃，未返回数量。' : `已丢弃 ${response.discarded_count} 条待处理死信。`)
     } catch (caught) {
       setError((caught as Error).message)
     } finally {
@@ -109,21 +115,21 @@ export default function DeadLetterPanel({ active = true, pendingOnly = false }: 
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 id="optimization-dlq-title" className="text-base font-semibold text-ink-primary">异步优化死信队列</h2>
-          <p className="mt-1 text-sm text-ink-muted">查看诊断摘要、原始配置和干员数据，或下载完整任务载荷。管理员重放任务不扣用户额度。</p>
+          <p className="mt-1 text-sm text-ink-muted">按时间倒序显示最近 50 条。{canManage && '管理员重放不扣用户额度。全部丢弃会影响全站待处理记录。'}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <span className={`tool-status ${pendingCount > 0 ? 'tool-status--warning' : 'tool-status--current'}`}>待处理 {pendingCount}</span>
+          {query.data && <span className={`tool-status ${pendingCount > 0 ? 'tool-status--warning' : 'tool-status--current'}`}>本页待处理 {pendingCount}</span>}
           <button type="button" className="tool-secondary-action gap-2" onClick={() => void load()} disabled={loading || busyAction !== null}>
             <RefreshCw aria-hidden="true" className={`h-4 w-4 ${loading ? 'animate-spin motion-reduce:animate-none' : ''}`} />
             {loading ? '加载中…' : '刷新死信'}
           </button>
-          {pendingCount > 0 && <button type="button" className="tool-secondary-action" onClick={() => void discardAll()} disabled={loading || busyAction !== null}>全部丢弃</button>}
+          {canManage && pendingCount > 0 && <button type="button" className="tool-danger-action" onClick={() => void discardAll()} disabled={loading || query.isError || busyAction !== null}>全部丢弃</button>}
         </div>
       </div>
       {error && <div className="tool-alert tool-alert--error mt-4" role="alert">{error}</div>}
       {pendingOnly && <p className="mt-4 text-sm text-ink-secondary">待处理异常任务，按时间倒序显示最近 50 条；处理后刷新可继续查看。</p>}
       {notice && <div className="tool-alert tool-alert--success mt-4" role="status">{notice}</div>}
-      {records.length === 0 ? <p className="mt-4 text-sm text-ink-muted">暂无死信任务。</p> : (
+      {query.data && (records.length === 0 ? <p className="mt-4 text-sm text-ink-muted">暂无死信任务。</p> : (
         <div className="mt-4 space-y-3">
           {records.map((record, index) => {
             const busy = busyAction === `dead-letter:${record.id}`
@@ -137,13 +143,13 @@ export default function DeadLetterPanel({ active = true, pendingOnly = false }: 
               <article key={record.id} className="tool-inset p-4">
                 <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
                   <div className="min-w-0 space-y-1 text-sm">
-                    <p className="font-semibold text-ink-primary">{record.public_error_code} · {record.status}</p>
+                    <p className="font-semibold text-ink-primary">{record.public_error_code} · {{ pending_review: '待处理', replayed: '已重放', discarded: '已丢弃', resolved: '已解决' }[record.status]}</p>
                     <p className="break-all text-ink-secondary">任务 {record.job_id} · 档案 {record.profile_id ?? '无'} · {record.source}</p>
                     <p className="text-ink-muted">失败类型 {record.failure_kind} · 尝试 {record.attempt_count} 次 · 重放 {record.replay_count} 次</p>
                     {record.resolved_by && <p className="text-ink-muted">处置人 {record.resolved_by} · 原因：{record.resolution_reason ?? '未记录'}</p>}
                     <p className="break-words text-danger">{record.internal_error_message}</p>
                     <details className="text-xs text-ink-muted"><summary className="cursor-pointer">安全诊断摘要</summary><pre className="mt-2 overflow-auto whitespace-pre-wrap break-all">{JSON.stringify(record.diagnostic_json, null, 2)}</pre></details>
-                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                    {canInspect && <div className="mt-2 flex flex-wrap items-center gap-2">
                       <button
                         type="button"
                         onClick={() => void downloadPayload(record.id)}
@@ -163,14 +169,14 @@ export default function DeadLetterPanel({ active = true, pendingOnly = false }: 
                         {expanded ? <ChevronDown aria-hidden="true" className="h-4 w-4" /> : <ChevronRight aria-hidden="true" className="h-4 w-4" />}
                         {loadingDetail ? '正在加载申请配置和干员数据...' : expanded ? '收起申请配置和干员数据' : '查看申请配置和干员数据'}
                       </button>
-                    </div>
+                    </div>}
                   </div>
-                  {record.status === 'pending_review' && <div className="flex shrink-0 items-center gap-2">
+                  {canManage && record.status === 'pending_review' && <fieldset disabled={busyAction !== null || query.isError} className="flex shrink-0 items-center gap-2">
                     {isReadOnlyLegacySuggestion
                       ? <span className="text-xs text-ink-muted">历史优化建议任务仅供审计，不可重放</span>
                       : <button type="button" disabled={busy} onClick={() => onAction(record.id, 'replay')} className="tool-primary-action">{busy ? '处理中...' : '重放'}</button>}
-                    <button type="button" disabled={busy} onClick={() => onAction(record.id, 'discard')} className="tool-secondary-action">丢弃</button>
-                  </div>}
+                    <button type="button" disabled={busy} onClick={() => onAction(record.id, 'discard')} className="tool-danger-action">丢弃</button>
+                  </fieldset>}
                 </div>
                 {expanded && (
                   <div id={detailPanelId} className="mt-4 border-t border-surface-3 pt-4" aria-busy={loadingDetail}>
@@ -188,7 +194,7 @@ export default function DeadLetterPanel({ active = true, pendingOnly = false }: 
             )
           })}
         </div>
-      )}
+      ))}
     </section>
   )
 }

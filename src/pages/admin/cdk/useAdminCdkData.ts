@@ -66,9 +66,9 @@ export function useAdminCdkData({ adminUsername, authenticated, capabilities, se
     if (riskEnabled && riskQuery.data?.pagination && riskQuery.data.pagination.page !== riskPage) setRiskPage(riskQuery.data.pagination.page)
   }, [riskEnabled, riskQuery.data, riskPage])
 
-  return { records, cdkSearchInput, setCdkSearchInput, cdkPage, setCdkPage, cdkPageSize, setCdkPageSize, cdkPagination,
+  return { records, cdkUpdatedAt: cdkQuery.dataUpdatedAt, cdkListFailed: cdkQuery.isError, cdkSearchInput, setCdkSearchInput, cdkPage, setCdkPage, cdkPageSize, setCdkPageSize, cdkPagination,
     cdkLoading: cdkEnabled && (cdkQuery.isFetching || cdkSearchInput.trim() !== cdkSearch), cdkLoaded: cdkEnabled && cdkQuery.isFetched,
-    riskRecords, riskPage, setRiskPage, riskPageSize, setRiskPageSize, riskPagination, riskLoading: riskEnabled && riskQuery.isFetching,
+    riskListFailed: riskQuery.isError, riskRecords, riskPage, setRiskPage, riskPageSize, setRiskPageSize, riskPagination, riskLoading: riskEnabled && riskQuery.isFetching,
     cdkFilters, cdkSearch, cdkTypeFilter, setCdkTypeFilter, statusFilter, setStatusFilter, permissionFilter, setPermissionFilter,
     riskFilter, setRiskFilter, generatedFilter, setGeneratedFilter, loadCdkPage: refreshCdkLists, loadRiskPage: refreshCdkLists }
 }

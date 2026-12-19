@@ -11,21 +11,7 @@
     padding: var(--space-sm);
   }
   .admin-brand { padding-bottom: var(--space-sm); }
-  .admin-nav-search {
-    display: flex;
-    align-items: center;
-    min-height: 44px;
-    gap: var(--space-2xs);
-    margin-bottom: var(--space-sm);
-    padding-inline: var(--space-xs);
-    border: 1px solid var(--color-v2-control);
-    border-radius: var(--radius-v2-control);
-    background: var(--color-v2-surface);
-  }
-  .admin-nav-search:focus-within { outline: 2px solid var(--color-v2-focus); outline-offset: 2px; }
-  .admin-nav-search input { min-width: 0; flex: 1; font-size: var(--text-sm); color: var(--color-v2-ink); background: transparent; outline: none; }
-  .admin-nav-search svg, .admin-nav-search input::placeholder { color: var(--color-v2-muted); }
-  .admin-sidebar nav > p { padding: var(--space-xs); color: var(--color-v2-muted); font-size: var(--text-sm); }
+  .admin-nav-search { border-color: var(--color-v2-control); }
   .admin-nav-group { margin-bottom: var(--space-xs); }
   .admin-nav-link[aria-current="page"] { color: var(--color-v2-accent); background: var(--color-v2-accent-soft); font-weight: 650; box-shadow: none; }
   .admin-nav-link[aria-current="page"]::after { content: ''; width: 6px; height: 6px; margin-inline-start: auto; border-radius: 50%; background: currentColor; }
@@ -39,11 +25,6 @@
 }
 
 :root[data-ui-version="3"] {
-  .admin-app[data-wide] .admin-sidebar { display: none; }
-  .admin-app[data-wide] .admin-workspace { margin-left: 0; }
-  .admin-app[data-wide] .admin-main { max-width: none; }
-  .admin-breadcrumb button { min-height: 44px; color: var(--color-v2-accent); }
-  .admin-app .admin-feature-search { max-width: 32rem; width: 100%; }
   .admin-settings .admin-feature-grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .admin-feature-grid .admin-feature-card { border: 0; border-radius: 0; border-bottom: 1px solid var(--color-v2-line); padding: var(--space-sm) var(--space-xs); }
   .admin-feature-grid .admin-feature-card[data-mode=paused] { box-shadow: inset 3px 0 var(--v3-marker); }
@@ -55,17 +36,9 @@
   :is(.admin-app,.admin-dialog) :is(.tool-panel,.admin-metrics,.ops-key-metric,.ops-question) { box-shadow: none; border-radius: 0; border: 0; border-top: 1px solid var(--color-v2-line); }
   .admin-main .tool-panel .tool-panel { background: transparent; padding-inline: 0; }
   .admin-feature-card:not([data-mode="paused"]), .admin-test-editor, .ai-prompt-trial { background: var(--color-v2-surface); border-radius: 0; }
-  .admin-jump-page { display: flex; align-items: center; gap: var(--space-2xs); }
-  .admin-jump-page .tool-field { width: 6rem; }
-  .admin-jump-page button { padding-inline: var(--space-xs); }
 }
 
 :root[data-ui-version|="3"] {
-  .admin-page-heading { margin-bottom: var(--space-md); }
-  .admin-page-heading p { font-size: var(--text-sm); }
-  .admin-page-refresh p { font-size: var(--text-xs); }
-  .admin-page-refresh button { background: var(--color-v2-surface); }
-  :is(.admin-app,.admin-dialog) :is(.tool-field, .tool-primary-action, .tool-secondary-action, .tool-danger-action) { border-radius: var(--radius-v2-control); min-height: 44px; }
   :is(.admin-app,.admin-dialog) :is(input,select,textarea,button) { scroll-margin-block: 5rem; }
   .admin-tabs, .admin-message-tabs { border-radius: var(--radius-v2-control); border: 1px solid var(--color-v2-line); background: var(--color-v2-surface); padding: var(--space-3xs); }
   :is(.admin-tabs,.admin-message-tabs) > button { border-radius: var(--radius-v2-control); }
@@ -83,10 +56,8 @@
   .admin-feature-notice, .admin-test-index-item, .ai-prompt-answer, .ops-question { border-radius: var(--radius-v2-control); }
   .admin-savebar { border-radius: var(--radius-v2-panel); box-shadow: 0 6px 20px var(--menu-shadow); }
   .admin-login-frame { max-width: 30rem; }
-  .admin-login-heading { border-inline-start: 3px solid var(--color-v2-accent); padding-inline-start: var(--space-sm); }
   @media (max-width: 40rem) {
     .admin-main { padding: var(--space-sm) var(--space-xs) var(--space-xl); }
-    .admin-page-heading { gap: var(--space-xs); }
     .admin-topbar { padding-inline: var(--space-xs); }
     .admin-pagination-pages { flex-wrap: wrap; }
     .admin-login { padding: var(--space-sm); }

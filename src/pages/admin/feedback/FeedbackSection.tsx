@@ -45,6 +45,7 @@ export default function FeedbackSection({ active, canManage = false, canViewUser
   const thread = useFeedbackThread('admin', selected, active)
   const saving = thread.saving
   const detailRegion = useRef<HTMLDivElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     setTodo(requestedTodo && FEEDBACK_TODOS.includes(requestedTodo as typeof FEEDBACK_TODOS[number]) ? requestedTodo : '')
     setCategory(''); setEmail(''); setAppliedEmail(''); setMinWait('')
@@ -57,8 +58,14 @@ export default function FeedbackSection({ active, canManage = false, canViewUser
     const timeout = window.setTimeout(() => { setAppliedEmail(email.trim()); setPage(1) }, 300)
     return () => window.clearTimeout(timeout)
   }, [email, appliedEmail])
-  useEffect(() => { if (selected && window.matchMedia?.('(max-width: 60rem)').matches) detailRegion.current?.scrollIntoView({ block: 'start', behavior: 'instant' }) }, [selected])
+  useEffect(() => {
+    if (active && selected && window.matchMedia?.('(max-width: 60rem)').matches) {
+      detailRegion.current?.focus({ preventScroll: true })
+      detailRegion.current?.scrollIntoView?.({ block: 'start', behavior: 'instant' })
+    }
+  }, [active, selected])
   return <TaskDraftProvider key={owner.identity}><section className="tool-panel min-w-0 p-4 sm:p-6">
+    {userId && <div className="admin-actions text-sm"><span>当前用户 · {userId}</span><Link to={adminPath('feedback')} className="text-brand-600 underline">查看所有用户的反馈</Link></div>}
     {data?.metrics && <dl className="admin-feedback-metrics" aria-label="反馈处理指标">
       <div className="tool-inset p-3"><dt className="text-xs text-ink-muted">{text.firstResponse}</dt><dd className="mt-2 text-xl font-semibold">{formatDuration(data.metrics.first_response_seconds)}</dd></div>
       <div className="tool-inset p-3"><dt className="text-xs text-ink-muted">{text.longestWait}</dt><dd className="mt-2 text-xl font-semibold">{formatDuration(data.metrics.longest_wait_seconds)}</dd></div>
@@ -81,7 +88,7 @@ export default function FeedbackSection({ active, canManage = false, canViewUser
     <div className="feedback-admin-workbench mt-5">
       <div className="min-w-0" aria-busy={loading}>
         {!loading && data?.items.length === 0 && <p className="py-8 text-sm text-ink-muted">{text.empty}</p>}
-        <ul className="feedback-admin-index divide-y divide-surface-3">{data?.items.map((item) => <li key={item.id}><button type="button" className="feedback-list-item" aria-pressed={selected === item.id} disabled={saving || loading} onClick={() => setSelected(item.id)}>
+        <ul className="feedback-admin-index divide-y divide-surface-3">{data?.items.map((item) => <li key={item.id}><button type="button" className="feedback-list-item" aria-pressed={selected === item.id} disabled={saving || loading} onClick={event => { trigger.current = event.currentTarget; setSelected(item.id) }}>
           <span className="flex flex-wrap items-start justify-between gap-2"><strong className="min-w-0 break-all">{item.email}</strong><span className="tool-status">{text.adminStatuses[item.status]}</span></span>
           <span className="mt-2 line-clamp-2 break-words leading-6">{item.message}</span>
           <span className="mt-2 block text-xs text-ink-muted">{text.categories[item.category]} · {item.assignee ?? text.unassigned}</span>
@@ -90,7 +97,9 @@ export default function FeedbackSection({ active, canManage = false, canViewUser
         </button></li>)}</ul>
         {data && <PaginationControls pagination={data.pagination} loading={loading || saving} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(1) }} />}
       </div>
-      <div ref={detailRegion} className="feedback-admin-detail min-w-0">{selected ? <FeedbackWorkspace key={selected} feedbackId={selected} thread={thread} canManage={canManage} canViewUser={canViewUser} canViewTasks={canViewTasks} /> : <p className="py-8 text-sm text-ink-muted">{text.selectFeedback}</p>}</div>
+      <div ref={detailRegion} tabIndex={-1} className="feedback-admin-detail min-w-0">
+        {selected && <button type="button" className="tool-secondary-action mb-3" disabled={saving} onClick={() => { setSelected(null); trigger.current?.focus() }}>返回反馈列表</button>}
+        {selected ? <FeedbackWorkspace key={selected} feedbackId={selected} thread={thread} canManage={canManage} canViewUser={canViewUser} canViewTasks={canViewTasks} /> : <p className="py-8 text-sm text-ink-muted">{text.selectFeedback}</p>}</div>
     </div>
   </section></TaskDraftProvider>
 }
