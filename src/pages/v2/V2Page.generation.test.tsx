@@ -15,7 +15,8 @@ import { APP_BUILD_META } from '../../lib/build-meta'
 import { FIRST_SCHEDULE_INTENT_KEY } from '../../lib/first-schedule'
 import { MotionPreferenceProvider } from '../../lib/motion-preference'
 import type { OptimizationJobSnapshot } from '../../lib/optimization-contracts'
-import type { AuthSuccessResponse, OptimizeJobAccepted, UserGameAccount, UserWorkspace, WorkspaceResultHistorySummary } from '../../lib/types'
+import type { AuthSuccessResponse, UserGameAccount, UserWorkspace } from '../../lib/types'
+import { accepted, auth, latest, newResult, previous, profile, queued, workspace } from './test-fixtures/generation'
 import { createAccountLicense } from '../tool/tool-utils'
 import { buildOptimizeJobStorageKey, writeActiveOptimizeJob } from '../tool/optimize/job-progress'
 import { buildOptimizeSignature } from '../tool/optimize/workflow-utils'
@@ -31,47 +32,6 @@ vi.mock('../../lib/api-client', async (original) => ({
   ...await original<typeof import('../../lib/api-client')>(),
   apiJson: vi.fn(),
 }))
-
-const profile: UserGameAccount = {
-  id: 'profile-1', user_id: 'user-1', kind: 'cdk', permission: 'ultimate', status: 'active',
-  cdk_order_hash: 'order', display_name: 'Doctor', note: '', operator_count: SAMPLE_OPERATORS.length,
-  updated_at: null, created_at: '2026-10-04T00:00:00Z',
-}
-const previous: WorkspaceResultHistorySummary = {
-  id: 'previous-result', name: 'Previous schedule', created_at: profile.created_at,
-  operator_count: SAMPLE_OPERATORS.length, source: 'generated', archived: false,
-  schedule_mode: 'maa', maa_exportable: true, has_config: true,
-}
-const latest = { ...previous, id: 'new-result', job_id: 'new-job', name: 'New schedule' }
-const workspace: UserWorkspace = {
-  profile_id: profile.id, operators: SAMPLE_OPERATORS, config: SAMPLE_CONFIG, elite_overrides: {},
-  latest_result: previous, result_history: [previous], archived_results: [], saved_configs: [],
-  result_history_next_cursor: null, archived_results_next_cursor: null,
-  free_schedule_entitlement: null, updated_at: profile.created_at,
-}
-const auth: AuthSuccessResponse = {
-  user: { id: profile.user_id, email: 'doctor@example.test', permission: profile.permission,
-    status: 'active', cdk_status: 'active', cdk_order_hash: 'order', created_at: profile.created_at },
-  profiles: [profile], active_profile: profile, workspace,
-}
-const accepted: OptimizeJobAccepted = {
-  job_id: 'new-job', status: 'queued', priority: 'standard', priority_label: '', queue_position: 1,
-  submitted_at: profile.created_at, poll_after_ms: 500, estimated_duration_ms: 1000,
-  estimate_bucket: 'maa_plain', estimate_source: 'fallback_p95', estimate_sample_count: 0,
-  estimated_remaining_ms: 1000, estimated_total_ms: 1000, estimate_phase: 'queued',
-  estimate_updated_at: profile.created_at, calculation_stage: null, calculation_stage_updated_at: null,
-  upgrade_suggestions_requested: false, upgrade_suggestions_allowed: false,
-}
-const queued: OptimizationJobSnapshot = {
-  id: accepted.job_id, status: 'queued', kind: 'schedule', source: 'generated',
-  priority: { kind: 'standard', label: '' }, queuePosition: 1, pollAfterMs: 500,
-  timestamps: { submittedAt: profile.created_at }, executionPhase: 'initial_queue', calculationStage: null,
-  estimate: { durationMs: 1000, bucket: 'maa_plain', source: 'fallback_p95', sampleCount: 0,
-    remainingMs: 1000, totalMs: 1000, phase: 'queued', updatedAt: profile.created_at },
-  upgradeSuggestions: { requested: false, allowed: false }, attemptCount: 0, failureCount: 0,
-  cancellationRequested: false, canCancel: true, canRetry: false,
-}
-const newResult = { ...SAMPLE_RESULT, daily_production: { trading: { LMD: 12345 } } }
 
 async function confirmLayout() {
   await userEvent.click(screen.getByRole('button', { name: copy.v2.configEditor.confirmLayout }))
