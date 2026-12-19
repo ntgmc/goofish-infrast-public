@@ -11,6 +11,8 @@ export const commonCopy = {
   pageReload: "重新加载",
   animationAutoReduced: "检测到持续卡顿，已自动切换为精简动画。",
   animationDismissToast: "关闭提示",
+  christmasSnowNotice: "圣诞飘雪已开启，可在左下角「外观与动画」中关闭。",
+  christmasSkinNotice: "圣诞皮肤已开启，可在左下角「外观与动画」中关闭。",
   configGenerationReadOnly: "正在生成排班，完成后可修改基建配置。",
   droneAutoStrategyLabel: "无人机自动模式",
   droneAutoEfficiency: "效率优先",

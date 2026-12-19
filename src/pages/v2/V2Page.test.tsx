@@ -80,6 +80,7 @@ afterEach(() => {
   cleanup()
   window.localStorage.removeItem('maatool-reduce-motion')
   window.localStorage.removeItem('maatool-theme')
+  window.localStorage.removeItem('maatool-christmas-skin')
   window.localStorage.removeItem('maatool-ui-version')
   window.localStorage.removeItem(FIRST_SCHEDULE_INTENT_KEY)
   window.sessionStorage.clear()
@@ -1438,6 +1439,8 @@ describe('V2 results-first workspace', () => {
   it('applies the shared reduced-animation setting from V2 without generating or losing the selected team', async () => {
     // Keep CI frame delays from automatically enabling reduced motion before the manual toggle.
     vi.spyOn(window, 'requestAnimationFrame').mockReturnValue(0)
+    // 圣诞皮肤在活动期默认开启会覆盖深浅色类名，这里关闭它，只验证基础主题切换。
+    window.localStorage.setItem('maatool-christmas-skin', 'off')
     const user = userEvent.setup()
     render(<V3ThemeProvider><MotionPreferenceProvider><MemoryRouter initialEntries={['/v2']}><V2Page /></MemoryRouter></MotionPreferenceProvider></V3ThemeProvider>)
     await user.click(screen.getByRole('tab', { name: /第2班/ }))

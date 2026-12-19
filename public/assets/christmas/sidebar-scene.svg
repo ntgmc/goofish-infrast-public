@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="216" height="236" viewBox="0 0 216 236">
+  <!-- 场景上方空白处的少量点缀：一颗小铃铛挂饰、几颗星与粉点 -->
+  <g fill="#f0b6b0">
+    <circle cx="28" cy="52" r="1.8"/>
+    <circle cx="192" cy="44" r="1.8"/>
+    <circle cx="112" cy="34" r="1.6"/>
+    <circle cx="58" cy="104" r="1.4"/>
+    <circle cx="200" cy="108" r="1.4"/>
+    <circle cx="24" cy="136" r="1.3"/>
+  </g>
+  <path d="M84 72 l1.5 3 3.3 .4 -2.5 2.2 .7 3.3 -3 -1.7 -3 1.7 .7 -3.3 -2.5 -2.2 3.3 -.4 z" fill="#ffd452"/>
+  <path d="M158 84 l1.2 2.4 2.6 .3 -1.9 1.8 .5 2.6 -2.4 -1.3 -2.4 1.3 .5 -2.6 -1.9 -1.8 2.6 -.3 z" fill="#ffd452"/>
+  <path d="M40 96 l1.1 2.2 2.4 .3 -1.8 1.6 .5 2.4 -2.2 -1.2 -2.2 1.2 .5 -2.4 -1.8 -1.6 2.4 -.3 z" fill="#ffd452"/>
+  <!-- 顶部垂下的小铃铛 -->
+  <g transform="translate(118 0)">
+    <path d="M0 0 V16" stroke="#d4a12a" stroke-width="1" stroke-linecap="round"/>
+    <path d="M-5.5 17 a5.5 5.5 0 0 1 11 0 v4 l2.2 3.4 h-15.4 l2.2 -3.4 z" fill="#ffd452" stroke="#d4a12a" stroke-width="1" stroke-linejoin="round"/>
+    <circle cx="0" cy="26" r="1.9" fill="#d4a12a"/>
+  </g>
+
+  <!-- 雪地 -->
+  <path d="M0 204 C28 194 52 197 80 202 C112 208 142 195 174 198 C194 200 206 206 216 204 L216 236 L0 236 Z" fill="#e9f3fd"/>
+  <path d="M0 213 C40 204 84 212 120 210 C158 208 190 203 216 210 L216 236 L0 236 Z" fill="#ffffff"/>
+  <path d="M0 213 C40 204 84 212 120 210 C158 208 190 203 216 210" fill="none" stroke="#cfe0f2" stroke-width="1.4"/>
+
+  <!-- 雪顶白树（造型与页面底部的红树不同：细高、三层雪檐、红色蝴蝶结顶） -->
+  <g>
+    <rect x="147" y="190" width="10" height="18" rx="2" fill="#8a5a3c"/>
+    <path d="M152 122 L182 192 Q152 199 122 192 Z" fill="#c3d8f0"/>
+    <path d="M152 98 L176 156 Q152 163 128 156 Z" fill="#cfe0f4"/>
+    <path d="M152 76 L170 126 Q152 132 134 126 Z" fill="#dbe8f8"/>
+    <!-- 雪檐 -->
+    <path d="M134 125 Q143 132 152 126 Q161 132 170 125" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round"/>
+    <path d="M128 155 Q140 163 152 157 Q164 163 176 155" fill="none" stroke="#ffffff" stroke-width="4.4" stroke-linecap="round"/>
+    <path d="M122 191 Q137 200 152 193 Q167 200 182 191" fill="none" stroke="#ffffff" stroke-width="4.8" stroke-linecap="round"/>
+    <!-- 树上红色装饰 -->
+    <path d="M131 168 Q152 178 173 168" fill="none" stroke="#c7362f" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="1 6"/>
+    <circle cx="145" cy="140" r="2.6" fill="#c7362f"/>
+    <circle cx="160" cy="146" r="2.4" fill="#ffd452"/>
+    <circle cx="140" cy="182" r="2.6" fill="#ffd452"/>
+    <circle cx="163" cy="184" r="2.6" fill="#c7362f"/>
+    <circle cx="152" cy="110" r="2.2" fill="#c7362f"/>
+    <!-- 树顶红色蝴蝶结 -->
+    <path d="M152 70 C145 62 137 64 138 71 C139 77 146 76 152 73 Z" fill="#c7362f"/>
+    <path d="M152 70 C159 62 167 64 166 71 C165 77 158 76 152 73 Z" fill="#d94a42"/>
+    <circle cx="152" cy="71.5" r="3.2" fill="#a92a24"/>
+  </g>
+
+  <!-- 礼物：红底金带 + 白底红带（与底部场景的礼物摆法不同） -->
+  <g>
+    <rect x="86" y="184" width="34" height="26" rx="3" fill="#c7362f"/>
+    <rect x="100" y="184" width="6" height="26" fill="#ffd452"/>
+    <rect x="86" y="193" width="34" height="6" fill="#ffd452"/>
+    <path d="M103 184 C97 176 90 178 93 183 Z" fill="#ffd452"/>
+    <path d="M103 184 C109 176 116 178 113 183 Z" fill="#ffd452"/>
+    <circle cx="103" cy="183.5" r="2.6" fill="#e0a92e"/>
+    <rect x="64" y="196" width="20" height="16" rx="2.5" fill="#ffffff" stroke="#c7362f" stroke-width="1.4"/>
+    <rect x="72" y="196" width="4" height="16" fill="#c7362f"/>
+    <rect x="64" y="202" width="20" height="4" fill="#c7362f"/>
+  </g>
+
+  <!-- 雪地上的金色铃铛（带红结） -->
+  <g transform="translate(30 178)">
+    <path d="M0 6 C-7 -2 -16 0 -14 7 C-13 13 -5 12 0 9 Z" fill="#c7362f"/>
+    <path d="M0 6 C7 -2 16 0 14 7 C13 13 5 12 0 9 Z" fill="#d94a42"/>
+    <circle cx="0" cy="7.5" r="3" fill="#a92a24"/>
+    <path d="M-9 12 a9 9 0 0 1 18 0 v6 l3.4 5 h-24.8 l3.4 -5 z" fill="#ffd452" stroke="#d4a12a" stroke-width="1.2" stroke-linejoin="round"/>
+    <circle cx="0" cy="26" r="2.8" fill="#d4a12a"/>
+    <path d="M-4.4 9.6 q4.4 3.6 8.8 0" fill="none" stroke="#fff3c4" stroke-width="1.5" stroke-linecap="round"/>
+  </g>
+
+  <!-- 一支红白棒棒糖 -->
+  <g transform="translate(52 160) rotate(-12)">
+    <rect x="-1.2" y="20" width="2.4" height="28" rx="1.2" fill="#ffffff" stroke="#e3cfcb" stroke-width=".8"/>
+    <circle cx="0" cy="14" r="10.5" fill="#ffffff" stroke="#c7362f" stroke-width="1.2"/>
+    <path d="M0 14 m-7 0 a7 7 0 1 1 7 7 a4.6 4.6 0 1 1 4.6 -4.6" fill="none" stroke="#c7362f" stroke-width="2.4" stroke-linecap="round"/>
+  </g>
+</svg>

@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
 
+import { isChristmasSnowSeason } from './christmas-snow'
 import { DEFAULT_SITE_FEATURES, type SiteFeatures } from './site-features'
 
 export type ThemePreference = 'system' | 'light' | 'dark'
@@ -15,6 +16,7 @@ type VersionOption = typeof INTERFACE_VERSIONS[number]
 type InterfaceVersion = VersionOption['value']
 const VERSION_STORAGE_KEY = 'maatool-ui-version'
 const THEME_STORAGE_KEY = 'maatool-theme'
+const CHRISTMAS_SKIN_STORAGE_KEY = 'maatool-christmas-skin'
 const DARK_MODE_QUERY = '(prefers-color-scheme: dark)'
 
 interface ThemeContextValue {
@@ -24,6 +26,11 @@ interface ThemeContextValue {
   preference: ThemePreference
   resolvedTheme: ResolvedTheme
   setPreference: (preference: ThemePreference) => void
+  /** 活动期内是否可用圣诞皮肤。 */
+  christmasSkinAvailable: boolean
+  /** 当前是否套用了圣诞皮肤（只覆盖显示配色，不改动保存的界面主题偏好）。 */
+  christmasSkin: boolean
+  setChristmasSkin: (enabled: boolean) => void
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null)
@@ -48,14 +55,24 @@ function savePreference(key: string, value: string) {
   }
 }
 
+function readChristmasSkin(): boolean {
+  try {
+    return window.localStorage.getItem(CHRISTMAS_SKIN_STORAGE_KEY) !== 'off'
+  } catch {
+    return true
+  }
+}
+
 function resolveTheme(preference: ThemePreference, systemPrefersDark: boolean): ResolvedTheme {
   return preference === 'system' ? (systemPrefersDark ? 'dark' : 'light') : preference
 }
 
-function applyTheme(theme: ResolvedTheme, root: HTMLElement = document.documentElement) {
-  root.classList.toggle('dark', theme === 'dark')
-  root.classList.toggle('light', theme === 'light')
-  root.style.colorScheme = theme
+function applyTheme(theme: ResolvedTheme, christmasSkin: boolean, root: HTMLElement = document.documentElement) {
+  // 圣诞皮肤是白雪与红色点缀的浅色皮肤，开启时覆盖基础主题的深浅色类。
+  root.classList.toggle('christmas', christmasSkin)
+  root.classList.toggle('dark', !christmasSkin && theme === 'dark')
+  root.classList.toggle('light', christmasSkin || theme === 'light')
+  root.style.colorScheme = !christmasSkin && theme === 'dark' ? 'dark' : 'light'
 }
 
 export function ThemeProvider({ children, features = DEFAULT_SITE_FEATURES }: { children: ReactNode; features?: SiteFeatures }) {
@@ -66,13 +83,17 @@ export function ThemeProvider({ children, features = DEFAULT_SITE_FEATURES }: { 
     const value = readPreference(THEME_STORAGE_KEY)
     return isThemePreference(value) ? value : 'system'
   })
+  // 圣诞皮肤与飘雪同一活动期（12 月 1 日至 30 日），默认开启，可在外观与动画中单独关闭。
+  const [christmasSkinAvailable] = useState(() => isChristmasSnowSeason())
+  const [christmasSkinEnabled, setChristmasSkinEnabled] = useState(readChristmasSkin)
+  const christmasSkin = christmasSkinAvailable && christmasSkinEnabled
   const [systemPrefersDark, setSystemPrefersDark] = useState(() => getSystemPrefersDark())
   const resolvedTheme = resolveTheme(preference, systemPrefersDark)
 
   useLayoutEffect(() => {
-    applyTheme(resolvedTheme)
+    applyTheme(resolvedTheme, christmasSkin)
     document.documentElement.dataset.uiVersion = version
-  }, [resolvedTheme, version])
+  }, [resolvedTheme, christmasSkin, version])
 
   useEffect(() => {
     if (preference !== 'system' || typeof window === 'undefined' || !window.matchMedia) return
@@ -84,17 +105,28 @@ export function ThemeProvider({ children, features = DEFAULT_SITE_FEATURES }: { 
   }, [preference])
 
   const value = useMemo<ThemeContextValue>(() => ({
-    preference, resolvedTheme, version, versions,
+    preference, resolvedTheme, version, versions, christmasSkin, christmasSkinAvailable,
     setPreference(next) {
       setPreferenceState(next)
       savePreference(THEME_STORAGE_KEY, next)
+      // 圣诞皮肤是浅色皮肤，会盖住深色。用户在主题下拉里显式选「深色」时让出皮肤，
+      // 否则这个选项点了没反应；皮肤仍可在「外观与动画」里单独重新打开。
+      if (next === 'dark' && christmasSkin) {
+        setChristmasSkinEnabled(false)
+        savePreference(CHRISTMAS_SKIN_STORAGE_KEY, 'off')
+      }
+    },
+    setChristmasSkin(enabled) {
+      if (!christmasSkinAvailable) return
+      setChristmasSkinEnabled(enabled)
+      savePreference(CHRISTMAS_SKIN_STORAGE_KEY, enabled ? 'on' : 'off')
     },
     setVersion(next) {
       if (!versions.some(option => option.value === next)) return
       setVersionState(next)
       savePreference(VERSION_STORAGE_KEY, next)
     },
-  }), [preference, resolvedTheme, version, versions])
+  }), [preference, resolvedTheme, version, versions, christmasSkin, christmasSkinAvailable])
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
 }
 

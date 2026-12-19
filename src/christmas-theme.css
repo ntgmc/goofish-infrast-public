@@ -1,0 +1,99 @@
+/*
+ * 圣诞皮肤（12 月 1 日至 12 月 30 日，默认开启）：
+ * 只用白雪与圣诞红的浅色皮肤 —— 雪白底、白色卡片、白色侧栏、红色强调；
+ * 只在少数位置点缀：顶栏左上一段短飘带与铃铛、侧栏右上蝴蝶结铃铛、
+ * 侧栏底部的圣诞场景、页面底部的雪地（圣诞树、礼物、圣诞老人、驯鹿、姜饼人、糖果手杖）。
+ * 选择器比各版本的浅色/深色 token 块更具体，保证在任意界面版本下生效。
+ */
+:root.light.christmas[data-ui-version] {
+  --color-v2-canvas: #f5f8fd;
+  --color-v2-surface: #ffffff;
+  --color-v2-inset: #f0f5fb;
+  --color-v2-hover: #e8f0fa;
+  --color-v2-ink: #1f2633;
+  --color-v2-secondary: #414b5c;
+  --color-v2-muted: #5d687a;
+  --color-v2-line: #e6dcdc;
+  --color-v2-control: #8b8088;
+  --color-v2-accent: #c7362f;
+  --color-v2-accent-hover: #a92a24;
+  --color-v2-accent-ink: #ffffff;
+  --color-v2-accent-soft: #fcebe8;
+  --color-v2-link: #b02a22;
+  --color-v2-focus: #b52a22;
+  --color-v2-signal: #c7362f;
+  --color-v2-action: #c7362f;
+  --color-v2-action-hover: #ae2a24;
+  --color-v2-action-ink: #ffffff;
+  --color-v2-marker: #c7362f;
+  --color-v2-rail: #ffffff;
+  --color-v2-rail-hover: #fdeeec;
+  --color-v2-rail-line: #f0dcd8;
+  --color-v2-rail-ink: #2a1f1e;
+  --color-v2-rail-muted: #7a625e;
+  --color-v2-rail-accent: #c7362f;
+  --color-v2-console: #fdeceb;
+  --v3-marker: #c7362f;
+  --v3-strong: #c7362f;
+  --v3-on-strong: #ffffff;
+  --menu-shadow: rgb(90 30 30 / 18%);
+  --shadow-v2-panel: 0 2px 3px rgb(120 40 30 / 5%), 0 6px 18px rgb(120 55 40 / 8%);
+}
+
+/* 页面底部：雪地场景（背景层，内容卡片盖在上面）；最上层再铺一层稀疏散布的圣诞红点缀。 */
+:root.light.christmas[data-ui-version] .v2-app {
+  background-color: var(--color-v2-canvas);
+  background-image: url('/assets/christmas/scene.svg'), url('/assets/christmas/red-accents.svg');
+  background-position: center bottom, center top;
+  background-repeat: no-repeat, no-repeat;
+  background-size: min(100%, 1440px) auto, min(100%, 1440px) auto;
+}
+
+/* 顶栏：只在左上方挂一串垂挂饰物（金线、铃铛、红球、糖果手杖、礼物、金星），不重复平铺。 */
+:root.light.christmas[data-ui-version] .v2-topbar {
+  padding-top: calc(var(--space-2xs) + 34px);
+  background-image: url('/assets/christmas/top-garland.svg');
+  background-position: 10px top;
+  background-repeat: no-repeat;
+  background-size: 268px auto;
+}
+
+/* 侧栏：白底、右上角蝴蝶结铃铛，导航底部是圣诞老人、驯鹿、圣诞树与礼物。 */
+:root.light.christmas[data-ui-version] .v2-sidebar {
+  background-color: var(--color-v2-rail);
+  background-image: url('/assets/christmas/sidebar-bow.svg');
+  background-position: right 10px top 12px;
+  background-repeat: no-repeat;
+  background-size: 42px auto;
+}
+
+:root.light.christmas[data-ui-version] .v2-nav-scroll {
+  background-image: url('/assets/christmas/sidebar-scene.svg');
+  background-position: center bottom;
+  background-repeat: no-repeat;
+  background-size: 100% auto;
+}
+
+/* 隐藏 V2.5 侧栏底部自带的品牌轮廓图，把位置让给圣诞场景。 */
+:root.light.christmas[data-ui-version] .v2-nav-scroll::after {
+  background-image: none;
+}
+
+/* 白底侧栏里的搜索框改用浅色控件配色。 */
+:root.light.christmas[data-ui-version] .v3-nav-search {
+  color-scheme: light;
+}
+
+@media (max-width: 60rem) {
+  /* 窄屏去掉顶栏飘带，避免和内容抢位置；底部场景保留。 */
+  :root.light.christmas[data-ui-version] .v2-topbar {
+    padding-top: var(--space-2xs);
+    background-image: none;
+  }
+}
+
+@media print {
+  :root.light.christmas[data-ui-version] :is(.v2-app, .v2-workspace, .v2-topbar, .v2-sidebar, .v2-nav-scroll) {
+    background-image: none;
+  }
+}
