@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { Suspense, useEffect, useId, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { serviceBuildQueryOptions } from '../lib/service-build-query'
 import { apiJson } from '../lib/api-client'
@@ -125,6 +125,7 @@ export function DeploymentUpdateDialog({ isWelcome, previousVersion, promptVersi
   useEffect(() => { refreshButtonRef.current?.focus() }, [isWelcome])
 
   const SectionHeading = isWelcome ? 'h5' : 'h4'
+  const notesLoading = <p role="status">{copy.common.deploymentNotesLoading}</p>
 
   return (
     <dialog
@@ -157,9 +158,7 @@ export function DeploymentUpdateDialog({ isWelcome, previousVersion, promptVersi
         </dl>
         <section className="deployment-update-notes" aria-labelledby={`${id}-notes-title`} aria-busy={changelog.isFetching} tabIndex={0}>
           <h3 id={`${id}-notes-title`}>{isWelcome ? copy.common.deploymentRecentUpdates : copy.common.deploymentUpdateNotes}</h3>
-          {changelog.isPending ? (
-            <p role="status">{copy.common.deploymentNotesLoading}</p>
-          ) : changelog.isError ? (
+          {changelog.isPending ? notesLoading : changelog.isError ? (
             <p role="alert">
               {copy.common.deploymentNotesLoadFailed}{' '}
               <button type="button" className="deployment-update-retry" onClick={() => void changelog.refetch?.({ cancelRefetch: false })}>
@@ -167,19 +166,21 @@ export function DeploymentUpdateDialog({ isWelcome, previousVersion, promptVersi
               </button>
             </p>
           ) : changelog.data?.some((release) => release.sections.length > 0) ? (
-            changelog.data.map((release) => (
-              <article key={release.id} className="deployment-update-release">
-                {isWelcome && <h4>{release.displayVersion} <time dateTime={release.releasedAt}>{release.releasedAt.slice(0, 10)}</time></h4>}
-                {release.sections.map((section) => (
-                  <section key={section.id} className="deployment-update-section">
-                    <SectionHeading><ChangelogCategory section={section} /></SectionHeading>
-                    <ul>
-                      {section.items.map((item, index) => <li key={index}><ChangelogItemContent item={item} markdown /></li>)}
-                    </ul>
-                  </section>
-                ))}
-              </article>
-            ))
+            <Suspense fallback={notesLoading}>
+              {changelog.data.map((release) => (
+                <article key={release.id} className="deployment-update-release">
+                  {isWelcome && <h4>{release.displayVersion} <time dateTime={release.releasedAt}>{release.releasedAt.slice(0, 10)}</time></h4>}
+                  {release.sections.map((section) => (
+                    <section key={section.id} className="deployment-update-section">
+                      <SectionHeading><ChangelogCategory section={section} /></SectionHeading>
+                      <ul>
+                        {section.items.map((item, index) => <li key={index}><ChangelogItemContent item={item} markdown /></li>)}
+                      </ul>
+                    </section>
+                  ))}
+                </article>
+              ))}
+            </Suspense>
           ) : (
             <p>{isWelcome ? copy.common.deploymentWelcomeEmpty : copy.public.pages_ChangelogPage_020}</p>
           )}
