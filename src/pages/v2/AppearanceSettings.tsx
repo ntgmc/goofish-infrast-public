@@ -1,5 +1,6 @@
 import { useId } from 'react'
 import ThemeSwitcher from '../../components/ThemeSwitcher'
+import { Switch } from '../../components/ui/switch'
 import { copy } from '../../copy'
 import { useMotionPreference } from '../../lib/motion-preference'
 import { useSiteFeatures } from '../../lib/site-feature-context'
@@ -28,6 +29,11 @@ export default function AppearanceSettings() {
       <h3>{copy.v2.appearance.theme}</h3>
       <ThemeSwitcher />
     </section>
+    {theme?.christmasSeason && <section className="v2-appearance-theme">
+      <h3><label htmlFor={`${id}-christmas`}>{text.christmas}</label></h3>
+      <Switch id={`${id}-christmas`} checked={theme.christmasEnabled}
+        onChange={(event) => theme.setChristmasEnabled(event.currentTarget.checked)} />
+    </section>}
     {preference && <section>
       <div className="v2-appearance-theme">
         <h3 id={`${id}-title`}>{copy.dashboard.animation.title}</h3>

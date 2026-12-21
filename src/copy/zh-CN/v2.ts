@@ -330,6 +330,7 @@ export const v2Copy = {
     version: '界面版本',
     versions: { '2.5': 'V2.5', '3-alpha': 'V3 Alpha', '3': 'V3 Beta' },
     theme: '界面主题',
+    christmas: '圣诞主题',
     motionModes: { full: '完整', reduced: '精简', off: '关闭' },
     motionHelp: '完整保留所有效果，精简仅保留淡入和颜色过渡，关闭后立即切换。设置自动保存在当前浏览器；持续卡顿时会自动切到精简，手动选择后本次访问不再自动调整。',
   },

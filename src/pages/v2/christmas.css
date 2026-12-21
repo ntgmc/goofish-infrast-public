@@ -1,0 +1,83 @@
+@media screen and (forced-colors: none) {
+  [data-christmas] .v2-topbar-context { align-self: stretch; }
+  .v2-christmas-station {
+    container: station / inline-size;
+    display: grid;
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: 45rem;
+    align-self: stretch;
+    margin-block: calc(-1 * var(--space-2xs));
+    margin-inline: auto;
+    pointer-events: none;
+  }
+  .v2-christmas-station > span {
+    position: relative;
+    overflow: clip;
+    max-height: 66px;
+    background: url('./christmas-station.svg') center bottom / auto 100% no-repeat,
+      linear-gradient(165deg, #74bde849, #79d5df38 45%, #ffcb7540);
+    mask-image: linear-gradient(to right, transparent, black min(15%, 6rem), black max(85%, 100% - 6rem), transparent);
+  }
+  @container station (width < 64px) {
+    .v2-christmas-station > span { align-self: center; height: 100cqw; }
+  }
+  @container station (width < 40px) {
+    .v2-christmas-station > span { display: none; }
+  }
+  :root.dark .v2-christmas-station > span {
+    background-color: #102440;
+    background-blend-mode: normal, soft-light;
+  }
+
+  [data-christmas] :where(.v2-sidebar .v2-brand, .v2-menu-button) { position: relative; }
+  [data-christmas] :where(.v2-sidebar .v2-brand, .v2-menu-button)::before {
+    content: '';
+    position: absolute;
+    left: -4px;
+    top: -8px;
+    width: 32px;
+    height: 22px;
+    background: url('./christmas-hat.svg') center / contain no-repeat;
+    pointer-events: none;
+  }
+  [data-christmas] .v2-menu-button::before { width: 24px; height: 16px; top: 2px; left: 4px; }
+
+  /* Only the space left over after the navigation links belongs to the globe. */
+  :root[data-ui-version] [data-christmas] .v2-nav-scroll { display: flex; flex-direction: column; }
+  [data-christmas] .v2-nav-scroll > * { flex: none; }
+  :root[data-ui-version] [data-christmas] .v2-nav-scroll::after {
+    content: '';
+    flex: 1 1 0;
+    max-height: 10rem;
+    margin-top: auto;
+    background: url('./christmas-globe.svg') center bottom / contain no-repeat;
+    opacity: 1;
+  }
+}
+
+@media screen and (forced-colors: none) and (prefers-reduced-motion: no-preference) {
+  :root[data-motion="full"] .v2-christmas-station > span {
+    &::before, &::after {
+      content: '';
+      position: absolute;
+      inset: -80px -8px 0;
+      background: radial-gradient(circle at 8px 16px, white 1.4px, transparent 2px),
+        radial-gradient(circle at 39px 60px, white 1px, transparent 1.6px),
+        radial-gradient(circle at 76px 29px, white 1.8px, transparent 2.4px),
+        radial-gradient(circle at 112px 74px, white 1px, transparent 1.7px);
+      background-size: 139px 80px;
+      animation: station-snow 5s linear infinite;
+    }
+    &::after { background-size: 103px 80px; opacity: .58; animation-duration: 9s; animation-delay: -3s; }
+  }
+  :root[data-v2-hidden][data-motion="full"] .v2-christmas-station > span {
+    &::before, &::after { animation-play-state: paused; }
+  }
+}
+
+@keyframes station-snow {
+  0% { transform: translate(0, 0); }
+  50% { transform: translate(6px, 40px); }
+  100% { transform: translate(0, 80px); }
+}

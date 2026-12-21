@@ -171,6 +171,45 @@ test('offline refresh resumes the same job and retains the conflicting draft', a
   expect(api.counts.submit).toBe(1)
 })
 
+test('Christmas decorations preserve dark mode and leave the profile picker usable on first visit', async ({ page, api }) => {
+  api.saved = true
+  await page.clock.setFixedTime(new Date('2026-12-25T12:00:00Z'))
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.goto(generation)
+  await expect(page.locator('html')).toHaveClass(/\bdark\b/)
+  await expect(page.locator('.v2-christmas-station > span')).toBeVisible()
+  await button(page, profile.display_name).click()
+  await expect(page.getByRole('button', { name: /Second/ })).toBeVisible()
+})
+
+test('the Christmas switch remembers opting out and disappears with the decorations after the season', async ({ page, api, isMobile }) => {
+  api.saved = true
+  await page.clock.setFixedTime(new Date('2026-12-25T12:00:00Z'))
+  await page.goto(generation)
+  const station = page.locator('.v2-christmas-station')
+  const toggle = page.getByRole('switch', { name: '圣诞主题' })
+  async function openAppearance() {
+    if (isMobile) await button(page, '展开导航').tap()
+    await button(page, '外观与动画').click()
+  }
+  await openAppearance()
+  await expect(toggle).toBeChecked()
+  if (isMobile) await toggle.tap()
+  else await toggle.press('Space')
+  await expect(station).toHaveCount(0)
+  await page.reload()
+  await openAppearance()
+  await expect(toggle).not.toBeChecked()
+  await expect(station).toHaveCount(0)
+  await toggle.click()
+  await expect(station).toHaveCount(1)
+  await page.clock.setFixedTime(new Date('2027-01-01T12:00:00Z'))
+  await page.evaluate(() => window.dispatchEvent(new Event('pageshow')))
+  await expect(toggle).toHaveCount(0)
+  await expect(station).toHaveCount(0)
+  await expect(page.getByRole('dialog')).toBeVisible()
+})
+
 test('switching profiles discards the pending export and allows a new download', async ({ page, api }) => {
   api.saved = true
   await page.goto(`${origin}/v2?profile_id=${other.id}`)

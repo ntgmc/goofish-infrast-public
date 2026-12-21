@@ -3,6 +3,8 @@ import { AnimatePresence, LayoutGroup, motion } from 'motion/react'
 import { useAppReducedMotion } from '../../lib/motion-preference'
 import { authPath } from '../../lib/auth-navigation'
 import './auth.css'
+import './christmas.css'
+import { useOptionalTheme } from '../../lib/theme'
 import { ExpandIcon as ChevronDown, BreadcrumbIcon, MenuIcon as Menu, CloseIcon as X, GenerateIcon, LoadingIcon, ConfigIcon as Settings2 } from '../../components/icons'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import Link from '../../components/InternalLink'
@@ -123,6 +125,7 @@ export default function V2Dashboard(props: DashboardProps) {
     }
   }, [mobileNavigation])
   const reduceMotion = useAppReducedMotion()
+  const christmas = useOptionalTheme()?.christmasEnabled
   const motionId = useId()
   const sortedOperators = useMemo(() => sortOperatorsForPreview(operators), [operators])
   const owned = useMemo(() => sortedOperators.filter((operator) => operator.own), [sortedOperators])
@@ -205,7 +208,7 @@ export default function V2Dashboard(props: DashboardProps) {
   }
   return (
     <LayoutGroup id={motionId}>
-    <div className="v2-app">
+    <div className="v2-app" data-christmas={christmas || undefined}>
       <AnimatePresence>
         {mobileNavigation && <motion.button key="navigation-scrim" className="v2-nav-scrim" type="button" onClick={() => setMobileNavigation(false)} aria-label={text.close}
           initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduceMotion ? 0 : motionTokens.duration.exit }} />}
@@ -239,6 +242,7 @@ export default function V2Dashboard(props: DashboardProps) {
                 <li><BreadcrumbIcon size={14} aria-hidden="true" /><span aria-current="page">{sectionLabels[section]}</span></li>
               </ol>
             </nav>
+            {christmas && <span className="v2-christmas-station" aria-hidden="true"><span /></span>}
           </div>
           <div className="v2-topbar-actions">
             <div className="v2-topbar-tools" role="group" aria-label={text.topbar.actions}>
