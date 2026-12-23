@@ -23,7 +23,7 @@ import { hasCapability, isProfileExpired } from '../../lib/product-catalog'
 import { LockedCapabilityPreview, UpgradeSuggestionStatusNotice } from '../tool/optimize/ResultSection'
 import ScheduleBoard from './ScheduleBoard'
 import ScheduleContext from './ScheduleContext'
-import { formatWorkspaceDate } from '../../lib/workspace-history'
+import { calculationModeLabel, formatWorkspaceDate } from '../../lib/workspace-history'
 import ProductionSummary from './ProductionSummary'
 import ScheduleExplanation from './ScheduleExplanation'
 import PageHelp from './pages/PageHelp'
@@ -113,7 +113,9 @@ function OverviewContent({ session, workflow, generationProgress, result, operat
   const exportResultId = sample ? undefined : source?.id ?? workflow?.queries.latestWorkspaceResult?.id
   const summary = workflow?.queries.resultHistory.find(item => item.id === exportResultId)
   const sourceLabel = [workflow?.scheduleActivity || !workflow?.view.resultIsCurrent ? text.previousOutput : text.currentOutput,
-    formatWorkspaceDate(summary?.created_at ?? source?.created_at), source?.config?.layout ?? summary?.layout].filter(Boolean).join(' · ')
+    formatWorkspaceDate(summary?.created_at ?? source?.created_at), source?.config?.layout ?? summary?.layout,
+    result.schedule_source !== 'manual' && workflow?.state.historyItem?.source !== 'manual' && (result.calculation_mode || source?.config) && calculationModeLabel(result.calculation_mode ?? source?.config?.calculation_mode),
+  ].filter(Boolean).join(' · ')
   const resultContent = useRef<HTMLDivElement>(null)
   const arrivalKey = exportResultId ?? manualKey
   const previousResult = exportResultId && workflow?.queries.latestWorkspaceResult?.id === exportResultId

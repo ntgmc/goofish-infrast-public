@@ -65,6 +65,34 @@ beforeEach(() => {
   mocks.profile.mockResolvedValue({ id: 'profile-1', kind: 'cdk', permission: 'advanced' })
   mocks.baseline.mockResolvedValue({ id: 'history-1', result: source, config, archived_at: null })
 })
+describe('schedule calculation and training permissions', () => {
+  it.each([
+    ['free_preview', 'growth', false, false], ['free_preview', 'advanced', true, true],
+    ['cdk', 'recommended', false, false], ['cdk', 'growth', false, true], ['cdk', 'advanced', false, true],
+    ['cdk', 'metered_advanced', false, true], ['cdk', 'ultimate', false, true], ['cdk', 'admin', false, true],
+  ] as const)('%s %s trial=%s keeps quick independent of training', async (kind, permission, trial, allowed) => {
+    const profile = { id: 'profile-1', kind, permission, skland_binding: { uid: '123' },
+      temporary_permission: trial ? { source: 'limited_profile_voucher', activity_id: 'free-preview-limited-cdk-2026',
+        starts_at: '2020-01-01', ends_at: '2099-01-01', permission } : null }
+    mocks.profile.mockResolvedValue(profile)
+    mocks.authorization.mockResolvedValue({ ok: true, permission, cdkRecord: null, subject: profile })
+    if (!allowed) {
+      const coupon = await prepareOptimizeJob(request({ manualSchedule: undefined, includeUpgradeSuggestions: true,
+        use_items: ['training_diagnosis_coupon'], config: { ...config, calculation_mode: 'quick' } }))
+      expect(coupon).toMatchObject({ ok: true, prepared: { payload: { effectiveConfig: { calculation_mode: 'quick' },
+        request: { include_upgrade_suggestions: true, upgrade_suggestions_allowed: true } } } })
+    }
+    for (const requested of [false, true]) {
+      const result = await prepareOptimizeJob(request({ manualSchedule: undefined, includeUpgradeSuggestions: requested,
+        config: { ...config, calculation_mode: 'quick' } }))
+      expect(result).toMatchObject({ ok: true, prepared: { payload: {
+        effectiveConfig: { calculation_mode: 'quick' }, configPermission: kind === 'free_preview' && !trial ? kind : permission,
+        request: { include_upgrade_suggestions: requested, upgrade_suggestions_allowed: allowed },
+      } } })
+    }
+  })
+})
+
 describe('manual schedule admission', () => {
   it('admits main scheduling and incremental recompute without a balance quote', async () => {
     for (const billing_operation of ['main_schedule', 'incremental_recompute']) {
@@ -98,12 +126,12 @@ describe('manual schedule admission', () => {
     mocks.profile.mockResolvedValue({ id: 'profile-1', kind: 'cdk', permission: 'advanced', expires_at: '2020-01-01', skland_binding: { uid: '123' } })
     mocks.authorization.mockResolvedValue({ ok: true, permission: 'recommended', cdkRecord: null,
       subject: { kind: 'free_preview', permission: 'recommended', expires_at: '2020-01-01' } })
-    const result = await prepareOptimizeJob(request({ manualSchedule: undefined }))
+    const result = await prepareOptimizeJob(request({ manualSchedule: undefined, config: { ...config, calculation_mode: 'quick' } }))
     expect(result.ok).toBe(true)
     if (!result.ok) throw new Error('Expected free preview admission')
     expect(result.prepared).toMatchObject({ source: 'free_preview', permission: 'free_preview', priority: 'standard',
       personalUseAudit: { userId: 'user-1', profileId: 'profile-1' },
-      payload: { configPermission: 'free_preview', cdkUsageRef: null } })
+      payload: { configPermission: 'free_preview', effectiveConfig: { calculation_mode: 'quick' }, cdkUsageRef: null } })
     const diagnosis = await prepareOptimizeJob(request({ manualSchedule: undefined, includeUpgradeSuggestions: true, use_items: ['training_diagnosis_coupon'] }))
     expect(diagnosis.ok).toBe(false)
     if (diagnosis.ok) throw new Error('Expected diagnosis rejection')

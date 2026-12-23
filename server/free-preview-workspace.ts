@@ -44,7 +44,10 @@ export function projectExpiredFreePreviewWorkspace(
     changed: true,
     workspace: {
       ...workspace,
-      config: currentConfigNeedsDowngrade ? getFreePreviewDefaultConfig() : workspace.config,
+      config: currentConfigNeedsDowngrade ? {
+        ...getFreePreviewDefaultConfig(),
+        ...(workspace.config?.calculation_mode === 'quick' && { calculation_mode: 'quick' as const }),
+      } : workspace.config,
       saved_configs: savedConfigs.slice(0, WORKSPACE_SAVED_CONFIG_MAX_LIMIT),
       free_preview_normalized_activity_id: activityId,
       updated_at: normalizedAt,

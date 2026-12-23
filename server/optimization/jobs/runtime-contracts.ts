@@ -194,7 +194,11 @@ export function parseOptimizationJobResult(
 ): OptimizeResult | ScenarioComparisonResult {
   if ('kind' in payload && payload.kind === 'scenario_comparison') return scenarioComparisonResultSchema.parse(value)
   const result = parseOptimizeResult(value)
-  return 'request' in payload && payload.request.manual_schedule ? { ...result, schedule_source: 'manual' } : result
+  if ('request' in payload && payload.request.manual_schedule) return { ...result, schedule_source: 'manual' }
+  if ((result.calculation_mode ?? 'standard') !== (payload.effectiveConfig.calculation_mode ?? 'standard')) {
+    throw new Error('Schedule calculation mode differs from the submitted configuration')
+  }
+  return result
 }
 
 function assertJsonSafe(value: unknown, context: z.RefinementCtx): void {

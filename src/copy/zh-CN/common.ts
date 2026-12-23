@@ -2,7 +2,7 @@ export const commonCopy = {
   calculationModeLabel: "计算方式",
   standardCalculationLabel: "完整计算",
   quickCalculationLabel: "快速计算",
-  quickCalculationHelp: "生成完整排班，并复核部分培养建议。建议已确认有收益，具体数值供参考。",
+  quickCalculationHelp: "想先看当前练度的排班，可选快速计算。有培养建议权限时，快速计算可能只核实部分项目，甚至无法核实。准备培养干员时建议选完整计算，复核范围更广，也可能找到收益更高的当前排班。",
   dataActivity: {
     slow: '这次加载需要更长时间，请稍候。',
     updated: '数据已更新',

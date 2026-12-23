@@ -128,6 +128,20 @@ export const CONFIG_PRESETS: Record<string, LicenseConfig> = {
   },
 }
 
+export function presetMatches(config: LicenseConfig, preset: LicenseConfig): boolean {
+  const arraysMatch = (actual: number[] | undefined, expected: number[] | undefined) =>
+    !actual && !expected || actual?.length === expected?.length && actual?.every((value, index) => value === expected?.[index]) === true
+  const countsMatch = (actual: Record<string, number>, expected: Record<string, number>) =>
+    [...new Set([...Object.keys(actual), ...Object.keys(expected)])].every((key) => (actual[key] ?? 0) === (expected[key] ?? 0))
+  return config.layout === preset.layout
+    && config.trading_stations_count === preset.trading_stations_count
+    && config.manufacturing_stations_count === preset.manufacturing_stations_count
+    && arraysMatch(config.trading_station_levels, preset.trading_station_levels)
+    && arraysMatch(config.manufacturing_station_levels, preset.manufacturing_station_levels)
+    && countsMatch(config.product_requirements.trading_stations, preset.product_requirements.trading_stations)
+    && countsMatch(config.product_requirements.manufacturing_stations, preset.product_requirements.manufacturing_stations)
+}
+
 export function cloneConfig(config: LicenseConfig): LicenseConfig {
   return JSON.parse(JSON.stringify(config)) as LicenseConfig
 }

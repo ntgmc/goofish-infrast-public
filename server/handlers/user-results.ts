@@ -117,6 +117,7 @@ export async function handleUserResultsRequest(
       }
       // Check before projection strips build metadata for restricted results.
       const matchable = stored.source === 'generated' && stored.operator_digest
+        && (parsed.calculation_mode ?? 'standard') === (stored.config?.calculation_mode ?? 'standard')
         && parsed.build_meta?.data_version === APP_BUILD_META.data_version
         && parsed.build_meta.backend_version === APP_BUILD_META.backend_version
         && parsed.build_meta.git_sha === APP_BUILD_META.git_sha

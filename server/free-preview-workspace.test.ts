@@ -72,6 +72,13 @@ describe('expired free-preview workspace projection', () => {
     expect(alreadyPersisted).toEqual({ workspace: first.workspace, changed: false })
   })
 
+  it('keeps the calculation choice when trial-only settings must be archived', () => {
+    const stored = workspace()
+    stored.config!.calculation_mode = 'quick'
+    const { workspace: projected } = projectExpiredFreePreviewWorkspace(profile, stored, new Date(FREE_PREVIEW_LIMITED_CDK_ACTIVITY.endsAt))
+    expect(projected.config).toEqual({ ...getFreePreviewDefaultConfig(), calculation_mode: 'quick' })
+  })
+
   it('does not expose the internal activity marker in public workspace payloads', () => {
     const projected = projectExpiredFreePreviewWorkspace(
       profile,

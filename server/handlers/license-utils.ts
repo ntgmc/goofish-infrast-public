@@ -308,15 +308,16 @@ export function resolveFreePreviewConfig(
   if (!preset) {
     return { ok: false, message: '免费个人排班仅支持 243 均衡、243 搓玉、333 纯钱、333 搓玉、右满252和满血252预设。' }
   }
-  return { ok: true, config: { ...resolveFreePreviewPresetMode(config, preset), shift_hours: shiftHours } }
+  return { ok: true, config: { ...resolvePresetMode(config, preset, true), shift_hours: shiftHours } }
 }
 
 function cloneConfig(config: LicenseConfig): LicenseConfig {
   return JSON.parse(JSON.stringify(config)) as LicenseConfig
 }
 
-function resolvePresetMode(config: LicenseConfig, preset: LicenseConfig): LicenseConfig {
+function resolvePresetMode(config: LicenseConfig, preset: LicenseConfig, freePreview = false): LicenseConfig {
   const resolved = cloneConfig(preset)
+  if (config.calculation_mode === 'quick') resolved.calculation_mode = 'quick'
   if (config.orundum_planning?.preference) resolved.orundum_planning = {
     ...resolved.orundum_planning, preference: config.orundum_planning.preference,
   }
@@ -326,34 +327,16 @@ function resolvePresetMode(config: LicenseConfig, preset: LicenseConfig): Licens
   resolved.allow_product_rebalance = config.allow_product_rebalance
   resolved.facility_layout = config.facility_layout?.slice()
   resolved.dormitory_rule = normalizeDormitoryRule(config.dormitory_rule)
+  if (freePreview) delete resolved.optimizer_search
   resolved.drones!.auto_strategy = normalizeDroneAutoStrategy(config.drones?.auto_strategy)
   if (normalizeScheduleMode(config.schedule_mode) === 'rotation') {
     resolved.schedule_mode = 'rotation'
-  } else if (isIntermediateAutoConfig(config)) {
+  } else if (isIntermediateAutoConfig(config) && !freePreview) {
     resolved.drones = cloneConfig(config).drones
     if (resolved.drones) {
       resolved.drones.auto_strategy = normalizeDroneAutoStrategy(resolved.drones.auto_strategy)
       delete resolved.drones.auto_target_product
     }
-  }
-  return resolved
-}
-
-function resolveFreePreviewPresetMode(config: LicenseConfig, preset: LicenseConfig): LicenseConfig {
-  const resolved = cloneConfig(preset)
-  if (config.orundum_planning?.preference) resolved.orundum_planning = {
-    ...resolved.orundum_planning, preference: config.orundum_planning.preference,
-  }
-  resolved.recycling_station_level = config.recycling_station_level
-  resolved.intermediate_inventory = config.intermediate_inventory
-  resolved.auto_balance_source = config.auto_balance_source
-  resolved.allow_product_rebalance = config.allow_product_rebalance
-  resolved.facility_layout = config.facility_layout?.slice()
-  resolved.dormitory_rule = normalizeDormitoryRule(config.dormitory_rule)
-  delete resolved.optimizer_search
-  resolved.drones!.auto_strategy = normalizeDroneAutoStrategy(config.drones?.auto_strategy)
-  if (normalizeScheduleMode(config.schedule_mode) === 'rotation') {
-    resolved.schedule_mode = 'rotation'
   } else if (isIntermediateAutoConfig(config)) {
     resolved.drones = {
       ...(resolved.drones ?? { order: 'pre', targets: [] }),
