@@ -147,12 +147,17 @@ describe('optimization progress mapping', () => {
 
   it('reuses an unknown-outcome submission key until acceptance or request change', () => {
     const key = buildOptimizeJobStorageKey('', 'order', 'signature', 'generate')
-    const first = getOrCreateOptimizeSubmissionKey(key, { config: 1 })
-    expect(getOrCreateOptimizeSubmissionKey(key, { config: 1 })).toBe(first)
-    expect(getOrCreateOptimizeSubmissionKey(key, { config: 2 })).not.toBe(first)
-    const changed = getOrCreateOptimizeSubmissionKey(key, { config: 2 })
+    const quick = { config: { calculation_mode: 'quick' }, includeUpgradeSuggestions: false }
+    const standard = { ...quick, config: {} }
+    const first = getOrCreateOptimizeSubmissionKey(key, quick)
+    expect(getOrCreateOptimizeSubmissionKey(key, structuredClone(quick))).toBe(first)
+    const changed = getOrCreateOptimizeSubmissionKey(key, standard)
+    expect(changed).not.toBe(first)
+    const training = { ...standard, includeUpgradeSuggestions: true }
+    const withTraining = getOrCreateOptimizeSubmissionKey(key, training)
+    expect(withTraining).not.toBe(changed)
     clearOptimizeSubmissionKey(key)
-    expect(getOrCreateOptimizeSubmissionKey(key, { config: 2 })).not.toBe(changed)
+    expect(getOrCreateOptimizeSubmissionKey(key, training)).not.toBe(withTraining)
   })
 
   it('keeps active state and maps server estimates', () => {
