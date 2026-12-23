@@ -288,6 +288,7 @@ describe('result history reads', () => {
 
     expect(response.status).toBe(200)
     await expect(response.json()).resolves.toEqual({ items: [historySummary()], next_cursor: 'next-page' })
+    expect(mocks.featureAccess).toHaveBeenCalledTimes(1)
     expect(mocks.listProfileOptimizationResults).toHaveBeenCalledWith('profile-1', 'active', {
       cursor: 'cursor-1',
       limit: 20,
@@ -304,6 +305,7 @@ describe('result history reads', () => {
     const response = await userResultsHandler(new Request('http://localhost/api/user/results/result-1?profile_id=profile-1'))
     expect(response.status).toBe(200)
     const { item } = await response.json()
+    expect(mocks.featureAccess).toHaveBeenCalledTimes(1)
     expect(item.operator_digest).toBe(mode === 'same' ? 'abc' : undefined)
     expect(item.match_data_version).toBe(mode === 'same' ? APP_BUILD_META.data_version : undefined)
   })

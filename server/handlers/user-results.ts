@@ -90,8 +90,7 @@ export async function handleUserResultsRequest(
           return jsonResponse({ error: '结果列表加载位置已失效，请重新打开列表。', code: 'result_cursor_invalid' }, 400)
         }
         const page = await listProfileOptimizationResults(profile.id, scope, { cursor, limit })
-        const access = await currentFeatureAccess(auth.user.id)
-        return jsonResponse(access && !access.manual_schedule ? { ...page, items: page.items.filter((item) => item.source !== 'manual') } : page)
+        return jsonResponse(resultAccess && !resultAccess.manual_schedule ? { ...page, items: page.items.filter((item) => item.source !== 'manual') } : page)
       }
 
       const restricted = authorization.subject.kind === 'free_preview'
@@ -101,8 +100,7 @@ export async function handleUserResultsRequest(
         includeSuggestions: !restricted && hasCapability({ permission: authorization.permission }, 'view_upgrade_suggestions'),
       })
       if (!stored) return jsonResponse({ error: '排班结果不存在。', code: 'result_not_found' }, 404)
-      const featureAccess = await currentFeatureAccess(auth.user.id)
-      if (stored.source === 'manual' && featureAccess?.manual_schedule === false) return featureAccessDeniedResponse('manual_schedule')
+      if (stored.source === 'manual' && resultAccess?.manual_schedule === false) return featureAccessDeniedResponse('manual_schedule')
       const parsed = parseOptimizeResult(JSON.parse(JSON.stringify(stored.result)))
       const result = projectOptimizeResultForCapabilities(parsed, authorization.subject, Boolean(stored.job_id) && await hasTrainingDiagnosisEntitlement(stored.job_id!))
       if (url.searchParams.get('training_costs') === 'latest' && result.upgrade_suggestions?.length) {
