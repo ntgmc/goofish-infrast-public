@@ -45,6 +45,25 @@ describe('projectOptimizeResultForCapabilities', () => {
     expect(projected).not.toHaveProperty('upgrade_suggestions')
   })
 
+  it('preserves an explicit denial without disclosing training data', () => {
+    const projected = projectOptimizeResultForCapabilities({ ...result(), upgrade_suggestions_status: 'not_allowed' },
+      { kind: 'free_preview', permission: 'growth' })
+    expect(projected.upgrade_suggestions_status).toBe('not_allowed')
+    expect(projected.upgrade_suggestions).toBeUndefined()
+    expect(projected.upgrade_suggestions_candidate_count).toBeUndefined()
+  })
+
+  it('separates the free profile base permission from trial and per-result diagnosis access', () => {
+    const input = { ...result(), calculation_mode: 'quick' as const, upgrade_suggestions_evaluated_count: 6 }
+    const free = { kind: 'free_preview', permission: 'growth' } as const
+    const basic = projectOptimizeResultForCapabilities(input, free)
+    expect(basic.calculation_mode).toBe('quick')
+    expect(basic.upgrade_suggestions).toBeUndefined()
+    expect(basic.upgrade_suggestions_evaluated_count).toBeUndefined()
+    expect(projectOptimizeResultForCapabilities(input, free, true).upgrade_suggestions).toHaveLength(1)
+    expect(projectOptimizeResultForCapabilities(input, { ...free, permission: 'advanced' }).upgrade_suggestions).toHaveLength(1)
+  })
+
   it('keeps upgrade suggestions for growth profiles while hiding full and raw data', () => {
     const projected = projectOptimizeResultForCapabilities(result(), {
       kind: 'cdk',

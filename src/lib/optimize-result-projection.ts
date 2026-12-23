@@ -1,6 +1,11 @@
 import { hasCapability, isProfileExpired, type CapabilitySubject } from './product-catalog'
 import type { OptimizeResult } from './types'
 
+export function canViewProfileSuggestions(subject: CapabilitySubject): boolean {
+  const restrictedPreview = subject.kind === 'free_preview' && !hasCapability(subject, 'edit_full_config')
+  return !restrictedPreview && hasCapability(subject, 'view_upgrade_suggestions')
+}
+
 /**
  * Keep the schedule itself visible while removing calculation details that the
  * active profile is not entitled to read from API responses.
@@ -60,7 +65,7 @@ export function projectOptimizeResultForCapabilities(
     projected = { ...projected, raw_results: [] }
   }
 
-  if ((isProfileExpired(subject) || !upgradeSuggestionsAllowed) && !hasCapability(subject, 'view_upgrade_suggestions')) {
+  if ((isProfileExpired(subject) || !upgradeSuggestionsAllowed) && !canViewProfileSuggestions(subject)) {
     const {
       upgrade_suggestions: _upgradeSuggestions,
       upgrade_suggestions_status: _upgradeSuggestionsStatus,
@@ -70,6 +75,7 @@ export function projectOptimizeResultForCapabilities(
       ...visibleResult
     } = projected
     projected = visibleResult as OptimizeResult
+    if (_upgradeSuggestionsStatus === 'not_allowed') projected.upgrade_suggestions_status = 'not_allowed'
   }
 
   return projected
