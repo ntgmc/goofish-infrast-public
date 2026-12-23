@@ -756,7 +756,7 @@ export const commonCopy = {
   // src/components/ScheduleProgress.tsx
   components_ScheduleProgress_111: "计算优化建议",
   // src/components/ScheduleProgress.tsx
-  components_ScheduleProgress_112: "生成优化建议，并估算升级收益和养成成本。",
+  components_ScheduleProgress_112: "复核培养后的预计收益，资料齐全时估算成本。",
   // src/components/ScheduleProgress.tsx
   components_ScheduleProgress_113: "正在计算当前排班",
   // src/components/ScheduleProgress.tsx

@@ -102,7 +102,7 @@ function OverviewContent({ session, workflow, generationProgress, result, operat
     && hasCapability({ kind: session.activeProfile.kind, permission }, 'edit_full_config') && result.plans.length)
   const showSampleManual = sample && (features.manual_schedule || Boolean(pauseNotices?.manual_schedule))
   const showManual = showSampleManual || canManual || (!sample && features.manual_schedule && restrictedPreview)
-  const canViewTraining = Boolean(!isProfileExpired(session.activeProfile ?? {}) && (workflow?.queries.userCanUseUpgradeFeatures || workflow?.state.suggestions?.length))
+  const canViewTraining = Boolean(!isProfileExpired(session.activeProfile ?? {}) && (workflow?.queries.userCanUseUpgradeFeatures || workflow?.state.suggestions?.length || result.upgrade_suggestions_status))
   const lockedView = !sample && (
     view === 'analysis' && !canViewAnalysis ? [text.previewAnalysisTitle, text.previewAnalysis] :
     view === 'manual' && showManual && !canManual ? [copy.optimize.paid_preview.manual_title, copy.optimize.paid_preview.manual_description] :
@@ -169,7 +169,7 @@ function OverviewContent({ session, workflow, generationProgress, result, operat
       history={[...(workflow?.queries.resultHistory ?? []), ...(workflow?.queries.archivedResults ?? [])]} newResult={Boolean(workflow?.state.currentResult || workflow?.state.finalResult)} onConfigure={() => openPanel('config')} /></div>
     <div className="v2-result-toolbar">
     <div className="v2-content-tabs" role="group" aria-label={text.resultTabs}>
-      {([['schedule', text.scheduleTab, ManualScheduleIcon], ['analysis', text.analysisTab, RevenueIcon], ...(showManual ? [['manual', text.manualTab, EditIcon] as const] : []), ...(sample || restrictedPreview || workflow?.state.suggestions?.length || result.upgrade_suggestions_status ? [['training', text.trainingTab, CultivationIcon] as const] : [])] as const).map(([id, label, Icon]) => <button type="button" key={id} aria-pressed={view === id} onClick={() => selectResultView(id, label)}>
+      {([['schedule', text.scheduleTab, ManualScheduleIcon], ['analysis', text.analysisTab, RevenueIcon], ...(showManual ? [['manual', text.manualTab, EditIcon] as const] : []), ...(sample || restrictedPreview || canViewTraining ? [['training', text.trainingTab, CultivationIcon] as const] : [])] as const).map(([id, label, Icon]) => <button type="button" key={id} aria-pressed={view === id} onClick={() => selectResultView(id, label)}>
         <Icon size={17} aria-hidden="true" />{label}{view === id && <MotionNavIndicator layoutId="result-tab" variant="underline" />}
       </button>)}
     </div>
@@ -195,7 +195,7 @@ function OverviewContent({ session, workflow, generationProgress, result, operat
           <Suspense fallback={<Loading label={text.loading} />}>
             {!sample && <UpgradeSuggestionStatusNotice result={result} />}
             {sample ? <UpgradeSuggestions suggestions={sampleSuggestions} description={text.advancedSample.training} sortByCost={false} embedded />
-              : <LiveUpgradeSuggestions suggestions={workflow?.state.suggestions ?? []} session={session} resultId={exportResultId} />}
+              : workflow?.state.suggestions?.length ? <LiveUpgradeSuggestions suggestions={workflow.state.suggestions} session={session} resultId={exportResultId} /> : null}
           </Suspense>
         </section>
       ) : view === 'analysis' ? (

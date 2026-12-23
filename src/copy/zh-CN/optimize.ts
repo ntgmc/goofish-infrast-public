@@ -1,6 +1,14 @@
 export const optimizeCopy = {
-  quickUpgradeNotice: '快速计算会复核部分培养建议，可能遗漏其他有收益的选择。收益和回本数值供参考。',
-  quickUpgradeEmpty: '本次快速复核未确认有收益的升级建议。可切换完整计算继续查找。',
+  quickUpgradeNotice: '快速计算只复核部分培养方案，增益相对本次排班计算。完整计算可能找到无需培养就能增产的排班。收益和回本数值供参考。',
+  upgradeNoCandidates: '本次没有可复核的培养项目。',
+  upgradeUnverified: '暂时无法判断收益。',
+  upgradePartial: '部分培养项目尚未核实。',
+  upgradeCount: (verified: number, total: number) => `已核实 ${verified}/${total} 项培养项目。`,
+  upgradeNoGain: '已核实的项目中未发现正收益。',
+  upgradeUnknownGain: '其余项目的收益尚未确定。',
+  upgradeStatusUnknown: '这份排班未记录培养复核情况。',
+  upgradeProgressPartial: '培养复核未全部完成',
+  upgradeProgressFailed: '培养复核失败，排班已保留',
   generation: {
     save_failed: '配置保存失败，排班尚未开始，当前输入已保留。请重试保存，成功后再生成排班。',
     retry_save: '重试保存',
@@ -354,19 +362,19 @@ export const optimizeCopy = {
   // src/pages/tool/optimize/ResultSection.tsx
   // src/pages/tool/optimize/ResultSection.tsx
   // src/pages/tool/optimize/ResultSection.tsx
-  pages_tool_optimize_ResultSection_008: "排班和优化建议均已完成。",
+  pages_tool_optimize_ResultSection_008: "本次候选项目已全部核实，下方列出预计能增产的培养建议。",
   // src/pages/tool/optimize/ResultSection.tsx
-  pages_tool_optimize_ResultSection_009: "排班和优化建议均已完成，本次没有发现可推荐的升级项。",
+  pages_tool_optimize_ResultSection_009: "本次复核已完成，未发现有正收益的培养项目。",
   // src/pages/tool/optimize/ResultSection.tsx
-  pages_tool_optimize_ResultSection_010: "排班已完成，但优化建议计算失败。排班结果已保留，可重新生成后再试。",
+  pages_tool_optimize_ResultSection_010: "排班已完成，可正常查看。培养复核失败，暂时无法判断收益。",
   // src/pages/tool/optimize/ResultSection.tsx
-  pages_tool_optimize_ResultSection_011: "排班已完成，当前权益不包含优化建议。",
+  pages_tool_optimize_ResultSection_011: "生成这份排班时没有培养建议权限。",
   // src/pages/tool/optimize/ResultSection.tsx
-  pages_tool_optimize_ResultSection_012: "排班已完成，本次未请求优化建议。",
+  pages_tool_optimize_ResultSection_012: "排班已完成，本次未请求培养建议。",
   // src/pages/tool/optimize/ResultSection.tsx
-  pages_tool_optimize_ResultSection_013: "排班已完成。已完整验证 {evaluated}/{candidate} 项培养建议，其余建议因计算时间不足尚未模拟。",
+  pages_tool_optimize_ResultSection_013: "本次复核已达到时间上限。",
   // src/pages/tool/optimize/ResultSection.tsx
-  pages_tool_optimize_ResultSection_014: "排班已完成。已完整验证 {evaluated}/{candidate} 项培养建议，本次完整模拟次数已用完，其余建议尚未验证。",
+  pages_tool_optimize_ResultSection_014: "本次复核有数量限制。",
   // src/pages/tool/optimize/ResultSection.tsx
   pages_tool_optimize_ResultSection_015: "需要高级版权益",
   // src/pages/tool/optimize/ResultSection.tsx

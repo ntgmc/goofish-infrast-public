@@ -2082,6 +2082,7 @@ describe('V2 results-first workspace', () => {
     workflow.queries.userCanEditConfig = false
     workflow.queries.userCanViewFullData = false
     workflow.queries.userCanUseUpgradeFeatures = false
+    workflow.state.historyItem = { result: { ...SAMPLE_RESULT, upgrade_suggestions: undefined, upgrade_suggestions_status: undefined } }
     const user = userEvent.setup()
     mount()
     await user.click(screen.getByRole('button', { name: copy.v2.sidebar.editConfig }))
@@ -2359,6 +2360,7 @@ describe('V2 feature continuity', () => {
     workflow.queries.permission = 'growth'
     workflow.queries.userCanEditConfig = false
     workflow.queries.userCanUseUpgradeFeatures = false
+    workflow.state.historyItem = { result: { ...SAMPLE_RESULT, upgrade_suggestions: undefined, upgrade_suggestions_status: undefined } }
     workflow.state.activeConfig = normalizeConfig({ ...SAMPLE_CONFIG, schedule_mode: 'maa' })
     mocks.manual.mockClear()
     const user = userEvent.setup()

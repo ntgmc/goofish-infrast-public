@@ -16,6 +16,23 @@ afterEach(() => {
 })
 
 describe('UpgradeSuggestionStatusNotice', () => {
+  it.each([
+    ['partial', 6, 7, 3, '已核实 6/7', undefined],
+    ['partial', 0, 14, 0, '暂时无法判断收益', 'simulation_limit'],
+    ['completed', 0, 0, 0, '没有可复核', undefined],
+    ['completed', 7, 7, 3, '全部核实', undefined],
+    ['completed', 7, 7, 0, '未发现有正收益', undefined],
+  ] as const)('reports %s with %s/%s verified and %s recommendations', (status, evaluated, candidate, count, message, reason) => {
+    render(<UpgradeSuggestionStatusNotice result={{
+      calculation_mode: reason ? 'quick' : 'standard', upgrade_suggestions_status: status,
+      upgrade_suggestions: Array(count).fill({}), upgrade_suggestions_evaluated_count: evaluated,
+      upgrade_suggestions_candidate_count: candidate, upgrade_suggestions_truncated_reason: reason,
+    } as OptimizeResult} />)
+    expect(screen.getByRole('status')).toHaveTextContent(message)
+    expect(screen.getByRole('status')).not.toHaveTextContent(/时间|尚未模拟|次数已用完/)
+    if (evaluated === 0) expect(screen.getByRole('status')).not.toHaveTextContent(/未发现正收益/)
+  })
+
   it('labels quick values as references and does not claim all upgrades have been ruled out', () => {
     render(<UpgradeSuggestionStatusNotice result={{
       author: 'test', title: 'quick', description: '', buildingType: 243,
@@ -25,16 +42,16 @@ describe('UpgradeSuggestionStatusNotice', () => {
       upgrade_suggestions_candidate_count: 16, upgrade_suggestions_truncated_reason: 'simulation_limit',
     } as OptimizeResult} />)
     expect(screen.getByRole('status')).toHaveTextContent('收益和回本数值供参考')
-    expect(screen.getByRole('status')).toHaveTextContent('本次快速复核未确认有收益的升级建议')
-    expect(screen.getByRole('status')).toHaveTextContent('完整计算继续查找')
+    expect(screen.getByRole('status')).toHaveTextContent('已核实 4/16 项培养项目')
+    expect(screen.getByRole('status')).toHaveTextContent('其余项目的收益尚未确定')
     expect(screen.queryByText('排班和优化建议均已完成，本次没有发现可推荐的升级项。')).not.toBeInTheDocument()
   })
 
   it.each([
-    ['completed', '排班和优化建议均已完成，本次没有发现可推荐的升级项。', 'status'],
-    ['not_requested', '排班已完成，本次未请求优化建议。', 'status'],
-    ['not_allowed', '排班已完成，当前权益不包含优化建议。', 'status'],
-    ['failed', '排班已完成，但优化建议计算失败。排班结果已保留，可重新生成后再试。', 'alert'],
+    ['completed', '未发现有正收益的培养项目', 'status'],
+    ['not_requested', '排班已完成，本次未请求培养建议。', 'status'],
+    ['not_allowed', '生成这份排班时没有培养建议权限。', 'status'],
+    ['failed', '排班已完成，可正常查看。培养复核失败，暂时无法判断收益。', 'alert'],
   ] as const)('renders the %s terminal state', (status, message, role) => {
     render(<UpgradeSuggestionStatusNotice result={{ upgrade_suggestions_status: status } as OptimizeResult} />)
 
@@ -42,8 +59,8 @@ describe('UpgradeSuggestionStatusNotice', () => {
   })
 
   it.each([
-    ['deadline_budget', '排班已完成。已完整验证 7/24 项培养建议，其余建议因计算时间不足尚未模拟。'],
-    ['simulation_limit', '排班已完成。已完整验证 24/30 项培养建议，本次完整模拟次数已用完，其余建议尚未验证。'],
+    ['deadline_budget', '已核实 7/24 项培养项目。本次复核已达到时间上限。'],
+    ['simulation_limit', '已核实 24/30 项培养项目。本次复核有数量限制。'],
   ] as const)('renders a partial result for %s', (reason, message) => {
     render(<UpgradeSuggestionStatusNotice result={{
       upgrade_suggestions_status: 'partial',

@@ -65,6 +65,7 @@ export default function UpgradeSuggestions({ suggestions, embedded = false, desc
     })
   }, [])
 
+  if (!suggestions.length) return null
   return (
     <div className={`upgrade-suggestions ${embedded ? 'space-y-4' : 'tool-panel space-y-6 p-3 sm:p-6'}`}>
       <div className="upgrade-suggestions-toolbar">
