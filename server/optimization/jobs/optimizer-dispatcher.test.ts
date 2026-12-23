@@ -82,7 +82,7 @@ describe('optimization job dispatcher', () => {
     expect(port.executeSchedule).not.toHaveBeenCalled()
     const result = await executeOptimizationJobWithPort(job(payload), context, { ...port, supportsManualScheduleSimulation: true })
     expect(result).toMatchObject({ schedule_source: 'manual' })
-    expect(port.executeSchedule).toHaveBeenCalledWith(payload, { ...context, reportStage: expect.any(Function) })
+    expect(port.executeSchedule).toHaveBeenCalledWith({ ...payload, operators: [{ ...payload.operators[0], rarity: 5 }] }, { ...context, reportStage: expect.any(Function) })
   })
   it.each(['243', '333', '252', '252-1'])('includes %s positions and room levels in schedule result data', async (preset) => {
     const payload = schedulePayload()
@@ -132,13 +132,27 @@ describe('optimization job dispatcher', () => {
     expect(actual.inventory_warnings).toBeUndefined()
   })
 
+  it('passes zero-based rarity to the port, retains raw cost input and checks the calculation receipt', async () => {
+    const payload = { ...schedulePayload(), activeProfileId: null, effectiveConfig: { ...config(), calculation_mode: 'quick' },
+      request: { include_upgrade_suggestions: true, upgrade_suggestions_allowed: true },
+      operators: [{ id: 'char_002_amiya', name: '阿米娅', own: true, elite: 0, rarity: 5 }] }
+    const costs = vi.spyOn(trainingCost, 'attachTrainingCostsToUpgradeSuggestions').mockResolvedValue([])
+    const executeSchedule = vi.fn(async () => ({ ...scheduleResult(), calculation_mode: 'quick' as const,
+      upgrade_suggestions: [{ type: 'single' as const, name: '阿米娅', current: 0, target: 2, gain: 1 }] }))
+    const result = await executeOptimizationJobWithPort(job(payload), context, fakePort({ executeSchedule }))
+    expect(result).toMatchObject({ calculation_mode: 'quick' })
+    expect(executeSchedule).toHaveBeenCalledWith(expect.objectContaining({ operators: [expect.objectContaining({ rarity: 4 })] }), expect.anything())
+    expect(costs.mock.calls[0][0].operators[0].rarity).toBe(5)
+    await expect(executeOptimizationJobWithPort(job(payload), context, fakePort())).rejects.toMatchObject({ failure: { code: 'invalid_optimizer_result' } })
+  })
+
   it('dispatches schedule payloads without a kind', async () => {
     const port = fakePort()
     const payload = schedulePayload()
 
     await executeOptimizationJobWithPort(job(payload), context, port)
 
-    expect(port.executeSchedule).toHaveBeenCalledWith(payload, { ...context, reportStage: expect.any(Function) })
+    expect(port.executeSchedule).toHaveBeenCalledWith({ ...payload, operators: [{ ...payload.operators[0], rarity: 5 }] }, { ...context, reportStage: expect.any(Function) })
     expect(port.executeScenarioComparison).not.toHaveBeenCalled()
   })
 
@@ -148,7 +162,7 @@ describe('optimization job dispatcher', () => {
 
     await executeOptimizationJobWithPort(job(payload), context, port)
 
-    expect(port.executeScenarioComparison).toHaveBeenCalledWith(payload, { ...context, reportStage: expect.any(Function) })
+    expect(port.executeScenarioComparison).toHaveBeenCalledWith({ ...payload, operators: [{ ...payload.operators[0], rarity: 5 }] }, { ...context, reportStage: expect.any(Function) })
     expect(port.executeSchedule).not.toHaveBeenCalled()
   })
 
