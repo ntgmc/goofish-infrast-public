@@ -279,15 +279,15 @@ export default function V2Dashboard(props: DashboardProps) {
               </div>
               <div className="v2-banner-actions">
                 <button type="button" className="v2-button v2-button-white" aria-label={text.configure} title={text.configure} onClick={() => openPanel('config')}><Settings2 size={16} aria-hidden="true" /><span>{text.configure}</span></button>
-                {workflow?.scheduleActivity ? null : workflow?.view.resultIsCurrent && !workflow.state.historyItem && !busy ? <button type="button" className="v2-button v2-button-secondary" onClick={() => navigateSection('plans')}>{text.history}</button> :
-                <button type="button" className={`v2-button ${workflow?.view.resultIsCurrent ? 'v2-button-secondary' : 'v2-button-primary'}`} disabled={busy || loadingResult || workflow?.view.resultCheck === 'checking' || Boolean(startDisabledReason)}
+                {workflow?.scheduleActivity ? null : workflow?.view.resultIsCurrent && !busy ? <button type="button" className="v2-button v2-button-secondary" onClick={() => navigateSection('plans')}>{text.history}</button> :
+                <button type="button" className={`v2-button ${workflow?.view.resultCheck === 'unverified' ? 'v2-button-secondary' : 'v2-button-primary'}`} disabled={busy || loadingResult || workflow?.view.resultCheck === 'checking' || Boolean(startDisabledReason)}
                   aria-describedby={sample && startDisabledReason ? 'v2-start-unavailable' : undefined} title={startDisabledReason ?? undefined}
                   onClick={() => sample ? navigateSection('generation') : onGenerate?.()}>{busy ? <LoadingIcon size={16} className="v2-spin" aria-hidden="true" /> : <GenerateIcon size={16} aria-hidden="true" />}{busy ? text.generating : sample ? text.generateMine : text.regenerate}</button>}
               </div>
               {sample && startDisabledReason && <p id="v2-start-unavailable" role="status">{startDisabledReason}</p>}
             </div>
             {displayedSection === 'overview' && !sample && !workflow?.scheduleActivity && !busy && !loadingResult && !startDisabledReason
-              && (!workflow?.view.resultIsCurrent || workflow.state.historyItem) && <GenerationAvailability />}
+              && !workflow?.view.resultIsCurrent && <GenerationAvailability />}
             <Suspense fallback={<V2SectionLoading label={text.loading} />}>
               <V2Overview {...props} section={section} displayedSection={displayedSection} openPanel={openPanel} navigateSection={navigateSection}
                 openProfile={openProfile} owned={owned} setManualDirty={setManualDirty} returnTo={returnTo} />
