@@ -1959,7 +1959,7 @@ html:has(.v2-page-transition[data-page-entering="native"]) {
   font-size: var(--text-sm);
 }
 
-.v2-analysis > .v2-sample-capability { padding-inline: var(--space-sm); }
+.v2-analysis > :is(.v2-sample-capability, .v2-data-activity) { padding-inline: var(--space-sm); }
 .v2-sample-manual > .v2-sample-capability { margin-bottom: var(--space-sm); }
 
 [data-slot="dialog-overlay"]:has(+ .v2-drawer) {
