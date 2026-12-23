@@ -29,11 +29,16 @@ export function normalizeUpgradeSuggestions(
 ): UpgradeSuggestion[] {
   return (suggestions ?? [])
     .map((suggestion, index): UpgradeSuggestion => {
+      const operatorId = ({ id, name }: { id?: string; name: string }) => {
+        if (id) return id
+        const matches = suggestion.training_cost?.operators.filter(row => row.name === name && row.id)
+        return matches?.length === 1 ? matches[0].id : undefined
+      }
       if (suggestion.type === 'single') {
         return {
           type: 'single',
           suggestion_id: suggestion.suggestion_id,
-          id: suggestion.id || suggestion.name || '',
+          id: operatorId(suggestion),
           name: suggestion.name,
           current_elite: suggestion.current,
           target_elite: suggestion.target,
@@ -57,7 +62,7 @@ export function normalizeUpgradeSuggestions(
         gain: Math.round(suggestion.gain),
         desc: suggestion.ops.map((operator) => `${operator.name}${copy.optimize.pages_tool_optimize_useOptimizeWorkflow_019}${operator.current}${copy.optimize.pages_tool_optimize_useOptimizeWorkflow_020}${operator.target}`).join(', '),
         ops: suggestion.ops.map((operator) => ({
-          id: operator.id || operator.name,
+          id: operatorId(operator),
           name: operator.name,
           current: operator.current,
           target: operator.target,

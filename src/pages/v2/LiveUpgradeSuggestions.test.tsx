@@ -98,6 +98,17 @@ it('retries failed costs after refreshing even if the snapshot version is unchan
   expect(mocks.api).toHaveBeenCalledTimes(2)
 })
 
+it('withdraws the cached payback when a same-version inventory refresh fails', async () => {
+  const user = userEvent.setup()
+  render(<LiveUpgradeSuggestions suggestions={[suggestion]} session={session} resultId="result-1" />)
+  expect(await screen.findByText('约 10 天')).toBeInTheDocument()
+  mocks.api.mockRejectedValueOnce(new Error('库存读取失败'))
+  await user.click(screen.getByRole('button', { name: copy.skland.refresh }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('库存读取失败')
+  expect(screen.queryByText('约 10 天')).not.toBeInTheDocument()
+  expect(screen.getByText('无法读取库存')).toBeVisible()
+})
+
 it('cancels old reads on profile changes and cannot show their late costs', async () => {
   let finish!: (value: ReturnType<typeof response>) => void
   mocks.api.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve }))

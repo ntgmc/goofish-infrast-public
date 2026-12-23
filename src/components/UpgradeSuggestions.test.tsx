@@ -56,7 +56,7 @@ describe('UpgradeSuggestions', () => {
     await user.click(screen.getByRole('button', { name: '查看解释' }))
     expect(screen.getByText('目标干员数据不完整。')).toBeInTheDocument()
     expect(screen.getByText(/未定价材料：测试材料/)).toBeInTheDocument()
-    expect(screen.getByText(/价格来源：stale/)).toBeInTheDocument()
+    expect(screen.getByText(/价格来源：明日方舟一图流（沿用上次价格）/)).toBeInTheDocument()
   })
 
   it('keeps incomplete zero estimates below known shortages and out of stock claims', async () => {

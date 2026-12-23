@@ -198,6 +198,8 @@ export const optimizeCopy = {
   components_UpgradeSuggestions_077: "未定价材料：",
   // src/components/UpgradeSuggestions.tsx
   components_UpgradeSuggestions_078: "价格来源：",
+  priceSource: '明日方舟一图流',
+  previousPriceSource: '明日方舟一图流（沿用上次价格）',
   // src/components/UpgradeSuggestions.tsx
   components_UpgradeSuggestions_079: "成本不完整",
   // src/components/UpgradeSuggestions.tsx

@@ -21,9 +21,12 @@ await esbuild.build({
 const training = await import(`${pathToFileURL(modulePath).href}?t=${Date.now()}`)
 
 const operators = [
-  { id: 'char_test_a', name: '测试干员A', own: true, elite: 0, level: 1, rarity: 2 },
-  { id: 'char_test_b', name: '测试干员B', own: true, elite: 1, level: 1, rarity: 4 },
+  { id: 'char_120_hibisc', name: '测试干员A', own: true, elite: 0, level: 1, rarity: 2 },
+  { id: 'char_002_amiya', name: '测试干员B', own: true, elite: 1, level: 1, rarity: 4 },
 ]
+const first = { id: operators[0].id, name: operators[0].name, currentElite: 0, targetElite: 1 }
+const second = { id: operators[1].id, name: operators[1].name, currentElite: 1, targetElite: 2 }
+const character = { id: first.id, evolvePhase: 0, level: 1, rarity: 2 }
 
 const calInfo = {
   items: {
@@ -54,7 +57,7 @@ const characterCostB = {
 
 const priced = {
   status: 'fresh',
-  prices: new Map([['3001', 18], ['3002', 24]]),
+  prices: new Map([['3001', 18], ['3002', 24], ['30013', 6], ['30012', 1]]),
   fetched_at: '2026-07-31T00:00:00.000Z',
   age_ms: 0,
   snapshot_id: 'test-snapshot',
@@ -70,7 +73,7 @@ const unpriced = {
 }
 
 const partial = training.calculateEliteTrainingCostForTest({
-  target: { id: 'char_test_a', name: '测试干员A', currentElite: 0, targetElite: 1 },
+  target: first,
   operators,
   calInfo,
   calPlayer: {
@@ -79,7 +82,7 @@ const partial = training.calculateEliteTrainingCostForTest({
       { id: '2004', count: 1 },
       { id: '3001', count: 1 },
     ],
-    characters: [{ id: 'char_test_a', evolvePhase: 0, level: 1, rarity: 2 }],
+    characters: [character],
   },
   characterCost: characterCostA,
   pricing: priced,
@@ -116,7 +119,7 @@ if (partial.equivalent_sanity >= oldGrossSanity) {
 }
 
 const enough = training.calculateEliteTrainingCostForTest({
-  target: { id: 'char_test_a', name: '测试干员A', currentElite: 0, targetElite: 1 },
+  target: first,
   operators,
   calInfo,
   calPlayer: {
@@ -127,7 +130,7 @@ const enough = training.calculateEliteTrainingCostForTest({
       { id: '3001', have: 99 },
       { id: '3002', count: 99 },
     ],
-    characters: [{ id: 'char_test_a', evolvePhase: 0, level: 1, rarity: 2 }],
+    characters: [character],
   },
   characterCost: characterCostA,
   pricing: priced,
@@ -159,7 +162,7 @@ const craftInfo = { items: {
   '30011': { name: '源岩碎片', sortId: 3 },
 } }
 const craft = (baseCount, cash = 999999) => training.calculateEliteTrainingCostForTest({
-  target: { id: 'char_test_a', name: '测试干员A', currentElite: 0, targetElite: 1 },
+  target: first,
   operators,
   calInfo: craftInfo,
   calPlayer: {
@@ -169,7 +172,7 @@ const craft = (baseCount, cash = 999999) => training.calculateEliteTrainingCostF
       { id: '30012', count: 5 },
       { id: '30011', count: baseCount },
     ],
-    characters: [{ id: 'char_test_a', evolvePhase: 0, level: 1, rarity: 2 }],
+    characters: [character],
   },
   characterCost: craftCost,
   pricing: priced,
@@ -189,12 +192,12 @@ if (insufficient.missing.materials.length !== 1 || insufficient.missing.material
 
 const chipCost = { evolvePhaseCost: [{ items: [{ id: '3231', count: 1 }] }] }
 const convertedChip = (chipCount) => training.calculateEliteTrainingCostForTest({
-  target: { id: 'char_test_a', name: '测试干员A', currentElite: 0, targetElite: 1 },
+  target: first,
   operators,
   calInfo: { items: { '3231': { name: '芯片A' }, '3261': { name: '芯片B' } } },
   calPlayer: {
     items: [{ id: '3261', count: chipCount }, { id: '4001', count: 999999 }, { id: '2004', count: 999999 }],
-    characters: [{ id: 'char_test_a', evolvePhase: 0, level: 1, rarity: 2 }],
+    characters: [character],
   },
   characterCost: chipCost,
   pricing: priced,
@@ -204,12 +207,12 @@ if (convertedChip(3).missing.materials.length !== 0 || convertedChip(2).missing.
 }
 
 const secondPromotion = training.calculateEliteTrainingCostForTest({
-  target: { id: 'char_test_b', name: '测试干员B', currentElite: 1, targetElite: 2 },
+  target: second,
   operators,
   calInfo,
   calPlayer: {
     items: [],
-    characters: [{ id: 'char_test_b', evolvePhase: 1, level: 1, rarity: 4 }],
+    characters: [{ id: second.id, evolvePhase: 1, level: 1, rarity: 4 }],
   },
   characterCost: characterCostB,
   pricing: priced,
@@ -220,10 +223,10 @@ if (secondPromotion.totals.cash <= 60000 || secondPromotion.missing.materials[0]
 }
 
 const degraded = training.calculateEliteTrainingCostForTest({
-  target: { id: 'char_test_a', name: '测试干员A', currentElite: 0, targetElite: 1 },
+  target: first,
   operators,
   calInfo,
-  calPlayer: { items: [], characters: [{ id: 'char_test_a', evolvePhase: 0, level: 1, rarity: 2 }] },
+  calPlayer: { items: [], characters: [character] },
   characterCost: characterCostA,
   pricing: unpriced,
 })
@@ -233,13 +236,13 @@ if (degraded.status !== 'partial' || degraded.equivalent_sanity !== null || degr
 }
 
 const nested = training.calculateEliteTrainingCostForTest({
-  target: { id: 'char_test_a', name: '测试干员A', currentElite: 0, targetElite: 1 },
+  target: first,
   operators,
   calInfo: { data: calInfo },
   calPlayer: {
     data: {
       items: [],
-      characters: [{ characterId: 'char_test_a', evolvePhase: 0, level: 1, rarity: 2 }],
+      characters: [{ characterId: first.id, evolvePhase: 0, level: 1, rarity: 2 }],
     },
   },
   characterCost: { data: { character: characterCostA } },
@@ -296,10 +299,10 @@ if (invalidRarity.status !== 'unavailable' || invalidRarity.operators[0]?.error_
 }
 
 const eliteOutOfRange = training.calculateEliteTrainingCostForTest({
-  target: { id: 'char_test_a', name: '测试干员A', currentElite: 0, targetElite: 9 },
+  target: { ...first, targetElite: 9 },
   operators,
   calInfo,
-  calPlayer: { items: [], characters: [{ id: 'char_test_a', evolvePhase: 0, level: 1 }] },
+  calPlayer: { items: [], characters: [character] },
   characterCost: characterCostA,
   pricing: priced,
 })
@@ -310,12 +313,12 @@ if (eliteOutOfRange.status !== 'unavailable' || eliteOutOfRange.operators[0]?.er
 for (const characterCost of [{}, { evolvePhaseCost: [] }, { evolvePhaseCost: [{}] }]) {
   for (const stocked of [false, true]) {
     const cashOnlyPromotion = training.calculateEliteTrainingCostForTest({
-      target: { id: 'char_test_a', name: '测试干员A', currentElite: 0, targetElite: 1 },
+      target: first,
       operators,
       calInfo,
       calPlayer: {
         items: stocked ? [{ id: '4001', count: 23947 }, { id: '2004', count: 9 }] : [],
-        characters: [{ id: 'char_test_a', evolvePhase: 0, level: 1 }],
+        characters: [character],
       },
       characterCost,
       pricing: priced,
@@ -337,10 +340,10 @@ for (const characterCost of [{}, { evolvePhaseCost: [] }, { evolvePhaseCost: [{}
 }
 
 const missingFirstPromotionMaterials = training.calculateEliteTrainingCostForTest({
-  target: { id: 'char_test_a', name: '测试干员A', currentElite: 0, targetElite: 1 },
-  operators: [{ ...operators[0], rarity: 3 }],
+  target: { ...first, id: 'char_109_fmout' },
+  operators: [{ ...operators[0], id: 'char_109_fmout', rarity: 3 }],
   calInfo,
-  calPlayer: { items: [], characters: [{ id: 'char_test_a', evolvePhase: 0, level: 1 }] },
+  calPlayer: { items: [] },
   characterCost: {},
   pricing: priced,
 })
@@ -350,10 +353,10 @@ if (missingFirstPromotionMaterials.status !== 'partial'
 }
 
 const missingPromotionMaterials = training.calculateEliteTrainingCostForTest({
-  target: { id: 'char_test_b', name: '测试干员B', currentElite: 1, targetElite: 2 },
+  target: second,
   operators,
   calInfo,
-  calPlayer: { items: [], characters: [{ id: 'char_test_b', evolvePhase: 1, level: 1 }] },
+  calPlayer: { items: [] },
   characterCost: { evolvePhaseCost: [{ items: [] }] },
   pricing: priced,
 })

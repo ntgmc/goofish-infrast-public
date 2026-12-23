@@ -200,7 +200,7 @@ function OperatorPortraits({ suggestion }: { suggestion: UpgradeSuggestion }) {
   if (suggestion.type === 'bundle' && suggestion.ops) {
     return (
       <div className="flex -space-x-2">
-        {suggestion.ops.slice(0, 4).map((op) => (
+        {suggestion.ops.filter(op => op.id).slice(0, 4).map((op) => (
           <img
             key={op.id || op.name}
             src={`/webp96/${op.id}.webp`}
@@ -464,7 +464,8 @@ function isStockEnough(cost?: UpgradeTrainingCost): boolean {
 }
 
 function getStockLabel(cost?: UpgradeTrainingCost): string {
-  if (!cost || cost.status === 'unavailable') return copy.optimize.components_UpgradeSuggestions_061
+  if (!cost) return copy.optimize.components_UpgradeSuggestions_061
+  if (cost.status === 'unavailable') return copy.optimize.components_UpgradeSuggestions_032
   if (cost.status === 'partial' || cost.operators.some((operator) => operator.status !== 'complete')) {
     return copy.optimize.components_UpgradeSuggestions_079
   }
@@ -475,12 +476,10 @@ function getStockLabel(cost?: UpgradeTrainingCost): string {
 }
 
 function formatPricingSource(cost: UpgradeTrainingCost): string {
-  const fetchedAt = cost.sources.pricing_fetched_at
-    ? new Date(cost.sources.pricing_fetched_at).toLocaleString(CURRENT_LOCALE)
-    : copy.optimize.components_UpgradeSuggestions_080
-  const snapshot = cost.sources.pricing_snapshot_id?.slice(0, 12) ?? copy.optimize.components_UpgradeSuggestions_080
-  const valuationVersion = cost.sources.valuation_version ?? copy.optimize.components_UpgradeSuggestions_080
-  return `${cost.sources.yituliu} · ${fetchedAt} · ${snapshot} · ${valuationVersion}`
+  const { yituliu, pricing_fetched_at } = cost.sources
+  if (yituliu !== 'fresh' && yituliu !== 'stale') return copy.optimize.components_UpgradeSuggestions_080
+  const source = yituliu === 'fresh' ? copy.optimize.priceSource : copy.optimize.previousPriceSource
+  return pricing_fetched_at ? `${source} · ${new Date(pricing_fetched_at).toLocaleString(CURRENT_LOCALE)}` : source
 }
 
 function metricToneClass(tone: 'brand' | 'success' | 'warning' | 'default'): string {
