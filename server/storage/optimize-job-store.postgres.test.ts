@@ -27,7 +27,7 @@ import { adjustBalance, getBalanceSummary, reverseQualificationCredit } from './
 import { issueMeteredScheduleQuote } from './metered-billing-store'
 import { recordOperatorFingerprintInTransaction } from './cdk-store'
 import { SettingsConflictError } from './settings-conflict'
-import { grantItem } from './inventory-store'
+import { getItemBalance, grantItem } from './inventory-store'
 import { saveUserSession } from './user-store'
 import { buildOptimizeJobAccepted, getOptimizationJob, submitOptimizationJob } from '../optimization/jobs/job-status'
 import userResultsHandler from '../handlers/user-results'
@@ -1814,7 +1814,13 @@ describe('PostgreSQL optimization job admission', () => {
     expect(await store.getJob(admitted.job.id)).toBeNull()
   })
 
-  it('rejects an invalid formal optimizer result without charging or persisting success effects', async () => {
+  it.each([
+    { ok: true },
+    { ...formalScheduleResult('unstable'), mood_simulation: { valid: true, daily_loop_stable: false, iterations: 12, degrading_operators: [] } },
+    { ...formalScheduleResult('counts'), upgrade_suggestions_evaluated_count: 8, upgrade_suggestions_candidate_count: 7 },
+    { ...formalScheduleResult('mislabelled'), schedule_source: 'manual' },
+    { ...formalScheduleResult('incomplete'), upgrade_suggestions_status: 'completed', upgrade_suggestions_evaluated_count: 6, upgrade_suggestions_candidate_count: 7 },
+  ])('rejects an invalid formal optimizer result without charging or persisting success effects: %j', async (result) => {
     const { userId, profileId } = await seedMeteredProfile()
     await adjustBalance({
       userId,
@@ -1826,9 +1832,12 @@ describe('PostgreSQL optimization job admission', () => {
       adminUsername: 'root',
       reason: 'invalid result test',
     })
+    await grantItem({ userId, itemCode: 'priority_compute_coupon', quantity: 1, expiry: { mode: 'never' },
+      sourceType: 'regression', sourceId: randomUUID(), recipientRole: 'user' })
     const store = createPostgresOptimizeJobStore()
     const admitted = await store.admitJob(input({
       priority: 2_120_000_000,
+      reward_user_id: userId, use_priority_coupon: true,
       owner_key: `profile:${profileId}`,
       profile_id: profileId,
       permission: 'metered_advanced',
@@ -1836,16 +1845,15 @@ describe('PostgreSQL optimization job admission', () => {
       payload_json: formalSchedulePayload(profileId),
       billing: await meteredBillingConfirmation(userId, profileId),
     }))
-    const claimed = await store.claimNextJob('invalid-result-worker', 'invalid-result-lock', new Date(Date.now() + 60_000).toISOString(), 2, 100)
+    const lock = randomUUID()
+    const claimed = await store.claimNextJob('invalid-result-worker', lock, new Date(Date.now() + 60_000).toISOString(), 2, 100)
     expect(claimed?.id).toBe(admitted.job.id)
 
-    await expect(store.completeAttempt(
-      claimed!.id,
-      claimed!.attempt_count,
-      'invalid-result-worker',
-      'invalid-result-lock',
-      { ok: true },
-    )).resolves.toBe(false)
+    const attempt = [claimed!.id, claimed!.attempt_count, 'invalid-result-worker', lock] as const
+    await expect(store.completeAttempt(...attempt, result)).resolves.toBe(false)
+    await expect(store.completeAttempt(...attempt, formalScheduleResult('late success'))).resolves.toBe(false)
+    expect((await query('select status from reward_consumptions where optimization_job_id = $1', [claimed!.id])).rows)
+      .toEqual([{ status: 'refunded' }])
 
     await expect(store.getJob(admitted.job.id)).resolves.toMatchObject({
       status: 'failed',
@@ -1866,6 +1874,51 @@ describe('PostgreSQL optimization job admission', () => {
       [admitted.job.id],
     )).rows[0]?.count).toBe('0')
     expect((await listProfileOptimizationResults(profileId, 'active')).items).toHaveLength(0)
+  })
+
+  it.each(['standard', 'quick'].flatMap(calculation_mode => [
+    { calculation_mode, expected: 'committed', review: { upgrade_suggestions_status: 'failed' } },
+    { calculation_mode, expected: 'committed', review: { upgrade_suggestions_status: 'partial', upgrade_suggestions_evaluated_count: 0, upgrade_suggestions_candidate_count: 17 } },
+    { calculation_mode, expected: 'committed', review: { upgrade_suggestions_status: 'completed', upgrade_suggestions_evaluated_count: 0, upgrade_suggestions_candidate_count: 0 } },
+    { calculation_mode, expected: 'refunded', review: { upgrade_suggestions_evaluated_count: 0, upgrade_suggestions: [{ type: 'single', name: 'Operator', current: 1, target: 2, gain: 1 }] } },
+  ]))('settles one diagnosis coupon after retry: $calculation_mode $expected $review', async ({ calculation_mode, expected, review }) => {
+    const store = createPostgresOptimizeJobStore()
+    const profileId = await seedProfile()
+    const userId = (await query('select user_id from user_game_accounts where id = $1', [profileId])).rows[0].user_id
+    await grantItem({ userId, itemCode: 'training_diagnosis_coupon', quantity: 1, expiry: { mode: 'never' },
+      sourceType: 'regression', sourceId: randomUUID(), recipientRole: 'user' })
+    const payload = { ...formalSchedulePayload(profileId), effectiveConfig: { ...formalConfig(), calculation_mode },
+      request: { include_upgrade_suggestions: true, upgrade_suggestions_allowed: true } }
+    const { job } = await store.admitJob(input({ profile_id: profileId, owner_key: `profile:${profileId}`,
+      permission: 'recommended', priority: 2_000_000_000, source: 'account_profile',
+      payload_json: payload, reward_user_id: userId, reward_item_codes: ['training_diagnosis_coupon'] }))
+    const claim = async () => {
+      const attempt = await store.claimNextJob('diagnosis-retry', randomUUID(), new Date(Date.now() + 60_000).toISOString(), 100, 100)
+      expect(attempt?.id).toBe(job.id)
+      return [job.id, attempt!.attempt_count, attempt!.worker_id!, attempt!.lock_token!] as const
+    }
+    const consumption = async () => (await query('select status from reward_consumptions where optimization_job_id = $1', [job.id])).rows
+    const first = await claim()
+    expect(await store.retryFailedAttempt(...first, 'worker_crash', 'retry', 2)).toBe('queued')
+    expect(await consumption()).toEqual([{ status: 'reserved' }])
+    await query("update optimize_jobs set next_attempt_at = now() - interval '1 second' where id = $1", [job.id])
+    const second = await claim()
+    const result = { ...formalScheduleResult('diagnosis'), calculation_mode, upgrade_suggestions: [], ...review,
+      plans: [{ name: 'Shift', rooms: { trading: [{ operators: ['Operator'] }] } }] }
+    const success = expected === 'committed'
+    const lateResult = { ...formalScheduleResult('late success'), calculation_mode }
+    expect(await store.completeAttempt(...first, lateResult)).toBe(false)
+    expect(await store.completeAttempt(...second, result)).toBe(success)
+    expect(await store.completeAttempt(...second, lateResult)).toBe(false)
+    expect(await consumption()).toEqual([{ status: expected }])
+    expect((await query(`select event_type from inventory_ledger where reference_type = 'optimization_job'
+      and reference_id = $1 and item_code = 'training_diagnosis_coupon' order by event_type`, [job.id])).rows)
+      .toEqual([{ event_type: success ? 'consume' : 'refund' }, { event_type: 'reserve' }])
+    expect(await getItemBalance(userId, 'training_diagnosis_coupon')).toBe(success ? 0 : 1)
+    expect((await listProfileOptimizationResults(profileId, 'active')).items).toHaveLength(success ? 1 : 0)
+    expect(await store.getJob(job.id)).toMatchObject(success
+      ? { status: 'succeeded', result_json: { calculation_mode, ...review } }
+      : { status: 'failed', public_error_code: 'invalid_optimizer_result', result_json: null })
   })
 
   it.each(['cdk', 'free_preview'] as const)('retains purchased diagnosis through %s completion, GET, replay and history', async (kind) => {

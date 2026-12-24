@@ -53,7 +53,53 @@ describe('optimization job dispatcher', () => {
     expect(received.upgrade_suggestions?.[0].training_cost).toEqual(cost)
   })
 
-  it('validates dormitory recovery suggestions and retains all degrading operators', async () => {
+  const suggestion = { type: 'single' as const, name: 'Operator', current: 1, target: 2, gain: 1 }
+  it.each([
+    { schedule_source: 'manual' },
+    { mood_simulation: { valid: false, daily_loop_stable: true, iterations: 1, degrading_operators: [] } },
+    { mood_simulation: { valid: true, daily_loop_stable: false, iterations: 1, degrading_operators: [] } },
+    { plans: [{ name: 'Shift', rooms: {}, mood_valid: false }] },
+    { plans: [{ name: 'Shift', rooms: {}, binding_valid: false }] },
+    { plans: [{ name: 'Shift', rooms: {}, mood_assumptions: { cyclic_mood_simulation: true, cyclic_mood_simulation_delta: 1 } }] },
+    { upgrade_suggestions: [suggestion], upgrade_suggestions_evaluated_count: 0 },
+    { upgrade_suggestions: [suggestion], upgrade_suggestions_candidate_count: 0 },
+    { upgrade_suggestions: [suggestion, { ...suggestion, name: 'Second' }], upgrade_suggestions_evaluated_count: 1, upgrade_suggestions_candidate_count: 2 },
+    { upgrade_suggestions_evaluated_count: 8, upgrade_suggestions_candidate_count: 7 },
+    { upgrade_suggestions_status: 'completed', upgrade_suggestions_evaluated_count: 6, upgrade_suggestions_candidate_count: 7 },
+    { upgrade_suggestions_status: 'partial', upgrade_suggestions_evaluated_count: 7, upgrade_suggestions_candidate_count: 7 },
+    { upgrade_suggestions_status: 'partial', upgrade_suggestions_evaluated_count: 0, upgrade_suggestions_candidate_count: 0 },
+    { upgrade_suggestions_evaluated_count: -1 },
+    { upgrade_suggestions_candidate_count: 1.5 },
+  ])('rejects explicit automatic schedule failures before settlement: %j', async (fields) => {
+    const result = { ...scheduleResult(), ...fields } as OptimizeResult
+    await expect(executeOptimizationJobWithPort(job(schedulePayload()), context,
+      fakePort({ executeSchedule: async () => result }))).rejects.toMatchObject({
+      failure: { code: 'invalid_optimizer_result', kind: 'validation', retryable: false },
+    })
+  })
+
+  it.each([
+    {},
+    { upgrade_suggestions_status: 'not_requested' },
+    { upgrade_suggestions_status: 'not_allowed' },
+    { upgrade_suggestions_status: 'failed' },
+    { upgrade_suggestions_status: 'completed', upgrade_suggestions_evaluated_count: 0, upgrade_suggestions_candidate_count: 0 },
+    { upgrade_suggestions_status: 'completed', upgrade_suggestions: [suggestion], upgrade_suggestions_candidate_count: 1 },
+    { upgrade_suggestions_status: 'completed', upgrade_suggestions: [suggestion], upgrade_suggestions_evaluated_count: 7, upgrade_suggestions_candidate_count: 7 },
+    { upgrade_suggestions_status: 'partial', upgrade_suggestions: [suggestion], upgrade_suggestions_evaluated_count: 1 },
+    { upgrade_suggestions_status: 'partial', upgrade_suggestions: [suggestion], upgrade_suggestions_evaluated_count: 6, upgrade_suggestions_candidate_count: 7 },
+    { upgrade_suggestions_status: 'partial', upgrade_suggestions_evaluated_count: 0, upgrade_suggestions_candidate_count: 17, upgrade_suggestions_truncated_reason: 'simulation_limit' },
+    { upgrade_suggestions_status: 'partial', upgrade_suggestions_evaluated_count: 1, upgrade_suggestions_candidate_count: 2, upgrade_suggestions_truncated_reason: 'deadline_budget' },
+  ] satisfies Partial<OptimizeResult>[])('keeps rotation and compatible training evidence: %j', async (fields) => {
+    const payload = schedulePayload()
+    payload.effectiveConfig.schedule_mode = 'rotation'
+    const result = { ...scheduleResult(), schedule_mode: 'rotation', ...fields,
+      plans: [{ name: 'Queue 1', rooms: { trading: [{ operators: ['Operator'] }] } }] }
+    await expect(executeOptimizationJobWithPort(job(payload), context,
+      fakePort({ executeSchedule: async () => result }))).resolves.toMatchObject(result)
+  })
+
+  it('validates manual dormitory recovery suggestions and retains all degrading operators', async () => {
     const result = {
       ...scheduleResult(),
       mood_simulation: {
@@ -65,11 +111,12 @@ describe('optimization job dispatcher', () => {
         },
       },
     }
-    await expect(executeOptimizationJobWithPort(job(schedulePayload()), context,
-      fakePort({ executeSchedule: vi.fn(async () => result) }))).resolves.toEqual(result)
+    const payload = schedulePayload()
+    const manual = job({ ...payload, request: { ...payload.request, manual_schedule: scheduleResult() } })
+    const port = fakePort({ supportsManualScheduleSimulation: true, executeSchedule: async () => result })
+    await expect(executeOptimizationJobWithPort(manual, context, port)).resolves.toEqual({ ...result, schedule_source: 'manual' })
     result.mood_simulation.dormitory_recovery.additions[0].room_index = -1
-    await expect(executeOptimizationJobWithPort(job(schedulePayload()), context,
-      fakePort({ executeSchedule: vi.fn(async () => result) }))).rejects.toMatchObject({
+    await expect(executeOptimizationJobWithPort(manual, context, port)).rejects.toMatchObject({
       failure: { code: 'invalid_optimizer_result', kind: 'validation' },
     })
   })
