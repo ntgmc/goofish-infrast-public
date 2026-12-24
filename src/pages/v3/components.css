@@ -5,8 +5,6 @@
   .v2-loading-status[role="alert"] { max-width: 32rem; color: var(--color-v2-error); line-height: 1.7; }
   .v2-loading-screen .v2-loading-retry { min-height: 44px; padding-inline: var(--space-lg); border-radius: var(--radius-v2-control); }
   .v2-loading-links a { display: inline-flex; align-items: center; min-height: 44px; }
-  .v2-data-skeleton { gap: var(--space-sm); }
-  .v2-data-placeholder { border-radius: var(--radius-v2-panel); }
   .v2-empty { padding: var(--space-lg) var(--space-sm); gap: var(--space-xs); }
   .v2-empty > svg { color: var(--color-v2-muted); }
   .v2-empty h2 { color: var(--color-v2-ink); font-size: var(--text-md); }

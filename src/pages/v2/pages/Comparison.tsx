@@ -114,7 +114,7 @@ function ComparisonWorkspace({ workflow: w, onConfig }: { workflow: V2Workflow; 
   {history && <section className="v2-generation-history" aria-label={ui.historyTitle}>
     <SectionTitle title={ui.historyTitle} description={ui.historyDescription} action={<button type="button" className="v2-button v2-button-secondary" disabled={history.loading || history.refreshing || history.loadingMore} onClick={() => void history.refresh()}>{text.pages_tool_optimize_OptimizationTaskCenter_003}</button>} />
     <Notice error>{history.error}</Notice>
-    {history.loading ? <Loading label={text.pages_tool_optimize_OptimizationTaskCenter_004} skeleton="list" /> : <>
+    {history.loading ? <Loading label={text.pages_tool_optimize_OptimizationTaskCenter_004} skeleton="records" /> : <>
       {historyResults.map((job) => <article key={job.id} className="v2-record" aria-current={model.job?.id === job.id ? 'true' : undefined}>
         <div className="v2-record-select"><time dateTime={job.timestamps.finishedAt ?? job.timestamps.submittedAt}>{formatWorkspaceDate(job.timestamps.finishedAt ?? job.timestamps.submittedAt)}</time><strong>{ui.historyResult(formatWorkspaceDate(job.timestamps.submittedAt))}</strong>{!job.resultAvailable && <span>{text.pages_tool_optimize_OptimizationTaskCenter_041}</span>}</div>
         <button type="button" className="v2-text-button" disabled={model.loading || !job.resultAvailable} onClick={() => { if (adopted) rememberDraft(adopted.requestId, null); restoreScenarioComparisonJob(w.queries.profile.id, job.id, true) }}>{text.pages_tool_optimize_OptimizationTaskCenter_037}</button>

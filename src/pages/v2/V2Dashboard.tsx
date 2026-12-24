@@ -9,7 +9,7 @@ import { ExpandIcon as ChevronDown, BreadcrumbIcon, MenuIcon as Menu, CloseIcon 
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import Link from '../../components/InternalLink'
 import { copy } from '../../copy'
-import { V2SectionLoading } from './V2LoadingScreen'
+import { V2SectionLoading } from './WorkspaceLoading'
 import { motionTokens } from '../../components/MotionPrimitives'
 import { FIRST_SCHEDULE_INTENT_KEY } from '../../lib/first-schedule'
 import { canonicalJson } from '../../lib/crypto'
@@ -288,7 +288,7 @@ export default function V2Dashboard(props: DashboardProps) {
             </div>
             {displayedSection === 'overview' && !sample && !workflow?.scheduleActivity && !busy && !loadingResult && !startDisabledReason
               && !workflow?.view.resultIsCurrent && <GenerationAvailability />}
-            <Suspense fallback={<V2SectionLoading label={text.loading} />}>
+            <Suspense fallback={<V2SectionLoading section="overview" />}>
               <V2Overview {...props} section={section} displayedSection={displayedSection} openPanel={openPanel} navigateSection={navigateSection}
                 openProfile={openProfile} owned={owned} setManualDirty={setManualDirty} returnTo={returnTo} />
             </Suspense>

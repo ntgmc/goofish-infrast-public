@@ -3,10 +3,9 @@ import { SuccessIcon } from '../../../components/icons'
 import { copy } from '../../../copy'
 import { useAppReducedMotion } from '../../../lib/motion-preference'
 
-export function DataActivity({ label, description, skeleton }: {
+export function DataActivity({ label, description }: {
   label: string
   description?: string
-  skeleton?: 'cards' | 'list' | 'projects'
 }) {
   const [slow, setSlow] = useState(false)
   const [paused, setPaused] = useState(() => document.hidden)
@@ -21,7 +20,6 @@ export function DataActivity({ label, description, skeleton }: {
       <span className="v2-data-mark" aria-hidden="true" />
       <div className="v2-data-label"><strong>{label}</strong>{description && <p>{description}</p>}{slow && <p>{copy.common.dataActivity.slow}</p>}</div>
     </div>
-    {skeleton && <DataSkeleton layout={skeleton} />}
   </div>
 }
 
@@ -59,12 +57,4 @@ export function useDataUpdate(revision: unknown) {
     return () => animation.cancel()
   }, [revision, reduced])
   return target
-}
-
-export function DataSkeleton({ layout = 'cards' }: { layout?: 'cards' | 'list' | 'projects' }) {
-  return <div className="v2-data-skeleton" data-layout={layout} aria-hidden="true">
-    {Array.from({ length: layout === 'list' ? 3 : layout === 'projects' ? 2 : 4 }, (_, index) => <div className="v2-data-placeholder" key={index}>
-      <i /><span /><span /><b />
-    </div>)}
-  </div>
 }

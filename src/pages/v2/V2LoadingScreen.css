@@ -40,7 +40,7 @@
   gap: var(--space-md);
 }
 
-.v2-section-loading-region {
+.v2-section-loading-region:not([data-skeleton]) {
   min-height: clamp(12rem, 32vh, 20rem);
   display: grid;
   place-items: center;

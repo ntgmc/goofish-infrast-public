@@ -83,6 +83,18 @@ it('keeps the confirmed profile mounted on same-account confirmation and recheck
   expect(reads).toEqual([features, explicit, features, explicit, features, explicit])
 })
 
+it('opens the account default in one request and keeps another account’s last profile', async () => {
+  localStorage.setItem('maatool:v2:default-profile:a', 'p1')
+  localStorage.setItem('maatool:v2:last-profile:a', 'p2')
+  localStorage.setItem('maatool:v2:last-profile:b', 'p3')
+  enter('/v2')
+  expect(await screen.findByText('a/p1')).toBeVisible()
+  account = 'b'
+  refocus()
+  expect(await screen.findByText('b/p3')).toBeVisible()
+  expect(reads).toEqual([features, explicit, features, `${auth}?profile_id=p3`])
+})
+
 it('reads the confirmed account’s remembered profile directly and follows another tab through logout and login', async () => {
   localStorage.setItem('maatool:v2:last-profile:a', 'p2')
   localStorage.setItem('maatool:v2:last-profile:b', 'p3')

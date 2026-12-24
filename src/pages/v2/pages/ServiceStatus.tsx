@@ -47,7 +47,7 @@ export default function ServiceStatus() {
       </button>
     </section>
     <Notice error>{m.error && <>{text.pages_StatusPage_021} · {text.pages_StatusPage_022}</>}</Notice>
-    {m.refreshing && <DataActivity label={text.pages_StatusPage_070} skeleton={m.status ? undefined : 'cards'} />}
+    {m.refreshing && <DataActivity label={text.pages_StatusPage_070} />}
 
     <section className="v2-service-components" aria-label={text.pages_StatusPage_008}>
       <SectionTitle title={text.pages_StatusPage_008} />

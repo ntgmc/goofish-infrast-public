@@ -207,6 +207,11 @@ export const v2Copy = {
     empty: '通过森空岛领取免费档案，或兑换 CDK 添加游戏账号。',
     opening: '正在切换档案…',
     open: '进入排班总览',
+    defaultProfile: '默认',
+    setDefault: '设为默认',
+    clearDefault: '取消默认',
+    defaultHint: '在此浏览器打开工作台时，优先进入默认档案。',
+    defaultFailed: '无法保存默认档案，请允许浏览器存储网站数据后重试。',
   },
   generationProgress: '排班进度',
   scheduleActivity: {

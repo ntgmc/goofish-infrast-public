@@ -1,14 +1,9 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import { copy } from '../../copy'
 import { routesCopy } from '../../copy/zh-CN/routes'
 import { useSiteFeatures } from '../../lib/site-feature-context'
 import { sectionLabels, v2Path, v2SectionAvailable } from './navigation'
 import { DataActivity } from './components/DataActivity'
-
-export function V2SectionLoading({ label = copy.common.pages_tool_AccountDashboard_015 }: { label?: string }) {
-  return <div className="v2-section-loading-region"><DataActivity label={label} /></div>
-}
 
 export default function V2LoadingScreen({ error, onRetry, retryLabel = routesCopy.v2.retry, label = routesCopy.v2.loading, children }: {
   error?: string | null
