@@ -170,10 +170,7 @@ function SuggestionCard({
           </button>
         </div>
       </header>
-      {(suggestion.desc || suggestion.rooms || suggestion.impact?.summary) && <div className="upgrade-suggestion-summary">
-        {suggestion.desc && <p className="text-sm leading-6 text-ink-secondary">{suggestion.desc}</p>}
-        {(suggestion.rooms || suggestion.impact?.summary) && <p className="text-xs leading-5 text-ink-muted">{suggestion.impact?.summary || `${copy.optimize.components_UpgradeSuggestions_020}${suggestion.rooms}`}</p>}
-      </div>}
+      {suggestion.desc && <p className="upgrade-suggestion-summary text-sm leading-6 text-ink-secondary">{suggestion.desc}</p>}
       {completed ? <p className="text-sm leading-6 text-ink-secondary">{copy.optimize.upgradeCompletedHelp}</p> : <MetricGrid suggestion={suggestion} cost={cost} />}
       {expanded && <div className="space-y-3 border-t border-surface-3 pt-4">
         {!completed && <TrainingCostPanel cost={cost} />}
@@ -335,6 +332,7 @@ function CostColumn({
 }
 
 function ImpactPanel({ suggestion }: { suggestion: UpgradeSuggestion }) {
+  // Historical summaries and room strings can describe candidate positions as confirmed gains.
   const impactRooms = suggestion.impact?.rooms ?? []
   const partials = suggestion.partial_outcomes ?? []
   return (
@@ -343,16 +341,17 @@ function ImpactPanel({ suggestion }: { suggestion: UpgradeSuggestion }) {
         <p className="text-sm font-semibold text-ink-primary">{copy.optimize.components_UpgradeSuggestions_043}</p>
         {impactRooms.length > 0 ? (
           <div className="mt-2 space-y-2">
+            <p className="text-xs leading-5 text-ink-muted">{copy.optimize.upgradeRoomHelp}</p>
             {impactRooms.slice(0, 6).map((room, index) => (
               <ImpactRoomRow key={`${room.room_name}-${room.rule_description}-${index}`} room={room} />
             ))}
             {impactRooms.length > 6 && (
-              <p className="text-xs text-ink-muted">{copy.optimize.components_UpgradeSuggestions_044}{impactRooms.length - 6} {copy.optimize.components_UpgradeSuggestions_045}</p>
+              <p className="text-xs text-ink-muted">{copy.optimize.upgradeRoomsHidden(impactRooms.length - 6)}</p>
             )}
           </div>
         ) : (
           <p className="mt-2 text-sm leading-6 text-ink-muted">
-            {suggestion.rooms ? `${copy.optimize.components_UpgradeSuggestions_046}${suggestion.rooms}` : copy.optimize.components_UpgradeSuggestions_047}
+            {copy.optimize.components_UpgradeSuggestions_047}
           </p>
         )}
       </div>
@@ -386,7 +385,7 @@ function ImpactRoomRow({ room }: { room: UpgradeImpactRoom }) {
     <div className="tool-inset px-3 py-2">
       <p className="text-sm font-semibold text-ink-primary">{room.room_name || room.room_type}</p>
       <p className="mt-1 text-xs leading-5 text-ink-secondary">
-        {(room.product && (PRODUCT_LABELS[room.product] ?? room.product)) || copy.optimize.components_UpgradeSuggestions_052} · {room.rule_description || copy.optimize.components_UpgradeSuggestions_053}
+        {room.product && `${PRODUCT_LABELS[room.product] ?? room.product} · `}{room.rule_description || copy.optimize.components_UpgradeSuggestions_053}
       </p>
       <p className="mt-1 text-xs leading-5 text-ink-muted">{copy.optimize.components_UpgradeSuggestions_054}{operators}{copy.optimize.components_UpgradeSuggestions_055}{missing}</p>
     </div>
@@ -405,7 +404,6 @@ function PartialOutcomeRow({ outcome }: { outcome: UpgradePartialOutcome }) {
       <p className="mt-1 text-xs leading-5 text-ink-secondary">
         {copy.optimize.components_UpgradeSuggestions_059}{outcome.remaining_ops.map((op) => op.name).join(' + ') || '-'} · {formatSignedSanity(outcome.daily_sanity_gain)}
       </p>
-      {outcome.rooms && <p className="mt-1 text-xs text-ink-muted">{copy.optimize.components_UpgradeSuggestions_060}{outcome.rooms}</p>}
     </div>
   )
 }

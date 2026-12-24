@@ -91,8 +91,6 @@ export const optimizeCopy = {
   // src/components/UpgradeSuggestions.tsx
   components_UpgradeSuggestions_017: "升级建议",
   // src/components/UpgradeSuggestions.tsx
-  components_UpgradeSuggestions_020: "影响 ",
-  // src/components/UpgradeSuggestions.tsx
   components_UpgradeSuggestions_021: "收起解释",
   // src/components/UpgradeSuggestions.tsx
   components_UpgradeSuggestions_022: "查看解释",
@@ -135,15 +133,10 @@ export const optimizeCopy = {
   // src/components/UpgradeSuggestions.tsx
   components_UpgradeSuggestions_042: " 种",
   // src/components/UpgradeSuggestions.tsx
-  components_UpgradeSuggestions_043: "影响房间/组合",
-  // src/components/UpgradeSuggestions.tsx
-  components_UpgradeSuggestions_044: "另有 ",
-  // src/components/UpgradeSuggestions.tsx
-  components_UpgradeSuggestions_045: " 条影响已计入收益估算。",
-  // src/components/UpgradeSuggestions.tsx
-  components_UpgradeSuggestions_046: "影响 ",
-  // src/components/UpgradeSuggestions.tsx
-  components_UpgradeSuggestions_047: "暂无具体影响说明",
+  components_UpgradeSuggestions_043: "房间与组合参考",
+  upgradeRoomHelp: '下列记录可能包含候选位置或跨房支援，无法据此确认培养后的进驻安排和各房间的贡献。请勿按房间累加收益。',
+  upgradeRoomsHidden: (count: number) => `另有 ${count} 条记录未展示。`,
+  components_UpgradeSuggestions_047: "无法从这份记录判断培养后哪些房间会增产。",
   // src/components/UpgradeSuggestions.tsx
   components_UpgradeSuggestions_048: "组合拆分收益",
   // src/components/UpgradeSuggestions.tsx
@@ -152,8 +145,6 @@ export const optimizeCopy = {
   components_UpgradeSuggestions_050: "组合拆分模拟尚未全部完成。",
   // src/components/UpgradeSuggestions.tsx
   components_UpgradeSuggestions_051: "该组合暂无拆分模拟结果。",
-  // src/components/UpgradeSuggestions.tsx
-  components_UpgradeSuggestions_052: "全局",
   // src/components/UpgradeSuggestions.tsx
   components_UpgradeSuggestions_053: "目标组合",
   // src/components/UpgradeSuggestions.tsx
@@ -169,19 +160,17 @@ export const optimizeCopy = {
   // src/components/UpgradeSuggestions.tsx
   components_UpgradeSuggestions_059: "\r\n        剩余 ",
   // src/components/UpgradeSuggestions.tsx
-  components_UpgradeSuggestions_060: "影响 ",
-  // src/components/UpgradeSuggestions.tsx
   components_UpgradeSuggestions_061: "无法读取库存",
   // src/components/UpgradeSuggestions.tsx
   components_UpgradeSuggestions_062: "材料已够",
   // src/components/UpgradeSuggestions.tsx
   components_UpgradeSuggestions_063: "仍有缺口",
   // src/components/UpgradeSuggestions.tsx
-  components_UpgradeSuggestions_064: "缺任意一个成员时仍有收益，但收益会下降。",
+  components_UpgradeSuggestions_064: "下列拆分方案预计都有收益。",
   // src/components/UpgradeSuggestions.tsx
-  components_UpgradeSuggestions_065: "部分成员缺席时仍有收益，具体见下方拆分。",
+  components_UpgradeSuggestions_065: "下列拆分方案中，部分方案预计仍有收益。",
   // src/components/UpgradeSuggestions.tsx
-  components_UpgradeSuggestions_066: "缺少任意成员后都没有明显收益。",
+  components_UpgradeSuggestions_066: "下列拆分方案预计都没有明显收益。",
   // src/components/UpgradeSuggestions.tsx
   components_UpgradeSuggestions_067: "暂不可算",
   // src/components/UpgradeSuggestions.tsx
