@@ -394,7 +394,7 @@ test('Christmas decorations preserve dark mode and leave the profile picker usab
   await expect(page.locator('html')).toHaveClass(/\bdark\b/)
   await expect(page.locator('.v2-christmas-station > span')).toBeVisible()
   await button(page, profile.display_name).click()
-  await expect(page.getByRole('button', { name: /Second/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Second Admin卡$/ })).toBeVisible()
 })
 
 test('the Christmas switch remembers opting out and disappears with the decorations after the season', async ({ page, api, isMobile }) => {
@@ -429,7 +429,7 @@ test('switching profiles discards the pending export and allows a new download',
   api.saved = true
   await page.goto(`${origin}/v2?profile_id=${other.id}`)
   await button(page, other.display_name).click()
-  await page.getByRole('button', { name: /Doctor/ }).click()
+  await page.getByRole('button', { name: /^Doctor Admin卡$/ }).click()
   await button(page, profile.display_name).waitFor()
   const gate = Promise.withResolvers<void>()
   api.pendingExport = gate.promise
