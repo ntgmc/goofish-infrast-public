@@ -3,6 +3,7 @@ const mocks = vi.hoisted(() => ({ auth: vi.fn(), profile: vi.fn(), snapshot: vi.
 vi.mock('./user-auth', () => ({ requireUserSession: mocks.auth,
   jsonResponse: (body: unknown, status = 200, headers = {}) => Response.json(body, { status, headers }) }))
 vi.mock('../feature-gate', () => ({ requireSiteFeatures: mocks.gate }))
+vi.mock('../skland-transport', () => ({ resolveSklandBindingRegion: async () => 'local' }))
 vi.mock('../skland-snapshot', async (original) => ({ ...await original<typeof import('../skland-snapshot')>(),
   requireSklandProfile: mocks.profile, getSklandSnapshot: mocks.snapshot }))
 vi.mock('./skland-client', async (original) => ({ ...await original<typeof import('./skland-client')>(),

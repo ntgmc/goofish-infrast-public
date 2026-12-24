@@ -13,7 +13,8 @@ afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs() })
 
 it.each(['credential', 'temporary', 'timeout', 'unknown'])('maps %s failures at the depot boundary', async (mode) => {
   vi.stubEnv('SKLAND_CREDENTIAL_SECRET', 'depot-regression-fixture-secret')
-  vi.stubGlobal('fetch', async () => {
+  vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+    if (init.method === 'HEAD') return new Response()
     if (mode === 'timeout') throw new DOMException('timeout', 'TimeoutError')
     if (mode === 'unknown') throw new Error('unexpected fixture failure')
     return Response.json({ code: 500, message: 'Service temporarily unavailable' }, { status: mode === 'credential' ? 401 : 200 })

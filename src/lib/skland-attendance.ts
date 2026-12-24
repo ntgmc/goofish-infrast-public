@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { SKLAND_REGIONS } from './skland-region'
 
 export const attendanceStates = ['pending', 'running', 'success', 'already', 'retrying', 'unknown', 'failed', 'missed', 'needs_action', 'skipped'] as const
 export const attendanceGames = ['arknights', 'endfield'] as const
@@ -14,7 +15,7 @@ const failureSchema = z.object({
   http_status: z.number().nullable(), upstream_code: z.number().nullable(),
 })
 const diagnosticSchema = failureSchema.extend({
-  id: z.string().uuid(), at: z.string(), region: z.enum(['local', 'hangzhou', 'guangzhou']),
+  id: z.string().uuid(), at: z.string(), region: z.enum(SKLAND_REGIONS).nullable(),
   verification: z.enum(['signed', 'not_signed', 'unavailable', 'deferred']).nullable(), uncertain: z.boolean(),
   verification_failure: failureSchema.nullable().default(null),
 })

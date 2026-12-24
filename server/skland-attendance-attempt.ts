@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { AttendanceAward, AttendanceDiagnostic } from '../src/lib/skland-attendance'
 import type { SklandRegion } from '../shared/skland-region'
 import { SklandClientError } from './handlers/skland-client'
+import { SklandConnectorError } from './skland-transport'
 
 type AttendanceResult = { already: boolean; awards: AttendanceAward[] | null; diagnostic?: AttendanceDiagnostic | null }
 const reasons: Record<AttendanceDiagnostic['category'], string> = {
@@ -13,7 +14,7 @@ const reasons: Record<AttendanceDiagnostic['category'], string> = {
 export class AttendanceAttemptError extends Error {
   readonly diagnostic: AttendanceDiagnostic
   readonly retryError: unknown
-  constructor(original: unknown, stage: AttendanceDiagnostic['stage'], region: SklandRegion, readonly uncertain: boolean, verification: AttendanceDiagnostic['verification'] = null, verificationError?: unknown) {
+  constructor(original: unknown, stage: AttendanceDiagnostic['stage'], region: SklandRegion | null, readonly uncertain: boolean, verification: AttendanceDiagnostic['verification'] = null, verificationError?: unknown) {
     const failure = describeFailure(original, stage)
     const secondary = verificationError === undefined ? null : describeFailure(verificationError, 'status')
     const outcome = failure.stage === 'submit' ? uncertain ? '签到结果待确认，可能已经完成，请在可再次请求后继续签到。' : '本次签到未完成。'
@@ -61,7 +62,7 @@ function describeFailure(error: unknown, stage: AttendanceDiagnostic['stage']): 
   const client = error instanceof SklandClientError ? error : null
   const category: AttendanceDiagnostic['category'] = client?.code === 'credential_invalid' || client?.code === 'credential_format_invalid' ? 'credential'
     : client?.code === 'account_action_required' ? 'account' : client?.httpStatus === 429 ? 'rate_limit'
-    : client?.publicCode === 'skland_connector_unavailable' ? 'connector' : client?.httpStatus ? 'http'
+    : error instanceof SklandConnectorError || client?.publicCode === 'skland_connector_unavailable' ? 'connector' : client?.httpStatus ? 'http'
     : client?.details.kind ?? (client ? 'response' : 'internal')
   return { stage: client?.details.stage ?? stage, category, http_status: client?.httpStatus ?? null, upstream_code: client?.details.upstreamCode ?? null }
 }

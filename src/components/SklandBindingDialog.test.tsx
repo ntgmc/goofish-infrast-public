@@ -9,8 +9,8 @@ import { ApiError, apiJson, apiVoid } from '../lib/api-client'
 import SklandBindingDialog from './SklandBindingDialog'
 
 const loadRegions = vi.hoisted(() => vi.fn())
-vi.mock('../lib/skland-region-query', () => ({ sklandRegionsQueryOptions: {
-  queryKey: ['public', 'skland-regions'], queryFn: loadRegions,
+vi.mock('../lib/skland-region-query', async (importOriginal) => ({ sklandRegionsQueryOptions: {
+  ...(await importOriginal<typeof import('../lib/skland-region-query')>()).sklandRegionsQueryOptions, queryFn: loadRegions,
 } }))
 beforeEach(() => loadRegions.mockReset().mockResolvedValue({ regions: ['hangzhou', 'guangzhou'], default_region: 'hangzhou' }))
 
@@ -290,6 +290,44 @@ describe('SklandBindingDialog accessibility', () => {
     expect(mockedApiJson.mock.calls[1][1]?.json).toEqual({ profile_id: 'profile-1', region: 'guangzhou' })
     expect(await screen.findByAltText('森空岛扫码授权二维码')).toHaveAttribute('src', 'data:image/png;base64,gz')
     await user.click(screen.getByRole('button', { name: '关闭森空岛导入' }))
+  })
+
+  it('refreshes cached options before restarting an offline Hangzhou profile in Guangzhou', async () => {
+    const profile = createProfile()
+    profile.skland_binding = { region: 'hangzhou', uid: '123', nickname: '博士', channel_name: '官服',
+      bound_at: '2026-01-01', last_imported_at: null, credential_status: 'available', credential_invalid_at: null, credential_invalid_reason: null }
+    const props = { profile, onOpenChange: vi.fn(), onPayload: vi.fn() }
+    const view = render(<SklandBindingDialog {...props} open />)
+    await waitFor(() => expect(screen.getByRole('combobox')).toHaveValue('hangzhou'))
+    view.rerender(<SklandBindingDialog {...props} open={false} />)
+    let resolveRegions!: (value: unknown) => void
+    loadRegions.mockImplementationOnce(() => new Promise((resolve) => { resolveRegions = resolve }))
+    view.rerender(<SklandBindingDialog {...props} open autoStart />)
+    expect(screen.getByRole('combobox')).toBeDisabled()
+    expect(apiJson).not.toHaveBeenCalled()
+    vi.mocked(apiJson).mockResolvedValueOnce({ scan_id: 'scan', qr_data_url: 'data:image/png;base64,gz' })
+    await act(async () => resolveRegions({ regions: ['guangzhou', 'seoul'], default_region: 'guangzhou' }))
+    await screen.findByAltText('森空岛扫码授权二维码')
+    expect(screen.getByRole('combobox')).toHaveValue('guangzhou')
+    expect(screen.getByText(/杭州暂不可用/)).toBeInTheDocument()
+    expect(apiJson).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(apiJson).mock.calls[0][1]?.json).toMatchObject({ region: 'guangzhou' })
+  })
+
+  it('requires an explicit choice when only overseas regions are ready', async () => {
+    const user = userEvent.setup()
+    loadRegions.mockResolvedValueOnce({ regions: ['seoul', 'us'], default_region: null })
+    render(<SklandBindingDialog open autoStart profile={createProfile()} onOpenChange={vi.fn()} onPayload={vi.fn()} />)
+    const select = screen.getByRole('combobox')
+    await waitFor(() => expect(select).toBeEnabled())
+    expect(select).toHaveValue('')
+    expect(screen.getByRole('button', { name: '生成授权二维码' })).toBeDisabled()
+    expect(apiJson).not.toHaveBeenCalled()
+    await user.selectOptions(select, 'us')
+    expect(screen.getByText(copy.skland.overseasRegionHelp)).toBeInTheDocument()
+    vi.mocked(apiJson).mockResolvedValueOnce({ scan_id: 'scan', qr_data_url: 'data:image/png;base64,us' })
+    await user.click(screen.getByRole('button', { name: '生成授权二维码' }))
+    expect(vi.mocked(apiJson).mock.calls[0][1]?.json).toMatchObject({ region: 'us' })
   })
 
   it('waits for deployment options before automatically authorizing through local egress', async () => {

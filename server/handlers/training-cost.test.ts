@@ -10,6 +10,7 @@ import { isUpgradeSuggestionCompleted } from '../../src/lib/upgrade-suggestion-c
 
 const mocks = vi.hoisted(() => ({ snapshot: vi.fn(), info: vi.fn(), character: vi.fn(), workspace: vi.fn() }))
 vi.mock('../storage/user-store', () => ({ getProfileWorkspace: mocks.workspace }))
+vi.mock('../skland-transport', () => ({ resolveSklandBindingRegion: async () => 'local' }))
 vi.mock('../skland-snapshot', async (load) => ({ ...await load<typeof import('../skland-snapshot')>(), getSklandSnapshot: mocks.snapshot }))
 vi.mock('./skland-client', () => ({
   decryptSklandCredential: () => 'test',

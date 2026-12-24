@@ -111,7 +111,7 @@ export function syncSklandSnapshotSession(payload: Pick<AuthSuccessResponse, 'us
   }
   for (const profile of payload?.profiles ?? []) {
     const binding = profile.skland_binding
-    const signature = JSON.stringify([binding?.uid, binding?.bound_at, binding?.credential_status, binding?.last_imported_at, profile.status, profile.archived_at])
+    const signature = JSON.stringify([binding?.uid, binding?.region, binding?.bound_at, binding?.credential_status, binding?.last_imported_at, profile.status, profile.archived_at])
     const old = profiles.get(profile.id)
     if (old && old !== signature && binding?.uid) resetSklandProfileSnapshot(nextUser!, profile)
     profiles.set(profile.id, signature)
@@ -132,8 +132,8 @@ export function loadSklandSnapshot(userId: string, profile: Pick<UserGameAccount
       ...(options.force ? { method: 'POST', json: { profile_id: profile.id } } : {}),
       timeoutMs: 90_000, fallbackMessage: copy.skland.failed,
     })
-    if (!options.force && (data.inventory.state === 'stale' || data.game.state === 'stale') && (!data.retryAt || Date.parse(data.retryAt) <= Date.now())) {
-      if (current.generation === generation) update(current, { data })
+    if (current.generation === generation && !options.force && (data.inventory.state === 'stale' || data.game.state === 'stale') && (!data.retryAt || Date.parse(data.retryAt) <= Date.now())) {
+      update(current, { data })
       data = await apiJson<SklandSnapshot>('/api/user/skland/snapshot/refresh', { method: 'POST', json: { profile_id: profile.id, force: false },
         timeoutMs: 90_000, fallbackMessage: copy.skland.failed })
     }

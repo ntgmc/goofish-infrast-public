@@ -4,6 +4,7 @@ import { allocateCultivationMaterials } from '../../src/lib/cultivation-planner'
 import type { LicenseOperator, UpgradeTrainingCost } from '../../src/lib/types'
 import { operatorStars } from '../../src/lib/operator-rarity'
 import { decryptSklandCredential, SklandClient } from './skland-client'
+import { resolveSklandBindingRegion } from '../skland-transport'
 import { getSklandSnapshot, readSnapshotItems } from '../skland-snapshot'
 import type { UserGameAccountRecord } from '../storage/user-store'
 import {
@@ -163,7 +164,7 @@ export async function attachTrainingCostsToUpgradeSuggestions<T extends UpgradeS
 
   let context: CultivateContext
   try {
-    const client = new SklandClient(decryptSklandCredential(profile.skland_binding.encrypted_cred), profile.skland_binding.region)
+    const client = new SklandClient(decryptSklandCredential(profile.skland_binding.encrypted_cred), await resolveSklandBindingRegion(profile.skland_binding.region))
     const snapshot = await getSklandSnapshot(profile, ['inventory'])
     const calInfo = await client.getCultivateInfo()
     context = createCultivateContext(client, calInfo, snapshot.inventory!.data)

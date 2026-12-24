@@ -16,6 +16,7 @@ import { resolveUsageVisitor } from '../usage-visitor'
 import { recordToolRun } from '../storage/tool-usage-store'
 import { requireSiteFeatures } from '../feature-gate'
 import { convertSklandCharactersToOperators, decryptSklandCredential, SklandClient, SklandClientError } from './skland-client'
+import { resolveSklandBindingRegion, SklandConnectorError } from '../skland-transport'
 import { getSklandSnapshot, SklandSnapshotError } from '../skland-snapshot'
 import {
   getExpItemSanity,
@@ -208,6 +209,9 @@ export default async (req: Request): Promise<Response> => {
     return respond({ error: '请指定 source 为 upload 或 skland。' }, 400)
   } catch (error) {
     if (req.signal.aborted) outcome = 'cancelled'
+    if (error instanceof SklandConnectorError || error instanceof SklandClientError && error.publicCode === 'skland_connector_unavailable') {
+      return respond({ error: error.message, code: 'skland_connector_unavailable', action: 'retry' }, 503)
+    }
     console.error('depot value error:', error instanceof Error ? error.message : error)
     if (error instanceof SklandSnapshotError) return respond({ error: error.message, code: error.code,
       action: error.code === 'skland_credential_invalid' ? 'rebind' : 'retry' }, error.status)
@@ -548,7 +552,7 @@ async function readSklandInventory(
   const binding = profile.skland_binding
   if (!binding?.encrypted_cred) throw createError('当前账号尚未绑定森空岛。', 404)
 
-  const client = new SklandClient(decryptSklandCredential(binding.encrypted_cred), binding.region)
+  const client = new SklandClient(decryptSklandCredential(binding.encrypted_cred), await resolveSklandBindingRegion(binding.region))
   const snapshot = await getSklandSnapshot(profile, ['inventory'])
   const calInfo = await client.getCultivateInfo()
   const inventory = mergeDepotItems(readSklandPlayerItems(calInfo, snapshot.inventory!.data))
