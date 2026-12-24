@@ -25,6 +25,8 @@ describe('App public content routing', () => {
     apiVoid.mockReset().mockResolvedValue(undefined)
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
     vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined)
+    // 圣诞飘雪的装饰画布在 jsdom 中没有 2D 上下文，直接返回空即可跳过动画。
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
     apiJson.mockReset().mockImplementation(async (url: string) => {
       if (url === '/api/site/features') return DEFAULT_SITE_FEATURE_SETTINGS
       if (url === '/api/site/public-content') return cloneDefaultPublicContentSettings()
