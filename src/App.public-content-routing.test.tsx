@@ -101,7 +101,8 @@ describe('App public content routing', () => {
     let resolveFeatures!: (value: typeof DEFAULT_SITE_FEATURE_SETTINGS) => void
     apiJson.mockImplementation(() => new Promise((resolve) => { resolveFeatures = resolve }))
     render(<MemoryRouter initialEntries={['/']}><App /></MemoryRouter>)
-    expect(document.querySelector('.v2-loading-screen')).toBeInTheDocument()
+    expect(screen.getByRole('status', { name: copy.v2.loading })).toHaveAttribute('aria-busy', 'true')
+    await waitFor(() => expect(document.querySelector('.v2-data-skeleton .v2-metrics')).toBeInTheDocument())
     expect(screen.queryByText('V2 test workspace')).not.toBeInTheDocument()
     expect(apiJson.mock.calls.map(([url]) => url)).toEqual(['/api/site/features'])
     expect(screen.queryByRole('heading', { name: copy.public.pages_LandingPage_023 })).not.toBeInTheDocument()

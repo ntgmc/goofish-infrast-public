@@ -15,7 +15,7 @@ import type { V2Session } from './OptionsDrawer'
 import { accountSections, sectionLabels, toolSections, V2_GUEST_SECTIONS, v2Path, v2SectionAvailable, v2SectionFeature, v2SectionPauseNotice, type V2Section } from './navigation'
 import CompactHeaderMenu from '../../components/CompactHeaderMenu'
 import { useOptionalTheme } from '../../lib/theme'
-import { V2SectionLoading } from './V2LoadingScreen'
+import { V2SectionLoading } from './WorkspaceLoading'
 import FirstScheduleGuide from './FirstScheduleGuide'
 import ProfileUpgrade, { ProfileUpgradeEntry } from './ProfileUpgrade'
 
@@ -119,7 +119,7 @@ export default function WorkspaceSections({ section, session, workflow, generati
     </div>
     {guided && !workflow?.state.loading && <FirstScheduleGuide step={step} />}
     <div className="v2-section-body">
-      <Suspense fallback={<V2SectionLoading label={section === 'inventory' ? copy.inventory.loading : undefined} />}>
+      <Suspense fallback={<V2SectionLoading section={section} />}>
         {grayFeatures?.includes(v2SectionFeature(section)!) && available ? <p className="v2-muted">{copy.features.rollout.badge}</p> : null}
         {section === 'overview' ? null : pause ? <div className="v2-panel v2-section-loading v2-feature-pause-notice" role="status"><h2>{copy.features.paused_title}</h2><p>{pause}</p></div>
           : !available ? <div className="v2-panel v2-section-loading" role="status">{audienceDenied
@@ -165,7 +165,7 @@ export default function WorkspaceSections({ section, session, workflow, generati
       </Suspense>
     </div>
     {openedTools.map((tool) => <div key={tool} className="v2-section-body" hidden={section !== tool} inert={section !== tool}>
-      <Suspense fallback={<V2SectionLoading />}>
+      <Suspense fallback={<V2SectionLoading section={tool} />}>
         {tool === 'manual-tool' && v2SectionAvailable(tool, features) && <ManualTool session={session} workflow={workflow} onDirtyChange={onToolDirtyChange} onOpenProfile={onOpenProfile} onNavigate={onNavigate} />}
         {tool === 'schedule-comparison' && v2SectionAvailable(tool, features) && <ScheduleComparison session={session} onOpenProfile={onOpenProfile} />}
         {tool === 'cultivation' && v2SectionAvailable(tool, features) && <Cultivation session={session} upgradeSuggestions={workflow?.state.suggestions} />}

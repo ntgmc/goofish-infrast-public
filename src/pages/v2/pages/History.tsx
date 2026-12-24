@@ -32,6 +32,7 @@ export default function History({ workflow: w }: { workflow: V2Workflow }) {
   const selected = modern && chosen === null ? undefined : records.find((item) => item.id === chosen) ?? records[0]
   const details = selected && <RecordDetails key={selected.id} record={selected} workflow={w} archived={archived} historyFull={historyUsed >= historyLimit} archiveLimit={archiveLimit} exportEnabled={features.maa_export} inline={modern} />
   const hasMore = archived ? w.queries.archivedResultsHasMore : w.queries.resultHistoryHasMore
+  const loading = w.queries.resultHistoryLoadingScope === (archived ? 'archived' : 'active')
   return <div className="v2-history-workspace">
     <Notice error>{w.view.workspaceError ?? w.queries.resultHistoryError}</Notice><Notice>{w.view.downloadNotice?.message ?? w.view.workspaceNotice}</Notice>
     <nav className="v2-view-switch" aria-label={copy.v2.history}><button aria-pressed={view === 'results'} onClick={() => setView('results')}><FileClock size={18} />{copy.v2.savedResults}<span>{historyUsed}/{historyLimit}</span></button><button aria-pressed={view === 'configs'} onClick={() => setView('configs')}>{copy.v2.savedConfigurations}<span>{w.queries.savedConfigs.length}</span></button></nav>
@@ -48,9 +49,9 @@ export default function History({ workflow: w }: { workflow: V2Workflow }) {
         <button className="v2-text-button" disabled={w.state.workspaceBusyAction === `detail:${record.id}`} aria-busy={w.state.workspaceBusyAction === `detail:${record.id}`} onClick={() => void w.commands.handleViewHistory(record)}>{text.pages_tool_optimize_PlansSection_030}<ArrowRight size={16} /></button>
         {modern && selected?.id === record.id && details}
       </article>)}
-        {!records.length && (search.trim() ? <EmptyState title={copy.v2.noMatchingRecords} action={<button type="button" className="v2-text-button" onClick={() => setSearch('')}>{copy.v2.operatorManagement.clearSearch}</button>} />
+        {!loading && !records.length && (search.trim() ? <EmptyState title={copy.v2.noMatchingRecords} action={<button type="button" className="v2-text-button" onClick={() => setSearch('')}>{copy.v2.operatorManagement.clearSearch}</button>} />
           : <EmptyState title={archived ? copy.inventory.archive_empty : text.pages_tool_optimize_PlansSection_029} />)}
-        {w.queries.resultHistoryLoadingScope === (archived ? 'archived' : 'active') && <Loading label={text.pages_tool_optimize_result_history_loading} skeleton="list" />}{hasMore && <button className="v2-button v2-button-secondary" aria-busy={w.queries.resultHistoryLoadingScope !== null} disabled={w.queries.resultHistoryLoadingScope !== null} onClick={() => void (archived ? w.commands.loadMoreArchivedResults() : w.commands.loadMoreResultHistory())}>{w.queries.resultHistoryLoadingScope ? text.pages_tool_optimize_result_history_loading : text.pages_tool_optimize_result_history_load_more}</button>}</div>
+        {loading && <Loading label={text.pages_tool_optimize_result_history_loading} skeleton="records" />}{hasMore && <button className="v2-button v2-button-secondary" aria-busy={w.queries.resultHistoryLoadingScope !== null} disabled={w.queries.resultHistoryLoadingScope !== null} onClick={() => void (archived ? w.commands.loadMoreArchivedResults() : w.commands.loadMoreResultHistory())}>{w.queries.resultHistoryLoadingScope ? text.pages_tool_optimize_result_history_loading : text.pages_tool_optimize_result_history_load_more}</button>}</div>
         {!modern && details}
       </div>
     </section>

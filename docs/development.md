@@ -119,6 +119,8 @@ curl --fail http://127.0.0.1:3000/api/health/ready
 
 工作台入口由 `public/deployment-refresh.js` 在应用启动前显示 `index.html` 中的 `workspace-startup` 模板，与版本刷新共用已有的启动脚本。模板沿用 `V2LoadingScreen` 的样式和文案，React 首次渲染时接管。`index.html` 在页头直接加载 `src/index.css`，让开发和生产环境在显示模板前都能应用居中布局和进度条动画。修改加载画面时需同步检查两者，尤其是窄屏、深色主题和减少动态效果设置。
 
+工作台样式就绪后，`src/pages/v2/WorkspaceLoading.tsx` 按目标页面选择骨架。整页等待时预留侧栏和顶栏，切换栏目时保留已加载的导航和操作。`src/pages/v2/components/DataSkeleton.tsx` 复用内容区的网格、列表和响应式样式。首次读取时将骨架放在数据将要出现的位置，刷新时保留可用内容，分页时只在列表末尾追加占位。页面结构尚不确定时保留加载提示。骨架本身不接受焦点，加载状态由 `DataActivity` 提供。
+
 生产构建从 `V2Page` 和 `V2Dashboard` 的静态依赖生成工作台预加载清单。`/` 和 `/v2` 入口会提前下载这些脚本和样式，独立价值时钟和工作台外页面跳过清单。预加载提示只负责下载。进入工作台时，前端并行加载页面模块和检查站点功能，仅在确认工作台可用后读取会话和公共内容。直达总览且功能接口明确返回访客身份时，示例模块与会话请求并行，示例模块就绪后再加载排班详情。实际展示仍以会话结果为准。调整分包后，可在预览服务中禁用浏览器缓存，核对工作台首屏的重复请求和其他入口的资源列表。
 
 `pnpm run build` 生成 `dist/` 和 `server/dist/`。`pnpm run preview` 预览前端构建产物，并沿用 Vite 配置的 `/api` 代理；API 仍需另行启动。生产同源部署按[Nginx 指南](nginx-deployment.md)配置代理。

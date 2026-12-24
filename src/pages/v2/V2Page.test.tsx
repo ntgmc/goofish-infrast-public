@@ -2188,6 +2188,9 @@ describe('V2 feature continuity', () => {
     const loading = await screen.findByRole('status', { name: copy.inventory.loading })
     expect(loading).toHaveAttribute('aria-busy', 'true')
     expect(loading.closest('main')).toBe(main)
+    const shelf = main.querySelector('.v2-data-skeleton .v2-item-shelf')
+    expect(shelf?.closest('[aria-hidden="true"]')).toBeInTheDocument()
+    expect(shelf?.querySelector('button, a, input, [tabindex]')).toBeNull()
     expect(screen.getByRole('navigation', { name: copy.v2.navigation })).toBe(navigation)
     expect(document.querySelector('.v2-topbar')).toBe(topbar)
     expect(screen.queryByRole('textbox', { name: copy.inventory.search })).not.toBeInTheDocument()
@@ -2195,6 +2198,7 @@ describe('V2 feature continuity', () => {
     await act(async () => { finishInventory(new Response(JSON.stringify({ stacks: [], capacities: [], recent_events: [] }), { status: 200 })) })
     expect(await screen.findByRole('textbox', { name: copy.inventory.search })).toBeVisible()
     expect(screen.queryByRole('status', { name: copy.inventory.loading })).not.toBeInTheDocument()
+    expect(main.querySelector('.v2-data-skeleton')).toBeNull()
   })
 
   it.each(['overview', 'manual-tool'])('exports the manual simulation instead of the original result from %s', async (section) => {
