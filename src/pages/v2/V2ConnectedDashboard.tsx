@@ -13,6 +13,7 @@ import { useOptimizeWorkflow } from '../tool/optimize/useOptimizeWorkflow'
 import { useOptimizationTaskCenter } from '../tool/optimize/useOptimizationTaskCenter'
 import V2Dashboard from './V2Dashboard'
 import V2LoadingScreen from './V2LoadingScreen'
+import WorkspaceLoading from './WorkspaceLoading'
 import type { V2Session } from './OptionsDrawer'
 import { v2Path, v2Section } from './navigation'
 import { METERED_BILLING_AVAILABLE } from '../../lib/site-features'
@@ -133,13 +134,14 @@ export default function ConnectedDashboard({ session }: { session: V2Session }) 
     onRetrySchedule={activity.showActivity ? undefined : () => { closeTaskCenter(); void generate() }} onOpenScenario={() => { closeTaskCenter(); void navigate(v2Path('lab', profile.id)) }}
     onOpenProgress={() => { closeTaskCenter(); void navigate(v2Path('generation', profile.id)) }} onOpenResult={openTaskResult} />
   const result = current ?? retained
-  const progress = activity.content
+  const progress = section === 'overview' && activity.checkingTasks ? null : activity.content
   const resultRead = !result && latest ? {
     error: reading || loadedId.current !== latest.id || workflow.state.workspaceBusyAction === `detail:${latest.id}`
       ? null : error ?? workflow.view.workspaceError ?? copy.v2.resultLoadFailed,
     retry: () => void readLatestResult(),
   } : undefined
-  if (resultRead && section === 'overview') {
+  if (section === 'overview' && !result && (resultRead || activity.checkingTasks)) {
+    if (!resultRead?.error) return <WorkspaceLoading section={section} progress={progress} />
     return <V2LoadingScreen error={resultRead.error} onRetry={resultRead.retry}>
       {progress}
     </V2LoadingScreen>

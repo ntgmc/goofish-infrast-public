@@ -180,7 +180,10 @@ it.each([false, true])('loads the saved schedule on entry without a retry (Stric
   vi.mocked(apiJson).mockImplementation(async (url) => {
     if (url === '/api/auth/me') return auth
     if (url.startsWith('/api/user/results/previous-result?')) return historyResponse
-    if (url.startsWith('/api/optimization/jobs?')) return { jobs: [], nextCursor: null }
+    if (url.startsWith('/api/optimization/jobs?')) {
+      await historyResponse
+      return { jobs: [], nextCursor: null }
+    }
     if (url.startsWith('/api/user/status?')) return {}
     if (url === '/api/user/inventory') return { stacks: [], capacities: [], recent_events: [] }
     throw new Error(`Unexpected API request: ${url}`)
@@ -191,12 +194,14 @@ it.each([false, true])('loads the saved schedule on entry without a retry (Stric
     '/api/user/results/previous-result?profile_id=profile-1', expect.anything(),
   ))
   expect(screen.getByText(copy.v2.loading)).toBeInTheDocument()
+  expect(document.querySelector('.v2-data-skeleton[data-layout="overview"]')).toBeInTheDocument()
+  expect(screen.queryByText(copy.v2.scheduleActivity.checking)).not.toBeInTheDocument()
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   expect(screen.queryByText(copy.v2.sampleSource)).not.toBeInTheDocument()
 
   await act(async () => restoreHistory({ item: { ...previous, config: SAMPLE_CONFIG, result: newResult } }))
   expect(await screen.findByText(copy.v2.ownSource)).toBeInTheDocument()
-  expect(within(screen.getByRole('region', { name: copy.v2.lmd })).getByText('12,345')).toBeInTheDocument()
+  expect(await screen.findByRole('region', { name: copy.v2.lmd })).toHaveTextContent('12,345')
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   expect(vi.mocked(apiJson).mock.calls.filter(([url]) => url.startsWith('/api/user/results/previous-result?'))).toHaveLength(1)
   expect(vi.mocked(apiJson).mock.calls.some(([_url, options]) => options?.method === 'POST')).toBe(false)
@@ -219,11 +224,14 @@ it('waits for login and saved-result detail, then retries a failed read without 
     throw new Error(`Unexpected API request: ${url}`)
   })
   render(<MemoryRouter initialEntries={['/v2']}><MotionPreferenceProvider><V2Page /></MotionPreferenceProvider></MemoryRouter>)
+  const overviewSkeleton = () => document.querySelector('.v2-data-skeleton[data-layout="overview"]')
+  expect(overviewSkeleton()).toBeInTheDocument()
   expect(screen.getByRole('status')).toHaveTextContent(copy.v2.loading)
   expect(screen.queryByText(copy.v2.sampleSource)).not.toBeInTheDocument()
 
   await act(async () => restoreAuth(auth))
   await waitFor(() => expect(historyReads).toBe(1))
+  expect(overviewSkeleton()).toBeInTheDocument()
   expect(screen.getByText(copy.v2.loading)).toBeInTheDocument()
   expect(screen.queryByText(copy.v2.sampleSource)).not.toBeInTheDocument()
   expect(screen.queryByRole('region', { name: copy.v2.lmd })).not.toBeInTheDocument()
@@ -232,12 +240,14 @@ it('waits for login and saved-result detail, then retries a failed read without 
   expect(await screen.findByRole('alert')).toHaveTextContent('Cannot read saved schedule')
   expect(screen.queryByText(copy.v2.sampleSource)).not.toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: copy.v2.retry }))
+  expect(overviewSkeleton()).toBeInTheDocument()
   expect(screen.getByText(copy.v2.loading)).toBeInTheDocument()
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 
   await act(async () => restoreHistory({ item: { ...previous, config: SAMPLE_CONFIG, result: newResult } }))
   expect(await screen.findByText(copy.v2.ownSource)).toBeInTheDocument()
-  expect(within(screen.getByRole('region', { name: copy.v2.lmd })).getByText('12,345')).toBeInTheDocument()
+  expect(await screen.findByRole('region', { name: copy.v2.lmd })).toHaveTextContent('12,345')
+  expect(overviewSkeleton()).toBeNull()
   expect(screen.queryByText(copy.v2.loading)).not.toBeInTheDocument()
   expect(screen.queryByText(copy.v2.sampleSource)).not.toBeInTheDocument()
   expect(historyReads).toBe(2)

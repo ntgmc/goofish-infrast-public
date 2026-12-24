@@ -830,9 +830,17 @@ describe('V2 results-first workspace', () => {
     workflow.queries.latestWorkspaceResult = null as unknown as typeof summary
     workflow.state.historyItem = null as unknown as typeof workflow.state.historyItem
     workflow.queries.resultHistory = []
-    mount()
+    mocks.tasks.mockReturnValue({ jobs: [], loading: true })
+    const page = mount()
+    await waitFor(() => expect(mocks.tasks).toHaveBeenCalled())
+    expect(document.querySelector('.v2-data-skeleton[data-layout="overview"]')).toBeInTheDocument()
+    expect(screen.queryByText(copy.v2.scheduleActivity.checking)).not.toBeInTheDocument()
+    expect(screen.queryByText(copy.v2.sampleSource)).not.toBeInTheDocument()
+
+    mocks.tasks.mockReturnValue({ jobs: [], loading: false })
+    page.rerender(<MemoryRouter><V2Page /><RouteLocation /></MemoryRouter>)
+    expect(await screen.findByRole('status', { busy: false })).toHaveTextContent(copy.v2.dataPending)
     expect(screen.getByText(copy.v2.sampleSource)).toBeInTheDocument()
-    expect(screen.getByRole('status')).toHaveTextContent(copy.v2.dataPending)
     await userEvent.click(screen.getByRole('button', { name: copy.v2.generateMine }))
     await screen.findByText(copy.v2.prepare)
     expect(screen.getByTestId('route-location')).toHaveTextContent('section=generation&profile_id=profile-1')
@@ -850,10 +858,11 @@ describe('V2 results-first workspace', () => {
     const cancel = vi.fn(async () => undefined)
     mocks.tasks.mockReturnValue({ jobs: [job], cancel, busyJobId: null, error: null, notice: null })
     mount()
+    const stop = await screen.findByRole('button', { name: copy.v2.stopSchedule })
     expect(screen.getByText(hasLatest ? copy.v2.loading : copy.v2.generationProgress)).toBeInTheDocument()
     expect(screen.queryByText(copy.v2.dataPending)).not.toBeInTheDocument()
     expect(screen.queryByText(copy.v2.sampleSource)).not.toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: copy.v2.stopSchedule }))
+    await userEvent.click(stop)
     expect(cancel).toHaveBeenCalledWith(job)
     expect(workflow.commands.handleGenerate).not.toHaveBeenCalled()
   })

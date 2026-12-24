@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { copy } from '../../copy'
 import { DataActivity } from './components/DataActivity'
 import { DataSkeleton, Placeholder, type SkeletonLayout } from './components/DataSkeleton'
@@ -27,7 +28,7 @@ export function V2SectionLoading({ section }: { section: V2Section }) {
   </div>
 }
 
-export default function WorkspaceLoading({ section }: { section: V2Section }) {
+export default function WorkspaceLoading({ section, progress }: { section: V2Section; progress?: ReactNode }) {
   const layout = sections[section]
   if (!layout) return <V2LoadingScreen label={loadingLabel(section)} />
   return <div className="v2-app">
@@ -46,6 +47,7 @@ export default function WorkspaceLoading({ section }: { section: V2Section }) {
           <div className="v2-page-title"><DataActivity label={loadingLabel(section)} />
             {section === 'overview' && <div className="v2-banner-actions"><Placeholder width="2.75rem" height="2.75rem" /><Placeholder width="6rem" height="2.75rem" /></div>}
           </div>
+          {progress}
           <DataSkeleton layout={layout} />
         </div>
       </main>
