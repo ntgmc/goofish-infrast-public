@@ -1,4 +1,3 @@
-import type { OptimizeResult } from '../../../src/lib/types'
 import { recordGeneratedBehaviorEvent } from '../../behavior-risk/service'
 import { getTrackedGenerationEvent } from '../../storage/behavior-risk-store'
 import { markOnboardingTaskComplete } from '../../storage/inventory-store'
@@ -6,7 +5,7 @@ import { recordUsageEvent } from '../../handlers/usage-stats'
 import { hasDatabaseUrl, query } from '../../storage/postgres'
 import { applyScheduleGenerateEffects } from './entitlements'
 import { normalizePersistedOptimizationJobPayload } from './shared'
-import { parseOptimizationJobResult } from './runtime-contracts'
+import { parseStoredScheduleResult } from './runtime-contracts'
 
 type PendingScheduleEffectRow = {
   job_id: string
@@ -88,7 +87,7 @@ async function applyScheduleCompletionEffect(row: PendingScheduleEffectRow): Pro
   }
   if ('kind' in payload) throw new Error(`Unexpected schedule effect for ${payload.kind}.`)
   if (!row.profile_id || !row.user_id) throw new Error('Schedule effect is missing its profile owner.')
-  const result = parseOptimizationJobResult(payload, row.result_json) as OptimizeResult
+  const result = parseStoredScheduleResult(payload, row.result_json)
   await applyScheduleGenerateEffects(
     payload.cdkUsageRef ?? null,
     {
