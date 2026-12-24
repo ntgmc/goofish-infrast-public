@@ -4,6 +4,7 @@ import { describeConfigDiff, type ConfigDiffItem } from '../../lib/workspace-his
 import { NotificationIcon, BalanceIcon, BillingIcon, InventoryIcon, LoadingIcon, NextIcon as ArrowRight, SelectedIcon as Check, SettingsIcon, LogoutIcon as LogOut, AccountIcon as UserRound, SuccessIcon } from '../../components/icons'
 import SklandIcon from '../../components/SklandIcon'
 import AppearanceSettings from './AppearanceSettings'
+import DefaultProfileButton from './DefaultProfileButton'
 import { useSklandSnapshot } from '../../hooks/useSklandSnapshot'
 import { recordSklandSnapshotError } from '../../lib/skland-snapshot-client'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../components/ui/dialog'
@@ -143,14 +144,22 @@ export default function OptionsDrawer({ panel, onClose, onOpenProfile, onNavigat
                   <div className="v2-profile-options">{availableProfiles.map((profile) => {
                     const current = profile.id === session.activeProfile?.id
                     const opening = profile.id === session.openingProfileId
-                    return <button type="button" className="v2-profile-option" key={profile.id} aria-pressed={current} aria-busy={opening}
-                      disabled={busy || session.openingProfileId !== null} onClick={() => void onOpenProfile(profile)}>
-                      <span className="v2-account-avatar" aria-hidden="true">{Array.from(profile.display_name)[0] ?? text.guest[0]}</span>
-                      <span className="v2-profile-option-label"><strong>{profile.display_name}</strong><small>{opening ? text.accountDrawer.opening : getProfileAccessLabel(profile)}</small></span>
-                      <span className="v2-profile-option-state">{opening ? <LoadingIcon size={18} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
-                        : current ? <><span>{text.topbar.profile}</span><Check size={18} aria-hidden="true" /></> : <ArrowRight size={18} aria-hidden="true" />}</span>
-                    </button>
+                    return <div className="v2-profile-row" key={profile.id}>
+                      <button type="button" className="v2-profile-option" aria-pressed={current} aria-busy={opening}
+                        disabled={busy || session.openingProfileId !== null} onClick={() => void onOpenProfile(profile)}>
+                        <span className="v2-account-avatar" aria-hidden="true">{Array.from(profile.display_name)[0] ?? text.guest[0]}</span>
+                        <span className="v2-profile-option-label"><strong>{profile.display_name}</strong><small>
+                          {profile.id === session.defaultProfileId && <span className="v2-default-badge">{text.accounts.defaultProfile}</span>}
+                          {opening ? text.accountDrawer.opening : getProfileAccessLabel(profile)}
+                        </small></span>
+                        <span className="v2-profile-option-state">{opening ? <LoadingIcon size={18} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                          : current ? <><span>{text.topbar.profile}</span><Check size={18} aria-hidden="true" /></> : <ArrowRight size={18} aria-hidden="true" />}</span>
+                      </button>
+                      <DefaultProfileButton session={session} profile={profile} />
+                    </div>
                   })}</div>
+                  {session.defaultProfileError ? <p role="alert" className="v2-error">{text.accounts.defaultFailed}</p>
+                    : session.defaultProfileId && <p className="v2-muted">{text.accounts.defaultHint}</p>}
                   {!availableProfiles.length && <div className="v2-account-empty"><p className="v2-muted">{text.accountDrawer.empty}</p>
                     {v2SectionAvailable('add-account', featureState.features) && <button type="button" className="v2-button v2-button-primary" onClick={() => onNavigate('add-account')}>{text.addAccount}<ArrowRight size={16} aria-hidden="true" /></button>}</div>}
                   {session.workspaceLoadError && <p role="alert" className="v2-error">{session.workspaceLoadError}</p>}

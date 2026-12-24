@@ -50,8 +50,18 @@ export type AuthStatus = 'loading' | 'authenticated' | 'anonymous' | 'error'
 
 const CONFIG_SAVE_DEBOUNCE_MS = 600
 
-function rememberedProfile(userId: string) {
+const defaultProfileKey = (userId: string) => `maatool:v2:default-profile:${userId}`
+
+function readDefaultProfile(userId: string) {
+  try { return window.localStorage.getItem(defaultProfileKey(userId)) } catch { return null }
+}
+
+function lastProfile(userId: string) {
   try { return window.localStorage.getItem(`maatool:v2:last-profile:${userId}`) } catch { return null }
+}
+
+function rememberedProfile(userId: string) {
+  return readDefaultProfile(userId) || lastProfile(userId)
 }
 
 export function useToolSession(requestedProfileId?: string | null, rememberLastProfile = false, loadAnnouncementPopups = true) {
@@ -65,6 +75,31 @@ export function useToolSession(requestedProfileId?: string | null, rememberLastP
   const profileOwner = rememberLastProfile ? featureAccount : undefined
   const [profiles, setProfiles] = useState<UserGameAccount[]>([])
   const [activeProfile, setActiveProfile] = useState<UserGameAccount | null>(null)
+  const [defaultProfileId, setDefaultProfileId] = useState<string | null>(null)
+  const [defaultProfileError, setDefaultProfileError] = useState(false)
+  const preferenceOwner = rememberLastProfile ? user?.id : undefined
+  useEffect(() => {
+    if (!preferenceOwner) return
+    const sync = (event: StorageEvent) => {
+      if (event.key !== null && event.key !== defaultProfileKey(preferenceOwner)) return
+      setDefaultProfileId(readDefaultProfile(preferenceOwner))
+      setDefaultProfileError(false)
+    }
+    window.addEventListener('storage', sync)
+    return () => window.removeEventListener('storage', sync)
+  }, [preferenceOwner])
+
+  function setDefaultProfile(id: string | null) {
+    if (!preferenceOwner) return
+    try {
+      const key = defaultProfileKey(preferenceOwner)
+      if (id) window.localStorage.setItem(key, id)
+      else window.localStorage.removeItem(key)
+      setDefaultProfileId(id)
+      setDefaultProfileError(false)
+    } catch { setDefaultProfileError(true) }
+  }
+
   const [workspace, setWorkspace] = useState<UserWorkspace | null>(null)
   const [importedFromFile, setImportedFromFile] = useState(false)
   const visibleWorkspace = useMemo(() => access ? projectFeatureWorkspace(workspace, access) : workspace, [workspace, access])
@@ -140,6 +175,8 @@ export function useToolSession(requestedProfileId?: string | null, rememberLastP
     if (rememberLastProfile && nextUser && nextProfile && isSchedulableProfile(nextProfile)) {
       try { window.localStorage.setItem(`maatool:v2:last-profile:${nextUser.id}`, nextProfile.id) } catch { /* Storage may be disabled. */ }
     }
+    setDefaultProfileId(rememberLastProfile && nextUser ? readDefaultProfile(nextUser.id) : null)
+    if (!nextUser) setDefaultProfileError(false)
     setUser(nextUser)
     setProfiles(nextProfiles)
     setActiveProfile(nextProfile)
@@ -233,18 +270,24 @@ export function useToolSession(requestedProfileId?: string | null, rememberLastP
         if (!data.user) throw new Error(copy.common.pages_tool_useToolSession_001)
         if (rememberLastProfile && !requestedProfileId) {
           // Without a confirmed feature identity, only the session response can select the preference.
-          const remembered = profileOwner === data.user.id ? null : rememberedProfile(data.user.id)
-          if (remembered && remembered !== data.active_profile?.id) {
-            data = await apiJson<AuthSuccessResponse>(`/api/auth/me?profile_id=${encodeURIComponent(remembered)}`, {
-              fallbackMessage: copy.common.pages_tool_useToolSession_001,
-            })
+          const userId = data.user.id
+          const preferred = profileOwner === userId ? profileId : rememberedProfile(userId)
+          const loadProfile = (id: string) => apiJson<AuthSuccessResponse>(`/api/auth/me?profile_id=${encodeURIComponent(id)}`, {
+            fallbackMessage: copy.common.pages_tool_useToolSession_001,
+          })
+          if (profileOwner !== userId && preferred && preferred !== data.active_profile?.id) {
+            data = await loadProfile(preferred)
+            if (obsolete()) return
           }
-          if (data.user && (!data.active_profile || !isSchedulableProfile(data.active_profile))) {
-            const fallback = data.profiles?.find(isSchedulableProfile)
-            if (fallback) data = await apiJson<AuthSuccessResponse>(`/api/auth/me?profile_id=${encodeURIComponent(fallback.id)}`, {
-              fallbackMessage: copy.common.pages_tool_useToolSession_001,
-            })
+          const usable = data.active_profile && isSchedulableProfile(data.active_profile)
+          let fallback = !usable && data.user ? data.profiles?.find(isSchedulableProfile) : undefined
+          if (preferred && data.user?.id === userId && (!usable || data.active_profile?.id !== preferred)
+            && readDefaultProfile(userId) === preferred) {
+            try { window.localStorage.removeItem(defaultProfileKey(userId)) } catch { /* Storage may be disabled. */ }
+            const last = lastProfile(userId)
+            fallback = data.profiles?.find(profile => profile.id === last && isSchedulableProfile(profile)) ?? fallback
           }
+          if (fallback && fallback.id !== data.active_profile?.id) data = await loadProfile(fallback.id)
         }
         if (!data.user && data.user !== null) throw new Error(copy.common.pages_tool_useToolSession_001)
         if (!obsolete()) applyAuthPayload(data.user ? data as AuthSuccessResponse : null)
@@ -451,6 +494,9 @@ export function useToolSession(requestedProfileId?: string | null, rememberLastP
     user,
     profiles,
     activeProfile,
+    defaultProfileId,
+    defaultProfileError,
+    setDefaultProfile,
     activeCdkProfile,
     cdkProfiles,
     workspace: visibleWorkspace, importedFromFile,

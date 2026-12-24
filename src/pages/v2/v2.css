@@ -2397,6 +2397,10 @@ html:has(.v2-page-transition[data-page-entering="native"]) {
 .v2-account-links button > span { min-width: 0; flex: 1; overflow-wrap: anywhere; }
 .v2-account-links button svg { flex: none; color: var(--v2-secondary); }
 .v2-account-links button > svg:last-child { width: 16px; }
+.v2-profile-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-sm); }
+.v2-default-profile { min-height: 44px; white-space: nowrap; }
+.v2-account-detail .v2-actions + .v2-muted { margin-top: var(--space-xs); }
+.v2-default-badge { display: inline-block; margin-right: var(--space-2xs); padding: 0 var(--space-2xs); border: 1px solid currentColor; border-radius: var(--radius-v2-control); color: var(--v2-accent); font-size: var(--text-xs); white-space: nowrap; }
 .v2-profile-option { display: flex; min-width: 0; min-height: 72px; align-items: center; gap: var(--space-xs); padding: var(--space-xs); border: 1px solid transparent; border-radius: var(--radius-v2-control); text-align: left; }
 .v2-profile-option[aria-pressed="true"] { border-color: var(--v2-accent); background: var(--v2-accent-soft); }
 .v2-profile-option-label { min-width: 0; flex: 1; }

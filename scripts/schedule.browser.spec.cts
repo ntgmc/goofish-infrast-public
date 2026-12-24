@@ -153,6 +153,32 @@ async function exportMaa(page: Page) {
   await button(page, '下载 MAA JSON').click()
 }
 
+test('sets a default without switching, respects explicit links and restores the last profile on clear', async ({ page, api, isMobile }) => {
+  const account = page.locator('.v2-profile-button')
+  await page.goto(generation)
+  await account.click()
+  const setDefault = button(page, '设为默认 · Second')
+  if (isMobile) await setDefault.tap()
+  else await setDefault.press('Enter')
+  await expect(button(page, '取消默认 · Second')).toBeVisible()
+  await expect(account).toHaveAttribute('aria-label', /Doctor/)
+  expect(api.counts.workspace).toBe(0)
+  await page.goto(`${origin}/v2?section=profiles`)
+  await expect(account).toHaveAttribute('aria-label', /Second/)
+  await page.goto(`${origin}/v2?section=profiles&profile_id=${profile.id}`)
+  await expect(account).toHaveAttribute('aria-label', /Doctor/)
+  const second = page.locator('.v2-account-choice').filter({ hasText: 'Second' })
+  await expect(second).toContainText('默认')
+  await button(page, '设为默认 · Doctor').click()
+  await expect(second).not.toContainText('默认')
+  await expect(page.locator('.v2-default-badge')).toHaveCount(1)
+  await button(page, '取消默认 · Doctor').click()
+  await page.goto(`${origin}/v2?section=profiles&profile_id=${other.id}`)
+  await expect(account).toHaveAttribute('aria-label', /Second/)
+  await page.goto(`${origin}/v2?section=profiles`)
+  await expect(account).toHaveAttribute('aria-label', /Second/)
+})
+
 for (const version of ['2.5', '3-alpha', '3']) {
   for (const free of [false, true]) test(`calculation mode ${version} ${free ? 'preview' : 'paid'}`, async ({ page, api, isMobile }, info) => {
     if (free && isMobile) await page.setViewportSize({ width: 320, height: 740 })
