@@ -8,7 +8,8 @@ import { filterSearch } from '../../../lib/search'
 import { UndoIcon, ExcludeIcon, NextIcon, ExternalLinkIcon } from '../../../components/icons'
 import { copy } from '../../../copy'
 import { AnimatedValue } from '../../../components/MotionPrimitives'
-import { DataRefresh, DataSkeleton } from '../components/DataActivity'
+import { DataRefresh } from '../components/DataActivity'
+import { DataSkeleton } from '../components/DataSkeleton'
 import { defaultCultivationQuery, type CultivationCandidate, type CultivationData, type CultivationOptions } from '../../../lib/cultivation-contract'
 import { useCultivation } from '../../../hooks/useCultivation'
 import CultivationProjectImport from '../../../components/CultivationProjectImport'
@@ -50,7 +51,7 @@ export default function Cultivation({ session, upgradeSuggestions }: { session: 
         label={m.phase === 'syncing' ? copy.v2.dataActivity.syncing : copy.v2.dataActivity.calculating} /></div>
     </div>
     <Notice error>{m.error}</Notice>
-    {m.busy && !m.data && <DataSkeleton layout="cards" />}
+    {m.busy && !m.data && <DataSkeleton layout="cultivation" />}
     {m.data && m.recommendations ? <>
       <div className="v2-cultivation-overview v2-data-arrival"><Facts items={[[text.stats.homeworks, <AnimatedValue key="homeworks" value={number(m.data.stats.homeworks)} />], [text.stats.owned, <AnimatedValue key="owned" value={number(m.data.stats.owned)} />], [text.stats.satisfied, <AnimatedValue key="satisfied" value={number(m.data.candidates.filter((row) => row.satisfied).length)} />], [text.stats.incomplete, <AnimatedValue key="incomplete" value={number(m.data.stats.incomplete)} />]]} /></div>
       {m.data.warnings.map((warning) => <Notice key={warning}>{warning}</Notice>)}

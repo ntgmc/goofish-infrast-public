@@ -2,7 +2,9 @@ import levelData from '../../src/data/training-level-data.json'
 import { calculateTrainingCost } from '../../src/lib/training-ratio'
 import { allocateCultivationMaterials } from '../../src/lib/cultivation-planner'
 import type { LicenseOperator, UpgradeTrainingCost } from '../../src/lib/types'
+import { operatorStars } from '../../src/lib/operator-rarity'
 import { decryptSklandCredential, SklandClient } from './skland-client'
+import { resolveSklandBindingRegion } from '../skland-transport'
 import { getSklandSnapshot, readSnapshotItems } from '../skland-snapshot'
 import type { UserGameAccountRecord } from '../storage/user-store'
 import {
@@ -48,7 +50,7 @@ type CostBucket = {
 
 type OperatorCost = {
   status: 'complete' | 'partial' | 'unavailable'
-  error_code?: 'operator_not_found' | 'invalid_rarity' | 'elite_out_of_range' | 'missing_promotion_materials'
+  error_code?: 'operator_not_found' | 'invalid_rarity' | 'invalid_level' | 'elite_out_of_range' | 'missing_promotion_materials'
   id: string
   name: string
   current_elite: number
@@ -162,7 +164,7 @@ export async function attachTrainingCostsToUpgradeSuggestions<T extends UpgradeS
 
   let context: CultivateContext
   try {
-    const client = new SklandClient(decryptSklandCredential(profile.skland_binding.encrypted_cred), profile.skland_binding.region)
+    const client = new SklandClient(decryptSklandCredential(profile.skland_binding.encrypted_cred), await resolveSklandBindingRegion(profile.skland_binding.region))
     const snapshot = await getSklandSnapshot(profile, ['inventory'])
     const calInfo = await client.getCultivateInfo()
     context = createCultivateContext(client, calInfo, snapshot.inventory!.data)
@@ -173,7 +175,7 @@ export async function attachTrainingCostsToUpgradeSuggestions<T extends UpgradeS
     }))
   }
 
-  const pricing = await getYituliuPricing()
+  const pricing = await getYituliuPricing().catch(unavailablePricingState)
   const characterCostCache = new Map<string, Promise<unknown>>()
 
   return mapWithConcurrency(suggestions, 4, async (suggestion) => {
@@ -246,6 +248,7 @@ async function calculateSuggestionTrainingCost(
       name: target.name || operator.name,
     }
 
+    if (operatorCosts.some(cost => cost.id === resolvedTarget.id)) return createUnavailableCost('组合建议中存在重复干员，无法核算费用。')
     const characterCostPromise = characterCostCache.get(resolvedTarget.id)
       ?? context.client.getCultivateCharacter(resolvedTarget.id)
     characterCostCache.set(resolvedTarget.id, characterCostPromise)
@@ -272,16 +275,20 @@ function calculateOperatorCost(
   context: CultivateContext,
   pricing: PricingState,
 ): OperatorCost {
-  const rarity = normalizeRarity(numberValue(operator.rarity))
-  const currentElite = numberValue(playerCharacter?.evolvePhase) ?? numberValue(operator.elite) ?? target.currentElite
-  const currentLevel = Math.max(1, numberValue(playerCharacter?.level) ?? numberValue(operator.level) ?? 1)
+  const rarity = operatorStars(operator)
+  const currentElite = numberValue(playerCharacter?.evolvePhase) ?? numberValue(operator.elite)
+  const currentLevel = numberValue(playerCharacter?.level) ?? (currentElite === operator.elite ? numberValue(operator.level) : null)
+  if (currentElite === null || currentLevel === null || currentLevel < 1 || !Number.isInteger(currentLevel)
+    || !Number.isInteger(currentElite) || currentElite < 0 || !Number.isInteger(target.targetElite) || target.targetElite < 0) {
+    return createOperatorUnavailableCost(target, '干员练度或培养目标不完整，无法核算费用。', 'invalid_level')
+  }
   const targetElite = Math.max(currentElite, target.targetElite)
   const targetLevel = targetElite > currentElite ? 1 : currentLevel
   const warnings: string[] = []
 
   const totals = emptyBucket()
   if (rarity === null) {
-    warnings.push('干员稀有度缺失或无效，请重新导入森空岛数据。')
+    warnings.push('无法确认干员星级，请核对干员资料。')
     return {
       status: 'unavailable',
       error_code: 'invalid_rarity',
@@ -297,7 +304,7 @@ function calculateOperatorCost(
     }
   }
 
-  const maxLevels = (LEVEL.maxLevel[rarity] ?? []) as number[]
+  const maxLevels = (LEVEL.maxLevel[rarity - 1] ?? []) as number[]
   const maxEvolve = maxLevels.length - 1
   if (targetElite > maxEvolve) {
     warnings.push(`目标精英阶段超过该干员上限 E${maxEvolve}。`)
@@ -316,7 +323,8 @@ function calculateOperatorCost(
     }
   }
 
-  const training = calculateTrainingCost({ rarity: rarity + 1, currentElite, currentLevel, targetElite, targetLevel }, LEVEL)
+  if (currentLevel > maxLevels[currentElite]) return createOperatorUnavailableCost(target, '干员等级超过当前阶段上限。', 'invalid_level')
+  const training = calculateTrainingCost({ rarity, currentElite, currentLevel, targetElite, targetLevel }, LEVEL)
   totals.exp = training.exp
   totals.cash = training.lmd
 
@@ -326,8 +334,9 @@ function calculateOperatorCost(
   let missingPromotionMaterials = false
   for (let phase = currentElite; phase < targetElite; phase += 1) {
     const phaseCost = evolveCosts[phase]
-    if (!isRecord(phaseCost) || !Array.isArray(phaseCost.items)) {
-      if (rarity > 2) missingPromotionMaterials = true
+    if (!isRecord(phaseCost) || !Array.isArray(phaseCost.items) || !phaseCost.items.length
+      || phaseCost.items.some(item => !isRecord(item) || !stringValue(item.id) || !(Number.isInteger(numberValue(item.count)) && Number(item.count) > 0))) {
+      if (rarity > 3) missingPromotionMaterials = true
       continue
     }
     mergeMaterials(totals.materials, phaseCost.items, context.itemMeta)
@@ -382,11 +391,16 @@ function aggregateOperatorCosts(
     || unavailableOperatorCount === operatorCosts.length
     ? 'unavailable'
     : operatorCosts.some((cost) => cost.status !== 'complete')
-      || unpricedItems.length > 0
+      || unpricedItems.length > 0 || missing.equivalent_sanity === null
       || pricing.status === 'unavailable'
       || pricing.status === 'invalid'
       ? 'partial'
       : 'available'
+  if (status !== 'available') {
+    totals.equivalent_sanity = null
+    missing.equivalent_sanity = null
+    available.equivalent_sanity = null
+  }
   return {
     status,
     target: operatorCosts.length === 1
@@ -462,7 +476,7 @@ function calculateBucketSanity(bucket: CostBucket, pricing: PricingState): Bucke
   const unpricedItems: MaterialAmount[] = []
   for (const material of bucket.materials) {
     const price = pricing.prices.get(material.id)
-    if (!price) {
+    if (!price || !Number.isFinite(price) || price < 0) {
       if (material.count > 0) unpricedItems.push({ ...material, equivalent_sanity: null })
       continue
     }
@@ -509,43 +523,33 @@ function unwrapDataRecord(value: unknown): Record<string, unknown> {
 }
 
 function getSuggestionTargets(suggestion: UpgradeSuggestionLike): CostTarget[] {
-  if (suggestion.type === 'single') {
-    const id = stringValue(suggestion.id)
-    const name = stringValue(suggestion.name)
-    const currentElite = numberValue(suggestion.current ?? suggestion.current_elite) ?? 0
-    const targetElite = numberValue(suggestion.target ?? suggestion.target_elite) ?? currentElite
-    if (!id && !name) return []
-    return [{ id, name, currentElite, targetElite }]
+  const ops = suggestion.type === 'single' ? [suggestion] : suggestion.type === 'bundle' ? suggestion.ops : null
+  if (!Array.isArray(ops)) return []
+  const targets: CostTarget[] = []
+  for (const op of ops) {
+    if (!isRecord(op)) return []
+    const id = stringValue(op.id)
+    const name = stringValue(op.name)
+    const targetElite = numberValue(op.target ?? op.target_elite)
+    if ((!id && !name) || targetElite === null) return []
+    targets.push({ id, name, currentElite: numberValue(op.current ?? op.current_elite) ?? 0, targetElite })
   }
-  if (suggestion.type === 'bundle' && Array.isArray(suggestion.ops)) {
-    return suggestion.ops
-      .filter(isRecord)
-      .map((op) => ({
-        id: stringValue(op.id),
-        name: stringValue(op.name),
-        currentElite: numberValue(op.current ?? op.current_elite) ?? 0,
-        targetElite: numberValue(op.target ?? op.target_elite) ?? 0,
-      }))
-      .filter((target) => target.id || target.name)
-  }
-  return []
+  return targets
 }
 
 function resolveOperator(target: CostTarget, operators: LicenseOperator[]): LicenseOperator | null {
-  return operators.find((operator) => (
-    (target.id && operator.id === target.id) ||
-    (target.name && operator.name === target.name)
-  )) ?? null
+  const matches = operators.filter(operator => operator.own && (target.id ? operator.id === target.id : operator.name === target.name))
+  return matches.length === 1 ? matches[0] : null
 }
 
 function findPlayerCharacter(characters: Record<string, unknown>[], id: string): Record<string, unknown> | null {
   return characters.find((character) => stringValue(character.id ?? character.charId ?? character.characterId) === id) ?? null
 }
 
-function createOperatorUnavailableCost(target: CostTarget, warning: string): OperatorCost {
+function createOperatorUnavailableCost(target: CostTarget, warning: string, error: OperatorCost['error_code'] = 'operator_not_found'): OperatorCost {
   return {
     status: 'unavailable',
-    error_code: 'operator_not_found',
+    error_code: error,
     id: target.id,
     name: target.name,
     current_elite: target.currentElite,
@@ -653,11 +657,6 @@ function createItemMeta(value: unknown): Record<string, unknown> {
     return map
   }
   return ensureRecord(value)
-}
-
-function normalizeRarity(value: number | null): number | null {
-  if (value === null || !Number.isInteger(value) || value < 0 || value > 5) return null
-  return value
 }
 
 function ensureRecord(value: unknown): Record<string, unknown> {

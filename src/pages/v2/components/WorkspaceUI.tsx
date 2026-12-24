@@ -2,6 +2,7 @@ import { Children, useId, type InputHTMLAttributes, type ReactNode } from 'react
 import { EmptyIcon, ErrorIcon, InfoIcon } from '../../../components/icons'
 import { copy } from '../../../copy'
 import { DataActivity } from './DataActivity'
+import { DataSkeleton, type SkeletonLayout } from './DataSkeleton'
 
 export function Notice({ children, error = false }: { children?: ReactNode; error?: boolean }) {
   const Icon = error ? ErrorIcon : InfoIcon
@@ -12,8 +13,8 @@ export function EmptyState({ title, children, action }: { title: string; childre
   return <div className="v2-empty"><EmptyIcon size={24} aria-hidden="true" /><h2>{title}</h2>{children && <p>{children}</p>}{action}</div>
 }
 
-export function Loading({ label = copy.v2.loading, skeleton }: { label?: string; skeleton?: 'cards' | 'list' | 'projects' }) {
-  return <DataActivity label={label} skeleton={skeleton} />
+export function Loading({ label = copy.v2.loading, skeleton }: { label?: string; skeleton?: SkeletonLayout }) {
+  return <><DataActivity label={label} />{skeleton && <DataSkeleton layout={skeleton} />}</>
 }
 
 export function SectionTitle({ title, description, action }: { title: string; description?: string; action?: ReactNode }) {

@@ -2,7 +2,7 @@ import type { QueryClient } from '../storage/postgres'
 import { createHash, createHmac, randomUUID } from 'node:crypto'
 import QRCode from 'qrcode'
 import { isSklandRegion, type SklandRegion } from '../../shared/skland-region'
-import { getSklandRegionOptions } from '../skland-transport'
+import { getDefaultSklandRegion, getSklandRegionOptions, resolveSklandBindingRegion, SklandConnectorError } from '../skland-transport'
 import type { AuthSuccessResponse, SklandCredentialInvalidReason } from '../../src/lib/types'
 import { resolveSklandImportConfig } from './skland-import-config'
 import {
@@ -136,10 +136,11 @@ class SklandHttpError extends Error {
   }
 }
 
-function readSklandRegion(value: unknown): SklandRegion {
-  if (value === undefined) return getSklandRegionOptions().default_region
-  if (isSklandRegion(value)) return value
-  throw new SklandHttpError('skland_region_invalid', '请选择可用的授权地区。', 400, 'retry')
+async function readSklandRegion(value: unknown, saved?: SklandRegion): Promise<SklandRegion> {
+  if (value === undefined) return resolveSklandBindingRegion(saved)
+  if (!isSklandRegion(value)) throw new SklandHttpError('skland_region_invalid', '请选择可用的授权地区。', 400, 'retry')
+  if (!(await getSklandRegionOptions()).regions.includes(value)) throw new SklandConnectorError()
+  return value
 }
 
 async function createScanResponse(userId: string, scope: string, region: SklandRegion): Promise<Response> {
@@ -224,7 +225,7 @@ export default async (req: Request): Promise<Response> => {
         return jsonResponse({ error: '背包中没有可用的终身版兑换 CDK。', code: 'item_unavailable' }, 409)
       }
       const body = await readJsonBody(req)
-      return await createScanResponse(auth.user.id, 'lifetime_voucher', readSklandRegion(body.region))
+      return await createScanResponse(auth.user.id, 'lifetime_voucher', await readSklandRegion(body.region))
     }
 
     if (pathname.endsWith('/lifetime-voucher/login/complete')) {
@@ -247,7 +248,7 @@ export default async (req: Request): Promise<Response> => {
       const body = await readJsonBody(req)
       const cred = extractSklandCredential(body.credential_text)
       if (!cred) return jsonResponse({ error: '缺少森空岛凭据。' }, 400)
-      return await createPendingLifetimeVoucherBinding(auth.user, cred, body.display_name, body.note, normalizeCredentialSource(body.source), readSklandRegion(body.region))
+      return await createPendingLifetimeVoucherBinding(auth.user, cred, body.display_name, body.note, normalizeCredentialSource(body.source), await readSklandRegion(body.region))
     }
 
     if (pathname.endsWith('/lifetime-voucher/account/select')) {
@@ -278,7 +279,7 @@ export default async (req: Request): Promise<Response> => {
       if (req.method !== 'POST') return jsonResponse({ error: 'Method not allowed' }, 405)
       ensureSklandServiceConfiguration()
       const body = await readJsonBody(req)
-      return await createScanResponse(auth.user.id, 'free_preview', readSklandRegion(body.region))
+      return await createScanResponse(auth.user.id, 'free_preview', await readSklandRegion(body.region))
     }
 
     if (pathname.endsWith('/free-preview/login/complete')) {
@@ -304,7 +305,7 @@ export default async (req: Request): Promise<Response> => {
       const source = normalizeCredentialSource(body.source)
       const cred = extractSklandCredential(body.credential_text)
       if (!cred) return jsonResponse({ error: '缺少森空岛凭据。' }, 400)
-      return await createPendingFreePreviewClaimFromCred(auth.user, cred, body.display_name, body.note, source, readSklandRegion(body.region))
+      return await createPendingFreePreviewClaimFromCred(auth.user, cred, body.display_name, body.note, source, await readSklandRegion(body.region))
     }
 
     if (pathname.endsWith('/free-preview/account/select')) {
@@ -344,7 +345,7 @@ export default async (req: Request): Promise<Response> => {
       ensureSklandServiceConfiguration()
       const body = await readJsonBody(req)
       const profile = await requireActiveProfile(auth.user.id, body.profile_id)
-      return await createScanResponse(auth.user.id, profile.id, readSklandRegion(body.region ?? profile.skland_binding?.region))
+      return await createScanResponse(auth.user.id, profile.id, await readSklandRegion(body.region, profile.skland_binding?.region))
     }
 
     if (pathname.endsWith('/login/complete')) {
@@ -372,7 +373,7 @@ export default async (req: Request): Promise<Response> => {
       const source = normalizeCredentialSource(body.source)
       const cred = extractSklandCredential(body.credential_text)
       if (!cred) return jsonResponse({ error: '缺少森空岛凭据。' }, 400)
-      return await createPendingSklandBindingFromCred(auth.user, profile, cred, source, { req, sessionTokenHash: auth.tokenHash }, body.purpose === 'reauthorize' ? 'reauthorize' : undefined, readSklandRegion(body.region ?? profile.skland_binding?.region))
+      return await createPendingSklandBindingFromCred(auth.user, profile, cred, source, { req, sessionTokenHash: auth.tokenHash }, body.purpose === 'reauthorize' ? 'reauthorize' : undefined, await readSklandRegion(body.region, profile.skland_binding?.region))
     }
 
     if (pathname.endsWith('/account/select')) {
@@ -432,7 +433,7 @@ export default async (req: Request): Promise<Response> => {
       let configuration_error: string | null = null
       try {
         const facilities = readSklandFacilityConfig(snapshot.game!.data)
-        const metadata = await new SklandClient(decryptSklandCredential(binding.encrypted_cred), binding.region).getCultivateInfo()
+        const metadata = await new SklandClient(decryptSklandCredential(binding.encrypted_cred), await resolveSklandBindingRegion(binding.region)).getCultivateInfo()
         configuration = { ...facilities, intermediate_inventory: readSklandIntermediateInventory(metadata, snapshot.inventory!.data) }
       } catch (error) { configuration_error = error instanceof Error ? error.message : '无法读取基建配置。' }
       return jsonResponse({ rooms, configuration, configuration_error,
@@ -469,10 +470,11 @@ export default async (req: Request): Promise<Response> => {
         return jsonResponse(await buildPayloadWithImport(auth.user, profile.id, imported))
       } catch (caught) {
         if (isSklandCredentialInvalid(caught)) {
-          const nextProfile = await markSklandCredentialInvalid(profile, credentialInvalidReason(caught))
+          // Snapshot failures are already recorded against the credential used by their owner.
+          if (caught instanceof SklandClientError) await markSklandCredentialInvalid(profile, credentialInvalidReason(caught))
           await recordSklandImport('failure', 'skland_credential_invalid', startedAt, profile.id, 'refresh')
           return jsonResponse({
-            ...(await buildAuthPayload(auth.user, nextProfile.id)),
+            ...(await buildAuthPayload(auth.user, profile.id)),
             error: (caught as Error).message || '森空岛授权已失效，请重新授权。',
             code: 'skland_credential_invalid',
             recovery_action: 'rebind',
@@ -516,6 +518,9 @@ export default async (req: Request): Promise<Response> => {
     if (error instanceof InventoryError) {
       return jsonResponse({ error: error.message, code: error.code }, error.status)
     }
+    if (error instanceof SklandConnectorError) {
+      return jsonResponse({ error: error.message, code: 'skland_connector_unavailable', recovery_action: 'retry' }, 503)
+    }
     console.error('user skland error:', error instanceof Error ? error.message : error)
     if (error instanceof SklandClientError) {
       if (error.code === 'credential_invalid' || error.code === 'credential_format_invalid') {
@@ -525,7 +530,7 @@ export default async (req: Request): Promise<Response> => {
         error: error.message || '鹰角或森空岛服务暂不可用，请稍后重试。',
         code: error.publicCode || 'skland_upstream_failed',
         recovery_action: 'retry',
-      }, 502)
+      }, error.publicCode === 'skland_connector_unavailable' ? 503 : 502)
     }
     if (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')) {
       return jsonResponse({
@@ -584,7 +589,7 @@ type SklandConfirmationOperationResponse = {
 }
 
 type PreparedSklandImport = {
-  region: SklandRegion
+  region?: SklandRegion
   binding: SklandBindingSummary
   operators: Extract<ReturnType<typeof validateOperators>, { ok: true }>['operators']
   intermediateInventory?: IntermediateInventory
@@ -669,10 +674,12 @@ async function prepareSklandImport(
   cred: string,
   uid: string,
   snapshot?: { game: unknown; inventory?: unknown; fetchedAt: string },
-  region: SklandRegion = profile.skland_binding?.region ?? getSklandRegionOptions().default_region,
+  region?: SklandRegion,
 ): Promise<PreparedSklandImport> {
   if (profile.archived_at) throw new SklandProfileError('profile_archived', '归档档案不能更新森空岛绑定或工作区。', 409)
-  const imported = await importSklandOperatorsByCred(cred, { uid, region, includeInventory: snapshot ? snapshot.inventory !== undefined : true,
+  // The metadata request follows the working route without rewriting the saved binding on refresh.
+  const requestRegion = snapshot ? await resolveSklandBindingRegion(profile.skland_binding?.region) : region ?? getDefaultSklandRegion()
+  const imported = await importSklandOperatorsByCred(cred, { uid, region: requestRegion, includeInventory: snapshot ? snapshot.inventory !== undefined : true,
     ...(snapshot ? { snapshot, binding: profile.skland_binding! } : {}) })
   const operatorsCheck = validateOperators(imported.operators)
   if (!operatorsCheck.ok) {
@@ -685,7 +692,7 @@ async function prepareSklandImport(
   await validateSklandOperatorRisk(profile, operatorsCheck.operators)
 
   return {
-    region,
+    region: snapshot ? profile.skland_binding?.region : requestRegion,
     binding: imported.binding,
     operators: operatorsCheck.operators,
     intermediateInventory: imported.intermediateInventory,
@@ -713,7 +720,7 @@ async function persistPreparedSklandImportInTransaction(
   if (!profile) throw new SklandHttpError('profile_not_found', '账号档案不存在。', 404)
   if (confirmationId) assertCurrentConfirmation(profile.skland_pending_binding, confirmationId)
   if (prepared.expectedCredential !== undefined && (profile.skland_binding?.encrypted_cred !== prepared.expectedCredential
-    || profile.skland_binding.credential_status === 'invalid')) {
+    || profile.skland_binding.region !== prepared.region || profile.skland_binding.credential_status === 'invalid')) {
     throw new SklandHttpError('skland_binding_changed', '森空岛授权已变更，请重新读取当前账号。', 409, 'rebind')
   }
   if (profile.archived_at) throw new SklandProfileError('profile_archived', '归档档案不能更新森空岛绑定或工作区。', 409)
@@ -765,14 +772,14 @@ async function persistPreparedSklandImportInTransaction(
       channel_name: prepared.binding.channel_name,
       bound_at: existingBinding?.bound_at ?? prepared.importedAt,
       last_imported_at: prepared.importedAt,
-      encrypted_cred: shouldReuseEncryptedCred(existingBinding, cred)
+      encrypted_cred: existingBinding?.region === prepared.region && shouldReuseEncryptedCred(existingBinding, cred)
         ? existingBinding.encrypted_cred
         : encryptSklandCredential(cred),
       credential_status: 'available',
       credential_invalid_at: null,
       credential_invalid_reason: null,
     },
-    skland_pending_binding: null,
+    skland_pending_binding: prepared.expectedCredential !== undefined ? profile.skland_pending_binding : null,
     skland_risk: { uid_mismatch_count: 0, last_mismatch_uid: null, last_mismatch_nickname: null, last_mismatch_at: null },
     updated_at: updatedAt,
   }
@@ -1000,7 +1007,7 @@ async function createPendingLifetimeVoucherBinding(
   displayNameValue: unknown,
   noteValue: unknown,
   source?: CredentialSource,
-  region: SklandRegion = getSklandRegionOptions().default_region,
+  region: SklandRegion = getDefaultSklandRegion(),
 ): Promise<Response> {
   if (await getItemBalance(user.id, 'lifetime_profile_voucher') < 1) {
     return jsonResponse({ error: '背包中没有可用的终身版兑换 CDK。', code: 'item_unavailable' }, 409)
@@ -1142,7 +1149,7 @@ async function confirmLifetimeVoucherBinding(
       cdk_order_hash: authorization.orderHash, permission: 'advanced', status: 'active', temporary_permission: null,
       skland_binding: {
         uid: imported.binding.uid, nickname: imported.binding.nickname, channel_name: imported.binding.channel_name,
-        region: pending.region ?? getSklandRegionOptions().default_region,
+        region: pending.region ?? getDefaultSklandRegion(),
         bound_at: existingProfile?.skland_binding?.bound_at ?? now, last_imported_at: now,
         encrypted_cred: encryptSklandCredential(cred), credential_status: 'available',
         credential_invalid_at: null, credential_invalid_reason: null,
@@ -1211,7 +1218,7 @@ async function createPendingFreePreviewClaimFromCred(
   displayNameValue?: unknown,
   noteValue?: unknown,
   source?: CredentialSource,
-  region: SklandRegion = getSklandRegionOptions().default_region,
+  region: SklandRegion = getDefaultSklandRegion(),
 ): Promise<Response> {
   const existingPreview = (await listProfilesForUser(user.id)).find((profile) => isFreePreviewProfile(profile))
   if (existingPreview?.skland_binding) {
@@ -1520,7 +1527,7 @@ function buildAuthorizedSklandProfile(
   return {
     ...profile,
     skland_binding: {
-      region: pending.region ?? getSklandRegionOptions().default_region,
+      region: pending.region ?? getDefaultSklandRegion(),
       uid: pending.uid,
       nickname: pending.nickname,
       channel_name: pending.channel_name,
@@ -1544,7 +1551,7 @@ async function createPendingSklandBindingFromCred(
   source?: CredentialSource,
   requestContext?: SklandRequestContext,
   purpose?: 'reauthorize',
-  region: SklandRegion = getSklandRegionOptions().default_region,
+  region: SklandRegion = getDefaultSklandRegion(),
 ): Promise<Response> {
   const accounts = await listSklandArknightsBindingsByCred(cred, region)
   const existingUid = profile.skland_binding?.uid
@@ -1658,7 +1665,7 @@ async function createPendingSklandConfirmationFromCred(
   source?: CredentialSource,
   pendingOptions?: { confirmationId: string; createdAt: string; expiresAt: string },
   requestContext?: SklandRequestContext,
-  region: SklandRegion = getSklandRegionOptions().default_region,
+  region: SklandRegion = getDefaultSklandRegion(),
 ): Promise<Response> {
   const imported = await importSklandOperatorsByCred(cred, { uid, region })
   const operatorsCheck = validateOperators(imported.operators)
@@ -1828,7 +1835,11 @@ async function markSklandCredentialInvalid(
   if (!profile.skland_binding) return profile
   const now = new Date().toISOString()
   return updateSklandProfile(profile, (current) => {
-    if (!current.skland_binding || current.skland_binding.encrypted_cred !== profile.skland_binding?.encrypted_cred) return current
+    if (current.status !== 'active' || current.archived_at || !current.skland_binding
+      || current.skland_binding.uid !== profile.skland_binding?.uid || current.skland_binding.region !== profile.skland_binding.region
+      || current.skland_binding.encrypted_cred !== profile.skland_binding.encrypted_cred) {
+      throw new SklandHttpError('skland_binding_changed', '森空岛授权已变更，请重新读取当前账号。', 409, 'retry')
+    }
     if (current.skland_binding.credential_status === 'invalid' && current.skland_binding.credential_invalid_reason) return current
     return { ...current, skland_binding: { ...current.skland_binding,
       credential_status: 'invalid', credential_invalid_at: now, credential_invalid_reason: reason }, updated_at: now }

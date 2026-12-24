@@ -37,8 +37,13 @@ function saved(age = 0): StoredSklandSnapshot {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+    expect(init.method).toBe('HEAD')
+    return new Response()
+  })
   mocks.profiles.clear(); mocks.rows.clear()
   mocks.profiles.set(profile.id, structuredClone(profile))
+  mocks.query.mockResolvedValue({ rowCount: 1 })
   mocks.decrypt.mockReturnValue('credential')
   mocks.bindings.mockResolvedValue([{ uid: 'uid' }, { uid: 'other' }])
   mocks.lock.mockImplementation(async (_key: string, work: () => Promise<unknown>) => ({ acquired: true, value: await work() }))
@@ -46,9 +51,16 @@ beforeEach(() => {
   mocks.inventory.mockResolvedValue(inventory)
 })
 
-afterEach(() => vi.useRealTimers())
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.unstubAllEnvs() })
 
 describe('shared Skland snapshots', () => {
+  it('reports an unavailable saved region without sending credentials or marking them invalid', async () => {
+    mocks.profiles.get(profile.id)!.skland_binding!.region = 'hangzhou'
+    await expect(getSklandSnapshot(profile)).rejects.toMatchObject({ code: 'skland_connector_unavailable', status: 503 })
+    expect(mocks.bindings).not.toHaveBeenCalled()
+    expect(mocks.query).not.toHaveBeenCalled()
+  })
+
   it('reuses the latest persisted inventory for ten minutes before updating upstream', async () => {
     vi.useFakeTimers()
     const previous = saved(599_999)
@@ -87,6 +99,33 @@ describe('shared Skland snapshots', () => {
     expect(publicSklandSnapshot('uid', a)).not.toHaveProperty('credentialVerification')
     expect(mocks.game).toHaveBeenCalledTimes(1)
     expect(mocks.save).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([true, false])('isolates a rejected credential from other profiles and coalesces their retry (recovery %s)', async (recovered) => {
+    const second = { ...profile, id: 'second', skland_binding: { ...profile.skland_binding!, encrypted_cred: 'second' } }
+    const third = { ...second, id: 'third', skland_binding: { ...second.skland_binding, encrypted_cred: 'third' } }
+    for (const p of [second, third]) mocks.profiles.set(p.id, p)
+    const denied = new SklandClientError('credential_invalid', 'revoked')
+    mocks.bindings.mockRejectedValueOnce(denied)
+    if (!recovered) mocks.bindings.mockRejectedValueOnce(denied)
+    const results = await Promise.allSettled([profile, second, third].map((p) => getSklandSnapshot(p)))
+    expect(results[0]).toMatchObject({ status: 'rejected', reason: { code: 'skland_credential_invalid' } })
+    if (recovered) {
+      for (const result of results.slice(1)) expect(result).toMatchObject({ status: 'fulfilled', value: { credentialVerification: { profileId: 'second' } } })
+    } else {
+      expect(results[1]).toMatchObject({ status: 'rejected', reason: { code: 'skland_credential_invalid' } })
+      expect(results[2]).toMatchObject({ status: 'rejected', reason: { status: 503 } })
+    }
+    expect(mocks.bindings).toHaveBeenCalledTimes(2)
+    expect(mocks.query.mock.calls.map(([, params]) => params[0])).toEqual(recovered ? ['profile'] : ['profile', 'second'])
+  })
+
+  it('takes over a released lock when the previous owner could not publish', async () => {
+    mocks.lock.mockResolvedValueOnce({ acquired: false })
+    const result = await getSklandSnapshot(profile, ['inventory'], { force: true })
+    expect(result.inventory?.data).toEqual(inventory)
+    expect(mocks.lock).toHaveBeenCalledTimes(2)
+    expect(mocks.inventory).toHaveBeenCalledOnce()
   })
 
   it('waits for the version published by another API process instead of fetching again', async () => {
@@ -166,6 +205,21 @@ describe('shared Skland snapshots', () => {
     expect(mocks.inventory).toHaveBeenCalledTimes(1)
   })
 
+  it('rechecks with the new authorization after a pending old-region refresh is rejected', async () => {
+    const slow = Promise.withResolvers<unknown>()
+    mocks.inventory.mockReturnValueOnce(slow.promise)
+    const old = expect(getSklandSnapshot(profile)).rejects.toMatchObject({ code: 'skland_binding_changed' })
+    await vi.waitFor(() => expect(mocks.inventory).toHaveBeenCalledOnce())
+    const changed: UserGameAccountRecord = { ...profile, skland_binding: { ...profile.skland_binding!, encrypted_cred: 'new', region: 'local' } }
+    mocks.profiles.set(profile.id, changed)
+    const next = getSklandSnapshot(changed)
+    await vi.waitFor(() => expect(mocks.decrypt).toHaveBeenCalledWith('encrypted'))
+    slow.resolve(inventory)
+    await old
+    expect((await next).inventory?.data).toEqual(inventory)
+    expect(mocks.decrypt).toHaveBeenLastCalledWith('new')
+  })
+
   it('cannot publish a late response after credentials were cleared', async () => {
     let complete!: (value: unknown) => void
     mocks.inventory.mockReturnValue(new Promise((resolve) => { complete = resolve }))
@@ -191,8 +245,15 @@ describe('shared Skland snapshots', () => {
     mocks.decrypt.mockImplementationOnce(() => { throw new SklandClientError('credential_format_invalid', 'bad credential') })
     await expect(getSklandSnapshot(profile)).rejects.toMatchObject({ code: 'skland_credential_invalid', status: 400 })
     expect(mocks.query).toHaveBeenCalledWith(expect.stringContaining('credential_invalid_reason'),
-      [profile.id, profile.skland_binding!.encrypted_cred, expect.any(String), 'credential_format_invalid'])
+      [profile.id, profile.skland_binding!.encrypted_cred, expect.any(String), 'credential_format_invalid', profile.user_id, 'uid', null])
     expect(mocks.bindings).not.toHaveBeenCalled()
+    expect(mocks.save).not.toHaveBeenCalled()
+  })
+
+  it('reports a binding change when the rejected authorization is no longer current', async () => {
+    mocks.query.mockResolvedValueOnce({ rowCount: 0 })
+    mocks.bindings.mockRejectedValueOnce(new SklandClientError('credential_invalid', 'expired'))
+    await expect(getSklandSnapshot(profile)).rejects.toMatchObject({ status: 409, code: 'skland_binding_changed' })
     expect(mocks.save).not.toHaveBeenCalled()
   })
 

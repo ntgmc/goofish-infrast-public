@@ -15,6 +15,14 @@ describe('buildMaaExportPayload', () => {
     expect(buildMaaExportPayload(richResult())).not.toHaveProperty('schedule_source')
   })
 
+  it('rejects a generated schedule with a drifting daily cycle even when each shift passes', () => {
+    const input = richResult()
+    Object.assign(input.plans[0], { mood_valid: true, mood_assumptions: {
+      cyclic_mood_simulation: true, cyclic_mood_simulation_delta: 1.6,
+    } })
+    expect(() => buildMaaExportPayload(input)).toThrow(/心情循环/)
+  })
+
   it('projects a rich optimizer result to the MAA execution allowlist', () => {
     const input = richResult();
     const original = structuredClone(input);

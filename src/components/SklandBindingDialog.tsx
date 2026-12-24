@@ -55,6 +55,7 @@ export default function SklandBindingDialog({
     region,
     selectRegion,
     regions,
+    regionNotice,
     regionsError,
     reloadRegions,
     busy,
@@ -135,16 +136,22 @@ export default function SklandBindingDialog({
             <select
               id="skland-authorization-region"
               className="tool-field min-h-11 w-auto max-w-full text-sm"
-              value={region}
-              disabled={busy}
+              value={region ?? ''}
+              required
+              disabled={!regions.length || (busy && !!region)}
               aria-describedby={regions.length > 0 ? 'skland-region-help' : undefined}
               onChange={(event) => { if (isSklandRegion(event.target.value)) selectRegion(event.target.value) }}
             >
-              {regions.length === 0 && <option value="local">{regionsError ? copy.skland.regionsUnavailable : copy.skland.regionsLoading}</option>}
+              {!region && <option value="" disabled>{regions.length ? copy.skland.chooseRegion : regionsError ? copy.skland.regionsUnavailable : copy.skland.regionsLoading}</option>}
               {regions.map((option) => <option key={option} value={option}>{copy.skland.regionNames[option]}</option>)}
             </select>
           </div>
-          {regions.length > 0 && <p id="skland-region-help" className="skland-region-help text-xs leading-5 text-ink-secondary">{sklandLogin.mode !== 'scan' ? copy.skland.manualRegionHelp : region === 'local' ? copy.skland.localRegionHelp : copy.skland.regionHelp}</p>}
+          {regions.length > 0 && <p id="skland-region-help" className="skland-region-help text-xs leading-5 text-ink-secondary">
+            {regionNotice}
+            {region === 'seoul' || region === 'us' || !region && regions.every((option) => option === 'seoul' || option === 'us')
+              ? copy.skland.overseasRegionHelp
+              : sklandLogin.mode !== 'scan' ? copy.skland.manualRegionHelp : region === 'local' ? copy.skland.localRegionHelp : copy.skland.regionHelp}
+          </p>}
           {regionsError && <div className="skland-region-help flex flex-wrap items-center gap-2">
             <p role="alert" className="text-xs text-error">{regionsError}</p>
             <button type="button" className="tool-secondary-action" onClick={() => void reloadRegions()}>{copy.skland.retryRegions}</button>

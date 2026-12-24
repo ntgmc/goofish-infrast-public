@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 64" width="720" height="64">
+  <defs>
+    <linearGradient id="ridge" x2="0" y2="1">
+      <stop stop-color="#80b9dc"/><stop offset="1" stop-color="#c0e2ed"/>
+    </linearGradient>
+    <radialGradient id="glow">
+      <stop stop-color="#fff6bb"/><stop offset="1" stop-color="#ffc354" stop-opacity="0"/>
+    </radialGradient>
+    <g id="fir">
+      <path d="M0 0l-5 11h2l-5 10h3l-6 10q11 4 22 0L5 21h3L3 11h2z" fill="#23606b"/>
+      <path d="M0 0l-5 11 4-2 1 2 5 0zm-4 14-4 7 7-2 1 2h8l-5-4-3 1zm-3 10-4 7 6-1 3-2 3 2 5-1 5 2-4-7-4 2-4-2-3 2z" fill="#d9f4ff"/>
+    </g>
+    <g id="grove">
+      <use href="#fir" transform="translate(0 12) scale(.6)"/><use href="#fir" x="11"/>
+      <use href="#fir" transform="translate(23 8) scale(.8)"/><use href="#fir" transform="translate(33 16) scale(.52)"/>
+    </g>
+    <g id="hut">
+      <path fill="#20435e" d="M1 12h32v15H1z"/><path fill="#c74d46" d="M1 12 11 2l10 10v15H1z"/>
+      <path fill="#3e7790" d="M11 2h14l10 11H21z"/><path fill="#35536e" d="M25 1h4v7h-4z"/>
+      <path d="M0 13 11 2h14m-14 0 10 11h13" fill="none" stroke="#f4fdff" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+      <path fill="#ffd16d" d="M8 10h5v4H8zm-4 8h4v5H4zm8 0h5v9h-5zm11-2h3v5h-3zm5 0h3v5h-3z"/>
+    </g>
+    <path id="spark" d="M0-5 1-1 4 0 1 1 0 5-1 1-4 0-1-1z" fill="#ffc758"/>
+    <g id="parcel">
+      <path d="M0 0h13v11H0z" fill="#c43141"/><path fill="#f75450" d="M-1 0h15v4H-1z"/>
+      <path fill="#ffcb62" d="M5 0h3v11H5zM6 0Q0-4 4-4L7 0Q10-6 11-3T6 0"/>
+    </g>
+  </defs>
+  <!-- Snow ridges and the silhouettes of the relay stations. -->
+  <path d="m0 61 74-28 25 9 52-23 56 23 33-12 49 21 41-19 51 15 67-26 16 5 35-17 68 31 29-12 57 20 16-6 51 19v3H0z" fill="url(#ridge)" opacity=".56"/>
+  <path d="m97 43 54-24 44 18-28-7 3 5-21-8-6 7-2-5zm317-8 34-14 16 5 35-17 55 25-44-13 1 5-14-9-23 12-23-1z" fill="#f0fbff" opacity=".9"/>
+  <path d="M0 61q74-3 96-16l29-4 55 10 41-5 105 9 71-12 58 3 63-18 54 18 41-6 57 13 50 7v4H0" fill="#568fa7" opacity=".52"/>
+  <g fill="#517e97">
+    <path d="M113 47V33h10v-5h12v19zm7-16V14h2v17zm389 10V24h11v-4h6v19zm10-22V8h2v11z"/>
+    <path d="M116 19h10m389-6h10" stroke="#517e97"/>
+    <circle cx="121" cy="14" r="1.6" fill="#ff6557"/><circle cx="520" cy="8" r="1.6" fill="#ff6557"/>
+    <path d="M115 36h5m5-4h8m379-5h6m3 0h3" stroke="#ffde88" stroke-width="1.7"/>
+  </g>
+  <g opacity=".82">
+    <use href="#grove" transform="translate(135 30) scale(.8)"/><use href="#grove" transform="translate(244 34) scale(.7)"/>
+    <use href="#grove" transform="translate(315 30) scale(.8)"/><use href="#grove" transform="translate(389 31) scale(.7)"/>
+    <use href="#grove" transform="translate(481 29) scale(.8)"/><use href="#grove" transform="translate(590 26) scale(.95)"/>
+  </g>
+  <path d="M0 64Q104 45 176 53T323 51Q407 49 470 54T620 49L720 64" fill="#d8edf6"/>
+  <!-- The supply gondola. -->
+  <path d="M82 0q97 42 222-3" stroke="#537590" stroke-width="1.5" fill="none"/>
+  <path d="M180 19h16m-8 0v7l4 3" stroke="#213e59" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+  <g transform="translate(175 28) rotate(-4 15 10)">
+    <rect width="31" height="21" rx="6" fill="#b32740"/>
+    <rect width="27" height="18" x="1" y="1" rx="5" fill="#f3534b"/>
+    <path d="M3 4h8v8H3zm10 0h8v8h-8zm10 0h5v8h-5z" fill="#ffe09a"/>
+    <path d="M3 9V4h8v2H6zm10 0V4h8v2h-5z" fill="#fff9e5"/>
+    <path d="M3 1Q9-2 28 1" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+    <path d="M6 16h16" stroke="#ffb968" stroke-width="2"/><circle cx="26" cy="16" r="1.4" fill="#fff9c6"/>
+  </g>
+  <use href="#hut" transform="translate(219 35) scale(.75)"/>
+  <use href="#hut" x="273" y="29"/><use href="#hut" transform="translate(302 38) scale(.74)"/>
+  <use href="#hut" transform="translate(431 28) scale(1.07)"/><use href="#hut" transform="translate(461 37) scale(.8)"/>
+  <use href="#hut" transform="translate(554 34) scale(.86)"/>
+  <use href="#grove" x="61" y="28"/><use href="#grove" transform="translate(252 24) scale(1.08)"/>
+  <use href="#grove" transform="translate(402 27) scale(1.02)"/><use href="#grove" x="524" y="25"/><use href="#grove" x="627" y="29"/>
+  <path d="M0 64Q90 51 160 58T307 56Q379 50 464 58T629 55L720 64" fill="#f1fbff"/>
+  <!-- Lit evergreen, baubles and parcels at the centre of even a narrow crop. -->
+  <ellipse cx="361" cy="59" rx="37" ry="3" fill="#99c5db" opacity=".7"/>
+  <path fill="#153f4e" d="M357 49h6v10h-6z"/>
+  <path d="m360 10-12 18 5-1-11 14 7-1-11 13q20 6 44 0l-11-13 7 1-11-14 5 1z" fill="#125562"/>
+  <path d="m360 10-12 18 11-4 7 2zm-6 18-12 13 13-5 9 3-4-7zm-4 12-12 13 15-4 11 4-5-9z" fill="#188078"/>
+  <path d="m353 20 7-10 8 12-8-3-3 3zm-6 15 6-8 4 2 6-2 5 2 4 5-9-3-6 2-4-2zm-5 13 7-8 6 2 6-2 6 2 4-2 7 8-9-4-4 2-6-2-5 2-5-2z" fill="#ddf6fc"/>
+  <path d="M351 25q9 4 17-1m-21 13q12 5 26-1m-30 14q16 6 33-1" fill="none" stroke="#ffcd62" stroke-width="1.3"/>
+  <g fill="#ff6050"><circle cx="358" cy="26" r="2.2"/><circle cx="366" cy="38" r="2.4"/><circle cx="350" cy="49" r="2.6"/><circle cx="370" cy="50" r="2"/></g>
+  <g fill="#ffef9f"><circle cx="352" cy="37" r="2"/><circle cx="365" cy="24" r="1.6"/><circle cx="360" cy="51" r="2"/></g>
+  <circle cx="360" cy="10" r="17" fill="url(#glow)"/>
+  <path fill="#ffbd36" stroke="#fff2a0" stroke-width="1" d="m360 2 2 5 6 1-4.5 4 1 5-4.5-2.7-5 2.7 1.2-5-4.2-4 5.8-1z"/>
+  <use href="#parcel" x="332" y="48"/><use href="#parcel" transform="translate(371 51) scale(.88)"/>
+  <use href="#spark" x="328" y="16"/><use href="#spark" x="393" y="23"/><use href="#spark" x="464" y="10"/>
+  <use href="#spark" x="589" y="17"/><use href="#spark" x="235" y="27"/>
+</svg>

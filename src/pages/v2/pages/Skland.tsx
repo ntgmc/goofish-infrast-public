@@ -12,6 +12,7 @@ import { SklandOverview, SklandInfrastructure } from './SklandGamePanels'
 import type { V2Session } from '../OptionsDrawer'
 import { Notice } from '../components/WorkspaceUI'
 import { DataRefresh } from '../components/DataActivity'
+import { DataSkeleton } from '../components/DataSkeleton'
 import AccountChanges from '../AccountChanges'
 import { snapshotChanges } from '../../../lib/account-changes'
 import type { SklandSnapshot } from '../../../lib/skland-snapshot'
@@ -69,14 +70,17 @@ export default function Skland({ session, onOpenProfile, onProfiles, onConfig }:
         <div className="v2-actions">
           <SklandDataActions session={session} profile={profile} open={binding} onOpenChange={setBinding}
             onRefresh={() => void refresh()} refreshing={snapshot.busy} refreshDisabled={!canRefresh} />
+          {snapshot.available && !binding &&
+            <button type="button" className="v2-button v2-button-secondary" onClick={() => setBinding(true)}>{text.changeRegion}</button>}
           {session.license && <button type="button" className="v2-button v2-button-secondary" onClick={onConfig}><ConfigIcon size={16} aria-hidden="true" />{text.configure}</button>}
           <PageHelp page="skland" profileId={profile?.id} credentialInvalid={snapshot.needsAuthorization} inventoryIssue={Boolean(data?.inventory.error || !data?.inventory.items)} onAuthorize={profile ? () => setBinding(true) : undefined} onRefreshInventory={canRefresh ? () => void refresh() : undefined} />
         </div>
       </div>
       {profile && !profile.skland_binding && <p className="mt-4 text-sm text-ink-secondary">{text.bindFirst}</p>}
+      {snapshot.available && profile?.skland_binding?.region === 'hangzhou' && <p className="mt-2 text-sm text-ink-secondary">{text.hangzhouSelection}</p>}
       {snapshot.error && <Notice error>{snapshot.error}</Notice>}
       <DataRefresh pending={snapshot.busy} revision={data} error={Boolean(snapshot.error)}
-        label={copy.v2.dataActivity.syncing} description={data ? copy.v2.dataActivity.current : undefined} skeleton={data ? undefined : 'cards'} />
+        label={copy.v2.dataActivity.syncing} description={data ? copy.v2.dataActivity.current : undefined} />
       <p className="mt-2 text-sm leading-6 text-ink-secondary">{text.snapshotHelp}</p>
       {profile?.skland_binding && <p className="mt-2 text-sm text-ink-muted">UID {profile.skland_binding.uid}</p>}
     </section>
@@ -86,6 +90,7 @@ export default function Skland({ session, onOpenProfile, onProfiles, onConfig }:
         {features.cultivation_projects && changes.length > 0 && <p className="v2-muted">{copy.v2.workspaceAssistant.gameNext} <Link className="v2-text-button" to={v2Path('cultivation-projects', profile.id)}>{copy.cultivationProjects.openProjects}</Link></p>}
       </AccountChanges> : <p className="v2-muted">{copy.v2.workspaceAssistant.changesMissing}</p>}
     </details>}
+    {snapshot.busy && !data && <DataSkeleton layout="skland" />}
     {data && <Tabs.Root className="v2-data-arrival" value={tab} onValueChange={setTab}>
       <Tabs.List className="mb-3 flex border-b border-surface-3" aria-label={text.title}>
         {(['overview', 'backpack', 'infrastructure'] as const).map((entry) => <Tabs.Trigger key={entry} value={entry}

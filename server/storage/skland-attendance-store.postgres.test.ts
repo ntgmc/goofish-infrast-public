@@ -39,7 +39,10 @@ beforeEach(async () => {
   currentTime = new Date(`${attendanceDay()}T02:00:00+08:00`)
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(currentTime)
-  vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Real upstream calls are disabled in attendance tests'))
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+    expect(init?.method).toBe('HEAD')
+    return new Response()
+  })
   getStatus = vi.spyOn(SklandClient.prototype, 'getAttendance').mockResolvedValue({ records: [] })
   sign = vi.spyOn(SklandClient.prototype, 'attend').mockResolvedValue({ awards: [{ resource: { name: '龙门币' }, count: 500 }] })
   endfieldRoles = vi.spyOn(SklandClient.prototype, 'getEndfieldRoles').mockResolvedValue([])

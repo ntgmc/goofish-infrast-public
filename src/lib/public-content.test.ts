@@ -12,6 +12,16 @@ import {
 } from './public-content'
 
 describe('public content settings', () => {
+  it('updates the previous default training FAQ while retaining edited answers', () => {
+    const stored = { ...cloneDefaultPublicContentSettings(), defaults_revision: 26 }
+    const item = stored.faq.items.find(entry => entry.id === 'training-roi')!
+    item.answer = copy.publicContent.legacy_help_faq.find(entry => entry.id === item.id)!.answer
+    const read = () => resolvePublicContentSettings(stored).content.faq.items.find(entry => entry.id === item.id)!.answer
+    expect(read()).toContain('两种方式的排班可能不同')
+    item.answer = '自定义培养说明'
+    expect(read()).toBe(item.answer)
+  })
+
   it('upgrades old pricing content without losing edits and adds attendance only once', () => {
     const legacy = JSON.parse(JSON.stringify(cloneDefaultPublicContentSettings()))
     legacy.defaults_revision = 23

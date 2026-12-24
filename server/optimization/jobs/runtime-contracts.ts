@@ -188,13 +188,47 @@ export function parseOptimizeResult(value: unknown): OptimizeResult {
   return optimizeResultSchema.parse(value)
 }
 
+export function hasScheduleValidationFailure(result: OptimizeResult): boolean {
+  return result.mood_simulation?.valid === false || result.mood_simulation?.daily_loop_stable === false ||
+    result.plans.some(plan => plan.mood_valid === false || ('binding_valid' in plan && plan.binding_valid === false) ||
+      (plan.mood_assumptions?.cyclic_mood_simulation && Number(plan.mood_assumptions.cyclic_mood_simulation_delta) > 0))
+}
+
+// Already settled jobs may still have pending effects from before the completion checks.
+export function parseStoredScheduleResult(payload: OptimizeJobPayload, value: unknown): OptimizeResult {
+  const result = parseOptimizeResult(value)
+  if (payload.request.manual_schedule) return { ...result, schedule_source: 'manual' }
+  if ((result.calculation_mode ?? 'standard') !== (payload.effectiveConfig.calculation_mode ?? 'standard')) {
+    throw new Error('Schedule calculation mode differs from the submitted configuration')
+  }
+  return result
+}
+
 export function parseOptimizationJobResult(
   payload: OptimizationJobPayload,
   value: unknown,
 ): OptimizeResult | ScenarioComparisonResult {
-  if ('kind' in payload && payload.kind === 'scenario_comparison') return scenarioComparisonResultSchema.parse(value)
-  const result = parseOptimizeResult(value)
-  return 'request' in payload && payload.request.manual_schedule ? { ...result, schedule_source: 'manual' } : result
+  if ('kind' in payload) return scenarioComparisonResultSchema.parse(value)
+  const result = parseStoredScheduleResult(payload, value)
+  if (payload.request.manual_schedule) return result
+  if (result.schedule_source === 'manual') throw new Error('Automatic schedule cannot be marked as manual')
+  if (hasScheduleValidationFailure(result)) throw new Error('Schedule failed mood, daily loop or binding validation')
+  const suggestions = result.upgrade_suggestions?.length ?? 0
+  const evaluated = result.upgrade_suggestions_evaluated_count
+  const candidates = result.upgrade_suggestions_candidate_count
+  for (const count of [evaluated, candidates]) {
+    if (count !== undefined && (!Number.isSafeInteger(count) || count < suggestions)) {
+      throw new Error('Invalid upgrade suggestion evaluation counts')
+    }
+  }
+  if (evaluated !== undefined && candidates !== undefined) {
+    const status = result.upgrade_suggestions_status
+    if (evaluated > candidates || (status === 'completed' && evaluated !== candidates) ||
+        (status === 'partial' && evaluated >= candidates)) {
+      throw new Error('Upgrade suggestion evaluation counts contradict the review status')
+    }
+  }
+  return result
 }
 
 function assertJsonSafe(value: unknown, context: z.RefinementCtx): void {

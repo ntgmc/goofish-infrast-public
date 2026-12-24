@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { sanitizeConfigForPublicOptimize } from '../optimization/jobs/http-core'
 import { CONFIG_PRESETS } from '../../src/lib/config'
 import { getFacilityIds } from '../../src/lib/facility-layout'
 import {
@@ -9,6 +10,22 @@ import {
   type LegacyProfileCdkRecord,
   type ProfileCdkDuration,
 } from './license-utils'
+
+describe('calculation mode survives permission resolution', () => {
+  it.each(['free_preview', 'recommended', 'growth', 'advanced', 'metered_advanced', 'ultimate', 'admin'] as const)('%s keeps quick mode without changing other rights', (permission) => {
+    const resolve = permission === 'free_preview' ? resolveFreePreviewConfig : resolveConfigForPermission.bind(null, permission)
+    for (const preset of Object.values(CONFIG_PRESETS)) {
+      const saved = resolve({ ...preset, calculation_mode: 'quick' })
+      if (!saved.ok) throw new Error(saved.message)
+      const restored = resolve(JSON.parse(JSON.stringify(saved.config)))
+      if (!restored.ok) throw new Error(restored.message)
+      const quick = sanitizeConfigForPublicOptimize(restored.config, permission)
+      const standard = sanitizeConfigForPublicOptimize({ ...restored.config, calculation_mode: 'standard' }, permission)
+      expect(quick).toEqual({ ...standard, calculation_mode: 'quick' })
+      expect(standard.calculation_mode).toBeUndefined()
+    }
+  })
+})
 
 describe('restricted profile presets', () => {
   it.each(['efficiency', 'inventory_balance'])('preserves the %s automatic drone mode across permission resolution', (strategy) => {

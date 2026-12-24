@@ -119,8 +119,11 @@ export function useSklandBinding({
   const regionsQuery = useQuery({ ...sklandRegionsQueryOptions, enabled: open })
   const [selectedRegion, setRegion] = useState<SklandRegion | null>(null)
   const savedRegion = profile?.skland_binding?.region
-  const region = selectedRegion ?? (savedRegion && regionsQuery.data?.regions.includes(savedRegion)
-    ? savedRegion : regionsQuery.data?.default_region ?? 'local')
+  const options = regionsQuery.isSuccess && regionsQuery.fetchStatus === 'idle' ? regionsQuery.data : null
+  const savedUnavailable = savedRegion && options && !options.regions.includes(savedRegion)
+  const useGuangzhou = savedUnavailable && savedRegion === 'hangzhou' && options.regions.includes('guangzhou')
+  const initialRegion = savedUnavailable ? (useGuangzhou ? 'guangzhou' : null) : savedRegion ?? options?.default_region ?? null
+  const region = options ? selectedRegion ?? initialRegion : null
   const regionRef = useRef(region)
   regionRef.current = region
   const pollCountRef = useRef(0)
@@ -276,7 +279,8 @@ export function useSklandBinding({
   }, [applyCompletedPayload, busy, captureFlow, endpointPrefix, isCurrentFlow, isDepot, isProfilelessBinding, profile, profilePayload, purpose, showPayloadState])
 
   const startSklandLogin = useCallback(async () => {
-    if (!profile && !isProfilelessBinding) {
+    if (!regionRef.current) return
+    if (!profile?.id && !isProfilelessBinding) {
       setSklandLogin((current) => ({
         ...current,
         status: 'error',
@@ -340,9 +344,10 @@ export function useSklandBinding({
     } finally {
       if (isCurrentFlow(flow.generation) && startRequestRef.current === requestId) setBusy(false)
     }
-  }, [endpointPrefix, invalidateFlow, isCurrentFlow, isProfilelessBinding, profile, profileReferencePayload])
+  }, [endpointPrefix, invalidateFlow, isCurrentFlow, isProfilelessBinding, profile?.id, profileReferencePayload])
 
   const previewCredential = useCallback(async (source: 'manual' | 'bookmarklet') => {
+    if (!regionRef.current) return
     if (!profile && !isProfilelessBinding) {
       setSklandLogin((current) => ({
         ...current,
@@ -537,16 +542,17 @@ export function useSklandBinding({
       setRegion(null)
       return
     }
-    if (!regionsQuery.data) return
+    setBusy(false)
+    setSklandLogin(createInitialState())
     setRegion(null)
-    regionRef.current = savedRegion && regionsQuery.data.regions.includes(savedRegion)
-      ? savedRegion : regionsQuery.data.default_region
+    if (!options || !initialRegion) return
+    regionRef.current = initialRegion
     const startKey = profile?.id ?? (isFreePreviewClaim ? 'free-preview-claim' : null)
     if (autoStart && startKey && startedForProfileRef.current !== startKey) {
       startedForProfileRef.current = startKey
       void startSklandLogin()
     }
-  }, [autoStart, context, invalidateFlow, isFreePreviewClaim, open, profile?.id, regionsQuery.data, savedRegion, startSklandLogin])
+  }, [autoStart, context, invalidateFlow, isFreePreviewClaim, open, profile?.id, options, initialRegion, startSklandLogin])
 
   useEffect(() => {
     if (!open || sklandLogin.mode !== 'scan' || !sklandLogin.scanId || sklandLogin.status !== 'waiting') return
@@ -578,10 +584,11 @@ export function useSklandBinding({
     sklandLogin,
     region,
     selectRegion,
-    regions: regionsQuery.data?.regions ?? [],
-    regionsError: regionsQuery.isError ? copy.skland.regionsFailed : null,
+    regions: options?.regions ?? [],
+    regionNotice: !selectedRegion && savedUnavailable ? (useGuangzhou ? copy.skland.hangzhouUnavailable : copy.skland.reselectRegion) : null,
+    regionsError: regionsQuery.isError || regionsQuery.isPaused ? copy.skland.regionsFailed : null,
     reloadRegions: regionsQuery.refetch,
-    busy: busy || !regionsQuery.data,
+    busy: busy || !region,
     credentialInputRef,
     completeSklandLogin,
     startSklandLogin,

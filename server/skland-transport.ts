@@ -6,17 +6,43 @@ const HEALTH_CACHE_MS = 10_000
 
 export const SKLAND_UPSTREAM_ORIGINS = ['https://as.hypergryph.com', 'https://zonai.skland.com'] as const
 
-export function getSklandRegionOptions(): SklandRegionOptions {
+export function getConfiguredSklandRegions(): SklandRegion[] {
   const configured = SKLAND_REGIONS.filter((region) => region !== 'local' && (
     process.env[`SKLAND_CONNECTOR_${region.toUpperCase()}_URL`] || process.env[`SKLAND_CONNECTOR_${region.toUpperCase()}_TOKEN`]
     || region === 'hangzhou' && (process.env.SKLAND_CONNECTOR_URL || process.env.SKLAND_CONNECTOR_TOKEN)
   ))
-  return { regions: configured.length ? configured : ['local'], default_region: configured[0] ?? 'local' }
+  return configured.length ? configured : ['local']
 }
 
-export function getSklandConnectorConfiguration(region: SklandRegion = getSklandRegionOptions().default_region): { url: string; token: string } | null {
+function defaultRegion(regions: SklandRegion[]) {
+  return regions.find((region) => region === 'guangzhou' || region === 'hangzhou' || region === 'local') ?? null
+}
+
+export function getDefaultSklandRegion(): SklandRegion {
+  const region = defaultRegion(getConfiguredSklandRegions())
+  if (!region) throw new SklandConnectorError()
+  return region
+}
+
+export async function getSklandRegionOptions(): Promise<SklandRegionOptions> {
+  const configured = getConfiguredSklandRegions()
+  const ready = await Promise.all(configured.map(isRegionReady))
+  const regions = configured.filter((_, index) => ready[index])
+  return { regions, default_region: defaultRegion(regions) }
+}
+
+// Resolve before the first request only. Scans and pending confirmations stay pinned to their original region.
+export async function resolveSklandBindingRegion(region?: SklandRegion): Promise<SklandRegion> {
+  const options = await getSklandRegionOptions()
+  if (!region && options.default_region) return options.default_region
+  if (region && options.regions.includes(region)) return region
+  if (region === 'hangzhou' && options.regions.includes('guangzhou')) return 'guangzhou'
+  throw new SklandConnectorError()
+}
+
+export function getSklandConnectorConfiguration(region: SklandRegion = getDefaultSklandRegion()): { url: string; token: string } | null {
   if (region === 'local') {
-    if (getSklandRegionOptions().default_region !== 'local') throw new Error('本地出口仅适用于未配置连接服务的环境。')
+    if (!getConfiguredSklandRegions().includes('local')) throw new Error('本地出口仅适用于未配置连接服务的环境。')
     return null
   }
   const prefix = `SKLAND_CONNECTOR_${region.toUpperCase()}`
@@ -34,12 +60,12 @@ export function getSklandConnectorConfiguration(region: SklandRegion = getSkland
 
 export class SklandConnectorError extends Error {
   constructor() {
-    super('森空岛登录与导入服务暂时不可用，请稍后重试。')
+    super('当前森空岛地区暂不可用，请稍后重试，或在重新授权时选择其他可用地区。')
     this.name = 'SklandConnectorError'
   }
 }
 
-export async function fetchSkland(url: string, init: RequestInit, region: SklandRegion = getSklandRegionOptions().default_region): Promise<Response> {
+export async function fetchSkland(url: string, init: RequestInit, region: SklandRegion = getDefaultSklandRegion()): Promise<Response> {
   let connector: ReturnType<typeof getSklandConnectorConfiguration>
   try { connector = getSklandConnectorConfiguration(region) } catch { throw new SklandConnectorError() }
   if (!connector) return fetch(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) })
@@ -65,8 +91,7 @@ export async function fetchSkland(url: string, init: RequestInit, region: Skland
 const connectorHealth = new Map<SklandRegion, { key: string; expiresAt: number; promise: Promise<boolean> }>()
 
 export async function isSklandConnectorReady(): Promise<boolean> {
-  const results = await Promise.all(getSklandRegionOptions().regions.map(isRegionReady))
-  return results.some(Boolean)
+  return (await getSklandRegionOptions()).regions.length > 0
 }
 
 async function isRegionReady(region: SklandRegion): Promise<boolean> {

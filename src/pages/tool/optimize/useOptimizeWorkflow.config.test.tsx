@@ -33,11 +33,13 @@ it.each(['cdk', 'free_preview'] as const)('retains explicit inventory balance se
   await waitFor(() => expect(result.current.state.licenseSyncing).toBe(false))
   for (const enabled of [true, false]) {
     act(() => result.current.commands.updateConfig((draft) => {
+      draft.calculation_mode = 'quick'
       draft.allow_product_rebalance = enabled
       draft.auto_balance_source = enabled ? 'intermediate_inventory' : 'limited_config'
       draft.intermediate_inventory = { 'Pure Gold': 20 }
     }))
     expect(setConfigOverride).toHaveBeenLastCalledWith(expect.objectContaining({
+      calculation_mode: 'quick',
       allow_product_rebalance: enabled,
       auto_balance_source: enabled ? 'intermediate_inventory' : 'limited_config',
       intermediate_inventory: expect.objectContaining({ 'Pure Gold': 20 }),

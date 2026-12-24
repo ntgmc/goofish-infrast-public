@@ -69,7 +69,7 @@ function PurchaseDetails({ offer, profileId, profile, dialog = false }: { offer:
   const periodStart = price.indexOf('/')
 
   return <div className="v2-purchase-workspace">
-    {status === 'loading' ? <Loading label={copy.features.loading} skeleton="cards" /> : status === 'error' || isFallback ? <Notice error>
+    {status === 'loading' ? <Loading label={copy.features.loading} skeleton="purchase" /> : status === 'error' || isFallback ? <Notice error>
       <p>{text.load_failed}</p><button type="button" className="v2-button v2-button-secondary" onClick={() => void refresh()}>{text.retry}</button>
     </Notice> : available && details ? <div className="v2-purchase-overview">
       <section className="v2-purchase-product" aria-labelledby="purchase-product-title">

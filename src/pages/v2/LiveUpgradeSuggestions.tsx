@@ -34,7 +34,7 @@ export default function LiveUpgradeSuggestions({ suggestions, session, resultId 
       { signal, timeoutMs: 90_000, fallbackMessage: copy.optimize.upgradeInventoryFailed },
     ),
   })
-  const current = query.data && enabled ? normalizeUpgradeSuggestions(query.data.item.result.upgrade_suggestions)
+  const current = query.data && enabled && !query.error && !snapshot.error ? normalizeUpgradeSuggestions(query.data.item.result.upgrade_suggestions)
     : suggestions.map((suggestion) => ({ ...suggestion, training_cost: undefined }))
   const loading = (snapshot.busy && !inventory) || query.isLoading
   const error = snapshot.error || query.error?.message

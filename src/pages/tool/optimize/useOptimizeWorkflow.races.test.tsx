@@ -121,7 +121,7 @@ it('compares changes with the displayed result and keeps missing configuration s
   hook.rerender({ ...props, license: createAccountLicense(profile, operators, changed) })
   expect(hook.result.current.view.resultConfigChanged).toBe(true)
   hook.rerender({ ...props, license: createAccountLicense(profile, operators, { ...config, calculation_mode: 'quick' }) })
-  expect(hook.result.current.view.configDiffRows).toEqual([])
+  expect(hook.result.current.view.configDiffRows).toEqual([{ label: '计算方式', before: '完整计算', after: '快速计算' }])
   expect(hook.result.current.view.resultConfigChanged).toBe(true)
   hook.rerender(props)
   expect(hook.result.current.view.resultConfigChanged).toBe(false)

@@ -9,7 +9,7 @@ import { legacyAttendancePricingCopy } from '../copy/zh-CN/pricing-content'
 const copy = { public: publicCopy, publicContent: publicContentCopy }
 
 export const PUBLIC_CONTENT_VERSION = 1 as const
-export const PUBLIC_CONTENT_DEFAULTS_REVISION = 26 as const
+export const PUBLIC_CONTENT_DEFAULTS_REVISION = 27 as const
 export const ATTENDANCE_COMPARISON_ID = 'skland-attendance' as const
 export const PUBLIC_PRICING_PLAN_IDS = [
   'free_preview',
@@ -565,6 +565,12 @@ export function resolvePublicContentSettings(value: unknown): { content: PublicC
         presentation.story.exports[field] = DEFAULT_PUBLIC_CONTENT_DRAFT.pricing.presentation.story.exports[field]
       }
     }
+  }
+  if (storedDefaultsRevision < 27) {
+    const current = DEFAULT_PUBLIC_CONTENT_DRAFT.faq.items.find(item => item.id === 'training-roi')!
+    const previous = copy.publicContent.legacy_help_faq.find(item => item.id === current.id)!
+    migratedDraft.faq.items = migratedDraft.faq.items.map(item => item.id === current.id && item.question === current.question
+      && item.answer === previous.answer ? { ...item, answer: current.answer } : item)
   }
   return {
     content: {

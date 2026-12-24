@@ -34,7 +34,7 @@ export default function BenchmarkEvidence({ item }: { item: BenchmarkCase }) {
       return evidence
     },
   })
-  if (query.isPending) return <Loading label={text.evidenceLoading} skeleton="list" />
+  if (query.isPending) return <Loading label={text.evidenceLoading} skeleton="evidence" />
   if (!query.data) return <div role="alert"><p>{text.evidenceError}</p><button type="button" className="v2-button v2-button-secondary" onClick={() => void query.refetch()}>{text.retry}</button></div>
   const evidence = query.data
   const plans = source === 'native' ? evidence.nativePlans : source === 'diagnosis' ? evidence.dormitoryDiagnosis!.plans : evidence.simulatedPlans

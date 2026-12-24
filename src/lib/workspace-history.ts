@@ -34,6 +34,10 @@ const DRONE_ORDER_LABELS: Record<string, string> = {
   post: copy.common.lib_workspace_history_011,
 }
 
+export function calculationModeLabel(mode: LicenseConfig['calculation_mode']): string {
+  return mode === 'quick' ? copy.common.quickCalculationLabel : copy.common.standardCalculationLabel
+}
+
 export function describeConfigDiff(current: LicenseConfig, previous: LicenseConfig | null | undefined): ConfigDiffItem[] {
   if (!previous) {
     return [{ label: copy.common.lib_workspace_history_012, before: copy.common.lib_workspace_history_013, after: formatConfigBrief(current) }]
@@ -41,6 +45,7 @@ export function describeConfigDiff(current: LicenseConfig, previous: LicenseConf
 
   const rows: ConfigDiffItem[] = []
   pushDiff(rows, copy.common.lib_workspace_history_014, previous.layout || formatLayout(previous), current.layout || formatLayout(current))
+  pushDiff(rows, copy.common.calculationModeLabel, calculationModeLabel(previous.calculation_mode), calculationModeLabel(current.calculation_mode))
   pushDiff(rows, copy.common.lib_workspace_history_015, formatScheduleMode(previous), formatScheduleMode(current))
   pushDiff(rows, copy.domain.recycling.level, String(previous.recycling_station_level ?? 0), String(current.recycling_station_level ?? 0))
   pushDiff(rows, copy.common.lib_workspace_history_016, formatDormitoryRule(previous), formatDormitoryRule(current))

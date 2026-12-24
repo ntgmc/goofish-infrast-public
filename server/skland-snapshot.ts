@@ -6,11 +6,12 @@ import { readSklandSnapshot, saveSklandSnapshot, type SklandSnapshotRecord, type
 import { getProfileForUser, type UserGameAccountRecord } from './storage/user-store'
 import { EXP_ITEM_VALUES } from './handlers/material-value'
 import { readSklandGame } from './handlers/skland-game'
+import { resolveSklandBindingRegion, SklandConnectorError } from './skland-transport'
 
 type RefreshedSklandSnapshot = StoredSklandSnapshot & {
   credentialVerification?: { profileId: string; verifiedAt: string }
 }
-const pending = new Map<string, Promise<RefreshedSklandSnapshot>>()
+const pending = new Map<string, { profileId: string; credential: string; retry: boolean; operation: Promise<RefreshedSklandSnapshot> }>()
 
 export class SklandSnapshotError extends Error {
   constructor(message: string, readonly status = 502, readonly code = 'skland_snapshot_failed') { super(message) }
@@ -67,7 +68,7 @@ async function fetchSnapshot(profile: UserGameAccountRecord, previous: StoredSkl
   const startedAt = new Date().toISOString()
   let results: PromiseSettledResult<unknown>[]
   try {
-    const client = new SklandClient(decryptSklandCredential(binding.encrypted_cred), binding.region)
+    const client = new SklandClient(decryptSklandCredential(binding.encrypted_cred), await resolveSklandBindingRegion(binding.region))
     const accounts = await client.getArknightsBindings()
     if (!accounts.some((account) => account.uid === binding.uid)) throw new SklandClientError('credential_invalid', '绑定账号已不在森空岛授权列表中，请重新授权。')
     results = await Promise.allSettled([client.getGamePlayerInfo(binding.uid).then((data) => {
@@ -78,11 +79,16 @@ async function fetchSnapshot(profile: UserGameAccountRecord, previous: StoredSkl
     if (invalid?.status === 'rejected') throw invalid.reason
   } catch (error) {
     if (error instanceof SklandClientError && error.code.startsWith('credential_')) {
-      await query(`update user_game_accounts set record_json = jsonb_set(record_json, '{skland_binding}',
+      const updated = await query(`update user_game_accounts set record_json = jsonb_set(record_json, '{skland_binding}',
         (record_json->'skland_binding') || jsonb_build_object('credential_status', 'invalid', 'credential_invalid_at', $3::text,
           'credential_invalid_reason', $4::text)) || jsonb_build_object('updated_at', $3::text), updated_at = $3::timestamptz
-        where id = $1 and record_json->'skland_binding'->>'encrypted_cred' = $2`,
-      [profile.id, binding.encrypted_cred, startedAt, error.code === 'credential_format_invalid' ? 'credential_format_invalid' : 'expired_or_revoked'])
+        where id = $1 and record_json->'skland_binding'->>'encrypted_cred' = $2
+          and user_id = $5 and status = 'active' and archived_at is null
+          and record_json->'skland_binding'->>'uid' = $6
+          and record_json->'skland_binding'->>'region' is not distinct from $7::text`,
+      [profile.id, binding.encrypted_cred, startedAt, error.code === 'credential_format_invalid' ? 'credential_format_invalid' : 'expired_or_revoked',
+        profile.user_id, binding.uid, binding.region ?? null])
+      if (!updated.rowCount) throw new SklandSnapshotError('森空岛授权已变更，请重新读取当前账号。', 409, 'skland_binding_changed')
       throw new SklandSnapshotError(error.message, 400, 'skland_credential_invalid')
     }
     results = [{ status: 'rejected', reason: error }, { status: 'rejected', reason: error }]
@@ -94,6 +100,7 @@ async function fetchSnapshot(profile: UserGameAccountRecord, previous: StoredSkl
     if (result.status === 'fulfilled') next[resource] = { data: result.value, fetchedAt: new Date().toISOString() }
     else {
       next.errors[resource] = result.reason instanceof Error ? result.reason.message : '森空岛数据更新失败，请稍后重试。'
+      if (result.reason instanceof SklandConnectorError) next.errorCodes![resource] = 'skland_connector_unavailable'
       if (result.reason instanceof SklandClientError) next.errorCodes![resource] = result.reason.publicCode ?? 'skland_upstream_failed'
     }
   }
@@ -105,36 +112,53 @@ async function fetchSnapshot(profile: UserGameAccountRecord, previous: StoredSkl
   return { ...saved, ...(!next.errors.game && { credentialVerification: { profileId: profile.id, verifiedAt: next.game!.fetchedAt } }) }
 }
 
-async function refreshSnapshot(profile: UserGameAccountRecord, force: boolean): Promise<RefreshedSklandSnapshot> {
+async function refreshSnapshot(profile: UserGameAccountRecord, force: boolean, retry = false, deadline = Date.now() + 85_000): Promise<RefreshedSklandSnapshot> {
   const uid = profile.skland_binding!.uid
   const key = JSON.stringify([profile.user_id, uid])
   const existing = pending.get(key)
-  if (existing) return existing
+  if (existing) {
+    const sameProfile = existing.profileId === profile.id
+    if (sameProfile && existing.credential === profile.skland_binding!.encrypted_cred) return existing.operation
+    try {
+      const result = await existing.operation
+      if (!sameProfile) return result
+    } catch (error) {
+      if (!sameProfile && !(error instanceof SklandSnapshotError && ['skland_credential_invalid', 'skland_binding_changed'].includes(error.code))) throw error
+    }
+    // One waiter can take over with its own authorization. Others share that attempt.
+    if (retry || existing.retry || Date.now() >= deadline) throw new SklandSnapshotError('森空岛数据暂时无法更新，请稍后重试。', 503, 'skland_refresh_busy')
+    return refreshSnapshot(profile, force, true, deadline)
+  }
   const operation = (async () => {
     const initial = await readSklandSnapshot(profile.user_id, uid)
     if (initial?.retryAt && Date.parse(initial.retryAt) > Date.now()) return initial
-    const locked = await withPostgresAdvisoryLock(`skland-snapshot:${key}`, async () => {
+    const tryRefresh = () => withPostgresAdvisoryLock(`skland-snapshot:${key}`, async () => {
       const currentProfile = await requireSklandProfile(profile.user_id, profile.id)
       if (currentProfile.skland_binding?.uid !== uid || currentProfile.skland_binding.encrypted_cred !== profile.skland_binding!.encrypted_cred) {
         throw new SklandSnapshotError('森空岛授权已变更，请重新读取当前账号。', 409, 'skland_binding_changed')
       }
       const current = await readSklandSnapshot(profile.user_id, uid)
-      if (current && (current.retryAt && Date.parse(current.retryAt) > Date.now()
+      if (current && (current.version !== initial?.version || current.retryAt && Date.parse(current.retryAt) > Date.now()
         || !force && ['game', 'inventory'].every((resource) => sklandResourceState(current[resource as SklandResource]?.fetchedAt ?? null) === 'fresh'))) return current
       return fetchSnapshot(currentProfile, current)
     })
-    if (locked.acquired) return locked.value
-    // Refreshes in another API process are shared through the persisted version.
-    const deadline = Date.now() + 85_000
+    // A superseded owner can release its lock without publishing a new version.
+    let backoff = 1000
     while (Date.now() < deadline) {
-      await delay(250)
-      const current = await readSklandSnapshot(profile.user_id, uid, undefined, initial?.version)
-      if (current) return current
+      const locked = await tryRefresh()
+      if (locked.acquired) return locked.value
+      const until = Math.min(deadline, Date.now() + backoff)
+      do {
+        await delay(Math.min(250, until - Date.now()))
+        const current = await readSklandSnapshot(profile.user_id, uid, undefined, initial?.version)
+        if (current) return current
+      } while (Date.now() < until)
+      backoff = Math.min(5000, backoff * 2)
     }
     throw new SklandSnapshotError('森空岛数据正在更新，请稍后重试。', 503, 'skland_refresh_busy')
   })()
-  pending.set(key, operation)
-  try { return await operation } finally { if (pending.get(key) === operation) pending.delete(key) }
+  pending.set(key, { profileId: profile.id, credential: profile.skland_binding!.encrypted_cred, retry, operation })
+  try { return await operation } finally { if (pending.get(key)?.operation === operation) pending.delete(key) }
 }
 
 export async function getSklandSnapshot(profile: UserGameAccountRecord, resources: SklandResource[] = ['game', 'inventory'],
@@ -157,7 +181,8 @@ export async function getSklandSnapshot(profile: UserGameAccountRecord, resource
   }
   if (!usable(next, resources)) {
     const resource = resources.find((resource) => !usable(next, [resource]))!
-    throw new SklandSnapshotError(next.errors[resource] ?? '森空岛数据已过期，请刷新后重试。', 502, next.errorCodes?.[resource] ?? 'skland_snapshot_failed')
+    const code = next.errorCodes?.[resource] ?? 'skland_snapshot_failed'
+    throw new SklandSnapshotError(next.errors[resource] ?? '森空岛数据已过期，请刷新后重试。', code === 'skland_connector_unavailable' ? 503 : 502, code)
   }
   return next
 }

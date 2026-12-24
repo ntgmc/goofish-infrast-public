@@ -49,6 +49,16 @@ describe('optimization completion effect outbox', () => {
     }
   })
 
+  it.each([
+    { plans: [{ name: 'Old plan', rooms: {}, mood_valid: false }] },
+    { upgrade_suggestions_status: 'completed', upgrade_suggestions_evaluated_count: 6, upgrade_suggestions_candidate_count: 7 },
+  ])('replays settled schedules without applying current completion checks: %j', async (fields) => {
+    const row = pendingEffect()
+    mocks.query.mockResolvedValueOnce({ rows: [{ ...row, result_json: { ...row.result_json, ...fields } }] })
+    await expect(processPendingOptimizationJobEffects('job-1')).resolves.toBe(1)
+    expect(mocks.recordGeneratedBehaviorEvent).toHaveBeenCalledOnce()
+  })
+
   it('reports a settled comparison without applying schedule rewards or charging its quota again', async () => {
     const row = pendingEffect()
     const { operators, effectiveConfig, estimate } = row.payload_json

@@ -54,7 +54,7 @@ export default function Releases() {
   return <div className="v2-releases">
     <p className="v2-lead">{copy.public.pages_ChangelogPage_003}</p>
     {error && <Notice error>{error}<button className="v2-text-button" onClick={() => void query.refetch({ cancelRefetch: false })}>{copy.v2.retry}</button></Notice>}
-    {loading && <Loading label={copy.v2.updatesLoading} skeleton={data ? undefined : 'list'} />}
+    {loading && <Loading label={copy.v2.updatesLoading} skeleton={data ? undefined : 'updates'} />}
     {data && <>
       <div className="v2-selection-workspace v2-data-arrival" aria-busy={loading}>
         <ReadingIndex className="v2-release-index" label={copy.public.pages_ChangelogPage_002}>

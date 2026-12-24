@@ -24,7 +24,7 @@ import QueryProvider from './lib/query-provider'
 import { completeDeploymentRefresh } from './lib/deployment-refresh'
 import { TaskDraftProvider } from './lib/task-drafts'
 import { authModeForPath, authPath, USER_SESSION_EXPIRED_EVENT } from './lib/auth-navigation'
-import { v2Href, v2Section } from './pages/v2/navigation'
+import { v2Href, v2Section, type V2Section } from './pages/v2/navigation'
 
 
 const NotFoundPage = lazy(() => import('./components/NotFoundPage'))
@@ -42,10 +42,12 @@ const ThanksPage = lazy(() => import('./pages/ThanksPage'))
 const StatusPage = lazy(() => import('./pages/StatusPage'))
 // Load the module alongside the feature check, but only mount the session after access is confirmed.
 const V2Workspace = lazy(async () => {
-  const { default: V2Page } = await import('./pages/v2/V2Page')
-  return { default: function Workspace() {
+  const [{ default: V2Page }, { default: WorkspaceLoading }] = await Promise.all([
+    import('./pages/v2/V2Page'), import('./pages/v2/WorkspaceLoading'),
+  ])
+  return { default: function Workspace({ section }: { section: V2Section }) {
     const { userId } = useSiteFeatures()
-    return <V2Access><PublicContentProvider><V2Page key={userId} /></PublicContentProvider></V2Access>
+    return <V2Access pending={<WorkspaceLoading section={section} />}><PublicContentProvider><V2Page key={userId} /></PublicContentProvider></V2Access>
   } }
 })
 const ValueClock = lazy(() => import('./pages/v2/pages/ValueClock'))
@@ -71,9 +73,9 @@ function AnimatedApp() {
   </MotionConfig>
 }
 
-function V2Access({ children }: { children: React.ReactNode }) {
-  return <FeatureRoute feature="v2" renderPending={(status, retry) => <V2LoadingScreen
-    error={status === 'error' ? copy.features.load_failed_body : null} onRetry={retry} retryLabel={copy.features.retry} />}>
+function V2Access({ children, pending = <V2LoadingScreen /> }: { children: React.ReactNode; pending?: React.ReactNode }) {
+  return <FeatureRoute feature="v2" renderPending={(status, retry) => status === 'error'
+    ? <V2LoadingScreen error={copy.features.load_failed_body} onRetry={retry} retryLabel={copy.features.retry} /> : pending}>
     {children}
   </FeatureRoute>
 }
@@ -108,7 +110,7 @@ function AppContent() {
   const section = v2Section(new URLSearchParams(location.search), location.hash, location.pathname)
   const v2Page = section === 'value-clock'
     ? <V2Access><FeatureRoute feature="base_value_dashboard"><Suspense fallback={<V2LoadingScreen />}><ValueClock /></Suspense></FeatureRoute></V2Access>
-    : <Suspense fallback={<V2LoadingScreen />}><V2Workspace /></Suspense>
+    : <Suspense fallback={<V2LoadingScreen />}><V2Workspace section={section} /></Suspense>
 
   return (
     <div className="min-h-screen bg-surface-0 text-ink-primary">

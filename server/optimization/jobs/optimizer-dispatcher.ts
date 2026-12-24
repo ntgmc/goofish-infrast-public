@@ -3,6 +3,7 @@ import type { ScenarioComparisonResult } from '../../../src/lib/scenario-compari
 import type { OptimizeResult } from '../../../src/lib/types'
 import { inventoryDepletionWarnings } from '../../../src/lib/inventory-warnings'
 import { getUpgradePaybackDays } from '../../../src/lib/upgrade-suggestion-roi'
+import { toOptimizerOperator } from '../../../src/lib/operator-rarity'
 import { attachTrainingCostsToUpgradeSuggestions } from '../../handlers/training-cost'
 import type { OptimizeJobRecord } from '../../storage/optimize-job-store'
 import { getProfileById } from '../../storage/user-store'
@@ -144,7 +145,8 @@ async function dispatchOptimizationJobPayload(
         internalMessage: 'OptimizerPort does not support manual schedule simulation.',
       })
     }
-    const result = validateOptimizerResult(payload, await port.executeSchedule(payload, context)) as OptimizeResult
+    const solverPayload = { ...payload, operators: payload.operators.map(toOptimizerOperator) }
+    const result = validateOptimizerResult(payload, await port.executeSchedule(solverPayload, context)) as OptimizeResult
     const inventoryWarnings = inventoryDepletionWarnings(result.intermediate_depletion)
     if (inventoryWarnings.length > 0) result.inventory_warnings = inventoryWarnings
     else delete result.inventory_warnings
@@ -168,6 +170,6 @@ async function dispatchOptimizationJobPayload(
   }
   switch (payload.kind) {
     case 'scenario_comparison':
-      return port.executeScenarioComparison(payload, context)
+      return port.executeScenarioComparison({ ...payload, operators: payload.operators.map(toOptimizerOperator) }, context)
   }
 }

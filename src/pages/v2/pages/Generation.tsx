@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { NextIcon as ArrowRight, LoadingIcon as RefreshCw, ConfigIcon as Settings2, OperatorsIcon as Users, GenerateIcon, ExpandIcon } from '../../../components/icons'
 import { copy, CURRENT_LOCALE } from '../../../copy'
 import { SCHEDULE_MODE_LABELS, normalizeScheduleMode } from '../../../lib/config'
-import { formatResultHistorySummary, formatWorkspaceDate } from '../../../lib/workspace-history'
+import { calculationModeLabel, formatResultHistorySummary, formatWorkspaceDate } from '../../../lib/workspace-history'
 import { WORKSPACE_RESULT_HISTORY_LIMIT, WORKSPACE_SAVED_CONFIG_LIMIT } from '../../../lib/workspace-limits'
 import { useSiteFeatures } from '../../../lib/site-feature-context'
 import { isProfileExpired } from '../../../lib/product-catalog'
@@ -65,7 +65,7 @@ export default function Generation({ session, workflow: w, progress: progressCon
   const ownedCount = w.state.mergedOperators.filter(operator => operator.own).length
   const configLabel = <>{SCHEDULE_MODE_LABELS[normalizeScheduleMode(w.state.activeConfig.schedule_mode)]} · {w.queries.userCanEditConfig
     ? <><span className="whitespace-nowrap">{w.state.activeConfig.layout}</span>{preparationStep === undefined && ` · ${w.state.activeConfig.desc}`}</>
-    : w.view.configPresetLabel}</>
+    : w.view.configPresetLabel} · {calculationModeLabel(w.state.activeConfig.calculation_mode)}</>
   if (preparationStep === 1 || preparationStep === 2) return <section className="v2-first-schedule-task">
     <SectionTitle title={preparationStep === 1 ? copy.v2.firstSchedule.import : session.importedFromFile ? copy.v2.firstSchedule.fileImported(ownedCount) : copy.v2.firstSchedule.configTitle}
       description={preparationStep === 1 ? copy.v2.generationImport : copy.v2.firstSchedule.configHelp} />

@@ -1,6 +1,6 @@
 import type { OptimizeResult } from '../../../src/lib/types';
 import { ZodError } from 'zod';
-import { parseOptimizeResult } from './runtime-contracts';
+import { hasScheduleValidationFailure, parseOptimizeResult } from './runtime-contracts';
 
 const MAA_EXPORT_ROOM_TYPES = [
   'trading',
@@ -81,6 +81,11 @@ export function buildMaaExportPayload(result: OptimizeResult): MaaExportPayload 
   }
   if (!validated.title.trim()) throw new MaaExportValidationError('排班结果无法导出：title 不能为空。')
   if (validated.plans.length === 0) throw new MaaExportValidationError('排班结果无法导出：plans 不能为空。')
+
+  // Manual drafts retain their provenance and may be exported for further editing.
+  if (validated.schedule_source !== 'manual' && hasScheduleValidationFailure(validated)) {
+    throw new MaaExportValidationError('排班未通过心情循环或进驻检查，请重新生成排班后导出。')
+  }
 
   const plans = validated.plans.map((planValue, planIndex) => {
     const plan = planValue as unknown as Record<string, unknown>;

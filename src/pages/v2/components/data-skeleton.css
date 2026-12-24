@@ -1,0 +1,31 @@
+.v2-placeholder {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  background: color-mix(in srgb, currentColor 13%, transparent);
+  border-radius: var(--radius-v2-control);
+}
+.v2-data-skeleton { min-width: 0; pointer-events: none; }
+.v2-placeholder-stack { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; align-content: center; gap: var(--space-sm); padding-block: var(--space-xs); }
+.v2-placeholder-index { display: grid; gap: var(--space-sm); padding: var(--space-md); border-bottom: 1px solid var(--v2-line); }
+.v2-placeholder-person { display: flex; align-items: center; gap: var(--space-sm); padding-block: var(--space-sm); }
+.v2-placeholder-person > .v2-placeholder-stack { flex: 1; }
+.v2-placeholder-poster { max-width: 20rem; margin: var(--space-md) auto; aspect-ratio: 9 / 16; }
+.v2-data-skeleton .v2-facts .v2-placeholder + .v2-placeholder { margin-top: var(--space-xs); }
+.v2-data-skeleton :is(.v2-view-switch, .v2-result-toolbar, .v2-board-meta) { min-height: 3rem; align-items: center; }
+.v2-data-skeleton .v2-cultivation-conditions { display: flex; align-items: center; min-height: 56px; padding-inline: var(--space-sm); }
+.v2-data-skeleton .v2-shifts { min-height: 3.25rem; place-items: center; }
+.v2-data-skeleton .v3-duty-sheet .v2-room-card { border-radius: 0; }
+@media (max-width: 40rem) {
+  .v2-data-skeleton .v2-board-meta { padding-top: var(--space-sm); row-gap: var(--space-sm); }
+  .v2-data-skeleton .v2-board-controls > .v2-placeholder:first-child { max-width: 44px; }
+}
+.v2-data-skeleton .v2-metric-value { min-height: 1.2em; align-items: center; }
+.v2-data-skeleton .v2-metric-inventory { display: flex; align-items: center; }
+.v2-data-skeleton .v2-content-tabs { flex-basis: 20rem; min-height: 44px; }
+.v2-data-skeleton .v2-board-controls { width: min(100%, 28rem); justify-content: space-between; }
+.v2-data-skeleton .v2-room-group-title { line-height: 1.5; min-height: 1.5em; }
+.v2-data-skeleton .v2-operator-content > .v2-placeholder { margin-block: .25rem; }
+.v2-data-skeleton .v2-tool-list { margin-top: var(--space-xs); }
+.v2-data-skeleton .v2-tool-list > li { padding-inline: var(--space-sm); border: 1px solid var(--v2-line); border-radius: var(--radius-v2-panel); background: var(--v2-paper); }
+:root[data-ui-version="3"] .v2-data-skeleton .v2-item-art > .v2-placeholder { max-width: 44px; max-height: 44px; }

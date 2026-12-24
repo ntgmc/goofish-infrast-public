@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
-import { hasCapability, isProfileExpired, resolveRuntimePermission, type CapabilitySubject } from '../../../src/lib/product-catalog'
+import { isProfileExpired, resolveRuntimePermission, type CapabilitySubject } from '../../../src/lib/product-catalog'
 import { hasTrainingDiagnosisEntitlement } from './entitlements'
 import type { OptimizeResult } from "../../../src/lib/types";
 import type { OptimizationFailureSnapshot, OptimizationJobListItem, OptimizationJobListResponse, OptimizationJobSnapshot } from "../../../src/lib/optimization-contracts";
@@ -22,7 +22,7 @@ import {
   recordPersonalUseDeclarationUsage,
 } from '../../storage/personal-use-declaration-store';
 import { resolveProfileAuthorization } from '../../handlers/profile-authorization'
-import { projectOptimizeResultForCapabilities } from '../../../src/lib/optimize-result-projection'
+import { canViewProfileSuggestions, projectOptimizeResultForCapabilities } from '../../../src/lib/optimize-result-projection'
 import { logPerformanceEvent } from '../../performance-observation'
 import { currentFeatureAccess } from '../../feature-access'
 import { optimizationFeature } from '../../feature-data-projection'
@@ -324,10 +324,13 @@ async function projectOptimizeJobSnapshot(
   subject: CapabilitySubject,
 ): Promise<OptimizationJobSnapshot> {
   if (snapshot.status !== 'succeeded' || snapshot.kind !== 'schedule') return snapshot
+  const status = snapshot.result.upgrade_suggestions_status
+  const needsDiagnosisCheck = !canViewProfileSuggestions(subject) && !isProfileExpired(subject)
+    && status !== 'not_allowed' && status !== 'not_requested'
   return {
     ...snapshot,
     result: projectOptimizeResultForCapabilities(snapshot.result, subject,
-      hasCapability(subject, 'view_upgrade_suggestions') || await hasTrainingDiagnosisEntitlement(snapshot.id)),
+      needsDiagnosisCheck && await hasTrainingDiagnosisEntitlement(snapshot.id)),
   }
 }
 

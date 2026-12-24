@@ -1291,8 +1291,9 @@ async function assertFreePreviewCredentialClaimAndUidUniqueness() {
 }
 
 async function assertSelectedRegionLifecycle() {
-  const envNames = ['SKLAND_CONNECTOR_HANGZHOU_URL', 'SKLAND_CONNECTOR_HANGZHOU_TOKEN', 'SKLAND_CONNECTOR_GUANGZHOU_URL', 'SKLAND_CONNECTOR_GUANGZHOU_TOKEN', 'SKLAND_CONNECTOR_URL', 'SKLAND_CONNECTOR_TOKEN', 'NODE_ENV']
+  const envNames = ['SKLAND_CONNECTOR_HANGZHOU_URL', 'SKLAND_CONNECTOR_HANGZHOU_TOKEN', 'SKLAND_CONNECTOR_GUANGZHOU_URL', 'SKLAND_CONNECTOR_GUANGZHOU_TOKEN', 'SKLAND_CONNECTOR_SEOUL_URL', 'SKLAND_CONNECTOR_SEOUL_TOKEN', 'SKLAND_CONNECTOR_US_URL', 'SKLAND_CONNECTOR_US_TOKEN', 'SKLAND_CONNECTOR_URL', 'SKLAND_CONNECTOR_TOKEN', 'NODE_ENV']
   const previous = envNames.map((name) => process.env[name])
+  for (const name of envNames) if (name !== 'NODE_ENV') delete process.env[name]
   const profileId = 'profile-region'
   seedProfile({ id: profileId, status: 'active' })
   setFetchMode('complete')
@@ -1305,6 +1306,7 @@ async function assertSelectedRegionLifecycle() {
   globalThis.fetch = async (url, init) => {
     const hostname = new URL(String(url)).hostname
     assert.ok(hostname === 'hangzhou.fixture.test' || hostname === 'guangzhou.fixture.test', 'all requests must use a connector')
+    if (String(url).endsWith('/health/ready')) return Response.json({ ok: true, role: 'skland-connector' })
     regions.push(hostname)
     const upstream = JSON.parse(init.body)
     const response = await fixtureFetch(upstream.url)
@@ -1312,7 +1314,7 @@ async function assertSelectedRegionLifecycle() {
     return response
   }
   try {
-    assert.equal((await callSkland('/api/user/skland/login/start', { profile_id: profileId, region: 'seoul' })).status, 400)
+    assert.equal((await callSkland('/api/user/skland/login/start', { profile_id: profileId, region: 'unknown' })).status, 400)
     assert.equal(regions.length, 0)
     const start = await callSkland('/api/user/skland/login/start', { profile_id: profileId, region: 'guangzhou' })
     assert.equal(start.status, 200)
@@ -1335,10 +1337,44 @@ async function assertSelectedRegionLifecycle() {
     const reauthorize = await callSkland('/api/user/skland/credential/preview', { profile_id: profileId, purpose: 'reauthorize', credential_text: 'manual-skland-cred', region: 'hangzhou' })
     assert.equal(reauthorize.status, 200)
     assert.equal(store.profiles.get(profileId).skland_pending_binding.region, 'hangzhou')
-    const restored = await callSkland('/api/user/skland/login/confirm', { profile_id: profileId, confirmation_id: reauthorize.body.confirmation_id, idempotency_key: 'region-reauthorize' })
+    const confirmBody = { profile_id: profileId, confirmation_id: reauthorize.body.confirmation_id, idempotency_key: 'region-reauthorize' }
+    const oldCredential = store.profiles.get(profileId).skland_binding.encrypted_cred
+    const pinnedScan = await callSkland('/api/user/skland/login/start', { profile_id: profileId, region: 'hangzhou' })
+    const oldToken = process.env.SKLAND_CONNECTOR_HANGZHOU_TOKEN
+    delete process.env.SKLAND_CONNECTOR_HANGZHOU_TOKEN
+    regions.length = 0
+    assert.equal((await callSkland('/api/user/skland/login/complete', { profile_id: profileId, scan_id: pinnedScan.body.scan_id })).status, 503)
+    assert.equal((await callSkland('/api/user/skland/login/confirm', confirmBody)).status, 503)
+    assert.equal((await callSkland('/api/user/skland/login/start', { profile_id: profileId, region: 'hangzhou' })).status, 503)
+    assert.equal(regions.length, 0, 'neither pinned requests nor explicit choices may switch to Guangzhou')
+    assert.equal((await callSkland('/api/user/skland/import/refresh', { profile_id: profileId })).status, 200)
+    assert.equal(store.profiles.get(profileId).skland_pending_binding.confirmation_id, reauthorize.body.confirmation_id)
+    process.env.SKLAND_CONNECTOR_HANGZHOU_TOKEN = oldToken
+    const restored = await callSkland('/api/user/skland/login/confirm', confirmBody)
     assert.equal(restored.status, 200)
     assert.equal(store.profiles.get(profileId).skland_binding.region, 'hangzhou')
     assert.equal(regions.at(-1), 'hangzhou.fixture.test')
+    assert.notEqual(store.profiles.get(profileId).skland_binding.encrypted_cred, oldCredential)
+    assert.equal(store.snapshots.size, 0, 'the previous credential snapshot must be invalidated on confirmation')
+
+    delete process.env.SKLAND_CONNECTOR_HANGZHOU_URL
+    delete process.env.SKLAND_CONNECTOR_HANGZHOU_TOKEN
+    regions.length = 0
+    store.snapshots.clear()
+    assert.equal((await callSkland('/api/user/skland/import/refresh', { profile_id: profileId })).status, 200)
+    assert.equal(store.profiles.get(profileId).skland_binding.region, 'hangzhou')
+    assert.equal((await callSkland('/api/user/skland/login/start', { profile_id: profileId })).body.region, 'guangzhou')
+    assert.ok(regions.length > 1 && regions.every((region) => region === 'guangzhou.fixture.test'))
+
+    delete store.profiles.get(profileId).skland_binding.region
+    process.env.SKLAND_CONNECTOR_HANGZHOU_URL = 'https://hangzhou.fixture.test'
+    process.env.SKLAND_CONNECTOR_HANGZHOU_TOKEN = 'hangzhou-fixture-token-with-32-characters'
+    process.env.SKLAND_CONNECTOR_GUANGZHOU_TOKEN = ''
+    store.snapshots.clear()
+    regions.length = 0
+    assert.equal((await callSkland('/api/user/skland/import/refresh', { profile_id: profileId })).status, 200)
+    assert.ok(regions.length && regions.every((region) => region === 'hangzhou.fixture.test'))
+    assert.equal(store.profiles.get(profileId).skland_binding.region, undefined, 'do not pin a legacy binding to an unhealthy default')
 
     for (const name of envNames) delete process.env[name]
     process.env.NODE_ENV = 'test'
@@ -1442,7 +1478,8 @@ function seedProfile({ id, status, archivedAt = null, permission = 'advanced' })
 function setFetchMode(mode) {
   store.snapshots.clear()
   store.fetchCalls = []
-  globalThis.fetch = async (url) => {
+  globalThis.fetch = async (url, init) => {
+    if (init?.method === 'HEAD') return new Response()
     const textUrl = String(url)
     store.fetchCalls.push(textUrl)
     if (textUrl.endsWith('/general/v1/gen_scan/login')) {
@@ -1876,6 +1913,9 @@ function memoryPostgresModule() {
           throw new Error('injected profile save failure')
         }
         const profile = JSON.parse(values[11])
+        const previous = store.profiles.get(profile.id)?.skland_binding
+        // Mirror the existing snapshot invalidation trigger on credential changes.
+        if (previous && previous.encrypted_cred !== profile.skland_binding?.encrypted_cred) store.snapshots.delete(profile.user_id + ':' + previous.uid)
         store.profiles.set(profile.id, profile)
         return result([], 1)
       }

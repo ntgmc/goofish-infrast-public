@@ -13,7 +13,7 @@ import { useInventory, categoryLabel, ledgerEventLabel, fallbackItemIcon } from 
 import { formatShanghaiDateTime } from '../../tool/tool-utils'
 import type { V2Session } from '../OptionsDrawer'
 import { EmptyState, Facts, Field, Notice } from '../components/WorkspaceUI'
-import { V2SectionLoading } from '../V2LoadingScreen'
+import { V2SectionLoading } from '../WorkspaceLoading'
 import PageHelp from './PageHelp'
 import { useOptionalTheme } from '../../../lib/theme'
 
@@ -33,7 +33,7 @@ export default function Inventory({ session, onProfiles }: { session: V2Session;
   }) : model.filtered
   const tasks = model.tasks.filter((task) => task.enabled)
   const reveal = useListReveal(!model.loading && !model.search.trim())
-  if (model.loading && !model.inventory) return <V2SectionLoading label={text.loading} />
+  if (model.loading && !model.inventory) return <V2SectionLoading section="inventory" />
   return <div ref={reveal} className="v2-inventory-workspace">
     <div className="v2-inventory-overview"><Package size={24} aria-hidden="true" /><div><p>{text.description}</p></div><strong>{model.inventory?.stacks.length ?? 0}<small>{copy.v2.inventoryItems}</small></strong>
       <PageHelp key={session.activeProfile?.id ?? session.user?.id} page="inventory" profileId={session.activeProfile?.id} couponBalance={model.inventory?.stacks.reduce((sum, stack) => sum + (stack.item.code === 'maa_export_trial_coupon' ? stack.quantity : 0), 0)} />

@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
 
 import { DEFAULT_SITE_FEATURES, type SiteFeatures } from './site-features'
+import { useChristmasSeason } from './useChristmasSeason'
 
 export type ThemePreference = 'system' | 'light' | 'dark'
 export type ResolvedTheme = Exclude<ThemePreference, 'system'>
@@ -15,6 +16,7 @@ type VersionOption = typeof INTERFACE_VERSIONS[number]
 type InterfaceVersion = VersionOption['value']
 const VERSION_STORAGE_KEY = 'maatool-ui-version'
 const THEME_STORAGE_KEY = 'maatool-theme'
+const CHRISTMAS_STORAGE_KEY = 'maatool-christmas'
 const DARK_MODE_QUERY = '(prefers-color-scheme: dark)'
 
 interface ThemeContextValue {
@@ -24,6 +26,9 @@ interface ThemeContextValue {
   preference: ThemePreference
   resolvedTheme: ResolvedTheme
   setPreference: (preference: ThemePreference) => void
+  christmasSeason: boolean
+  christmasEnabled: boolean
+  setChristmasEnabled: (enabled: boolean) => void
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null)
@@ -66,6 +71,8 @@ export function ThemeProvider({ children, features = DEFAULT_SITE_FEATURES }: { 
     const value = readPreference(THEME_STORAGE_KEY)
     return isThemePreference(value) ? value : 'system'
   })
+  const christmasSeason = useChristmasSeason()
+  const [christmasEnabled, setChristmasState] = useState(() => readPreference(CHRISTMAS_STORAGE_KEY) !== 'off')
   const [systemPrefersDark, setSystemPrefersDark] = useState(() => getSystemPrefersDark())
   const resolvedTheme = resolveTheme(preference, systemPrefersDark)
 
@@ -84,7 +91,11 @@ export function ThemeProvider({ children, features = DEFAULT_SITE_FEATURES }: { 
   }, [preference])
 
   const value = useMemo<ThemeContextValue>(() => ({
-    preference, resolvedTheme, version, versions,
+    preference, resolvedTheme, version, versions, christmasSeason, christmasEnabled: christmasSeason && christmasEnabled,
+    setChristmasEnabled(enabled) {
+      setChristmasState(enabled)
+      savePreference(CHRISTMAS_STORAGE_KEY, enabled ? 'auto' : 'off')
+    },
     setPreference(next) {
       setPreferenceState(next)
       savePreference(THEME_STORAGE_KEY, next)
@@ -94,7 +105,7 @@ export function ThemeProvider({ children, features = DEFAULT_SITE_FEATURES }: { 
       setVersionState(next)
       savePreference(VERSION_STORAGE_KEY, next)
     },
-  }), [preference, resolvedTheme, version, versions])
+  }), [preference, resolvedTheme, version, versions, christmasSeason, christmasEnabled])
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
 }
 

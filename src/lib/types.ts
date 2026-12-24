@@ -447,7 +447,7 @@ export interface UpgradeTrainingCostBucket {
 
 export interface UpgradeTrainingOperatorCost {
   status: 'complete' | 'partial' | 'unavailable';
-  error_code?: 'operator_not_found' | 'invalid_rarity' | 'elite_out_of_range' | 'missing_promotion_materials';
+  error_code?: 'operator_not_found' | 'invalid_rarity' | 'invalid_level' | 'elite_out_of_range' | 'missing_promotion_materials';
   id: string;
   name: string;
   current_elite: number;

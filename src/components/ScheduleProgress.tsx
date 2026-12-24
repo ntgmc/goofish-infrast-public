@@ -259,8 +259,11 @@ function getTaskSteps(progress: ScheduleProgressState): TaskStepDefinition[] {
     { label: copy.common.components_ScheduleProgress_010, detail: copy.common.components_ScheduleProgress_011, role: 'queue' },
     { label: copy.common.components_ScheduleProgress_012, detail: copy.common.components_ScheduleProgress_013, role: 'schedule' },
   ]
-  if (progress.upgradeSuggestionsRequested && progress.upgradeSuggestionsAllowed) {
-    steps.push({ label: copy.common.components_ScheduleProgress_111, detail: copy.common.components_ScheduleProgress_112, role: 'suggestions' })
+  const review = progress.upgradeSuggestionsStatus
+  if (progress.upgradeSuggestionsRequested && progress.upgradeSuggestionsAllowed && review !== 'not_allowed' && review !== 'not_requested') {
+    const label = review === 'partial' ? copy.optimize.upgradeProgressPartial : copy.common.components_ScheduleProgress_111
+    const detail = review === 'failed' ? copy.optimize.upgradeProgressFailed : copy.common.components_ScheduleProgress_112
+    steps.push({ label, detail, role: 'suggestions' })
   }
   steps.push({ label: copy.common.components_ScheduleProgress_014, detail: copy.common.components_ScheduleProgress_015, role: 'persist' })
   return steps

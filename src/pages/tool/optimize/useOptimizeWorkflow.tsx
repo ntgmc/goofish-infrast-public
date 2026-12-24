@@ -4,7 +4,7 @@ import type { SystemItemCode } from '../../../lib/inventory-contracts'
 import { mergeOperators } from '../../../lib/license'
 import { canonicalJson } from '../../../lib/crypto'
 import { apiJson } from '../../../lib/api-client'
-import { normalizeConfig, validateConfig, validateScheduleConfig, normalizeScheduleMode, normalizeDormitoryRule, resolveConfigLayout } from '../../../lib/config'
+import { CONFIG_PRESETS, presetMatches, normalizeConfig, validateConfig, validateScheduleConfig, normalizeScheduleMode, normalizeDormitoryRule, resolveConfigLayout } from '../../../lib/config'
 import type { ScheduleProgressState } from '../../../components/ScheduleProgress'
 import { buildOptimizeJobStorageKey, readActiveOptimizeJob, isActiveOptimizeJob, clearActiveOptimizeJob, clearLegacyOptimizeJobStorage, isOptimizeJobPollCancelled } from './job-progress'
 import { getOptimizationFailureJobId, getOptimizationFailureRecovery, isOptimizationJobCancelledError, useOptimizationJob } from './useOptimizationJob'
@@ -131,7 +131,11 @@ export function useOptimizeWorkflow(props: Props) {
       const next = normalizeConfig(nextConfig)
       if (userCanEditConfig || isPreviewProfile) return next
   
-      const limited = normalizeConfig(baseConfig)
+      const preset = userCanUseIntermediateAutoConfig && !presetMatches(next, baseConfig)
+        ? Object.values(CONFIG_PRESETS).find(candidate => presetMatches(next, candidate)) : undefined
+      const limited = normalizeConfig(preset ?? baseConfig)
+      if (next.calculation_mode === 'quick') limited.calculation_mode = 'quick'
+      else delete limited.calculation_mode
       limited.allow_product_rebalance = next.allow_product_rebalance
       limited.facility_layout = next.facility_layout?.slice()
       limited.schedule_mode = normalizeScheduleMode(next.schedule_mode)
@@ -454,26 +458,24 @@ export function useOptimizeWorkflow(props: Props) {
           return
         }
       }
-      const startedAt = Date.now()
-      const initialProgress: ScheduleProgressState = {
-        mode: 'generate',
-        startedAt,
-        lastUpdatedAt: Date.now(),
-        upgradeSuggestionsRequested: userCanUseUpgradeFeatures,
-        upgradeSuggestionsAllowed: userCanUseUpgradeFeatures,
-      }
-      progressRef.current = initialProgress
-      setProgress(initialProgress)
       let completed = false
       const selectedItems: SystemItemCode[] = []
       if (billingOperation === 'main_schedule') {
         if (usePriorityCoupon && (priorityCouponBalance?.available ?? 0) > 0) selectedItems.push('priority_compute_coupon')
         if (!isProfileExpired(profile) && useTrainingDiagnosisCoupon && !userCanUseUpgradeFeatures && (itemBalances.training_diagnosis_coupon ?? 0) > 0) selectedItems.push('training_diagnosis_coupon')
       }
+      const includeSuggestions = userCanUseUpgradeFeatures || selectedItems.includes('training_diagnosis_coupon')
+      const startedAt = Date.now()
+      const initialProgress: ScheduleProgressState = {
+        mode: 'generate', startedAt, lastUpdatedAt: startedAt,
+        upgradeSuggestionsRequested: includeSuggestions, upgradeSuggestionsAllowed: includeSuggestions,
+      }
+      progressRef.current = initialProgress
+      setProgress(initialProgress)
       try {
         const generated = await runOptimize(
           { config, operators, signature },
-          userCanUseUpgradeFeatures || selectedItems.includes('training_diagnosis_coupon'),
+          includeSuggestions,
           selectedItems,
           billingOperation,
           billingOperation === 'incremental_recompute' ? latestWorkspaceResult?.id : undefined,

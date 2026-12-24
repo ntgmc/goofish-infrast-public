@@ -1363,6 +1363,16 @@
     "group": "other",
     "sort": 30001
   },
+  "ap_supply_lt_120_2026_7": {
+    "name": "阿米娅的生日蛋糕",
+    "group": "other",
+    "sort": 30001
+  },
+  "ap_supply_lt_120_2027_1": {
+    "name": "1103生日糕点",
+    "group": "other",
+    "sort": 30001
+  },
   "EXTERMINATION_AGENT": {
     "name": "常态事务代理卡",
     "group": "other",
@@ -1939,6 +1949,21 @@
     "name": "γ类新年寻访凭证",
     "group": "other",
     "sort": 50107
+  },
+  "2027recruitment10_1": {
+    "name": "α类新年寻访凭证",
+    "group": "other",
+    "sort": 50108
+  },
+  "2027recruitment10_2": {
+    "name": "β类新年寻访凭证",
+    "group": "other",
+    "sort": 50108
+  },
+  "2027recruitment10_3": {
+    "name": "γ类新年寻访凭证",
+    "group": "other",
+    "sort": 50108
   },
   "2026recruitment10_register_1": {
     "name": "α类迎新寻访凭证",
@@ -8189,6 +8214,11 @@
   },
   "act47side_token_bottle_rep_1": {
     "name": "天空氧气瓶",
+    "group": "other",
+    "sort": -10000
+  },
+  "itempack_stickers_amiya2026": {
+    "name": "特辑/吉时溶月",
     "group": "other",
     "sort": -10000
   }

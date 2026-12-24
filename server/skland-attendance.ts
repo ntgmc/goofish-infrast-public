@@ -7,7 +7,7 @@ import { query, withPostgresAdvisoryLock, withTransaction } from './storage/post
 import { ensureDatabaseSchema } from './storage/schema'
 import type { UserGameAccountRecord } from './storage/user-store'
 import { AttendanceAttemptError, attendanceMustWait, runAttendanceAttempt } from './skland-attendance-attempt'
-import { getSklandRegionOptions } from './skland-transport'
+import { resolveSklandBindingRegion, SklandConnectorError } from './skland-transport'
 
 type Source = 'automatic' | 'manual' | 'admin' | 'check'
 export async function getAttendanceStatus(userId: string, profileId: string, now = new Date()): Promise<AttendanceStatus> {
@@ -109,7 +109,7 @@ export async function executeAttendance(userId: string, profileId: string, sourc
         on conflict(user_id,uid,day,game) do update set state='running',attempted_at=$4,retry_at=case when $5>0 then null else skland_attendance_days.retry_at end,auto_attempts=skland_attendance_days.auto_attempts+$5`, [userId, uid, day, now.toISOString(), source === 'automatic' ? 1 : 0, game])
       try {
         await validateExecution(userId, profileId, uid, source, game)
-        client ??= new SklandClient(decryptSklandCredential(current.skland_binding!.encrypted_cred), current.skland_binding!.region)
+        client ??= new SklandClient(decryptSklandCredential(current.skland_binding!.encrypted_cred), await resolveSklandBindingRegion(current.skland_binding!.region))
         const result = game === 'endfield' ? await executeEndfieldAttendance(client, userId, uid, day, current, source, previous?.roles ?? [])
           : await executeArknightsAttendance(client, userId, uid, day, current, source)
         const checkedUnsigned = source === 'check' && !result.already && !result.skipped
@@ -131,11 +131,11 @@ async function validateBeforePost(userId: string, uid: string, day: string, prof
 async function executeArknightsAttendance(client: SklandClient, userId: string, uid: string, day: string, profile: UserGameAccountRecord, source: Source) {
   const result = await runAttendanceAttempt(() => client.getAttendance(uid).then((value) => readAttendanceStatus(value, day)),
     source === 'check' ? null : () => client.attend(uid).then(readAttendanceResult),
-    () => validateBeforePost(userId, uid, day, profile, source, 'arknights'), profile.skland_binding!.region ?? getSklandRegionOptions().default_region)
+    () => validateBeforePost(userId, uid, day, profile, source, 'arknights'), client.region)
   return { ...result, skipped: false }
 }
 async function executeEndfieldAttendance(client: SklandClient, userId: string, uid: string, day: string, profile: UserGameAccountRecord, source: Source, previous: AttendanceRoleResult[]) {
-  const region = profile.skland_binding!.region ?? getSklandRegionOptions().default_region
+  const region = client.region
   const roles = await client.getEndfieldRoles().catch((error) => { throw new AttendanceAttemptError(error, 'roles', region, true) })
   const results: AttendanceRoleResult[] = []
   let failure: unknown
@@ -186,7 +186,8 @@ async function recordFailure(userId: string, uid: string, day: string, profile: 
     await query(`update skland_attendance_days set state=$4,retry_at=null,error=$5,auto_attempts=greatest(0,auto_attempts-$6) where user_id=$1 and uid=$2 and day=$3 and game=$7`, [userId, uid, day, attendanceDay() === day ? 'pending' : 'missed', error.message, source === 'automatic' ? 1 : 0, game])
     return
   }
-  const attempt = error instanceof AttendanceAttemptError ? error : new AttendanceAttemptError(error, 'prepare', profile.skland_binding!.region ?? getSklandRegionOptions().default_region, true)
+  const attempt = error instanceof AttendanceAttemptError ? error
+    : new AttendanceAttemptError(error, 'prepare', profile.skland_binding!.region ?? null, !(error instanceof SklandConnectorError))
   error = attempt.retryError
   const invalid = error instanceof SklandClientError && ['credential_invalid', 'credential_format_invalid'].includes(error.code)
   const actionRequired = invalid || error instanceof SklandClientError && error.code === 'account_action_required'

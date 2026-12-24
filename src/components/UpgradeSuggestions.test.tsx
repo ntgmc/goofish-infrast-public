@@ -56,7 +56,7 @@ describe('UpgradeSuggestions', () => {
     await user.click(screen.getByRole('button', { name: '查看解释' }))
     expect(screen.getByText('目标干员数据不完整。')).toBeInTheDocument()
     expect(screen.getByText(/未定价材料：测试材料/)).toBeInTheDocument()
-    expect(screen.getByText(/价格来源：stale/)).toBeInTheDocument()
+    expect(screen.getByText(/价格来源：明日方舟一图流（沿用上次价格）/)).toBeInTheDocument()
   })
 
   it('keeps incomplete zero estimates below known shortages and out of stock claims', async () => {
@@ -108,7 +108,7 @@ describe('UpgradeSuggestions', () => {
     expect(screen.getByText('仍有缺口')).toBeInTheDocument()
   })
 
-  it('keeps optimizer scores out of suggestion metrics and partial outcomes', async () => {
+  it('keeps candidate rooms and optimizer scores separate from suggestion and partial gains', async () => {
     const user = userEvent.setup()
     renderComponent([{
       type: 'bundle',
@@ -116,29 +116,35 @@ describe('UpgradeSuggestions', () => {
       gain: 37,
       ops: [{ name: '干员 A' }, { name: '干员 B' }],
       roi: { efficiency_gain: 37, daily_sanity_gain: 4, payback_days: 10, payback_basis: 'missing_sanity' },
-      impact: { rooms: [{
-        room_name: '制造站',
+      rooms: '制造站1 / 制造站2',
+      impact: { summary: '影响 制造站1 / 制造站2', rooms: Array.from({ length: 7 }, (_, index) => ({
+        room_name: `制造站${index % 2 + 1}`,
         room_type: 'manufacture',
         product: 'Battle Record',
-        rule_description: '测试规则',
+        rule_description: index === 0 ? '跨房支援' : '测试规则',
         operators: ['干员 A'],
         missing_operators: ['干员 B'],
         estimated_gain: 38,
-      }] },
+      })) },
       partial_outcomes: [{
         missing_operator: { name: '干员 B' },
         remaining_ops: [{ name: '干员 A' }],
         efficiency_gain: 37,
         daily_sanity_gain: 2,
         has_benefit: true,
-        rooms: '制造站',
+        rooms: '制造站1 / 制造站2',
       }],
     }])
 
     expect(screen.queryByText('排班得分变化')).not.toBeInTheDocument()
-    expect(screen.getByText('每日理智收益')).toBeInTheDocument()
+    const card = screen.getByRole('article')
+    expect(screen.getByText('每日理智收益').parentElement).toHaveTextContent('+4 理智/日')
+    expect(card).not.toHaveTextContent('制造站')
     await user.click(screen.getByRole('button', { name: '查看解释' }))
-    expect(screen.getByText(/作战记录 · 测试规则/)).toBeInTheDocument()
+    expect(card).not.toHaveTextContent(/已计入|影响 制造站|制造站1 \/ 制造站2|缺任意一个成员/)
+    expect(card).toHaveTextContent('候选位置')
+    expect(card).toHaveTextContent('另有 1 条记录未展示')
+    expect(screen.getByText(/作战记录 · 跨房支援/)).toBeInTheDocument()
     expect(screen.queryByText(/Battle Record/)).not.toBeInTheDocument()
     expect(screen.getByText(/剩余.*\+2/)).toBeInTheDocument()
     expect(screen.queryByText(/\+37%/)).not.toBeInTheDocument()

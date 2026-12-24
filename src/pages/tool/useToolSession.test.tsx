@@ -158,8 +158,26 @@ describe('useToolSession config synchronization', () => {
     expect(window.localStorage.getItem('maatool:v2:last-profile:user-1')).toBe('profile-3')
   })
 
-  it('falls back to an available profile when the remembered profile is archived', async () => {
-    window.localStorage.setItem('maatool:v2:last-profile:user-1', 'archived')
+  it('syncs a default changed in another tab without switching and reports blocked storage', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(authPayload(baseConfig))))
+    const { result } = renderHook(() => useToolSession(null, true, false))
+    await waitFor(() => expect(result.current.authStatus).toBe('authenticated'))
+    const key = 'maatool:v2:default-profile:user-1'
+    localStorage.setItem(key, 'profile-2')
+    act(() => { window.dispatchEvent(new StorageEvent('storage', { key })) })
+    expect(result.current.defaultProfileId).toBe('profile-2')
+    expect(result.current.activeProfile?.id).toBe('profile-1')
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => { throw new Error('blocked') })
+    act(() => result.current.setDefaultProfile('profile-1'))
+    expect(result.current.defaultProfileError).toBe(true)
+    expect(result.current.defaultProfileId).toBe('profile-2')
+    act(() => result.current.setDefaultProfile('profile-1'))
+    expect(result.current.defaultProfileError).toBe(false)
+    expect(localStorage.getItem(key)).toBe('profile-1')
+  })
+
+  it.each(['last-profile', 'default-profile'])('falls back to an available profile when the %s is archived', async (preference) => {
+    window.localStorage.setItem(`maatool:v2:${preference}:user-1`, 'archived')
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input)
       if (url === '/api/announcement') return new Response(null, { status: 204 })
@@ -174,6 +192,20 @@ describe('useToolSession config synchronization', () => {
     await waitFor(() => expect(result.current.authStatus).toBe('authenticated'))
     expect(result.current.activeProfile?.id).toBe('profile-2')
     expect(window.localStorage.getItem('maatool:v2:last-profile:user-1')).toBe('profile-2')
+    expect(window.localStorage.getItem('maatool:v2:default-profile:user-1')).toBeNull()
+  })
+
+  it('restores the last available profile when the default no longer exists', async () => {
+    localStorage.setItem('maatool:v2:default-profile:user-1', 'missing')
+    localStorage.setItem('maatool:v2:last-profile:user-1', 'profile-2')
+    const previous = authPayload(baseConfig, 'profile-2')
+    const initial = authPayload(baseConfig)
+    initial.profiles.push(previous.active_profile!)
+    vi.stubGlobal('fetch', vi.fn(async input => jsonResponse(String(input).endsWith('profile_id=profile-2') ? previous : initial)))
+    const { result } = renderHook(() => useToolSession(null, true, false))
+    await waitFor(() => expect(result.current.activeProfile?.id).toBe('profile-2'))
+    expect(result.current.defaultProfileId).toBeNull()
+    expect(localStorage.getItem('maatool:v2:default-profile:user-1')).toBeNull()
   })
 
   it.each(['missing-profile', 'merged-preview'])('replaces a stale v2 preference with the server-selected profile (%s)', async (remembered) => {

@@ -306,7 +306,7 @@ describe('ScheduleProgress motion', () => {
     expect(screen.getByText('保存结果').closest('[data-state]')).toHaveAttribute('data-state', 'done')
   })
 
-  it('marks a partial suggestion stage as completed because verified results were preserved', () => {
+  it('reports incomplete verification separately from the finished schedule', () => {
     render(<ScheduleProgress progress={createProgress({
       startedAt: NOW - 10_000,
       completedAt: NOW - 500,
@@ -318,7 +318,7 @@ describe('ScheduleProgress motion', () => {
       upgradeSuggestionsStatus: 'partial',
     })} />)
 
-    expect(screen.getByText('计算优化建议').closest('[data-state]')).toHaveAttribute('data-state', 'done')
+    expect(screen.getByText('培养复核未全部完成').closest('[data-state]')).toHaveAttribute('data-state', 'done')
     expect(screen.getByText('保存结果').closest('[data-state]')).toHaveAttribute('data-state', 'done')
   })
 })

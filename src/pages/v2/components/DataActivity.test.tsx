@@ -10,10 +10,10 @@ afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); Reflect.d
 
 it('keeps a continuous wait across real stages, pauses in the background and clears its timer on departure', () => {
   vi.useFakeTimers()
-  const view = render(<DataActivity label="Syncing" skeleton="cards" />)
+  const view = render(<DataActivity label="Syncing" />)
   expect(screen.getByRole('status', { name: 'Syncing' })).toHaveAttribute('aria-busy', 'true')
   act(() => vi.advanceTimersByTime(4000))
-  view.rerender(<DataActivity label="Calculating" skeleton="cards" />)
+  view.rerender(<DataActivity label="Calculating" />)
   expect(screen.queryByText(copy.common.dataActivity.slow)).not.toBeInTheDocument()
   vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
   fireEvent(document, new Event('visibilitychange'))

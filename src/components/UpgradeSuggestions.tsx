@@ -65,6 +65,7 @@ export default function UpgradeSuggestions({ suggestions, embedded = false, desc
     })
   }, [])
 
+  if (!suggestions.length) return null
   return (
     <div className={`upgrade-suggestions ${embedded ? 'space-y-4' : 'tool-panel space-y-6 p-3 sm:p-6'}`}>
       <div className="upgrade-suggestions-toolbar">
@@ -169,10 +170,7 @@ function SuggestionCard({
           </button>
         </div>
       </header>
-      {(suggestion.desc || suggestion.rooms || suggestion.impact?.summary) && <div className="upgrade-suggestion-summary">
-        {suggestion.desc && <p className="text-sm leading-6 text-ink-secondary">{suggestion.desc}</p>}
-        {(suggestion.rooms || suggestion.impact?.summary) && <p className="text-xs leading-5 text-ink-muted">{suggestion.impact?.summary || `${copy.optimize.components_UpgradeSuggestions_020}${suggestion.rooms}`}</p>}
-      </div>}
+      {suggestion.desc && <p className="upgrade-suggestion-summary text-sm leading-6 text-ink-secondary">{suggestion.desc}</p>}
       {completed ? <p className="text-sm leading-6 text-ink-secondary">{copy.optimize.upgradeCompletedHelp}</p> : <MetricGrid suggestion={suggestion} cost={cost} />}
       {expanded && <div className="space-y-3 border-t border-surface-3 pt-4">
         {!completed && <TrainingCostPanel cost={cost} />}
@@ -200,7 +198,7 @@ function OperatorPortraits({ suggestion }: { suggestion: UpgradeSuggestion }) {
   if (suggestion.type === 'bundle' && suggestion.ops) {
     return (
       <div className="flex -space-x-2">
-        {suggestion.ops.slice(0, 4).map((op) => (
+        {suggestion.ops.filter(op => op.id).slice(0, 4).map((op) => (
           <img
             key={op.id || op.name}
             src={`/webp96/${op.id}.webp`}
@@ -334,6 +332,7 @@ function CostColumn({
 }
 
 function ImpactPanel({ suggestion }: { suggestion: UpgradeSuggestion }) {
+  // Historical summaries and room strings can describe candidate positions as confirmed gains.
   const impactRooms = suggestion.impact?.rooms ?? []
   const partials = suggestion.partial_outcomes ?? []
   return (
@@ -342,16 +341,17 @@ function ImpactPanel({ suggestion }: { suggestion: UpgradeSuggestion }) {
         <p className="text-sm font-semibold text-ink-primary">{copy.optimize.components_UpgradeSuggestions_043}</p>
         {impactRooms.length > 0 ? (
           <div className="mt-2 space-y-2">
+            <p className="text-xs leading-5 text-ink-muted">{copy.optimize.upgradeRoomHelp}</p>
             {impactRooms.slice(0, 6).map((room, index) => (
               <ImpactRoomRow key={`${room.room_name}-${room.rule_description}-${index}`} room={room} />
             ))}
             {impactRooms.length > 6 && (
-              <p className="text-xs text-ink-muted">{copy.optimize.components_UpgradeSuggestions_044}{impactRooms.length - 6} {copy.optimize.components_UpgradeSuggestions_045}</p>
+              <p className="text-xs text-ink-muted">{copy.optimize.upgradeRoomsHidden(impactRooms.length - 6)}</p>
             )}
           </div>
         ) : (
           <p className="mt-2 text-sm leading-6 text-ink-muted">
-            {suggestion.rooms ? `${copy.optimize.components_UpgradeSuggestions_046}${suggestion.rooms}` : copy.optimize.components_UpgradeSuggestions_047}
+            {copy.optimize.components_UpgradeSuggestions_047}
           </p>
         )}
       </div>
@@ -385,7 +385,7 @@ function ImpactRoomRow({ room }: { room: UpgradeImpactRoom }) {
     <div className="tool-inset px-3 py-2">
       <p className="text-sm font-semibold text-ink-primary">{room.room_name || room.room_type}</p>
       <p className="mt-1 text-xs leading-5 text-ink-secondary">
-        {(room.product && (PRODUCT_LABELS[room.product] ?? room.product)) || copy.optimize.components_UpgradeSuggestions_052} · {room.rule_description || copy.optimize.components_UpgradeSuggestions_053}
+        {room.product && `${PRODUCT_LABELS[room.product] ?? room.product} · `}{room.rule_description || copy.optimize.components_UpgradeSuggestions_053}
       </p>
       <p className="mt-1 text-xs leading-5 text-ink-muted">{copy.optimize.components_UpgradeSuggestions_054}{operators}{copy.optimize.components_UpgradeSuggestions_055}{missing}</p>
     </div>
@@ -404,7 +404,6 @@ function PartialOutcomeRow({ outcome }: { outcome: UpgradePartialOutcome }) {
       <p className="mt-1 text-xs leading-5 text-ink-secondary">
         {copy.optimize.components_UpgradeSuggestions_059}{outcome.remaining_ops.map((op) => op.name).join(' + ') || '-'} · {formatSignedSanity(outcome.daily_sanity_gain)}
       </p>
-      {outcome.rooms && <p className="mt-1 text-xs text-ink-muted">{copy.optimize.components_UpgradeSuggestions_060}{outcome.rooms}</p>}
     </div>
   )
 }
@@ -464,7 +463,8 @@ function isStockEnough(cost?: UpgradeTrainingCost): boolean {
 }
 
 function getStockLabel(cost?: UpgradeTrainingCost): string {
-  if (!cost || cost.status === 'unavailable') return copy.optimize.components_UpgradeSuggestions_061
+  if (!cost) return copy.optimize.components_UpgradeSuggestions_061
+  if (cost.status === 'unavailable') return copy.optimize.components_UpgradeSuggestions_032
   if (cost.status === 'partial' || cost.operators.some((operator) => operator.status !== 'complete')) {
     return copy.optimize.components_UpgradeSuggestions_079
   }
@@ -475,12 +475,10 @@ function getStockLabel(cost?: UpgradeTrainingCost): string {
 }
 
 function formatPricingSource(cost: UpgradeTrainingCost): string {
-  const fetchedAt = cost.sources.pricing_fetched_at
-    ? new Date(cost.sources.pricing_fetched_at).toLocaleString(CURRENT_LOCALE)
-    : copy.optimize.components_UpgradeSuggestions_080
-  const snapshot = cost.sources.pricing_snapshot_id?.slice(0, 12) ?? copy.optimize.components_UpgradeSuggestions_080
-  const valuationVersion = cost.sources.valuation_version ?? copy.optimize.components_UpgradeSuggestions_080
-  return `${cost.sources.yituliu} · ${fetchedAt} · ${snapshot} · ${valuationVersion}`
+  const { yituliu, pricing_fetched_at } = cost.sources
+  if (yituliu !== 'fresh' && yituliu !== 'stale') return copy.optimize.components_UpgradeSuggestions_080
+  const source = yituliu === 'fresh' ? copy.optimize.priceSource : copy.optimize.previousPriceSource
+  return pricing_fetched_at ? `${source} · ${new Date(pricing_fetched_at).toLocaleString(CURRENT_LOCALE)}` : source
 }
 
 function metricToneClass(tone: 'brand' | 'success' | 'warning' | 'default'): string {

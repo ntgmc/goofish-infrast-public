@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="192" height="144" viewBox="0 0 192 144">
+  <defs>
+    <linearGradient id="glass" x2=".4" y2="1">
+      <stop stop-color="#113453"/><stop offset=".65" stop-color="#236387"/><stop offset="1" stop-color="#76ced1"/>
+    </linearGradient>
+    <linearGradient id="plinth">
+      <stop stop-color="#772641"/><stop offset=".32" stop-color="#df4546"/><stop offset=".76" stop-color="#a6243c"/><stop offset="1" stop-color="#70293b"/>
+    </linearGradient>
+    <g id="room" stroke-linejoin="round" stroke="#204259" stroke-width="1.2">
+      <path d="m0 0 18-9 18 9v13l-18 9-18-9z" fill="#305979"/>
+      <path d="m18 9 18-9v13l-18 9z" fill="#183752"/>
+      <path d="m0 0 18-9 18 9-18 9z" fill="#b7e8f7"/>
+      <path d="m1 0 17-8 14 7-14 4-6 3z" stroke="none" fill="#fff"/>
+      <path d="m4 8 10 5m8 1 9-5" fill="none" stroke="#ffdb7c" stroke-width="3" stroke-dasharray="2 1"/>
+    </g>
+    <path id="spark" fill="#ffe08a" d="M0-5 1-1 4 0 1 1 0 5-1 1-4 0-1-1Z"/>
+  </defs>
+  <ellipse fill="#0e2440" opacity=".22" cx="96" cy="131" rx="72" ry="6"/>
+  <circle cx="96" cy="63" r="56" fill="url(#glass)" stroke="#85d7ea" stroke-width="2"/>
+  <path d="M44 45q10-33 47-35-22 9-26 22t-21 13" fill="#e0faff" opacity=".16"/>
+  <path d="M49 41q8-17 22-22m6-3 5-2m62 66q7-15 3-29" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" opacity=".7"/>
+  <path d="m44 76 14-15 8 4 16-20 13 22 28-16 15 17 9-2-6 27H54z" fill="#68b0c7" opacity=".6"/>
+  <path d="M48 88q20-12 51-5t44 6q-15 29-47 29T48 88" fill="#e5f8ff"/>
+  <use href="#room" x="59" y="76"/><use href="#room" x="97" y="76"/>
+  <use href="#room" x="78" y="86"/>
+  <path d="M80 75V49l16-8 16 8v26l-16 9z" fill="#214361" stroke="#163450"/>
+  <path d="m80 49 16-8 16 8-16 8z" fill="#ecfbff"/>
+  <path d="m81 50 15 7v26l-15-8z" fill="#39718b"/>
+  <path d="m85 58 7 4m8 0 8-4m-23 6 7 4m8 0 8-4m-23 6 7 4m8 0 8-4" fill="none" stroke="#ffdb72" stroke-width="3"/>
+  <path d="M96 48V24m6 23V37" stroke="#c6ecff" stroke-width="2"/>
+  <path d="m96 17 2 6 7 1-5 4 1 7-5-4-6 4 2-7-5-4 7-1z" fill="#ffce54"/>
+  <path d="M54 41q34 15 42-9 11 17 41 5" fill="none" stroke="#9dc9d3"/>
+  <path d="M54 41q34 15 42-9 11 17 41 5" fill="none" stroke="#ffda6a" stroke-width="4" stroke-dasharray=".1 10" stroke-linecap="round"/>
+  <g fill="#ff6a5a"><circle cx="69" cy="46" r="2.4"/><circle cx="88" cy="41" r="2.4"/><circle cx="113" cy="42" r="2.4"/><circle cx="132" cy="39" r="2.4"/></g>
+  <g fill="#fff"><circle cx="74" cy="29" r="1.7"/><circle cx="62" cy="55" r="2"/><circle cx="51" cy="64" r="1.6"/><circle cx="131" cy="54" r="1.4"/><circle cx="141" cy="59" r="1.8"/><circle cx="118" cy="23" r="2"/><circle cx="125" cy="31" r="1.4"/><circle cx="81" cy="35" r="1.3"/><circle cx="106" cy="18" r="1.1"/></g>
+  <path d="M60 107q36 9 72 0l12 18q-48 12-96 0z" fill="url(#plinth)" stroke="#ffbc64" stroke-width="1.6"/>
+  <path d="M59 110q37 8 74 0m-80 12q43 10 86 0" fill="none" stroke="#ffba5b"/>
+  <use href="#spark" x="96" y="120"/><use href="#spark" x="36" y="36"/><use href="#spark" x="157" y="90"/>
+  <use href="#spark" x="160" y="24"/><use href="#spark" x="25" y="93"/>
+</svg>
