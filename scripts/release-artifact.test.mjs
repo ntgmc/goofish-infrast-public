@@ -312,7 +312,7 @@ async function writeRequiredFiles(artifact, kind, sourceMode = 'full') {
       await writeFile(target, JSON.stringify({ version: 3, sources: ['../index.ts'], sourcesContent: ['export {}'], mappings: '' }), 'utf8')
     } else if (path === 'package.json') {
       await writeFile(target, `${JSON.stringify({
-        name: 'fixture', version: '2.0.0', type: 'module', packageManager: 'pnpm@12.14.0', engines: { node: '>=24 <25' },
+        name: 'fixture', version: '2.0.0', type: 'module', packageManager: 'pnpm@12.30.1', engines: { node: '>=24.24.0 <25' },
         dependencies: { '@aws-sdk/client-sesv2': '1.0.0', '@node-rs/argon2': '1.0.0', pg: '1.0.0', qrcode: '1.0.0' },
       })}\n`, 'utf8')
     } else if (path === 'pnpm-lock.yaml') {

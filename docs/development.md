@@ -2,12 +2,12 @@
 
 按本文可以运行公开前端和 API，使用本地 PostgreSQL 保存账号、档案和工作区。排班任务需要另外接入真实的 OptimizerPort worker；公开构建不会生成替代结果。接口边界见[开源范围](../OPEN_SOURCE_BOUNDARY.md)。
 
-所有命令均在仓库根目录执行。运行要求以 [package.json](../package.json) 为准：Node.js 24.22.1、pnpm 12.14.0。PostgreSQL 集成测试使用 Docker 中的 `postgres:16-alpine`。
+所有命令均在仓库根目录执行。运行要求以 [package.json](../package.json) 为准：Node.js 24.24.0、pnpm 12.30.1。PostgreSQL 集成测试使用 Docker 中的 `postgres:16-alpine`。
 
 ## 1. 安装依赖
 
 ```sh
-npm install --global pnpm@12.14.0
+npm install --global pnpm@12.30.1
 pnpm install --frozen-lockfile
 ```
 
