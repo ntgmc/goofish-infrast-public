@@ -1,3 +1,4 @@
-# Semgrep pins mcp==1.29.0 (CVE-2026-59951); CI uses scan, not an MCP HTTP server.
-# Upgrade when Semgrep supports mcp>=1.30.0; pip cannot override its exact pin.
-semgrep==1.188.0
+# Semgrep pins mcp==1.29.0 (CVE-2026-59951, CVE-2026-115563, CVE-2026-116684,
+# CVE-2026-116685, CVE-2026-116686). CI only runs local scans.
+# Upgrade when Semgrep permits a patched mcp release (1.30.0 or 2.2.0 onward in each line).
+semgrep==1.190.0

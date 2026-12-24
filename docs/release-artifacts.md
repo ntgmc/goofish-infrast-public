@@ -27,7 +27,7 @@ Quality Checks 在 `main` 推送和手动运行时构建并上传 `public.tgz`�
    node scripts/check-release-runtime.mjs .
    ```
 
-   当前仓库要求 Node.js 24.22.1、pnpm 12.14.0，工件内 `package.json` 和锁文件是该次发布的依据。runtime 检查验证服务端包语法及依赖加载，不代表数据库或外部服务已就绪。
+   当前仓库要求 Node.js 24.24.0、pnpm 12.30.1，工件内 `package.json` 和锁文件是该次发布的依据。runtime 检查验证服务端包语法及依赖加载，不代表数据库或外部服务已就绪。
 4. 检查 `build-manifest.json` 中的 `deployable`。公开回退效率数据会使它为 `false`；这类工件可用于复现演示或 SDK 构建，不能用于生产，即使 attestation 和所有哈希都有效。
 
 归档包含 `package.json`、`pnpm-lock.yaml`、`pnpm-workspace.yaml`、`release-sbom.cdx.json`、manifest、候选更新记录及运行文件。SBOM 由 `pnpm sbom` 生成，使用 CycloneDX 1.6 并包含锁文件 SHA-256；验证器拒绝不匹配的锁文件。安装脚本审批和依赖 overrides 随 workspace 文件保存，回滚沿用同一依赖图。

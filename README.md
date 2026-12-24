@@ -8,7 +8,7 @@ MaaTool 是面向《明日方舟》玩家的 MAA 基建排班 Web 应用，用�
 
 ## 快速开始
 
-环境要求：Node.js 24.22.1、pnpm 12.14.0。可用 `npm install --global pnpm@12.14.0` 安装 pnpm。以下命令在仓库根目录执行。
+环境要求：Node.js 24.24.0、pnpm 12.30.1。可用 `npm install --global pnpm@12.30.1` 安装 pnpm。以下命令在仓库根目录执行。
 
 ```sh
 pnpm install --frozen-lockfile
