@@ -1,5 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { expect, test as base, type Page } from '@playwright/test'
+import QRCode from 'qrcode'
 import { buildMaaExportPayload } from '../server/optimization/jobs/maa-export'
 import type { LicenseConfig, OptimizeResult, UserGameAccount } from '../src/lib/types'
 import { projectOptimizeResultForCapabilities } from '../src/lib/optimize-result-projection'
@@ -315,6 +316,70 @@ function trainingExamples(): NonNullable<OptimizeResult['upgrade_suggestions']> 
             valuation_version: null, lmd_exp: 'fixed_lmd_trade_gold_net_exp_36_per_10000' } } }
     })
 }
+
+test('Skland keeps the saved region until confirmation and refreshes after recovery', async ({ page, api }, info) => {
+  const binding = { uid: '12345678', nickname: 'Doctor', channel_name: '官服', bound_at: profile.created_at,
+    last_imported_at: profile.created_at, credential_status: 'available' as const, credential_invalid_at: null, credential_invalid_reason: null }
+  api.account = { ...profile, skland_binding: { ...binding, region: 'hangzhou' } }
+  let online = false
+  const scans: string[] = []
+  const refreshes: string[] = []
+  await page.route(`${origin}/api/**`, async route => {
+    const request = route.request()
+    const path = new URL(request.url()).pathname
+    const region = api.account.skland_binding!.region
+    if (path === '/api/user/skland/attendance') return route.fulfill({ json: { uid: binding.uid, settings: null, today: null,
+      history: [], eligible: false, available: false, reason: null, execution_profile: null, next_at: null, retry_after: null } })
+    if (path === '/api/user/skland/snapshot/refresh') {
+      refreshes.push(region!)
+      if (region === 'hangzhou') return route.fulfill({ status: 503, json: { error: '测试地区暂不可用' } })
+      const fetchedAt = new Date().toISOString()
+      return route.fulfill({ json: { uid: binding.uid, version: '2', retryAt: null, game: { state: 'fresh', fetchedAt, error: null },
+        inventory: { state: 'fresh', fetchedAt, error: null, items: {}, lmd: 0, exp: 0 } } })
+    }
+    if (path === '/api/skland/regions') return route.fulfill(online ? { json: { regions: ['guangzhou'], default_region: 'guangzhou' } }
+      : { status: 503, json: { error: '测试地区暂不可用' } })
+    if (path === '/api/user/skland/login/start') {
+      scans.push(request.postDataJSON().region)
+      return route.fulfill({ json: { scan_id: 'fixture', qr_data_url: await QRCode.toDataURL('fixture-only'), expires_at: new Date(Date.now() + 90000).toISOString() } })
+    }
+    if (path === '/api/user/skland/login/complete') return route.fulfill({ json: { status: 'pending' }, status: 202 })
+    if (path === '/api/user/skland/credential/preview') {
+      expect(request.postDataJSON()).toMatchObject({ profile_id: profile.id, purpose: 'reauthorize', region: 'guangzhou' })
+      return route.fulfill({ json: { status: 'confirm_required', confirmation_id: 'confirmation', skland_preview: { ...binding, operator_count: 0 } } })
+    }
+    if (path === '/api/user/skland/login/confirm') {
+      expect(request.postDataJSON()).toMatchObject({ profile_id: profile.id, confirmation_id: 'confirmation' })
+      api.account = { ...profile, skland_binding: { ...binding, region: 'guangzhou' } }
+      return route.fulfill({ json: { ...auth, profiles: [api.account, other], active_profile: api.account } })
+    }
+    return route.fallback()
+  })
+  await page.goto(`${origin}/v2?section=skland&profile_id=${profile.id}`)
+  await expect(page.getByText('测试地区暂不可用')).toBeVisible()
+  await expect(page.getByText(/当前保存的是杭州/)).toBeVisible()
+  await page.screenshot({ path: info.outputPath('outage.png') })
+  await button(page, '更换地区并重新授权').press('Enter')
+  await expect(button(page, '重新读取地区')).toBeVisible()
+  expect(scans).toEqual([])
+  online = true
+  await button(page, '重新读取地区').press('Enter')
+  await expect.poll(() => scans).toEqual(['guangzhou'])
+  await expect(page.getByLabel('授权与刷新地区')).toHaveValue('guangzhou')
+  await expect(page.locator('.skland-authorization-panel img')).toBeVisible()
+  await page.screenshot({ path: info.outputPath('region.png') })
+  await button(page, '粘贴凭据').click()
+  await page.locator('#skland-manual-credential').fill('fixture-only')
+  await button(page, '读取账号预览').click()
+  await expect(button(page, '确认授权')).toBeVisible()
+  expect(api.account.skland_binding!.region).toBe('hangzhou')
+  await button(page, '确认授权').click()
+  await expect.poll(() => refreshes.at(-1)).toBe('guangzhou')
+  await expect(page.getByText('森空岛授权已恢复。')).toBeVisible()
+  await expect(page.getByText(/当前保存的是杭州|测试地区暂不可用/)).toHaveCount(0)
+  await expect(button(page, '更换地区并重新授权')).toBeVisible()
+  await page.screenshot({ path: info.outputPath('recovered.png') })
+})
 
 test('first schedule downloads all three MAA shifts', async ({ page, api }) => {
   await submit(page)

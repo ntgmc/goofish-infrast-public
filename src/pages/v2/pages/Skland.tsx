@@ -69,11 +69,14 @@ export default function Skland({ session, onOpenProfile, onProfiles, onConfig }:
         <div className="v2-actions">
           <SklandDataActions session={session} profile={profile} open={binding} onOpenChange={setBinding}
             onRefresh={() => void refresh()} refreshing={snapshot.busy} refreshDisabled={!canRefresh} />
+          {snapshot.available && !binding &&
+            <button type="button" className="v2-button v2-button-secondary" onClick={() => setBinding(true)}>{text.changeRegion}</button>}
           {session.license && <button type="button" className="v2-button v2-button-secondary" onClick={onConfig}><ConfigIcon size={16} aria-hidden="true" />{text.configure}</button>}
           <PageHelp page="skland" profileId={profile?.id} credentialInvalid={snapshot.needsAuthorization} inventoryIssue={Boolean(data?.inventory.error || !data?.inventory.items)} onAuthorize={profile ? () => setBinding(true) : undefined} onRefreshInventory={canRefresh ? () => void refresh() : undefined} />
         </div>
       </div>
       {profile && !profile.skland_binding && <p className="mt-4 text-sm text-ink-secondary">{text.bindFirst}</p>}
+      {snapshot.available && profile?.skland_binding?.region === 'hangzhou' && <p className="mt-2 text-sm text-ink-secondary">{text.hangzhouSelection}</p>}
       {snapshot.error && <Notice error>{snapshot.error}</Notice>}
       <DataRefresh pending={snapshot.busy} revision={data} error={Boolean(snapshot.error)}
         label={copy.v2.dataActivity.syncing} description={data ? copy.v2.dataActivity.current : undefined} skeleton={data ? undefined : 'cards'} />

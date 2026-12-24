@@ -159,7 +159,7 @@ function DiagnosticDetails({ diagnostic }: { diagnostic: AttendanceDiagnostic })
     <dl className="skland-attendance-details">
       <div><dt>{copy.id}</dt><dd>{diagnostic.id}</dd></div>
       <div><dt>{copy.at}</dt><dd><time dateTime={diagnostic.at}>{formatShanghaiDateTime(diagnostic.at)}</time></dd></div>
-      <div><dt>{copy.region}</dt><dd>{copy.regions[diagnostic.region]}</dd></div>
+      <div><dt>{copy.region}</dt><dd>{diagnostic.region ? copy.regions[diagnostic.region] : copy.noRegion}</dd></div>
       <div><dt>{copy.stage}</dt><dd>{copy.stages[diagnostic.stage]}</dd></div>
       <div><dt>{copy.category}</dt><dd>{copy.categories[diagnostic.category]}</dd></div>
       {diagnostic.http_status !== null && <div><dt>{copy.http}</dt><dd>{diagnostic.http_status}</dd></div>}

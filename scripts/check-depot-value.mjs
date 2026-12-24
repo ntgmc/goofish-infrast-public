@@ -184,7 +184,8 @@ async function assertPriceCacheFallback() {
   const diskCache = JSON.parse(await readFile(priceCachePath, 'utf8'))
   diskCache.fetched_at = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString()
   await writeFile(priceCachePath, `${JSON.stringify(diskCache)}\n`, 'utf8')
-  globalThis.fetch = async () => {
+  globalThis.fetch = async (_url, init) => {
+    if (init?.method === 'HEAD') return new Response()
     throw new Error('remote price source down')
   }
   handler = await loadHandler(handlerPath)
@@ -248,6 +249,18 @@ async function assertSklandFlow() {
   const unbound = await callDepot({ source: 'skland', profile_id: 'unbound-profile' })
   if (unbound.status !== 404) throw new Error(`skland unbound: expected 404, got ${unbound.status}`)
 
+  const previousUrl = process.env.SKLAND_CONNECTOR_SEOUL_URL
+  process.env.SKLAND_CONNECTOR_SEOUL_URL = 'https://unavailable.test'
+  try {
+    const outage = await callDepot({ source: 'skland', profile_id: 'bound-profile', sample_consent: false })
+    if (outage.status !== 503 || outage.body.code !== 'skland_connector_unavailable' || outage.body.action !== 'retry') {
+      throw new Error(`skland unavailable: expected retryable 503, got ${outage.status}`)
+    }
+  } finally {
+    if (previousUrl === undefined) delete process.env.SKLAND_CONNECTOR_SEOUL_URL
+    else process.env.SKLAND_CONNECTOR_SEOUL_URL = previousUrl
+  }
+
   const declined = await callDepot({ source: 'skland', profile_id: 'bound-profile', sample_consent: false })
   if (declined.body.ranking.contribution_status !== 'declined'
     || sampleStore.records.size !== 0) {
@@ -307,7 +320,6 @@ async function assertSklandFlow() {
   const existingRecord = [...sampleStore.records.values()][0]
   await rm(priceCachePath, { force: true })
   process.env.MAA_MATERIAL_VALUE_MAX_STALE_MS = '0'
-  globalThis.fetch = async () => { throw new Error('remote price source down') }
   handler = await loadHandler(handlerPath)
   const pricingUnavailable = await callDepot({ source: 'skland', profile_id: 'bound-profile' })
   const preservedRecord = [...sampleStore.records.values()][0]

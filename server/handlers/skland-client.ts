@@ -2,7 +2,7 @@ import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes }
 import { z } from 'zod'
 import { endfieldRoleSchema, type EndfieldRole } from '../../src/lib/skland-attendance'
 import type { LicenseOperator } from '../../src/lib/types'
-import { fetchSkland, getSklandRegionOptions, SklandConnectorError } from '../skland-transport'
+import { fetchSkland, getDefaultSklandRegion, SklandConnectorError } from '../skland-transport'
 import type { SklandRegion } from '../../shared/skland-region'
 
 const APP_CODE = '4ca99fa6b56cc2ba'
@@ -74,7 +74,7 @@ type ApiEnvelope = {
   timestamp?: number
 }
 
-export async function createHypergryphScan(region: SklandRegion = getSklandRegionOptions().default_region): Promise<{ scanId: string; scanUrl: string; expiresAt: string }> {
+export async function createHypergryphScan(region: SklandRegion = getDefaultSklandRegion()): Promise<{ scanId: string; scanUrl: string; expiresAt: string }> {
   const data = await fetchJson<ApiEnvelope>(`${HYPERGRYPH_BASE}/general/v1/gen_scan/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json;charset=utf-8' },
@@ -91,7 +91,7 @@ export async function createHypergryphScan(region: SklandRegion = getSklandRegio
   }
 }
 
-export async function getScanCode(scanId: string, region: SklandRegion = getSklandRegionOptions().default_region): Promise<string | null> {
+export async function getScanCode(scanId: string, region: SklandRegion = getDefaultSklandRegion()): Promise<string | null> {
   const url = `${HYPERGRYPH_BASE}/general/v1/scan_status?scanId=${encodeURIComponent(scanId)}`
   const data = await fetchJson<ApiEnvelope>(url, { method: 'GET' }, region)
   if (data.status !== 0) return null
@@ -99,7 +99,7 @@ export async function getScanCode(scanId: string, region: SklandRegion = getSkla
   return data.data.scanCode
 }
 
-export async function getHypergryphTokenByScanCode(scanCode: string, region: SklandRegion = getSklandRegionOptions().default_region): Promise<string> {
+export async function getHypergryphTokenByScanCode(scanCode: string, region: SklandRegion = getDefaultSklandRegion()): Promise<string> {
   const data = await fetchJson<ApiEnvelope>(`${HYPERGRYPH_BASE}/user/auth/v1/token_by_scan_code`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json;charset=utf-8' },
@@ -111,7 +111,7 @@ export async function getHypergryphTokenByScanCode(scanCode: string, region: Skl
   return data.data.token
 }
 
-export async function getCredByHypergryphToken(token: string, region: SklandRegion = getSklandRegionOptions().default_region): Promise<string> {
+export async function getCredByHypergryphToken(token: string, region: SklandRegion = getDefaultSklandRegion()): Promise<string> {
   const oauth = await fetchJson<ApiEnvelope>(`${HYPERGRYPH_BASE}/user/oauth2/v2/grant`, {
     method: 'POST',
     headers: {
@@ -138,7 +138,7 @@ export async function getCredByHypergryphToken(token: string, region: SklandRegi
   return cred.data.cred
 }
 
-export async function listSklandArknightsBindingsByCred(cred: string, region: SklandRegion = getSklandRegionOptions().default_region): Promise<SklandAccountOption[]> {
+export async function listSklandArknightsBindingsByCred(cred: string, region: SklandRegion = getDefaultSklandRegion()): Promise<SklandAccountOption[]> {
   return new SklandClient(cred, region).getArknightsBindings()
 }
 
@@ -345,13 +345,20 @@ export function generateSklandSign(token: string, path: string, queryOrBody: str
   return createHash('md5').update(hmac, 'utf8').digest('hex') // nosemgrep: javascript.security.no-weak-cryptographic-hash
 }
 
-const publicData = new Map<string, { expiresAt: number; promise: Promise<unknown> }>()
+const publicData = new Map<string, { expiresAt: number; retry: boolean; promise: Promise<unknown> }>()
 
-function readPublicSklandData(key: string, load: () => Promise<unknown>): Promise<unknown> {
+async function readPublicSklandData(key: string, load: () => Promise<unknown>, retry = false): Promise<unknown> {
   const current = publicData.get(key)
-  if (current && current.expiresAt > Date.now()) return current.promise
+  if (current && current.expiresAt > Date.now()) {
+    try { return await current.promise } catch (error) {
+      if (!(error instanceof SklandClientError) || !(error.code.startsWith('credential_') || error.code === 'account_action_required')) throw error
+      // Only the requesting account can receive its authorization or verification error.
+      if (retry || current.retry) throw new SklandClientError('request_failed', '森空岛通用数据暂时无法读取，请稍后重试。', 503)
+      return readPublicSklandData(key, load, true)
+    }
+  }
   if (publicData.size >= 600) publicData.delete(publicData.keys().next().value!)
-  const entry = { expiresAt: Date.now() + 24 * 3600_000, promise: load() }
+  const entry = { expiresAt: Date.now() + 24 * 3600_000, retry, promise: load() }
   publicData.set(key, entry)
   void entry.promise.catch(() => { if (publicData.get(key) === entry) publicData.delete(key) })
   return entry.promise
@@ -362,7 +369,7 @@ export class SklandClient {
   private timestamp = ''
   private tokenRequest: Promise<void> | null = null
 
-  constructor(private readonly cred: string, private readonly region: SklandRegion = getSklandRegionOptions().default_region) {}
+  constructor(private readonly cred: string, readonly region: SklandRegion = getDefaultSklandRegion()) {}
 
   async getArknightsBindings(): Promise<SklandAccountOption[]> {
     const data = await this.getSigned<ApiEnvelope>('/api/v1/game/player/binding')

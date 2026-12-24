@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql'
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import handler from './user-skland'
+import { encryptSklandCredential } from './skland-client'
 import { closePool, query } from '../storage/postgres'
 import { ensureDatabaseSchema } from '../storage/schema'
 import { getItemBalance, grantItem } from '../storage/inventory-store'
@@ -40,7 +41,8 @@ beforeEach(async () => {
     permission: 'advanced', status: 'active', cdk_key: null, cdk_code_hash: null, cdk_order_hash: null, email_verified_at: now, created_at: now, updated_at: now })
   await saveUserSession({ version: 1, id: randomUUID(), user_id: userId, token_hash: createHash('sha256').update(session).digest('hex'),
     created_at: now, last_seen_at: now, expires_at: new Date(Date.now() + 86_400_000).toISOString() })
-  vi.stubGlobal('fetch', async (url: string) => {
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (init?.method === 'HEAD') return new Response()
     const path = new URL(String(url)).pathname
     let data: unknown
     if (path.endsWith('/auth/refresh')) return Response.json(tokenResponse)
@@ -190,6 +192,45 @@ it.each([{ code: 500, message: 'Service temporarily unavailable' }, { code: 0, m
   await query('delete from skland_snapshots where user_id = $1', [userId])
   tokenResponse = { code: 401, message: 'Unauthorized' }
   expect((await request('/import/refresh', { profile_id: target.id })).body.code).toBe('skland_credential_invalid')
+})
+
+it.each(['uid', 'region', 'frozen', 'credential'])('ignores a late rejection after a change to %s', async (change) => {
+  const target = await profile()
+  const binding = { uid, nickname, channel_name: '官服', region: 'local' as const, bound_at: target.created_at,
+    last_imported_at: null, encrypted_cred: encryptSklandCredential('old-fixture'), credential_status: 'available' as const }
+  await saveUserProfile({ ...target, skland_binding: binding })
+  const upstream = globalThis.fetch
+  const gate = barrier()
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (!url.endsWith('/player/binding')) return upstream(url, init)
+    await pause!()
+    return new Response(null, { status: 401 })
+  })
+  const old = request('/import/refresh', { profile_id: target.id })
+  await gate.reached
+  try {
+    await saveUserProfile({ ...target, status: change === 'frozen' ? 'frozen' : 'active', skland_binding: { ...binding,
+      uid: change === 'uid' ? randomUUID() : uid, region: change === 'region' ? 'guangzhou' : 'local',
+      encrypted_cred: change === 'credential' ? encryptSklandCredential('new-fixture') : binding.encrypted_cred } })
+  } finally { gate.release() }
+  expect(await old).toMatchObject({ status: 409, body: { code: 'skland_binding_changed' } })
+  expect((await getProfileById(target.id))!.skland_binding!.credential_status).toBe('available')
+})
+
+it('invalidates the previous region snapshot only when the same UID confirms reauthorization', async () => {
+  const target = await profile()
+  const first = await preview('', target.id)
+  const confirm = (confirmation_id: string) => request('/login/confirm', { profile_id: target.id, confirmation_id, idempotency_key: randomUUID() })
+  expect((await confirm(first.body.confirmation_id)).status).toBe(200)
+  const saved = (await getProfileById(target.id))!
+  await saveUserProfile({ ...saved, skland_binding: { ...saved.skland_binding!, region: 'hangzhou' } })
+  const pending = await request('/credential/preview', { profile_id: target.id, region: 'local', purpose: 'reauthorize', credential_text: 'regression-fixture-cred' })
+  const cached = () => query('select 1 from skland_snapshots where user_id = $1 and uid = $2', [userId, uid])
+  expect((await cached()).rowCount).toBe(1)
+  expect((await getProfileById(target.id))!.skland_binding!.region).toBe('hangzhou')
+  expect((await confirm(pending.body.confirmation_id)).status).toBe(200)
+  expect((await getProfileById(target.id))!.skland_binding!.region).toBe('local')
+  expect((await cached()).rowCount).toBe(0)
 })
 
 it('reauthorizes the bound profile without changing its workspace and replays confirmation safely', async () => {

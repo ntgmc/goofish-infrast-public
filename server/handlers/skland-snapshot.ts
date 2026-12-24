@@ -4,6 +4,7 @@ import { getValidatedJson, RequestInputError } from '../security/request-validat
 import { getSklandSnapshot, publicSklandSnapshot, requireSklandProfile, SklandSnapshotError } from '../skland-snapshot'
 import { requireUserSession, jsonResponse } from './user-auth'
 import { decryptSklandCredential, SklandClient } from './skland-client'
+import { resolveSklandBindingRegion } from '../skland-transport'
 import { readSklandItemNames } from './skland-game'
 
 export default async function sklandSnapshotHandler(req: Request): Promise<Response> {
@@ -21,7 +22,7 @@ export default async function sklandSnapshotHandler(req: Request): Promise<Respo
     const result = publicSklandSnapshot(profile.skland_binding!.uid, snapshot)
     if (result.inventory.items) {
       try {
-        const metadata = await new SklandClient(decryptSklandCredential(profile.skland_binding!.encrypted_cred), profile.skland_binding!.region).getCultivateInfo()
+        const metadata = await new SklandClient(decryptSklandCredential(profile.skland_binding!.encrypted_cred), await resolveSklandBindingRegion(profile.skland_binding!.region)).getCultivateInfo()
         const names = readSklandItemNames(metadata)
         result.inventory.itemNames = Object.fromEntries(Object.keys(result.inventory.items).map((id) => [id, names[id] ?? id]))
       } catch { /* Inventory quantities remain usable when public item definitions are unavailable. */ }

@@ -33,7 +33,7 @@ TanStack Query v5 管理普通页面读取：库存、新手任务、优化任�
 | V2 工作台助手可用性与已保存请求 | `['user', userId, profileId, 'workspace-assistant', task, requestId或null]` |
 | 排班历史详情 | `['user', userId, profileId, 'result-history', 'detail', resultId]` |
 | 排班历史分页 | `['user', userId, profileId, 'result-history', 'pages', scope, 首屏快照]` |
-| 森空岛授权可用出口和默认地区 | `['public', 'skland-regions']` |
+| 森空岛授权可用出口和默认地区 | `['public', 'skland-regions']`。每次打开重新读取，等待本次查询成功后才允许授权，失败时不使用旧列表 |
 | 当前账号的功能状态与灰度资格 | `['public', 'features', { account, revision }]`，首次读取省略 `account`，访客为 `null`，切换会话时递增 `revision` |
 | 公共内容、注册配置、服务状态和构建版本 | `['public', 'content'或'registration-settings'或'service-status'或'service-build', ...条件]` |
 | 公开公告全量列表（横幅与提醒来源共用） | `['public', 'announcements', 'all']` |

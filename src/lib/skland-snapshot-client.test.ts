@@ -61,6 +61,23 @@ describe('cross-page Skland data', () => {
     expect(readSklandSnapshotState(key).data?.inventory.lmd).toBe(100)
   })
 
+  it('rechecks fresh data after confirming a different region for the same UID', async () => {
+    const session = (region: 'hangzhou' | 'guangzhou') => ({ user: { id: 'user' }, profiles: [{ ...profile,
+      skland_binding: { ...profile.skland_binding, region } }] } as AuthSuccessResponse)
+    syncSklandSnapshotSession(session('hangzhou'))
+    await loadSklandSnapshot('user', profile)
+    let finish!: (data: SklandSnapshot) => void
+    mocks.api.mockReturnValueOnce(new Promise<SklandSnapshot>((resolve) => { finish = resolve }))
+    const old = loadSklandSnapshot('user', profile, { reload: true })
+    syncSklandSnapshotSession(session('guangzhou'))
+    mocks.api.mockResolvedValue({ ...snapshot(), version: 'new' })
+    await loadSklandSnapshot('user', profile)
+    finish({ ...snapshot(), inventory: { ...snapshot().inventory, state: 'stale' } })
+    await old
+    expect(mocks.api).toHaveBeenCalledTimes(3)
+    expect(readSklandSnapshotState(key).data?.version).toBe('new')
+  })
+
   it('cannot restore cleared or logged-out data from late responses', async () => {
     let finish!: (data: SklandSnapshot) => void
     mocks.api.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve }))

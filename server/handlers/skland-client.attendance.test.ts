@@ -3,7 +3,7 @@ import { SklandClient } from './skland-client'
 
 const fetchMock = vi.fn<typeof fetch>()
 beforeEach(() => {
-  for (const key of ['SKLAND_CONNECTOR_URL', 'SKLAND_CONNECTOR_TOKEN', 'SKLAND_CONNECTOR_HANGZHOU_URL', 'SKLAND_CONNECTOR_HANGZHOU_TOKEN', 'SKLAND_CONNECTOR_GUANGZHOU_URL', 'SKLAND_CONNECTOR_GUANGZHOU_TOKEN']) vi.stubEnv(key, '')
+  for (const key of ['SKLAND_CONNECTOR_URL', 'SKLAND_CONNECTOR_TOKEN', 'SKLAND_CONNECTOR_HANGZHOU_URL', 'SKLAND_CONNECTOR_HANGZHOU_TOKEN', 'SKLAND_CONNECTOR_GUANGZHOU_URL', 'SKLAND_CONNECTOR_GUANGZHOU_TOKEN', 'SKLAND_CONNECTOR_US_URL', 'SKLAND_CONNECTOR_US_TOKEN', 'SKLAND_CONNECTOR_SEOUL_URL', 'SKLAND_CONNECTOR_SEOUL_TOKEN']) vi.stubEnv(key, '')
   vi.stubGlobal('fetch', fetchMock)
   fetchMock.mockReset().mockResolvedValueOnce(Response.json({ code: 0, message: 'OK', data: { token: 'fixture-token' } }))
 })
