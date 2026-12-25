@@ -16,6 +16,7 @@ import { sectionLabels, type AdminSection } from './contracts'
 const InvitationSettingsSection = lazy(() => import('./invitations/InvitationSettingsSection'))
 const RegistrationSettingsSection = lazy(() => import('./registration/RegistrationSettingsSection'))
 const QueueMonitorPanel = lazy(() => import('./optimization/QueueMonitorPanel'))
+const ServiceMachinesSection = lazy(() => import('./ServiceMachinesSection'))
 const FeatureSettingsSection = lazy(() => import('./features/FeatureSettingsSection'))
 const FeatureTestPlansSection = lazy(() => import('./features/FeatureTestPlansSection'))
 const AiServiceSection = lazy(() => import('./ai/AiServiceSection'))
@@ -99,6 +100,7 @@ export default function AdminDashboardView() {
           {section === 'cdk' && <CdkSection model={c} active={displayedSection === 'cdk'} />}
           {section === 'risk' && <RiskSection model={c} search={searchFor('risk')} active={displayedSection === 'risk'} />}
           {section === 'queue' && <QueueMonitorPanel adminUsername={c.adminUsername} capabilities={c.adminCapabilities} search={searchFor('queue')} active={displayedSection === 'queue'} />}
+          {section === 'machines' && <ServiceMachinesSection active={displayedSection === 'machines'} canManage={c.adminCapabilities.includes('admin_manage')} />}
           {section === 'features' && <FeatureSettingsSection />}
           {section === 'test-plans' && <FeatureTestPlansSection />}
           {section === 'ai' && <AiServiceSection />}

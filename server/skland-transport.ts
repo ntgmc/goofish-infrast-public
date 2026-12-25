@@ -1,16 +1,29 @@
 import { SKLAND_REGIONS, type SklandRegion, type SklandRegionOptions } from '../shared/skland-region'
+import {
+  getDynamicSklandConnectorConfigurations,
+  getDynamicSklandConnectorRegions,
+  getPreferredSklandConnector,
+  refreshSklandConnectorRegistry,
+  setPreferredSklandConnector,
+  touchSklandConnectorMachine,
+  type SklandConnectorConfiguration,
+} from './skland-registry'
+
+export { initializeSklandConnectorRegistry, invalidateSklandConnectorRegistry } from './skland-registry'
 
 const REQUEST_TIMEOUT_MS = 25_000
 const HEALTH_TIMEOUT_MS = 3_000
 const HEALTH_CACHE_MS = 10_000
-
 export const SKLAND_UPSTREAM_ORIGINS = ['https://as.hypergryph.com', 'https://zonai.skland.com'] as const
 
 export function getConfiguredSklandRegions(): SklandRegion[] {
-  const configured = SKLAND_REGIONS.filter((region) => region !== 'local' && (
+  const dynamic = getDynamicSklandConnectorRegions().filter((region) => region !== 'local')
+  const dynamicSet = new Set(dynamic)
+  const legacy = SKLAND_REGIONS.filter((region) => region !== 'local' && !dynamicSet.has(region) && (
     process.env[`SKLAND_CONNECTOR_${region.toUpperCase()}_URL`] || process.env[`SKLAND_CONNECTOR_${region.toUpperCase()}_TOKEN`]
     || region === 'hangzhou' && (process.env.SKLAND_CONNECTOR_URL || process.env.SKLAND_CONNECTOR_TOKEN)
   ))
+  const configured = [...dynamic, ...legacy]
   return configured.length ? configured : ['local']
 }
 
@@ -25,6 +38,7 @@ export function getDefaultSklandRegion(): SklandRegion {
 }
 
 export async function getSklandRegionOptions(): Promise<SklandRegionOptions> {
+  await refreshSklandConnectorRegistry()
   const configured = getConfiguredSklandRegions()
   const ready = await Promise.all(configured.map(isRegionReady))
   const regions = configured.filter((_, index) => ready[index])
@@ -40,22 +54,19 @@ export async function resolveSklandBindingRegion(region?: SklandRegion): Promise
   throw new SklandConnectorError()
 }
 
-export function getSklandConnectorConfiguration(region: SklandRegion = getDefaultSklandRegion()): { url: string; token: string } | null {
+export function getSklandConnectorConfiguration(region: SklandRegion = getDefaultSklandRegion()): SklandConnectorConfiguration | null {
   if (region === 'local') {
     if (!getConfiguredSklandRegions().includes('local')) throw new Error('本地出口仅适用于未配置连接服务的环境。')
     return null
   }
+  const dynamic = getDynamicSklandConnectorConfigurations(region)
+  if (dynamic?.length) return getPreferredSklandConnector(region) ?? dynamic[0]
   const prefix = `SKLAND_CONNECTOR_${region.toUpperCase()}`
   const useLegacy = region === 'hangzhou' && !process.env[`${prefix}_URL`] && !process.env[`${prefix}_TOKEN`]
   const url = process.env[useLegacy ? 'SKLAND_CONNECTOR_URL' : `${prefix}_URL`]?.trim()
   const token = process.env[useLegacy ? 'SKLAND_CONNECTOR_TOKEN' : `${prefix}_TOKEN`]?.trim()
   if (!url || !token || token.length < 32 || /\s/.test(token)) throw new Error('森空岛连接服务配置无效。')
-  const parsed = new URL(url)
-  if (parsed.username || parsed.password || parsed.search || parsed.hash || parsed.pathname !== '/'
-    || (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && ['127.0.0.1', '[::1]'].includes(parsed.hostname)))) {
-    throw new Error('森空岛连接服务必须使用 HTTPS 或本机加密隧道。')
-  }
-  return { url: parsed.origin, token }
+  return { url: validateConnectorUrl(url), token }
 }
 
 export class SklandConnectorError extends Error {
@@ -66,26 +77,31 @@ export class SklandConnectorError extends Error {
 }
 
 export async function fetchSkland(url: string, init: RequestInit, region: SklandRegion = getDefaultSklandRegion()): Promise<Response> {
+  await refreshSklandConnectorRegistry()
   let connector: ReturnType<typeof getSklandConnectorConfiguration>
   try { connector = getSklandConnectorConfiguration(region) } catch { throw new SklandConnectorError() }
   if (!connector) return fetch(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) })
-  try {
-    const response = await fetch(`${connector.url}/request`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${connector.token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ url, method: init.method, headers: Object.fromEntries(new Headers(init.headers)), body: init.body }),
-      redirect: 'error',
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS + 3_000),
-    })
-    // Connector authentication failures must never invalidate a user's Skland credential.
-    if (response.headers.get('X-Skland-Upstream') !== 'true') {
+  const dynamic = getDynamicSklandConnectorConfigurations(region)
+  const connectors = dynamic?.length
+    ? [connector, ...dynamic.filter((candidate) => candidate.machineId !== connector.machineId)]
+    : [connector]
+  for (const candidate of connectors) {
+    try {
+      const response = await fetch(`${candidate.url}/request`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${candidate.token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url, method: init.method, headers: Object.fromEntries(new Headers(init.headers)), body: init.body }),
+        redirect: 'error',
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS + 3_000),
+      })
+      // Connector authentication failures must never invalidate a user's Skland credential.
+      if (response.headers.get('X-Skland-Upstream') === 'true') return response
       await response.body?.cancel()
-      throw new SklandConnectorError()
+    } catch {
+      // Try the next registered machine in this region.
     }
-    return response
-  } catch {
-    throw new SklandConnectorError()
   }
+  throw new SklandConnectorError()
 }
 
 const connectorHealth = new Map<SklandRegion, { key: string; expiresAt: number; promise: Promise<boolean> }>()
@@ -100,20 +116,34 @@ async function isRegionReady(region: SklandRegion): Promise<boolean> {
     const key = connector ? `${connector.url}\n${connector.token}` : 'local'
     const cached = connectorHealth.get(region)
     if (cached?.key === key && cached.expiresAt > Date.now()) return cached.promise
-    const promise = connector ? fetch(`${connector.url}/health/ready`, {
-      headers: { Authorization: `Bearer ${connector.token}` },
-      redirect: 'error',
-      signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS + 1_000),
-    }).then(async (response) => {
-      if (!response.ok) return false
-      const data = await response.json()
-      return data?.ok === true && data?.role === 'skland-connector'
-    }).catch(() => false) : checkSklandUpstreams()
+    const promise = connector ? checkConfiguredConnectors(region) : checkSklandUpstreams()
     connectorHealth.set(region, { key, expiresAt: Date.now() + HEALTH_CACHE_MS, promise })
     return promise
   } catch {
     return false
   }
+}
+
+async function checkConfiguredConnectors(region: SklandRegion): Promise<boolean> {
+  const connectors = getDynamicSklandConnectorConfigurations(region) ?? [getSklandConnectorConfiguration(region)!]
+  for (const connector of connectors) {
+    try {
+      const response = await fetch(`${connector.url}/health/ready`, {
+        headers: { Authorization: `Bearer ${connector.token}` },
+        redirect: 'error',
+        signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS + 1_000),
+      })
+      const data = response.ok ? await response.json() : null
+      if (data?.ok === true && data?.role === 'skland-connector') {
+        setPreferredSklandConnector(region, connector)
+        if (connector.machineId) touchSklandConnectorMachine(connector.machineId)
+        return true
+      }
+    } catch {
+      // Try the next registered connector in this region.
+    }
+  }
+  return false
 }
 
 export async function checkSklandUpstreams(): Promise<boolean> {
@@ -128,4 +158,13 @@ export async function checkSklandUpstreams(): Promise<boolean> {
     }
   }))
   return results.every(Boolean)
+}
+
+function validateConnectorUrl(value: string): string {
+  const parsed = new URL(value)
+  if (parsed.username || parsed.password || parsed.search || parsed.hash || parsed.pathname !== '/'
+    || (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && ['127.0.0.1', '[::1]'].includes(parsed.hostname)))) {
+    throw new Error('森空岛连接服务必须使用 HTTPS 或本机加密隧道。')
+  }
+  return parsed.origin
 }

@@ -12,10 +12,10 @@ const groups: Array<{ label: string; sections: AdminSection[] }> = [
   { label: '运营与客服', sections: ['overview', 'users', 'feedback'] },
   { label: '权益与发放', sections: ['cdk', 'items', 'invitation'] },
   { label: '消息与内容', sections: ['messages', 'announcement', 'content'] },
-  { label: '服务与安全', sections: ['queue', 'attendance', 'risk', 'audit'] },
+  { label: '服务与安全', sections: ['queue', 'machines', 'attendance', 'risk', 'audit'] },
   { label: '站点管理', sections: ['features', 'test-plans', 'ai', 'registration'] },
 ]
-const icons = { overview: AdminOverviewIcon, users: AdminUsersIcon, cdk: RedemptionIcon, items: ItemManagementIcon, invitation: InvitationIcon, queue: QueueIcon,
+const icons = { overview: AdminOverviewIcon, users: AdminUsersIcon, cdk: RedemptionIcon, items: ItemManagementIcon, invitation: InvitationIcon, queue: QueueIcon, machines: QueueIcon,
   audit: ResultHistoryIcon, risk: RiskIcon, features: SiteFeaturesIcon, 'test-plans': SiteFeaturesIcon, ai: ContentManagementIcon, registration: RegistrationIcon, announcement: AnnouncementIcon, content: ContentManagementIcon, feedback: FeedbackIcon, messages: AnnouncementIcon, attendance: ResultHistoryIcon }
 
 const descriptions: Record<AdminSection, string> = {
@@ -23,7 +23,7 @@ const descriptions: Record<AdminSection, string> = {
   attendance: '查看森空岛签到结果，处理已获授权的临时失败。',
   overview: '增长、转化、留存、使用趋势、成本与待办', users: '查找用户，维护档案、密码、积分与账号权益。', feedback: '认领反馈，回复用户并跟进处理进展。',
   cdk: '检索兑换记录，生成和维护 CDK。', items: '配置道具、礼包与发放活动。', invitation: '配置邀请奖励，查看发放记录。',
-  queue: '排班任务、服务历史、死信、异常处理与成本设置', risk: '查看风险记录，核对证据并处理复核。', audit: '检索管理操作，核对变更原因与记录。',
+  queue: '排班任务、服务历史、死信、异常处理与成本设置', machines: '查看连接服务与排班服务机器，动态启停和维护节点。', risk: '查看风险记录，核对证据并处理复核。', audit: '检索管理操作，核对变更原因与记录。',
   'test-plans': '创建内测计划，选择测试用户和功能。',
   features: '管理站点功能的开放与暂停状态。', ai: '查看 AI 调用与费用，配置模型服务。', registration: '管理注册条件与邀请资格。',
   announcement: '编辑和发布公告，查看阅读情况。', content: '维护公开页面、购买信息与展示内容。',
@@ -34,7 +34,7 @@ export function canAccessAdminSection(section: AdminSection, capabilities: Admin
   if (section === 'risk') return capabilities.includes('risk_view')
   if (section === 'audit') return capabilities.includes('sensitive_data_view')
   if (section === 'users' || section === 'feedback') return capabilities.includes('user_view')
-  if (section === 'queue') return capabilities.includes('optimization_view')
+  if (section === 'queue' || section === 'machines') return capabilities.includes('optimization_view')
   return capabilities.includes('admin_manage')
 }
 

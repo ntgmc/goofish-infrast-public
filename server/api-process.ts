@@ -16,7 +16,7 @@ import { describeServerError } from './security/error-reporting'
 import { resolveTrustedProxyAddresses } from './security/client-ip'
 import { closePool, getPostgresPoolSnapshot } from './storage/postgres'
 import { ensureDatabaseSchema } from './storage/schema'
-import { ensureSklandServiceConfiguration } from './skland-config'
+import { ensureSklandServiceConfiguration, initializeSklandServiceConfiguration } from './skland-config'
 import {
   resolveProcessShutdownDeadlineMs,
   scheduleProcessHardExit,
@@ -72,6 +72,7 @@ export function createApiProcess(
   async function start(): Promise<void> {
     stopObservation = startPerformanceObservation(getPostgresPoolSnapshot)
     await ensureDatabase()
+    await initializeSklandServiceConfiguration()
     await hooks.initialize()
     if (getServiceLifecycleState() !== 'starting') return
     accountDeletionWorker = startAccountDeletion()

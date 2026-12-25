@@ -46,6 +46,35 @@ const migrations = [
       ON optimization_result_history FOR EACH ROW WHEN (OLD.job_id = OLD.id)
       EXECUTE FUNCTION preserve_optimization_job_result();`,
   },
+  {
+    version: '2026-12-25.1', minimum: '2.0.0',
+    sql: `CREATE TABLE IF NOT EXISTS service_machine_registry (
+      machine_id TEXT PRIMARY KEY,
+      service_type TEXT NOT NULL CHECK (service_type IN ('skland_connector', 'optimization_worker')),
+      display_name TEXT NOT NULL CHECK (char_length(display_name) BETWEEN 1 AND 120),
+      region TEXT,
+      endpoint_url TEXT,
+      encrypted_token TEXT,
+      capabilities TEXT[] NOT NULL DEFAULT '{}',
+      enabled BOOLEAN NOT NULL DEFAULT TRUE,
+      created_at TIMESTAMPTZ NOT NULL,
+      updated_at TIMESTAMPTZ NOT NULL,
+      last_seen_at TIMESTAMPTZ,
+      build_sha TEXT,
+      started_at TIMESTAMPTZ,
+      heartbeat_interval_ms INTEGER,
+      stale_after_ms INTEGER,
+      draining BOOLEAN NOT NULL DEFAULT FALSE,
+      metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+      CONSTRAINT service_machine_registry_config_check CHECK (
+        service_type = 'optimization_worker' OR (region IS NOT NULL AND endpoint_url IS NOT NULL AND encrypted_token IS NOT NULL)
+      )
+    );
+    CREATE INDEX IF NOT EXISTS idx_service_machine_registry_type_enabled
+      ON service_machine_registry(service_type, enabled, updated_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_service_machine_registry_heartbeat
+      ON service_machine_registry(service_type, last_seen_at DESC);`,
+  },
 ]
 const plan = migrations.map((entry, index) => {
   const sql = migrations.slice(0, index + 1).map((step) => step.sql).join('\n')

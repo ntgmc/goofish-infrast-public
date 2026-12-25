@@ -17,7 +17,22 @@ const controller = createBackgroundWorker({
   run: async () => {
     const now = new Date().toISOString()
     await query(
-      `insert into optimize_worker_registry
+      `with machine as (
+        insert into service_machine_registry
+          (machine_id, service_type, display_name, capabilities, enabled, created_at, updated_at,
+           last_seen_at, build_sha, started_at, heartbeat_interval_ms, stale_after_ms, draining)
+        values ($1, 'optimization_worker', $1, $5::text[], true, $7, $8, $8, $6, $7, $3, $4, false)
+        on conflict (machine_id) do update
+          set capabilities = excluded.capabilities,
+              updated_at = excluded.updated_at,
+              last_seen_at = excluded.last_seen_at,
+              build_sha = excluded.build_sha,
+              started_at = excluded.started_at,
+              heartbeat_interval_ms = excluded.heartbeat_interval_ms,
+              stale_after_ms = excluded.stale_after_ms,
+              draining = false
+      )
+      insert into optimize_worker_registry
         (worker_id, concurrency, heartbeat_interval_ms, stale_after_ms, capabilities,
          build_sha, started_at, heartbeat_at, draining)
        values ($1, $2, $3, $4, $5::text[], $6, $7, $8, false)

@@ -14,6 +14,7 @@ import adminPublicContentImageHandler from './handlers/admin-public-content-imag
 import sitePublicContentImageHandler from './handlers/site-public-content-image'
 import adminRegistrationInvitationsHandler from './handlers/admin-registration-invitations'
 import adminOptimizationHandler from './handlers/admin-optimization'
+import adminServiceMachinesHandler from './handlers/admin-service-machines'
 import adminSessionHandler from './handlers/admin-session'
 import adminUsersHandler from './handlers/admin-users'
 import adminItemsHandler from './handlers/admin-items'
@@ -100,6 +101,7 @@ export const API_ROUTES: ReadonlyArray<readonly [path: string, handler: ApiHandl
   ['/api/admin/public-content-image', adminPublicContentImageHandler],
   ['/api/admin/registration-invitations', adminRegistrationInvitationsHandler],
   ['/api/admin/optimization', adminOptimizationHandler],
+  ['/api/admin/service-machines', adminServiceMachinesHandler],
   ['/api/admin/service-status', adminServiceStatusHandler],
   ['/api/admin/session', adminSessionHandler],
   ['/api/admin/users', adminUsersHandler],

@@ -217,8 +217,10 @@ declare global {
   var __maaOptimizeJobStoreForTesting: OptimizeJobStore | undefined
 }
 
-const LIVE_WORKERS_SQL = `from optimize_worker_registry
-  where draining = false and heartbeat_at + stale_after_ms * interval '1 millisecond' > transaction_timestamp()`
+const LIVE_WORKERS_SQL = `from optimize_worker_registry worker
+  left join service_machine_registry machine on machine.machine_id = worker.worker_id
+  where worker.draining = false and coalesce(machine.enabled, true)
+    and worker.heartbeat_at + worker.stale_after_ms * interval '1 millisecond' > transaction_timestamp()`
 
 type QueueEstimateLookup = (jobId: string) => OptimizeJobQueueEstimate
 let queueEstimateCache: { lookup: QueueEstimateLookup; expiresAt: number } | null = null
@@ -593,8 +595,10 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
           `select exists (
              select 1
              from optimize_worker_registry peer
+             left join service_machine_registry peer_machine on peer_machine.machine_id = peer.worker_id
              where peer.worker_id <> $1
                and peer.draining = false
+               and coalesce(peer_machine.enabled, true)
                and peer.heartbeat_at is not null
                and peer.heartbeat_at + peer.stale_after_ms * interval '1 millisecond' > transaction_timestamp()
                and exists (
@@ -664,8 +668,10 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
           `select exists (
              select 1
              from optimize_worker_registry peer
+             left join service_machine_registry peer_machine on peer_machine.machine_id = peer.worker_id
              where peer.worker_id <> $1
                and peer.draining = false
+               and coalesce(peer_machine.enabled, true)
                and peer.heartbeat_at is not null
                and peer.heartbeat_at + peer.stale_after_ms * interval '1 millisecond' > transaction_timestamp()
                and exists (

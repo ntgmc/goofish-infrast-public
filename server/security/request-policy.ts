@@ -225,6 +225,27 @@ export const requestSchemas = {
     strict({ action: z.literal('discard'), id: shortString(128), reason: adminOperationReasonSchema }),
     strict({ action: z.literal('discard_all'), reason: adminOperationReasonSchema }),
   ]),
+  adminServiceMachines: z.discriminatedUnion('action', [
+    strict({
+      action: z.literal('create_skland_connector'),
+      display_name: shortString(120),
+      region: z.enum(['guangzhou', 'hangzhou', 'seoul', 'us']),
+      endpoint_url: z.string().trim().url().max(2048),
+      token: z.string().min(32).max(512).refine((value) => !/\\s/.test(value), 'token 不得包含空白字符。'),
+      reason: adminOperationReasonSchema,
+    }),
+    strict({
+      action: z.literal('update'),
+      machine_id: shortString(128),
+      display_name: shortString(120).optional(),
+      region: z.enum(['guangzhou', 'hangzhou', 'seoul', 'us']).optional(),
+      endpoint_url: z.string().trim().url().max(2048).optional(),
+      token: z.string().min(32).max(512).refine((value) => !/\\s/.test(value), 'token 不得包含空白字符。').optional(),
+      enabled: z.boolean().optional(),
+      reason: adminOperationReasonSchema,
+    }),
+    strict({ action: z.literal('delete'), machine_id: shortString(128), reason: adminOperationReasonSchema }),
+  ]),
   adminServiceStatusCreate: z.discriminatedUnion('action', [
     strict({
       action: z.literal('create_incident'),
@@ -809,6 +830,7 @@ const ROUTE_POLICIES = new Map<string, RoutePolicy>([
   }, ['page', 'page_size', 'status'])],
   ['/api/admin/invitation-settlements', route({ POST: json('admin', requestSchemas.adminInvitationSettlement) })],
   ['/api/admin/optimization', route({ GET: none(), POST: json('admin', requestSchemas.adminOptimization) }, ['view', 'status', 'limit', 'id', 'related'])],
+  ['/api/admin/service-machines', route({ GET: none(), POST: json('admin', requestSchemas.adminServiceMachines) })],
   ['/api/admin/service-status', route({
     GET: none(),
     POST: json('admin', requestSchemas.adminServiceStatusCreate),
