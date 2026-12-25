@@ -1578,6 +1578,29 @@ describe('PostgreSQL optimization job admission', () => {
     )).rows[0]?.status).toBe('consumed')
   })
 
+  it('retains old jobs with outstanding items or entitlements and the reservation behind a dead letter', async () => {
+    const store = createPostgresOptimizeJobStore()
+    const { userId, profileId } = await seedMeteredProfile()
+    await grantItem({ userId, itemCode: 'priority_compute_coupon', quantity: 1, expiry: { mode: 'never' },
+      sourceType: 'regression', sourceId: randomUUID(), recipientRole: 'user' })
+    const { job } = await store.admitJob(input({ profile_id: profileId, use_priority_coupon: true, reward_user_id: userId }))
+    const entitlement = await store.createJob(input({ profile_id: profileId }))
+    const letter = await store.createJob(input({ profile_id: profileId }))
+    await query(`insert into entitlement_ledger (id, profile_id, entitlement_type, status, reference_type, reference_id, created_at)
+      values ($1, $2, 'free_schedule', 'reserved', 'optimization_job', $1, now())`, [entitlement.id, profileId])
+    await query(`insert into optimization_dead_letters
+      (id, job_id, owner_key, source, failure_kind, public_error_code, internal_error_message, attempt_count, status, created_at, updated_at)
+      values ($1, $1, $2, 'account_profile', 'application_error', 'application_error', 'test', 1, 'discarded', now(), now())`, [letter.id, letter.owner_key])
+    await query(`insert into user_balance_reservations
+        (id, job_id, user_id, profile_id, billing_kind, pricing_version, list_price, discount_bps, amount, status, created_at)
+      values ($1, $1, $2, $3, 'metered_personal', 'legacy', 10, 0, 10, 'released', '2020-01-01')`, [letter.id, userId, profileId])
+    await query(`update optimize_jobs set status = 'failed', finished_at = '2020-01-01' where profile_id = $1`, [profileId])
+    await store.cleanupOldJobs('2021-01-01')
+    expect(await store.getJob(job.id)).not.toBeNull()
+    expect(await store.getJob(entitlement.id)).not.toBeNull()
+    expect((await query('select * from user_balance_reservations where job_id = $1', [letter.id])).rowCount).toBe(1)
+  })
+
   it('preserves both concurrent workspace updates under the profile lock', async () => {
     const profileId = await seedProfile()
     await saveWorkspace(emptyWorkspace(profileId))

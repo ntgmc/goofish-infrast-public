@@ -1153,31 +1153,29 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
     cleanupOldJobs: async (beforeIso) => {
       await ensureSchema()
       await withTransaction(async (client) => {
-        await client.query('delete from optimization_submissions where created_at < $1', [beforeIso])
         await client.query(
-          `delete from optimization_idempotency idem where idem.updated_at < $1
-             and not exists (
-               select 1 from optimization_job_effects effect
-               where effect.job_id = idem.job_id
-                 and coalesce(effect.metadata_json->>'status', 'pending') = 'pending'
-             )`,
-          [beforeIso],
+          `delete from optimization_submissions where id in (
+             select id from optimization_submissions where created_at < $1
+             order by created_at, id limit 100 for update skip locked)`, [beforeIso],
         )
+        // Only the parent deletion cascades to reservations and effects. Keep its request key until then.
         await client.query(
-          `delete from user_balance_reservations reservation using optimize_jobs job
-            where reservation.job_id = job.id and reservation.status <> 'reserved'
-              and job.status = any($2) and coalesce(job.finished_at, job.updated_at) < $1`,
-          [beforeIso, ['succeeded', 'failed', 'cancelled', 'dead_lettered']],
-        )
-        await client.query(
-          `delete from optimize_jobs job where status = any($2) and coalesce(job.finished_at, job.updated_at) < $1
-             and not exists (select 1 from optimization_dead_letters letter
-               where letter.job_id = job.id)
-             and not exists (select 1 from user_balance_reservations reservation
-               where reservation.job_id = job.id and reservation.status = 'reserved')
-             and not exists (select 1 from optimization_job_effects effect
-               where effect.job_id = job.id
-                 and coalesce(effect.metadata_json->>'status', 'pending') = 'pending')`,
+          `with expired as (
+             select job.id from optimize_jobs job
+             where job.status = any($2) and coalesce(job.finished_at, job.updated_at) < $1
+               and not exists (select 1 from optimization_dead_letters where job_id = job.id)
+               and not exists (select 1 from user_balance_reservations where job_id = job.id and status = 'reserved')
+               and not exists (select 1 from reward_consumptions where status = 'reserved'
+                 and (optimization_job_id = job.id or (reference_type = 'optimization_job' and reference_id = job.id)))
+               and not exists (select 1 from entitlement_ledger where status = 'reserved'
+                 and reference_type = 'optimization_job' and reference_id = job.id)
+               and not exists (select 1 from optimization_job_effects where job_id = job.id
+                 and coalesce(metadata_json->>'status', 'pending') not in ('applied', 'released'))
+             order by coalesce(job.finished_at, job.updated_at), job.id limit 100 for update skip locked
+           ), removed as (
+             delete from optimize_jobs where id in (select id from expired) returning id
+           )
+           delete from optimization_idempotency where job_id in (select id from removed)`,
           [beforeIso, ['succeeded', 'failed', 'cancelled', 'dead_lettered']],
         )
       })
@@ -1875,6 +1873,9 @@ export function createMemoryOptimizeJobStore(
       const before = Date.parse(beforeIso)
       for (const [id, job] of records.entries()) {
         if (!activeStatuses.has(job.status) && Date.parse(job.finished_at ?? job.updated_at) < before) records.delete(id)
+      }
+      for (const [key, request] of idempotency) {
+        if (!records.has(request.jobId)) idempotency.delete(key)
       }
     },
     reconcileBilling: async () => ({ settled: 0, released: 0, repaired: 0, quarantined: 0, anomalies: 0 }),
