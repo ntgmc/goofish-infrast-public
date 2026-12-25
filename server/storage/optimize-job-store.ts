@@ -232,7 +232,7 @@ async function getPostgresQueueEstimates(): Promise<QueueEstimateLookup> {
   queueEstimateInFlight = (async () => {
     await ensureSchema()
     const result = await query<OptimizeQueueCapacityJob & { registered_concurrency: string }>(
-      `select active.*, (select coalesce(sum(concurrency), 0) ${LIVE_WORKERS_SQL}) as registered_concurrency
+      `select active.*, (select coalesce(sum(worker.concurrency), 0) ${LIVE_WORKERS_SQL}) as registered_concurrency
          from (${OPTIMIZE_QUEUE_CAPACITY_SELECT}) active`,
     )
     const registeredConcurrency = Number(result.rows[0]?.registered_concurrency ?? 0)
@@ -688,7 +688,7 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
         const capacity = (await client.query<{ running: string; registered_concurrency: string }>(
           `select
              (select count(*) from optimize_jobs where status = 'running')::text as running,
-             (select coalesce(sum(concurrency), 0) ${LIVE_WORKERS_SQL})::text
+             (select coalesce(sum(worker.concurrency), 0) ${LIVE_WORKERS_SQL})::text
                as registered_concurrency`,
         )).rows[0]
         const running = Number(capacity?.running ?? 0)
@@ -2100,14 +2100,14 @@ export async function getAdminOptimizationQueueSnapshot(
       heartbeat_interval_ms: string | null
       stale_after_ms: string | null
     }>(
-      `select coalesce(sum(concurrency), 0)::text as worker_concurrency,
+      `select coalesce(sum(worker.concurrency), 0)::text as worker_concurrency,
               count(*)::text as worker_instances,
               count(*) filter (
-                where capabilities @> array['billing:burst']::text[]
-                   or not capabilities && array['billing:resident', 'runtime:local_fallback', 'worker-claim-priority:0']::text[]
+                where worker.capabilities @> array['billing:burst']::text[]
+                   or not worker.capabilities && array['billing:resident', 'runtime:local_fallback', 'worker-claim-priority:0']::text[]
               )::text as billable_worker_instances,
-              max(heartbeat_interval_ms)::text as heartbeat_interval_ms,
-              max(stale_after_ms)::text as stale_after_ms
+              max(worker.heartbeat_interval_ms)::text as heartbeat_interval_ms,
+              max(worker.stale_after_ms)::text as stale_after_ms
          ${LIVE_WORKERS_SQL}`,
     )).rows[0]
     const active = await client.query<AdminOptimizationQueueRow & OptimizeQueueCapacityJob>(

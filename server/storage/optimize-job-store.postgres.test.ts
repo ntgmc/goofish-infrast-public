@@ -542,8 +542,19 @@ describe('PostgreSQL optimization job admission', () => {
           [`${prefix}-${name}`, capabilities],
         )
       }
+      await query(
+        `insert into service_machine_registry
+           (machine_id, service_type, display_name, capabilities, heartbeat_interval_ms, stale_after_ms, enabled, created_at, updated_at)
+         values ($1, 'optimization_worker', 'burst', '{billing:resident}', 60000, 180000, false, now(), now())`,
+        [`${prefix}-burst`],
+      )
+      expect((await getAdminOptimizationQueueSnapshot()).capacity).toMatchObject({
+        worker_instances: 4, worker_concurrency: 4, billable_worker_instances: 1,
+      })
+      await query('update service_machine_registry set enabled = true where machine_id = $1', [`${prefix}-burst`])
       expect((await getAdminOptimizationQueueSnapshot()).capacity).toMatchObject({
         worker_instances: 5, worker_concurrency: 5, billable_worker_instances: 2,
+        heartbeat_interval_ms: 10_000, stale_after_ms: 30_000,
       })
       await query("update optimize_worker_registry set draining = true where worker_id = any($1::text[])", [[`${prefix}-burst`, `${prefix}-legacy-burst`]])
       expect((await getAdminOptimizationQueueSnapshot()).capacity).toMatchObject({
@@ -554,6 +565,7 @@ describe('PostgreSQL optimization job admission', () => {
         worker_instances: 2, worker_concurrency: 2, billable_worker_instances: 0,
       })
     } finally {
+      await query('delete from service_machine_registry where machine_id = $1', [`${prefix}-burst`])
       await query('delete from optimize_worker_registry where worker_id like $1', [`${prefix}-%`])
     }
   })
