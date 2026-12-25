@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { PostgreSqlContainer } from '@testcontainers/postgresql'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { closePool, getPool, query, withPostgresAdvisoryLock, withTransaction } from './postgres'
-import { DATABASE_SCHEMA_VERSION, migrateDatabaseSchema, validateRuntimeDatabaseSchema } from './schema'
+import { DATABASE_MIGRATION_VERSIONS, DATABASE_SCHEMA_VERSION, migrateDatabaseSchema, validateRuntimeDatabaseSchema } from './schema'
 import {
   getDepotValueSampleStore,
   type DepotValueSampleRecord,
@@ -45,7 +45,7 @@ describe('PostgreSQL schema migration', () => {
     expect(baseline.rows[0]).toMatchObject({ status: 'completed', checksum: '6563cb58e4e8d2fcfee9a4fcf57d753f3b68c9aae4f1c30cc52331210cf22dbd' })
     const indexVersion = '2026-12-12.1'
     await query('drop index idx_user_game_accounts_value_clock_identity')
-    await query('delete from goofish_schema_migrations where version in ($1, $2)', [indexVersion, DATABASE_SCHEMA_VERSION])
+    await markCurrentMigrationPending(indexVersion)
     await query("insert into value_clock_pending(identity) values ('test:pending')")
     try {
       await query('alter function value_clock_identity(text, jsonb) rename to unavailable_clock_identity')
@@ -895,9 +895,11 @@ describe('PostgreSQL schema migration', () => {
   })
 })
 
-async function markCurrentMigrationPending(): Promise<void> {
-  // The legacy fixtures in this disposable database predate the entire baseline.
-  await query("delete from goofish_schema_migrations where version in ('2026-12-09.1', '2026-12-12.1', $1)", [DATABASE_SCHEMA_VERSION])
+async function markCurrentMigrationPending(fromVersion = DATABASE_MIGRATION_VERSIONS[0]): Promise<void> {
+  // Keep a completed prefix and leave unrelated historical ledger rows intact.
+  const start = DATABASE_MIGRATION_VERSIONS.indexOf(fromVersion)
+  if (start < 0) throw new Error(`Unknown fixture migration ${fromVersion}`)
+  await query('delete from goofish_schema_migrations where version = any($1::text[])', [DATABASE_MIGRATION_VERSIONS.slice(start)])
 }
 
 async function waitForBlockedRewardMigration(): Promise<void> {

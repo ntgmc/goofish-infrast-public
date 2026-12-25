@@ -87,6 +87,7 @@ if (latest.version !== DATABASE_SCHEMA_VERSION || latest.minimum !== DATABASE_SC
   throw new Error('Database schema contract does not match the last migration')
 }
 export const DATABASE_SCHEMA_CHECKSUM = latest.checksum
+export const DATABASE_MIGRATION_VERSIONS = Object.freeze(plan.map(step => step.version))
 const CREATE_SCHEMA_SQL = migrations.map((step) => step.sql).join('\n')
 
 const TABLE_CONSTRAINT_KEYWORDS = new Set(['and', 'check', 'constraint', 'foreign', 'or', 'primary', 'unique'])
@@ -202,7 +203,7 @@ export async function migrateDatabaseSchema(): Promise<void> {
 
     const ledger = await client.query<{ version: string; checksum: string; status: string; minimum_app_version: string }>(
       `select version, checksum, status, minimum_app_version from goofish_schema_migrations where version = any($1::text[])`,
-      [plan.map((step) => step.version)],
+      [DATABASE_MIGRATION_VERSIONS],
     )
     const pending: typeof plan = []
     for (const step of plan) {
