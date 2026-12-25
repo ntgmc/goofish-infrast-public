@@ -89,6 +89,20 @@ const migrations = [
     sql: `ALTER TABLE optimize_worker_registry ADD COLUMN IF NOT EXISTS machine_id text REFERENCES service_machine_registry(machine_id);
     CREATE INDEX IF NOT EXISTS idx_worker_machine_heartbeat ON optimize_worker_registry(machine_id, heartbeat_at DESC);`,
   },
+  {
+    version: '2026-12-25.4', minimum: '2.0.0',
+    sql: `CREATE TABLE IF NOT EXISTS skland_managed_regions (region text PRIMARY KEY);
+    CREATE OR REPLACE FUNCTION claim_skland_machine_region() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN
+      INSERT INTO skland_managed_regions(region) VALUES (NEW.region) ON CONFLICT DO NOTHING;
+      RETURN NEW;
+    END $$;
+    DROP TRIGGER IF EXISTS claim_connector_region ON service_machine_registry;
+    CREATE TRIGGER claim_connector_region AFTER INSERT OR UPDATE OF region ON service_machine_registry
+      FOR EACH ROW WHEN (NEW.service_type = 'skland_connector') EXECUTE FUNCTION claim_skland_machine_region();
+    INSERT INTO skland_managed_regions(region) SELECT DISTINCT region FROM service_machine_registry
+      WHERE service_type = 'skland_connector' ON CONFLICT DO NOTHING;`,
+  },
 ]
 const plan = migrations.map((entry, index) => {
   const sql = migrations.slice(0, index + 1).map((step) => step.sql).join('\n')

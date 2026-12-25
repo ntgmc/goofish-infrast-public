@@ -41,12 +41,10 @@ type ServiceMachineRow = {
   stale_after_ms: number | null
 }
 
-type ConnectorMachineSecretRow = {
-  machine_id: string
-  region: string
-  endpoint_url: string
-  encrypted_token: string
-}
+type ConnectorMachineSecretRow = { region: string } & (
+  | { machine_id: null }
+  | { machine_id: string; endpoint_url: string; encrypted_token: string; revision: number }
+)
 
 export async function listServiceMachines(): Promise<ServiceMachineRecord[]> {
   const result = await query<ServiceMachineRow>(`
@@ -99,13 +97,13 @@ export async function listServiceMachines(): Promise<ServiceMachineRecord[]> {
   }))
 }
 
-export async function listEnabledSklandConnectorMachines(): Promise<Array<ConnectorMachineSecretRow & { display_name: string }>> {
-  const result = await query<ConnectorMachineSecretRow & { display_name: string }>(`
-    select machine_id, display_name, region, endpoint_url, encrypted_token
-      from service_machine_registry
-     where service_type = 'skland_connector' and enabled = true
-       and region is not null and endpoint_url is not null and encrypted_token is not null
-     order by updated_at desc, machine_id
+export async function listSklandConnectorDirectory(): Promise<ConnectorMachineSecretRow[]> {
+  const result = await query<ConnectorMachineSecretRow>(`
+    select managed.region, machine_id, endpoint_url, encrypted_token, revision
+      from skland_managed_regions managed
+      left join service_machine_registry machine on machine.region = managed.region
+        and machine.service_type = 'skland_connector' and machine.enabled
+     order by machine.created_at, machine_id
   `)
   return result.rows
 }

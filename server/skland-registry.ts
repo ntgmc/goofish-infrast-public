@@ -1,14 +1,15 @@
 import { isSklandRegion, type SklandRegion } from '../shared/skland-region'
 
 export type SklandConnectorConfiguration = { url: string; token: string; machineId?: string }
-type RegistryEntry = SklandConnectorConfiguration & { region: SklandRegion }
+type RegistryEntry = { region: SklandRegion } | (SklandConnectorConfiguration & { region: SklandRegion })
 type RegistryLoader = () => Promise<RegistryEntry[]>
 type RegistryToucher = (machineId: string) => Promise<void>
 
 const REGISTRY_CACHE_MS = 10_000
 let loader: RegistryLoader | null = null
 let configurations = new Map<SklandRegion, SklandConnectorConfiguration[]>()
-let loaded = false
+let available = true
+let generation = 0
 let expiresAt = 0
 let refreshPromise: Promise<void> | null = null
 let toucher: RegistryToucher | null = null
@@ -16,6 +17,7 @@ const preferred = new Map<SklandRegion, SklandConnectorConfiguration>()
 
 export function setSklandConnectorRegistryLoader(next: RegistryLoader): void {
   loader = next
+  invalidateSklandConnectorRegistry()
 }
 
 export function setSklandConnectorMachineToucher(next: RegistryToucher): void {
@@ -28,12 +30,14 @@ export function touchSklandConnectorMachine(machineId: string): void {
 
 export function invalidateSklandConnectorRegistry(): void {
   expiresAt = 0
-  loaded = false
+  generation++
+  available = !loader
+  configurations.clear()
   preferred.clear()
 }
 
-export function getDynamicSklandConnectorRegions(): SklandRegion[] {
-  return [...configurations.keys()]
+export function isSklandDirectoryAvailable(): boolean {
+  return available
 }
 
 export function getDynamicSklandConnectorConfigurations(region: SklandRegion): SklandConnectorConfiguration[] | undefined {
@@ -53,25 +57,35 @@ export async function initializeSklandConnectorRegistry(): Promise<void> {
 }
 
 export async function refreshSklandConnectorRegistry(force = false): Promise<void> {
-  if (!loader || !force && loaded && expiresAt > Date.now()) return
-  if (refreshPromise) return refreshPromise
+  if (!loader || !force && expiresAt > Date.now()) return
+  if (refreshPromise) {
+    await refreshPromise
+    if (!expiresAt) await refreshSklandConnectorRegistry()
+    return
+  }
+  const current = generation
   refreshPromise = (async () => {
     try {
       const next = new Map<SklandRegion, SklandConnectorConfiguration[]>()
       for (const entry of await loader!()) {
-        if (!isSklandRegion(entry.region) || entry.region === 'local') continue
+        if (!isSklandRegion(entry.region) || entry.region === 'local') throw new Error('Invalid connector region')
         const connectors = next.get(entry.region) ?? []
-        connectors.push({ url: entry.url, token: entry.token, machineId: entry.machineId })
+        if ('url' in entry) connectors.push({ url: entry.url, token: entry.token, machineId: entry.machineId })
         next.set(entry.region, connectors)
       }
+      if (current !== generation) return
       configurations = next
-      loaded = true
+      available = true
       expiresAt = Date.now() + REGISTRY_CACHE_MS
       for (const [region, connector] of preferred) {
         if (!next.get(region)?.some((candidate) => candidate.machineId === connector.machineId)) preferred.delete(region)
       }
     } catch {
-      // Keep the last known configuration during a transient database failure.
+      if (current !== generation) return
+      configurations.clear()
+      preferred.clear()
+      available = false
+      expiresAt = Date.now() + REGISTRY_CACHE_MS
     } finally {
       refreshPromise = null
     }

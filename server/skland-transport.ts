@@ -1,7 +1,7 @@
 import { SKLAND_REGIONS, type SklandRegion, type SklandRegionOptions } from '../shared/skland-region'
 import {
   getDynamicSklandConnectorConfigurations,
-  getDynamicSklandConnectorRegions,
+  isSklandDirectoryAvailable,
   getPreferredSklandConnector,
   refreshSklandConnectorRegistry,
   setPreferredSklandConnector,
@@ -17,18 +17,23 @@ const HEALTH_CACHE_MS = 10_000
 export const SKLAND_UPSTREAM_ORIGINS = ['https://as.hypergryph.com', 'https://zonai.skland.com'] as const
 
 export function getConfiguredSklandRegions(): SklandRegion[] {
-  const dynamic = getDynamicSklandConnectorRegions().filter((region) => region !== 'local')
-  const dynamicSet = new Set(dynamic)
-  const legacy = SKLAND_REGIONS.filter((region) => region !== 'local' && !dynamicSet.has(region) && (
-    process.env[`SKLAND_CONNECTOR_${region.toUpperCase()}_URL`] || process.env[`SKLAND_CONNECTOR_${region.toUpperCase()}_TOKEN`]
-    || region === 'hangzhou' && (process.env.SKLAND_CONNECTOR_URL || process.env.SKLAND_CONNECTOR_TOKEN)
-  ))
-  const configured = [...dynamic, ...legacy]
-  return configured.length ? configured : ['local']
+  if (!isSklandDirectoryAvailable()) return []
+  let managed = false
+  const configured = SKLAND_REGIONS.filter(region => {
+    if (region === 'local') return false
+    const machines = getDynamicSklandConnectorConfigurations(region)
+    if (machines) {
+      managed = true
+      return machines.length > 0
+    }
+    return process.env[`SKLAND_CONNECTOR_${region.toUpperCase()}_URL`] || process.env[`SKLAND_CONNECTOR_${region.toUpperCase()}_TOKEN`]
+      || region === 'hangzhou' && (process.env.SKLAND_CONNECTOR_URL || process.env.SKLAND_CONNECTOR_TOKEN)
+  })
+  return configured.length || managed ? configured : ['local']
 }
 
 function defaultRegion(regions: SklandRegion[]) {
-  return regions.find((region) => region === 'guangzhou' || region === 'hangzhou' || region === 'local') ?? null
+  return (['guangzhou', 'hangzhou', 'local'] as const).find(region => regions.includes(region)) ?? null
 }
 
 export function getDefaultSklandRegion(): SklandRegion {
@@ -55,10 +60,8 @@ export async function resolveSklandBindingRegion(region?: SklandRegion): Promise
 }
 
 export function getSklandConnectorConfiguration(region: SklandRegion = getDefaultSklandRegion()): SklandConnectorConfiguration | null {
-  if (region === 'local') {
-    if (!getConfiguredSklandRegions().includes('local')) throw new Error('本地出口仅适用于未配置连接服务的环境。')
-    return null
-  }
+  if (!getConfiguredSklandRegions().includes(region)) throw new SklandConnectorError()
+  if (region === 'local') return null
   const dynamic = getDynamicSklandConnectorConfigurations(region)
   if (dynamic?.length) return getPreferredSklandConnector(region) ?? dynamic[0]
   const prefix = `SKLAND_CONNECTOR_${region.toUpperCase()}`
@@ -76,8 +79,9 @@ export class SklandConnectorError extends Error {
   }
 }
 
-export async function fetchSkland(url: string, init: RequestInit, region: SklandRegion = getDefaultSklandRegion()): Promise<Response> {
+export async function fetchSkland(url: string, init: RequestInit, region?: SklandRegion): Promise<Response> {
   await refreshSklandConnectorRegistry()
+  region ??= getDefaultSklandRegion()
   let connector: ReturnType<typeof getSklandConnectorConfiguration>
   try { connector = getSklandConnectorConfiguration(region) } catch { throw new SklandConnectorError() }
   if (!connector) return fetch(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) })
@@ -160,7 +164,7 @@ export async function checkSklandUpstreams(): Promise<boolean> {
   return results.every(Boolean)
 }
 
-function validateConnectorUrl(value: string): string {
+export function validateConnectorUrl(value: string): string {
   const parsed = new URL(value)
   if (parsed.username || parsed.password || parsed.search || parsed.hash || parsed.pathname !== '/'
     || (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && ['127.0.0.1', '[::1]'].includes(parsed.hostname)))) {
