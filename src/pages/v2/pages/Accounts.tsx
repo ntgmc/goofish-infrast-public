@@ -56,7 +56,10 @@ export default function Accounts({ session, onOpen, onUpgrade }: { session: V2Se
 
 function AccountDetails({ profile, session, onOpen, onUpgrade, onConvert, meteredEnabled, converting }: { profile: UserGameAccount; session: V2Session; onOpen: () => void; onUpgrade: () => void; onConvert: () => void; meteredEnabled: boolean; converting: boolean }) {
   const opening = session.openingProfileId === profile.id
-  const model = useProfileDetails(profile, text.pages_tool_dashboard_ProfilesSection_003, session.applyAuthPayload)
+  const model = useProfileDetails(profile, text.pages_tool_dashboard_ProfilesSection_003, (payload) => {
+    const saved = payload.profiles.find(item => item.id === profile.id)
+    if (saved) session.applyProfileMetadata(saved)
+  })
   return <article className="v2-account-detail">
     <div className="v2-detail-heading"><UserRound size={28} aria-hidden="true" /><div><span className="v2-label">{getProfileAccessLabel(profile)}</span><h2>{profile.display_name || text.pages_tool_dashboard_ProfilesSection_003}</h2></div></div>
     {model.description && <p className="v2-lead">{model.description}</p>}

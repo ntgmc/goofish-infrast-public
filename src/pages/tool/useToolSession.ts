@@ -204,6 +204,16 @@ export function useToolSession(requestedProfileId?: string | null, rememberLastP
     setAuthStatus(payload ? 'authenticated' : 'anonymous')
   }, [applyAuthPayloadInternal, invalidateWorkspaceRequest])
 
+  const applyProfileMetadata = useCallback((saved: UserGameAccount) => {
+    const merge = (current: UserGameAccount) => {
+      if (current.id !== saved.id || current.user_id !== saved.user_id) return current
+      if (current.updated_at && saved.updated_at && Date.parse(current.updated_at) > Date.parse(saved.updated_at)) return current
+      return { ...current, display_name: saved.display_name, note: saved.note, updated_at: saved.updated_at }
+    }
+    setProfiles(current => current.map(merge))
+    setActiveProfile(current => current && merge(current))
+  }, [])
+
   const applySklandAuthorizationPayload = useCallback((payload: AuthSuccessResponse) => {
     if (payload.user.id !== user?.id) return
     syncSklandSnapshotSession(payload)
@@ -517,6 +527,7 @@ export function useToolSession(requestedProfileId?: string | null, rememberLastP
     openingProfileId,
     workspaceLoadError,
     applyAuthPayload,
+    applyProfileMetadata,
     applySklandAuthorizationPayload,
     refreshProfileWorkspace,
     applyWorkspaceSnapshot,

@@ -4,7 +4,7 @@ import { webcrypto } from 'node:crypto'
 import { scheduleOperatorDigest } from '../../lib/crypto'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '../../test/query-render'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes } from 'react-router'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import AuthPage from './AuthPage'
 import { TaskDraftProvider } from '../../lib/task-drafts'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -137,6 +137,49 @@ it.each([false, true])('continues from login and Skland import through saved con
   expect(screen.queryByText(/任务会排队等待服务恢复/)).not.toBeInTheDocument()
   expect(vi.mocked(apiJson).mock.calls.filter(([url, options]) => url === '/api/optimization/jobs' && options?.method === 'POST')).toHaveLength(1)
 }, 15_000)
+
+it('edits another profile without opening it and ignores its late workspace after an explicit switch', async () => {
+  const other = { ...profile, id: 'profile-2', display_name: 'Second' }
+  const third = { ...profile, id: 'profile-3', display_name: 'Third' }
+  const profiles = [profile, other, third]
+  const edited = { ...other, display_name: 'Renamed', note: 'updated' }
+  let resolveLate!: (response: AuthSuccessResponse) => void
+  const late = new Promise<AuthSuccessResponse>(resolve => { resolveLate = resolve })
+  let saves = 0
+  vi.mocked(apiJson).mockImplementation(async url => {
+    if (url.startsWith('/api/auth/me')) return { ...auth, profiles }
+    if (url === '/api/user/profiles') return ++saves === 1 ? { ...auth, profiles: [profile, edited, third],
+      active_profile: edited, workspace: { ...workspace, profile_id: edited.id } } : late
+    if (url === '/api/user/workspace?profile_id=profile-3') return { ...auth, profiles: [profile, edited, third],
+      active_profile: third, workspace: { ...workspace, profile_id: third.id } }
+    if (url.startsWith('/api/optimization/jobs?')) return { jobs: [], nextCursor: null }
+    if (url === '/api/user/inventory') return { stacks: [], capacities: [], recent_events: [] }
+    if (url.startsWith('/api/user/status?')) return {}
+    throw new Error(`Unexpected request ${url}`)
+  })
+  function Location() { return <output data-testid="url">{useLocation().search}</output> }
+  const user = userEvent.setup()
+  render(<MemoryRouter initialEntries={['/v2?section=profiles&profile_id=profile-1']}><MotionPreferenceProvider><V2Page /><Location /></MotionPreferenceProvider></MemoryRouter>)
+  await user.click(await screen.findByRole('button', { name: /Second/ }))
+  const edit = async (name: string) => {
+    await user.click(screen.getByRole('button', { name: copy.dashboard.pages_tool_dashboard_ProfilesSection_011 }))
+    fireEvent.change(screen.getByLabelText(copy.dashboard.pages_tool_dashboard_ProfilesSection_012), { target: { value: name } })
+    await user.click(screen.getByRole('button', { name: copy.dashboard.pages_tool_dashboard_ProfilesSection_015 }))
+  }
+  await edit(edited.display_name)
+  expect(await screen.findByRole('heading', { name: edited.display_name })).toBeVisible()
+  const recent = () => window.localStorage.getItem('maatool:v2:last-profile:user-1')
+  expect(recent()).toBe(profile.id)
+  expect(screen.getByTestId('url')).toHaveTextContent('profile_id=profile-1')
+  await edit('Late')
+  await user.click(screen.getByRole('button', { name: /Third/ }))
+  await user.click(screen.getByRole('button', { name: copy.v2.accounts.open }))
+  await waitFor(() => expect(recent()).toBe(third.id))
+  expect(saves).toBe(2)
+  await act(async () => resolveLate({ ...auth, profiles: [profile, { ...edited, display_name: 'Late' }], active_profile: other }))
+  expect(recent()).toBe(third.id)
+  expect(screen.getByTestId('url')).toHaveTextContent('profile_id=profile-3')
+})
 
 it('follows another tab’s first schedule through the profile list without submitting or assuming matching inputs', async () => {
   const first = { ...auth, workspace: { ...workspace, latest_result: null, result_history: [] } }
