@@ -993,7 +993,7 @@ describe('PostgreSQL optimization job admission', () => {
     await expect(store.getJob(admitted.job.id)).resolves.toMatchObject({ execution_stage: 'simulating_upgrades' })
     await expect(store.releaseInterruptedAttempt(admitted.job.id, claimed!.attempt_count, 'worker-a', 'attempt-lock')).resolves.toBe(true)
 
-    expect(await store.getJob(admitted.job.id)).toMatchObject({ status: 'queued', failure_count: 0, attempt_count: 1, execution_stage: null })
+    expect(await store.getJob(admitted.job.id)).toMatchObject({ status: 'queued', failure_count: 0, attempt_count: 1, execution_stage: null, expires_at: admitted.job.expires_at })
     expect((await query<{ status: string }>(
       'select status from optimize_job_attempts where job_id = $1 and attempt_no = $2',
       [admitted.job.id, claimed!.attempt_count],
@@ -1053,11 +1053,14 @@ describe('PostgreSQL optimization job admission', () => {
       'update optimize_jobs set next_attempt_at = $2 where id = $1',
       [paid.id, new Date(Date.now() - 16_000).toISOString()],
     )
+    await query('update optimize_jobs set expires_at = now() where id = $1', [paid.id])
+    await expect(store.preemptFreeJobForPaid(preemptionInput)).resolves.toBeNull()
+    await query('update optimize_jobs set expires_at = $2 where id = $1', [paid.id, paid.expires_at])
     const preemption = await store.preemptFreeJobForPaid(preemptionInput)
 
     expect(preemption).toMatchObject({ interruptedJobId: newerFree.id, job: { id: paid.id, status: 'running' } })
     await expect(store.getJob(olderFree.id)).resolves.toMatchObject({ status: 'running' })
-    await expect(store.getJob(newerFree.id)).resolves.toMatchObject({ status: 'queued', failure_count: 0, started_at: null })
+    await expect(store.getJob(newerFree.id)).resolves.toMatchObject({ status: 'queued', failure_count: 0, started_at: null, expires_at: newerFree.expires_at })
     expect((await query<{ status: string }>(
       'select status from optimize_job_attempts where job_id = $1 and attempt_no = 1',
       [newerFree.id],
@@ -1080,6 +1083,7 @@ describe('PostgreSQL optimization job admission', () => {
       status: 'queued',
       failure_count: 1,
       attempt_count: 1,
+      expires_at: admitted.job.expires_at,
     })
 
     await query('update optimize_jobs set next_attempt_at = $2 where id = $1', [admitted.job.id, '2020-01-01T00:00:00.000Z'])
@@ -1099,8 +1103,12 @@ describe('PostgreSQL optimization job admission', () => {
       status: 'queued',
       failure_count: 2,
       attempt_count: 2,
+      expires_at: admitted.job.expires_at,
     })
-    await query("update optimize_jobs set status = 'failed', next_attempt_at = null, finished_at = now(), updated_at = now() where id = $1", [admitted.job.id])
+    const deadline = new Date().toISOString()
+    await query('update optimize_jobs set expires_at = $2 where id = $1', [admitted.job.id, deadline])
+    await store.expireQueuedJobs(deadline)
+    expect(await store.getJob(admitted.job.id)).toMatchObject({ status: 'failed', failure_kind: 'queue_expired' })
   })
 
   it('dead-letters a long-running attempt even while its lease remains valid', async () => {
@@ -1131,6 +1139,31 @@ describe('PostgreSQL optimization job admission', () => {
       'select status, failure_kind from optimize_job_attempts where job_id = $1 and attempt_no = $2',
       [admitted.job.id, claimed!.attempt_count],
     )).rows[0]).toEqual({ status: 'timed_out', failure_kind: 'timed_out' })
+  })
+
+  it('skips expired work before maintenance and refunds a stranded legacy retry once during cancellation', async () => {
+    const store = createPostgresOptimizeJobStore()
+    const userId = (await query('select user_id from user_game_accounts where id = $1', [await seedProfile()])).rows[0].user_id
+    await grantItem({ userId, itemCode: 'priority_compute_coupon', quantity: 1, expiry: { mode: 'never' },
+      sourceType: 'regression', sourceId: randomUUID(), recipientRole: 'user' })
+    const { job } = await store.admitJob(input({ priority: 2_000_000_000, reward_user_id: userId, use_priority_coupon: true }))
+    const expired = await store.createJob(input({ priority: 2_000_000_001, created_at: new Date(Date.now() - 90_000_000).toISOString() }))
+    const lock = randomUUID()
+    await query('update optimize_dispatch_state set prioritized_streak = 0 where id = true')
+    const claimed = await store.claimNextJob('stranded', lock, new Date(Date.now() + 60_000).toISOString(), 2)
+    expect(claimed?.id).toBe(job.id)
+    await store.retryFailedAttempt(job.id, 1, 'stranded', lock, 'worker_crash', 'retry', 2)
+    await query(`update optimize_jobs set expires_at = null, next_attempt_at = now(), created_at = now() - interval '25 hours' where id = $1`, [job.id])
+    expect(await getItemBalance(userId, 'priority_compute_coupon')).toBe(0)
+    const legacy = await store.createJob(input())
+    await query(`update optimize_jobs set attempt_count = 1, failure_count = 1, expires_at = null,
+      created_at = now() - interval '25 hours' where id = $1`, [legacy.id])
+    const now = new Date().toISOString()
+    await Promise.all([store.expireQueuedJobs(now), store.requestCancel(job.id), store.expireQueuedJobs(now)])
+    expect((await store.getJob(expired.id))?.failure_kind).toBe('queue_expired')
+    expect((await store.getJob(legacy.id))?.failure_kind).toBe('queue_expired')
+    expect(['cancelled', 'failed']).toContain((await store.getJob(job.id))?.status)
+    expect(await getItemBalance(userId, 'priority_compute_coupon')).toBe(1)
   })
 
   it('refunds a priority coupon when its queued job expires before starting', async () => {

@@ -309,6 +309,25 @@ describe('CDK redemption PostgreSQL concurrency', () => {
     expect(await usage()).toMatchObject({ scenario_comparison_reserved_count: 0, scenario_comparison_count: limit })
   })
 
+  it('admits distinct scenarios with spare capacity and releases a retry stranded by a lower failure limit', async () => {
+    const key = await seedUsedCdk({ permission: 'advanced', profile_duration: 'half_year' })
+    const { store, submit, usage } = scenarioAdmission(key)
+    const jobs = await Promise.all([submit(), submit()])
+    expect((await usage()).scenario_comparison_reserved_count).toBe(2)
+    await store.requestCancel(jobs[1].job.id)
+    const lock = randomUUID()
+    const claim = (limit: number) => store.claimNextJob('scenario', lock, new Date(Date.now() + 60_000).toISOString(), limit)
+    const job = jobs[0].job
+    expect((await claim(2))?.id).toBe(job.id)
+    await store.retryFailedAttempt(job.id, 1, 'scenario', lock, 'worker_crash', 'test', 2)
+    await query('update optimize_jobs set next_attempt_at = now() where id = $1', [job.id])
+    expect(await claim(1)).toBeNull()
+    expect((await usage()).scenario_comparison_reserved_count).toBe(1)
+    await store.expireQueuedJobs(job.expires_at!)
+    expect((await store.getJob(job.id))?.failure_kind).toBe('queue_expired')
+    expect((await usage()).scenario_comparison_reserved_count).toBe(0)
+  })
+
   it.each(['lifetime', 'month'] as const)('keeps %s scenarios without included usage separate from periodic reservations', async (profile_duration) => {
     const coupon = profile_duration === 'month'
     const permission = coupon ? 'growth' : 'advanced'

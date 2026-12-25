@@ -617,6 +617,7 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
         'with next_job as (',
         '  select id from optimize_jobs',
         '  where status = $6 and cancel_requested_at is null and failure_count < $4 and (next_attempt_at is null or next_attempt_at <= $5)',
+        `  and ${queueDeadlineSql()} > statement_timestamp()`,
         "  and not exists (select 1 from optimize_jobs running where running.owner_key = optimize_jobs.owner_key and running.status = 'running')",
         "  and (coalesce(billing_json->>'billing_kind', '') <> 'metered_commercial'",
         `       or (select count(*) from optimize_jobs account_running where account_running.billing_user_id = optimize_jobs.billing_user_id and account_running.status = 'running') < ${COMMERCIAL_RUNNING_LIMIT})`,
@@ -704,6 +705,7 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
              and candidate.priority > 0
              and candidate.cancel_requested_at is null
              and candidate.failure_count < $1
+             and ${queueDeadlineSql()} > statement_timestamp()
              and greatest(candidate.created_at, coalesce(candidate.next_attempt_at, candidate.created_at)) <= $2
              and (candidate.next_attempt_at is null or candidate.next_attempt_at <= $3)
              and not exists (
@@ -739,7 +741,7 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
           `update optimize_jobs
            set status = 'queued', error_message = null, worker_id = null, heartbeat_at = null,
                lock_token = null, lock_expires_at = null, next_attempt_at = $2,
-               expires_at = null, execution_stage = null, stage_updated_at = null,
+               expires_at = ${queueDeadlineSql()}, execution_stage = null, stage_updated_at = null,
                started_at = null, finished_at = null, updated_at = $2
            where id = $1`,
           [victimRow.id, now],
@@ -919,6 +921,7 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
                execution_stage = case when failure_count + 1 >= $5 then execution_stage else null end,
                stage_updated_at = case when failure_count + 1 >= $5 then stage_updated_at else null end,
                next_attempt_at = case when failure_count + 1 >= $5 then null else $7::timestamptz end,
+               expires_at = case when failure_count + 1 < $5 then ${queueDeadlineSql()} end,
                finished_at = case when failure_count + 1 >= $5 then $6::timestamptz else null end,
                updated_at = $6
            where id = $1 and attempt_count = $2 and worker_id = $3 and lock_token = $4 and status = 'running' and cancel_requested_at is null
@@ -958,7 +961,8 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
                public_error_code = case when cancel_requested_at is not null then 'cancelled_by_user' else null end,
                worker_id = null, heartbeat_at = null, lock_token = null, lock_expires_at = null,
                next_attempt_at = case when cancel_requested_at is not null then null else $5::timestamptz end,
-               expires_at = null, execution_stage = null, stage_updated_at = null,
+               expires_at = case when cancel_requested_at is null then ${queueDeadlineSql()} end,
+               execution_stage = null, stage_updated_at = null,
                finished_at = case when cancel_requested_at is not null then $5::timestamptz else null end, updated_at = $5
            where id = $1 and attempt_count = $2 and worker_id = $3 and lock_token = $4 and status = 'running'
            returning status, payload_json`,
@@ -1090,6 +1094,9 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
                  when failure_count + 1 >= $2 then null
                  else $3::timestamptz
                end,
+               expires_at = case when failure_count + 1 < $2 and
+                 (started_at is null or started_at > $1::timestamptz - ($4::integer * interval '1 millisecond'))
+                 then ${queueDeadlineSql()} end,
                finished_at = case
                  when started_at is not null and started_at <= ($1::timestamptz - ($4::integer * interval '1 millisecond')) then $1::timestamptz
                  when failure_count + 1 >= $2 then $1::timestamptz
@@ -1133,7 +1140,7 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
            set status = 'failed', error_message = '任务排队超时，暂扣的积分和道具已退回，请重新提交。',
                failure_kind = 'queue_expired', public_error_code = 'queue_expired',
                next_attempt_at = null, expires_at = null, finished_at = $1, updated_at = $1
-           where status = 'queued' and attempt_count = 0 and expires_at is not null and expires_at < $1
+           where status = 'queued' and cancel_requested_at is null and ${queueDeadlineSql()} <= $1
            returning id, payload_json`,
           [nowIso],
         )
@@ -1494,6 +1501,7 @@ export function createMemoryOptimizeJobStore(
       if (runningOwners.size >= maxGlobalRunning) return null
       const next = [...records.values()]
         .filter((job) => job.status === 'queued' && !job.cancel_requested_at && job.failure_count < maxFailures
+          && Date.parse(job.expires_at ?? queueExpiresAt(job.created_at)) > nowMs
           && !runningOwners.has(job.owner_key)
           && (job.billing_json?.billing_kind !== 'metered_commercial' || !job.billing_user_id || (commercialRunning.get(job.billing_user_id) ?? 0) < COMMERCIAL_RUNNING_LIMIT)
           && (!job.next_attempt_at || Date.parse(job.next_attempt_at) <= nowMs))
@@ -1537,6 +1545,7 @@ export function createMemoryOptimizeJobStore(
       const paid = [...records.values()]
         .filter((job) => job.status === 'queued' && job.priority > 0 && !job.cancel_requested_at
           && job.failure_count < input.maxFailures
+          && Date.parse(job.expires_at ?? queueExpiresAt(job.created_at)) > nowMs
           && Math.max(Date.parse(job.created_at), Date.parse(job.next_attempt_at ?? job.created_at)) <= nowMs - input.graceMs
           && !runningOwners.has(job.owner_key)
           && (job.billing_json?.billing_kind !== 'metered_commercial' || !job.billing_user_id || (commercialRunning.get(job.billing_user_id) ?? 0) < COMMERCIAL_RUNNING_LIMIT)
@@ -1560,7 +1569,7 @@ export function createMemoryOptimizeJobStore(
       victim.lock_token = null
       victim.lock_expires_at = null
       victim.next_attempt_at = now
-      victim.expires_at = null
+      victim.expires_at = queueExpiresAt(victim.created_at)
       victim.execution_stage = null
       victim.stage_updated_at = null
       victim.started_at = null
@@ -1699,6 +1708,7 @@ export function createMemoryOptimizeJobStore(
       job.lock_expires_at = null
       job.next_attempt_at = job.status === 'dead_lettered' ? null : retryAt(attemptNo)
       if (job.status === 'queued') {
+        job.expires_at = queueExpiresAt(job.created_at)
         job.execution_stage = null
         job.stage_updated_at = null
       }
@@ -1726,7 +1736,7 @@ export function createMemoryOptimizeJobStore(
       job.lock_token = null
       job.lock_expires_at = null
       job.next_attempt_at = job.cancel_requested_at ? null : now
-      job.expires_at = null
+      job.expires_at = job.cancel_requested_at ? null : queueExpiresAt(job.created_at)
       job.execution_stage = null
       job.stage_updated_at = null
       job.finished_at = job.cancel_requested_at ? now : null
@@ -1835,6 +1845,7 @@ export function createMemoryOptimizeJobStore(
           if (job.billing_json) job.billing_json = { ...job.billing_json, status: 'released' }
         } else {
           job.status = 'queued'
+          job.expires_at = queueExpiresAt(job.created_at)
           job.error_message = null
           job.execution_stage = null
           job.stage_updated_at = null
@@ -1846,7 +1857,7 @@ export function createMemoryOptimizeJobStore(
     expireQueuedJobs: async (nowIso) => {
       let expired = 0
       for (const job of records.values()) {
-        if (job.status !== 'queued' || job.attempt_count !== 0 || !job.expires_at || Date.parse(job.expires_at) >= Date.parse(nowIso)) continue
+        if (job.status !== 'queued' || job.cancel_requested_at || Date.parse(job.expires_at ?? queueExpiresAt(job.created_at)) > Date.parse(nowIso)) continue
         expired += 1
         job.status = 'failed'
         job.error_message = '任务排队超时，暂扣的积分和道具已退回，请重新提交。'
@@ -2010,6 +2021,11 @@ function queueMaxAgeMs(): number {
   // Upgrade the previously documented production value even if an existing
   // EnvironmentFile has not yet been synchronized during deployment.
   return maximumAgeMs === 30 * 60_000 ? 24 * 60 * 60_000 : maximumAgeMs
+}
+
+// Claims clear expires_at. Requeues and legacy nulls share the original creation-time budget.
+function queueDeadlineSql(): string {
+  return `coalesce(expires_at, created_at + ${queueMaxAgeMs()} * interval '1 millisecond')`
 }
 
 function queueExpiresAt(nowIso: string): string {

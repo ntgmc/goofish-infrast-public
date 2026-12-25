@@ -64,6 +64,20 @@ describe('optimization job attempt lifecycle', () => {
     await expect(store.getJob(job.id)).resolves.toMatchObject({ status: 'running', expires_at: null })
   })
 
+  it('refuses expired jobs before dispatch and expires older retries even with a lower failure budget', async () => {
+    const store = createMemoryOptimizeJobStore()
+    const job = await store.createJob(input())
+    const record = store.records.get(job.id)!
+    record.expires_at = new Date().toISOString()
+    expect(await store.claimNextJob('worker', 'lock', future(), 2)).toBeNull()
+    record.attempt_count = record.failure_count = 1
+    record.expires_at = null
+    record.created_at = new Date(Date.now() - 90_000_000).toISOString()
+    expect(await store.claimNextJob('worker', 'lock', future(), 1)).toBeNull()
+    expect(await store.claimNextJob('worker', 'lock', future(), 2)).toBeNull()
+    expect(await store.expireQueuedJobs(new Date().toISOString())).toBe(1)
+  })
+
   it('fences heartbeats and completes only the current attempt owner', async () => {
     const store = createMemoryOptimizeJobStore()
     const job = await store.createJob(input())
@@ -106,8 +120,8 @@ describe('optimization job attempt lifecycle', () => {
 
   it('replaces only the youngest running idle-class attempt with waiting paid work', async () => {
     const store = createMemoryOptimizeJobStore()
-    const olderFree = await store.createJob({ ...input(), priority: 0, source: 'free_preview', created_at: '2026-08-29T00:00:00.000Z' })
-    const newerFree = await store.createJob({ ...input(), priority: 0, source: 'free_preview', created_at: '2026-08-29T00:00:01.000Z' })
+    const olderFree = await store.createJob({ ...input(), priority: 0, source: 'free_preview', created_at: new Date(Date.now() - 2000).toISOString() })
+    const newerFree = await store.createJob({ ...input(), priority: 0, source: 'free_preview', created_at: new Date(Date.now() - 1000).toISOString() })
     const olderClaim = await store.claimNextJob('worker-a', 'free-lock-older', future(), 2, 2)
     const newerClaim = await store.claimNextJob('worker-a', 'free-lock-newer', future(), 2, 2)
     expect(olderClaim?.id).toBe(olderFree.id)
@@ -156,6 +170,9 @@ describe('optimization job attempt lifecycle', () => {
 
     await expect(store.preemptFreeJobForPaid(preemptionInput)).resolves.toBeNull()
     store.records.get(paid.id)!.next_attempt_at = new Date(Date.now() - 16_000).toISOString()
+    store.records.get(paid.id)!.expires_at = new Date().toISOString()
+    await expect(store.preemptFreeJobForPaid(preemptionInput)).resolves.toBeNull()
+    store.records.get(paid.id)!.expires_at = paid.expires_at
     await expect(store.preemptFreeJobForPaid(preemptionInput)).resolves.toMatchObject({
       interruptedJobId: free.id,
       job: { id: paid.id, status: 'running' },
@@ -254,7 +271,7 @@ describe('optimization job attempt lifecycle', () => {
 
   it('uses the id tiebreaker consistently for queue rank, claiming, and composite pagination', async () => {
     const store = createMemoryOptimizeJobStore()
-    const createdAt = '2026-07-31T00:00:00.000Z'
+    const createdAt = new Date().toISOString()
     for (const id of ['job-a', 'job-b', 'job-c']) {
       await store.createJob({
         ...input(),
