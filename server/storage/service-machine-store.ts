@@ -56,14 +56,25 @@ export async function listServiceMachines(): Promise<ServiceMachineRecord[]> {
       from (
         select machine_id, service_type, display_name, region, endpoint_url, capabilities, enabled,
                last_seen_at, build_sha, started_at, draining, created_at, updated_at, stale_after_ms, revision
-          from service_machine_registry
+          from service_machine_registry where service_type = 'skland_connector'
         union all
-        select worker.worker_id, 'optimization_worker', coalesce(machine.display_name, worker.worker_id), null,
-               null, worker.capabilities, coalesce(machine.enabled, true), worker.heartbeat_at, worker.build_sha,
-               worker.started_at, worker.draining, worker.started_at, worker.heartbeat_at, worker.stale_after_ms, null
+        select machine.machine_id, machine.service_type, machine.display_name, null, null, runtime.capabilities,
+               machine.enabled, runtime.heartbeat_at, runtime.build_sha, runtime.started_at, coalesce(runtime.draining, false),
+               machine.created_at, machine.updated_at, runtime.stale_after_ms,
+               case when runtime.machine_id is not null then machine.revision end
+          from service_machine_registry machine
+          left join lateral (
+            select * from optimize_worker_registry worker
+             where worker.machine_id = machine.machine_id or (worker.machine_id is null and worker.worker_id = machine.machine_id)
+             order by (not worker.draining and worker.heartbeat_at + worker.stale_after_ms * interval '1 millisecond' > now()) desc,
+                      worker.heartbeat_at desc limit 1
+          ) runtime on true where machine.service_type = 'optimization_worker'
+        union all
+        select worker.worker_id, 'optimization_worker', worker.worker_id, null, null, worker.capabilities, true,
+               worker.heartbeat_at, worker.build_sha, worker.started_at, worker.draining, worker.started_at, worker.heartbeat_at,
+               worker.stale_after_ms, null
           from optimize_worker_registry worker
-          left join service_machine_registry machine on machine.machine_id = worker.worker_id
-         where machine.machine_id is null
+         where worker.machine_id is null and not exists (select 1 from service_machine_registry where machine_id = worker.worker_id)
       ) machines
      order by service_type, enabled desc, updated_at desc
   `)
@@ -77,7 +88,7 @@ export async function listServiceMachines(): Promise<ServiceMachineRecord[]> {
     endpoint_url: row.endpoint_url,
     capabilities: row.capabilities ?? [],
     enabled: row.enabled,
-    healthy: row.enabled && Boolean(row.last_seen_at
+    healthy: row.enabled && !row.draining && Boolean(row.last_seen_at
       && now - Date.parse(String(row.last_seen_at)) <= Number(row.stale_after_ms ?? 30_000)),
     last_seen_at: normalizeTimestamp(row.last_seen_at),
     build_sha: row.build_sha,
@@ -140,7 +151,10 @@ export function changeServiceMachine(input: MachineChange, audit: Pick<AdminOper
         if (before.service_type !== 'skland_connector' || before.enabled) return 'disable_first' as const
         await client.query('delete from service_machine_registry where machine_id = $1', [id])
       } else {
-        if (before.service_type === 'optimization_worker' && (input.region || input.endpoint_url || input.token)) return 'invalid' as const
+        if (before.service_type === 'optimization_worker') {
+          if (input.region || input.endpoint_url || input.token) return 'invalid' as const
+          if (!(await client.query('select 1 from optimize_worker_registry where machine_id = $1 limit 1', [id])).rowCount) return 'conflict' as const
+        }
         after = (await client.query<MachineConfig>(`update service_machine_registry set revision = revision + 1, updated_at = now(),
           display_name = coalesce($2, display_name), region = coalesce($3, region), endpoint_url = coalesce($4, endpoint_url),
           encrypted_token = coalesce($5, encrypted_token), enabled = coalesce($6, enabled), last_seen_at = null

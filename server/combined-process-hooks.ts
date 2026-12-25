@@ -70,8 +70,8 @@ export function createCombinedProcessHooks(optimizerPort: OptimizerPort): ApiPro
         await valueClockMaintenance.initialize()
         initializeInboxMaintenance()
         initializeAttendanceMaintenance()
-        await initializeOptimizeJobProcessing()
         await initializeOptimizeWorkerRegistration()
+        await initializeOptimizeJobProcessing()
       } catch (error) {
         await stop(0).catch(() => undefined)
         throw error

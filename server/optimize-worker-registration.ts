@@ -1,3 +1,4 @@
+import { hostname } from 'node:os'
 import { createBackgroundWorker } from './background-worker-runtime'
 import { getOptimizeJobProcessingState } from './optimize-job-runner'
 import { getOptimizeWorkerClaimPriority, getOptimizeWorkerRuntimeConcurrency } from './optimize-job-config'
@@ -10,6 +11,12 @@ export const OPTIMIZE_WORKER_STALE_AFTER_MS = 30_000
 const startedAt = new Date().toISOString()
 let registered = false
 
+function workerMachineId(): string {
+  const id = process.env.OPTIMIZE_WORKER_MACHINE_ID?.trim() || hostname()
+  if (!/^[a-zA-Z0-9._-]{1,110}$/.test(id)) throw new Error('Invalid OPTIMIZE_WORKER_MACHINE_ID')
+  return `worker-${id}`
+}
+
 const controller = createBackgroundWorker({
   name: 'worker_registration',
   intervalMs: OPTIMIZE_WORKER_HEARTBEAT_INTERVAL_MS,
@@ -19,23 +26,14 @@ const controller = createBackgroundWorker({
     await query(
       `with machine as (
         insert into service_machine_registry
-          (machine_id, service_type, display_name, capabilities, enabled, created_at, updated_at,
-           last_seen_at, build_sha, started_at, heartbeat_interval_ms, stale_after_ms, draining)
-        values ($1, 'optimization_worker', $1, $5::text[], true, $7, $8, $8, $6, $7, $3, $4, false)
-        on conflict (machine_id) do update
-          set capabilities = excluded.capabilities,
-              updated_at = excluded.updated_at,
-              last_seen_at = excluded.last_seen_at,
-              build_sha = excluded.build_sha,
-              started_at = excluded.started_at,
-              heartbeat_interval_ms = excluded.heartbeat_interval_ms,
-              stale_after_ms = excluded.stale_after_ms,
-              draining = false
+          (machine_id, service_type, display_name, created_at, updated_at)
+        values ($9, 'optimization_worker', $9, $7, $7)
+        on conflict (machine_id) do nothing
       )
       insert into optimize_worker_registry
         (worker_id, concurrency, heartbeat_interval_ms, stale_after_ms, capabilities,
-         build_sha, started_at, heartbeat_at, draining)
-       values ($1, $2, $3, $4, $5::text[], $6, $7, $8, false)
+         build_sha, started_at, heartbeat_at, draining, machine_id)
+       values ($1, $2, $3, $4, $5::text[], $6, $7, $8, false, $9)
        on conflict (worker_id) do update
          set concurrency = excluded.concurrency,
              heartbeat_interval_ms = excluded.heartbeat_interval_ms,
@@ -53,6 +51,7 @@ const controller = createBackgroundWorker({
         buildSha(),
         startedAt,
         now,
+        workerMachineId(),
       ],
     )
     registered = true

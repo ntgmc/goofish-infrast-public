@@ -76,7 +76,7 @@ class OptimizeJobTimeoutError extends Error {
   }
 }
 
-const processWorkerId = `${hostname()}:${process.pid}:${randomUUID()}`
+const processWorkerId = `runtime:${hostname()}:${process.pid}:${randomUUID()}`
 const activeAttempts = new Map<string, ActiveAttempt>()
 const idleWaiters = new Set<() => void>()
 

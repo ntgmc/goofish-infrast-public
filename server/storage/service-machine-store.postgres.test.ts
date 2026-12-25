@@ -2,6 +2,11 @@ import { randomUUID } from 'node:crypto'
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 import { closePool, query } from './postgres'
+import { createPostgresOptimizeJobStore, getAdminOptimizationQueueSnapshot } from './optimize-job-store'
+import { initializeOptimizeWorkerRegistration, stopOptimizeWorkerRegistration, waitForOptimizeWorkerRegistrationIdle } from '../optimize-worker-registration'
+
+let runtime = 'runtime:first'
+vi.mock('../optimize-job-runner', () => ({ getOptimizeJobProcessingState: () => ({ workerId: runtime }) }))
 import { ensureDatabaseSchema } from './schema'
 import { changeServiceMachine, decryptMachineSecret, listServiceMachines, touchServiceMachine } from './service-machine-store'
 
@@ -13,6 +18,8 @@ beforeAll(async () => {
   await ensureDatabaseSchema()
 })
 afterAll(async () => {
+  stopOptimizeWorkerRegistration()
+  await waitForOptimizeWorkerRegistrationIdle()
   await closePool()
   await container?.stop()
   vi.unstubAllEnvs()
@@ -54,4 +61,39 @@ it('rolls back both the creation receipt and configuration when the audit fails'
   await expect(changeServiceMachine(input, { ...audit, reason: '' })).rejects.toThrow(/audit reason/)
   expect(await listServiceMachines()).toEqual([])
   expect(await changeServiceMachine(input, audit)).toMatchObject({ replayed: false })
+})
+
+it('blocks new claims across restarts without interrupting an owned attempt or another machine', async () => {
+  const store = createPostgresOptimizeJobStore()
+  vi.stubEnv('OPTIMIZE_WORKER_MACHINE_ID', 'first')
+  const machine_id = 'worker-first'
+  const makeJob = () => store.createJob({ id: randomUUID(), owner_key: randomUUID(), priority: 10,
+    permission: 'advanced', source: 'account_profile', payload_json: {} })
+  const lease = new Date(Date.now() + 60_000).toISOString()
+  const claim = (id: string) => store.claimNextJob(id, `lock-${id}`, lease, 2)
+  const job = await makeJob()
+  expect(await claim(runtime)).toBeNull()
+  await initializeOptimizeWorkerRegistration()
+  expect((await claim(runtime))?.id).toBe(job.id)
+  const next = await makeJob()
+  await changeServiceMachine({ action: 'update', machine_id, expected_revision: 1, enabled: false }, audit)
+  expect(await claim(runtime)).toBeNull()
+  expect(await store.heartbeatAttempt(job.id, 1, runtime, `lock-${runtime}`, lease)).toBe(true)
+  expect(await store.completeAttempt(job.id, 1, runtime, `lock-${runtime}`, { ok: true })).toBe(true)
+  stopOptimizeWorkerRegistration()
+  await waitForOptimizeWorkerRegistrationIdle()
+  expect((await listServiceMachines()).find(item => item.machine_id === machine_id)).toMatchObject({ draining: true, healthy: false })
+  runtime = 'runtime:restart'
+  await initializeOptimizeWorkerRegistration()
+  expect(await claim(runtime)).toBeNull()
+  expect((await listServiceMachines()).find(item => item.machine_id === machine_id)).toMatchObject({ enabled: false, revision: 2, draining: false })
+  await query(`insert into service_machine_registry (machine_id, service_type, display_name, created_at, updated_at)
+    values ('worker-second', 'optimization_worker', 'second', now(), now())`)
+  await query(`insert into optimize_worker_registry (worker_id, machine_id, concurrency, heartbeat_interval_ms, stale_after_ms, started_at, heartbeat_at)
+    values ('runtime:second', 'worker-second', 1, 10000, 30000, now(), now())`)
+  expect((await getAdminOptimizationQueueSnapshot()).capacity.worker_instances).toBe(1)
+  expect((await claim('runtime:second'))?.id).toBe(next.id)
+  await changeServiceMachine({ action: 'update', machine_id, expected_revision: 2, enabled: true }, audit)
+  const resumed = await makeJob()
+  expect((await claim(runtime))?.id).toBe(resumed.id)
 })

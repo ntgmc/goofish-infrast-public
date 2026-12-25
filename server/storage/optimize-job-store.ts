@@ -217,8 +217,19 @@ declare global {
   var __maaOptimizeJobStoreForTesting: OptimizeJobStore | undefined
 }
 
+// Hold the configuration lock through dispatch. Disabling waits for an earlier claim to commit.
+async function canClaimOnMachine(client: QueryClient, workerId: string): Promise<boolean> {
+  const result = await client.query<{ enabled: boolean }>(`select machine.enabled and not coalesce(worker.draining, false) as enabled
+    from service_machine_registry machine
+    left join optimize_worker_registry worker on worker.worker_id = $1
+    where machine.machine_id = coalesce(worker.machine_id, $1) and machine.service_type = 'optimization_worker'
+    for share of machine`, [workerId])
+  // Legacy callers may predate registration. Managed processes must finish registration first.
+  return result.rows[0]?.enabled ?? !workerId.startsWith('runtime:')
+}
+
 const LIVE_WORKERS_SQL = `from optimize_worker_registry worker
-  left join service_machine_registry machine on machine.machine_id = worker.worker_id
+  left join service_machine_registry machine on machine.machine_id = coalesce(worker.machine_id, worker.worker_id)
   where worker.draining = false and coalesce(machine.enabled, true)
     and worker.heartbeat_at + worker.stale_after_ms * interval '1 millisecond' > transaction_timestamp()`
 
@@ -589,12 +600,13 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
       await ensureSchema()
       const now = new Date().toISOString()
       return withTransaction(async (client) => {
+        if (!await canClaimOnMachine(client, workerId)) return null
         const state = await client.query<{ prioritized_streak: number }>('select prioritized_streak from optimize_dispatch_state where id = true for update')
         const higherPriorityWorker = await client.query<{ has_higher_priority: boolean }>(
           `select exists (
              select 1
              from optimize_worker_registry peer
-             left join service_machine_registry peer_machine on peer_machine.machine_id = peer.worker_id
+             left join service_machine_registry peer_machine on peer_machine.machine_id = coalesce(peer.machine_id, peer.worker_id)
              where peer.worker_id <> $1
                and peer.draining = false
                and coalesce(peer_machine.enabled, true)
@@ -663,12 +675,13 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
       const now = new Date().toISOString()
       const paidReadyBefore = new Date(Date.parse(now) - input.graceMs).toISOString()
       return withTransaction(async (client) => {
+        if (!await canClaimOnMachine(client, input.workerId)) return null
         const state = await client.query<{ prioritized_streak: number }>('select prioritized_streak from optimize_dispatch_state where id = true for update')
         const higherPriorityWorker = await client.query<{ has_higher_priority: boolean }>(
           `select exists (
              select 1
              from optimize_worker_registry peer
-             left join service_machine_registry peer_machine on peer_machine.machine_id = peer.worker_id
+             left join service_machine_registry peer_machine on peer_machine.machine_id = coalesce(peer.machine_id, peer.worker_id)
              where peer.worker_id <> $1
                and peer.draining = false
                and coalesce(peer_machine.enabled, true)

@@ -143,6 +143,7 @@ describe('API process hook compositions', () => {
     expect(initializeStatusHistory).toHaveBeenCalledOnce()
     expect(initializeJobProcessing).toHaveBeenCalledOnce()
     expect(initializeWorkerRegistration).toHaveBeenCalledOnce()
+    expect(initializeWorkerRegistration.mock.invocationCallOrder[0]).toBeLessThan(initializeJobProcessing.mock.invocationCallOrder[0]!)
     expect(initializeQueueMaintenance.mock.invocationCallOrder[0])
       .toBeLessThan(initializeJobProcessing.mock.invocationCallOrder[0]!)
     await combinedProcessHooks.forceDrain()

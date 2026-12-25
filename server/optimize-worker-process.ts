@@ -182,8 +182,8 @@ function optimizeWorkerStartupStages(): readonly OptimizeWorkerStartupStage[] {
   return [
     { name: 'database schema validation', initialize: ensureDatabaseSchema },
     { name: 'background worker responsibilities', initialize: initializeWorkerLifecycleStages },
-    { name: 'optimize job processing', initialize: initializeOptimizeJobProcessing },
     { name: 'worker runtime registration', initialize: initializeOptimizeWorkerRegistration },
+    { name: 'optimize job processing', initialize: initializeOptimizeJobProcessing },
   ]
 }
 

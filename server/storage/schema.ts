@@ -84,6 +84,11 @@ const migrations = [
       created_at timestamptz NOT NULL DEFAULT now()
     );`,
   },
+  {
+    version: '2026-12-25.3', minimum: '2.0.0',
+    sql: `ALTER TABLE optimize_worker_registry ADD COLUMN IF NOT EXISTS machine_id text REFERENCES service_machine_registry(machine_id);
+    CREATE INDEX IF NOT EXISTS idx_worker_machine_heartbeat ON optimize_worker_registry(machine_id, heartbeat_at DESC);`,
+  },
 ]
 const plan = migrations.map((entry, index) => {
   const sql = migrations.slice(0, index + 1).map((step) => step.sql).join('\n')

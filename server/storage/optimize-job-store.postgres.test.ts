@@ -1056,6 +1056,11 @@ describe('PostgreSQL optimization job admission', () => {
     await query('update optimize_jobs set expires_at = now() where id = $1', [paid.id])
     await expect(store.preemptFreeJobForPaid(preemptionInput)).resolves.toBeNull()
     await query('update optimize_jobs set expires_at = $2 where id = $1', [paid.id, paid.expires_at])
+    await query(`insert into service_machine_registry (machine_id, service_type, display_name, enabled, created_at, updated_at)
+      values ($1, 'optimization_worker', 'preemption', false, now(), now())`, [workerId])
+    await expect(store.preemptFreeJobForPaid(preemptionInput)).resolves.toBeNull()
+    expect((await store.getJob(newerFree.id))?.status).toBe('running')
+    await query('update service_machine_registry set enabled = true where machine_id = $1', [workerId])
     const preemption = await store.preemptFreeJobForPaid(preemptionInput)
 
     expect(preemption).toMatchObject({ interruptedJobId: newerFree.id, job: { id: paid.id, status: 'running' } })
