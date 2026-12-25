@@ -1,39 +1,21 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { expect, it, vi } from 'vitest'
+import { changeServiceMachine, decryptMachineSecret } from './service-machine-store'
 
-const query = vi.hoisted(() => vi.fn(async () => ({ rows: [], rowCount: 1 })))
-vi.mock('./postgres', () => ({ query }))
+const query = vi.hoisted(() => vi.fn())
+vi.mock('./postgres', () => ({ withTransaction: (run: (client: unknown) => unknown) => run({ query }) }))
 
-import {
-  createSklandConnectorMachine,
-  decryptMachineSecret,
-  updateServiceMachine,
-} from './service-machine-store'
-
-const originalSecret = process.env.SERVICE_MACHINE_SECRET
-
-afterEach(() => {
-  query.mockClear()
-  if (originalSecret === undefined) delete process.env.SERVICE_MACHINE_SECRET
-  else process.env.SERVICE_MACHINE_SECRET = originalSecret
-})
-
-describe('service machine store', () => {
-  it('encrypts connector tokens before writing them to PostgreSQL', async () => {
-    process.env.SERVICE_MACHINE_SECRET = 'service-machine-test-secret'
-    await createSklandConnectorMachine({
-      machineId: 'skland-test', displayName: '测试连接器', region: 'guangzhou',
-      endpointUrl: 'https://connector.example/', token: 'connector-token-with-more-than-32-characters',
-    })
-    const encrypted = query.mock.calls[0]?.[1]?.[4]
-    expect(encrypted).toEqual(expect.stringMatching(/^SERVICE-MACHINE-V1:/))
-    expect(decryptMachineSecret(String(encrypted))).toBe('connector-token-with-more-than-32-characters')
-  })
-
-  it('updates only supplied fields so enabling a machine keeps its secret', async () => {
-    await updateServiceMachine({ machineId: 'skland-test', enabled: false })
-    expect(query).toHaveBeenCalledWith(
-      expect.stringContaining('set updated_at = now(), enabled = $1'),
-      [false, 'skland-test'],
-    )
-  })
+it('encrypts connector tokens and keeps them out of machine audit snapshots', async () => {
+  vi.stubEnv('SERVICE_MACHINE_SECRET', 'service-machine-test-secret')
+  const token = 'connector-token-with-more-than-32-characters'
+  query.mockResolvedValueOnce({ rowCount: 1 }).mockResolvedValueOnce({ rows: [{ revision: 1 }] })
+  try {
+    await changeServiceMachine({ action: 'create_skland_connector', operation_id: crypto.randomUUID(), display_name: '测试连接器',
+      region: 'guangzhou', endpoint_url: 'https://connector.example', token },
+    { actorUsername: 'test', reason: 'test creation', requestId: 'create' })
+    const encrypted = query.mock.calls[1][1][4]
+    expect(encrypted).toMatch(/^SERVICE-MACHINE-V1:/)
+    expect(decryptMachineSecret(encrypted)).toBe(token)
+    expect(JSON.stringify(query.mock.calls[2])).not.toContain(token)
+    expect(JSON.stringify(query.mock.calls[2])).not.toContain(encrypted)
+  } finally { vi.unstubAllEnvs() }
 })

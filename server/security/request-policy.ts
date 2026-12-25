@@ -228,23 +228,25 @@ export const requestSchemas = {
   adminServiceMachines: z.discriminatedUnion('action', [
     strict({
       action: z.literal('create_skland_connector'),
+      operation_id: z.string().uuid(),
       display_name: shortString(120),
       region: z.enum(['guangzhou', 'hangzhou', 'seoul', 'us']),
       endpoint_url: z.string().trim().url().max(2048),
-      token: z.string().min(32).max(512).refine((value) => !/\\s/.test(value), 'token 不得包含空白字符。'),
+      token: z.string().min(32).max(512).refine((value) => !/\s/.test(value), 'token 不得包含空白字符。'),
       reason: adminOperationReasonSchema,
     }),
     strict({
       action: z.literal('update'),
       machine_id: shortString(128),
+      expected_revision: z.number().int().positive(),
       display_name: shortString(120).optional(),
       region: z.enum(['guangzhou', 'hangzhou', 'seoul', 'us']).optional(),
       endpoint_url: z.string().trim().url().max(2048).optional(),
-      token: z.string().min(32).max(512).refine((value) => !/\\s/.test(value), 'token 不得包含空白字符。').optional(),
+      token: z.string().min(32).max(512).refine((value) => !/\s/.test(value), 'token 不得包含空白字符。').optional(),
       enabled: z.boolean().optional(),
       reason: adminOperationReasonSchema,
     }),
-    strict({ action: z.literal('delete'), machine_id: shortString(128), reason: adminOperationReasonSchema }),
+    strict({ action: z.literal('delete'), machine_id: shortString(128), expected_revision: z.number().int().positive(), reason: adminOperationReasonSchema }),
   ]),
   adminServiceStatusCreate: z.discriminatedUnion('action', [
     strict({

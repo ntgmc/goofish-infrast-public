@@ -75,6 +75,15 @@ const migrations = [
     CREATE INDEX IF NOT EXISTS idx_service_machine_registry_heartbeat
       ON service_machine_registry(service_type, last_seen_at DESC);`,
   },
+  {
+    version: '2026-12-25.2', minimum: '2.0.0',
+    sql: `ALTER TABLE service_machine_registry ADD COLUMN IF NOT EXISTS revision integer NOT NULL DEFAULT 1;
+    CREATE TABLE IF NOT EXISTS service_machine_creations (
+      operation_id uuid PRIMARY KEY,
+      request_hash text NOT NULL,
+      created_at timestamptz NOT NULL DEFAULT now()
+    );`,
+  },
 ]
 const plan = migrations.map((entry, index) => {
   const sql = migrations.slice(0, index + 1).map((step) => step.sql).join('\n')

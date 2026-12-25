@@ -192,6 +192,23 @@ Login and logout clear the previous `/api/admin` Cookie as well as managing the
 new `/api` Cookie. Capability decisions use the existing administrator operation
 audit.
 
+## Service machines
+
+`GET /api/admin/service-machines` requires `optimization_view`. Changes require
+`admin_manage` and a recent login. Deploy the database migration before updating
+the API and reload open consoles before editing. Older forms lack the required
+version fields and must be reloaded.
+
+Each new connector uses a UUID `operation_id`. Retry an unchanged draft with
+the same ID after a lost response. The receipt survives deletion. Editing,
+toggling and deleting require the `expected_revision` from the selected row.
+Heartbeats leave it unchanged. A stale request returns 409 and keeps the draft.
+Compare it with the refreshed list before reopening the editor. Disable a
+connector before deleting it. The configuration and audit snapshots commit
+together. Snapshots omit tokens, so recovery requires the original token from
+the deployment's secret store. A saved configuration still needs a successful
+connection check before the machine is shown as available.
+
 ## Global operation audit
 
 `/admin/audit` provides a read-only search across administrator operations,

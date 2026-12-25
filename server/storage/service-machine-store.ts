@@ -1,10 +1,12 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto'
-import { query } from './postgres'
+import { query, withTransaction } from './postgres'
+import { recordAdminOperationAuditInTransaction, type AdminOperationAuditInput } from './admin-operation-audit-store'
 import { isSklandRegion, type SklandRegion } from '../../shared/skland-region'
 
 export type ServiceMachineType = 'skland_connector' | 'optimization_worker'
 
 export type ServiceMachineRecord = {
+  revision: number | null
   machine_id: string
   service_type: ServiceMachineType
   display_name: string
@@ -22,6 +24,7 @@ export type ServiceMachineRecord = {
 }
 
 type ServiceMachineRow = {
+  revision: number | null
   machine_id: string
   service_type: ServiceMachineType
   display_name: string
@@ -49,15 +52,15 @@ export async function listServiceMachines(): Promise<ServiceMachineRecord[]> {
   const result = await query<ServiceMachineRow>(`
     select machine_id, service_type, display_name, region, endpoint_url, capabilities, enabled,
            last_seen_at, build_sha, started_at, draining, created_at, updated_at,
-           coalesce(stale_after_ms, 30000) as stale_after_ms
+           coalesce(stale_after_ms, 30000) as stale_after_ms, revision
       from (
         select machine_id, service_type, display_name, region, endpoint_url, capabilities, enabled,
-               last_seen_at, build_sha, started_at, draining, created_at, updated_at, stale_after_ms
+               last_seen_at, build_sha, started_at, draining, created_at, updated_at, stale_after_ms, revision
           from service_machine_registry
         union all
         select worker.worker_id, 'optimization_worker', coalesce(machine.display_name, worker.worker_id), null,
                null, worker.capabilities, coalesce(machine.enabled, true), worker.heartbeat_at, worker.build_sha,
-               worker.started_at, worker.draining, worker.started_at, worker.heartbeat_at, worker.stale_after_ms
+               worker.started_at, worker.draining, worker.started_at, worker.heartbeat_at, worker.stale_after_ms, null
           from optimize_worker_registry worker
           left join service_machine_registry machine on machine.machine_id = worker.worker_id
          where machine.machine_id is null
@@ -67,6 +70,7 @@ export async function listServiceMachines(): Promise<ServiceMachineRecord[]> {
   const now = Date.now()
   return result.rows.map((row) => ({
     machine_id: row.machine_id,
+    revision: row.revision,
     service_type: row.service_type,
     display_name: row.display_name,
     region: isSklandRegion(row.region) ? row.region : null,
@@ -97,61 +101,58 @@ export async function listEnabledSklandConnectorMachines(): Promise<Array<Connec
 
 export async function touchServiceMachine(machineId: string): Promise<void> {
   await query(
-    `update service_machine_registry set last_seen_at = now(), updated_at = now()
+    `update service_machine_registry set last_seen_at = now()
       where machine_id = $1 and service_type = 'skland_connector'`,
     [machineId],
   )
 }
 
-export async function createSklandConnectorMachine(input: {
-  machineId: string
-  displayName: string
-  region: SklandRegion
-  endpointUrl: string
-  token: string
-}): Promise<void> {
-  const now = new Date().toISOString()
-  await query(
-    `insert into service_machine_registry
-      (machine_id, service_type, display_name, region, endpoint_url, encrypted_token, enabled, created_at, updated_at)
-     values ($1, 'skland_connector', $2, $3, $4, $5, true, $6, $6)`,
-    [input.machineId, input.displayName, input.region, input.endpointUrl, encryptMachineSecret(input.token), now],
-  )
-}
+type MachineChange =
+  | { action: 'create_skland_connector'; operation_id: string; display_name: string; region: SklandRegion; endpoint_url: string; token: string }
+  | { action: 'update'; machine_id: string; expected_revision: number; display_name?: string; region?: SklandRegion; endpoint_url?: string; token?: string; enabled?: boolean }
+  | { action: 'delete'; machine_id: string; expected_revision: number }
 
-export async function updateServiceMachine(input: {
-  machineId: string
-  displayName?: string
-  region?: SklandRegion
-  endpointUrl?: string
-  token?: string
-  enabled?: boolean
-}): Promise<boolean> {
-  const fields: string[] = ['updated_at = now()']
-  const values: unknown[] = []
-  const add = (sql: string, value: unknown) => {
-    values.push(value)
-    fields.push(`${sql} = $${values.length}`)
-  }
-  if (input.displayName !== undefined) add('display_name', input.displayName)
-  if (input.region !== undefined) add('region', input.region)
-  if (input.endpointUrl !== undefined) add('endpoint_url', input.endpointUrl)
-  if (input.token !== undefined) add('encrypted_token', encryptMachineSecret(input.token))
-  if (input.enabled !== undefined) add('enabled', input.enabled)
-  values.push(input.machineId)
-  const result = await query(
-    `update service_machine_registry set ${fields.join(', ')} where machine_id = $${values.length}`,
-    values,
-  )
-  return Boolean(result.rowCount)
-}
+const configColumns = 'machine_id, service_type, display_name, region, endpoint_url, enabled, revision'
+type MachineConfig = Pick<ServiceMachineRecord, 'machine_id' | 'service_type' | 'display_name' | 'region' | 'endpoint_url' | 'enabled' | 'revision'>
 
-export async function deleteServiceMachine(machineId: string): Promise<boolean> {
-  const result = await query(
-    `delete from service_machine_registry where machine_id = $1 and service_type = 'skland_connector'`,
-    [machineId],
-  )
-  return Boolean(result.rowCount)
+export function changeServiceMachine(input: MachineChange, audit: Pick<AdminOperationAuditInput, 'actorUsername' | 'reason' | 'requestId' | 'clientIp'>) {
+  return withTransaction(async client => {
+    const id = input.action === 'create_skland_connector' ? `skland-${input.operation_id.toLowerCase()}` : input.machine_id
+    let before: MachineConfig | null = null
+    let after: MachineConfig | null = null
+    if (input.action === 'create_skland_connector') {
+      // The receipt survives deletion, so a delayed retry cannot recreate a removed connector.
+      const hash = createHash('sha256').update(JSON.stringify([audit.actorUsername, input.display_name, input.region, input.endpoint_url, input.token])).digest('hex')
+      const receipt = await client.query(`insert into service_machine_creations (operation_id, request_hash)
+        values ($1, $2) on conflict do nothing`, [input.operation_id, hash])
+      if (!receipt.rowCount) {
+        const match = await client.query('select 1 from service_machine_creations where operation_id = $1 and request_hash = $2', [input.operation_id, hash])
+        return match.rowCount ? { machine_id: id, replayed: true } : 'conflict' as const
+      }
+      after = (await client.query<MachineConfig>(`insert into service_machine_registry
+        (machine_id, service_type, display_name, region, endpoint_url, encrypted_token, created_at, updated_at)
+        values ($1, 'skland_connector', $2, $3, $4, $5, now(), now()) returning ${configColumns}`,
+      [id, input.display_name, input.region, input.endpoint_url, encryptMachineSecret(input.token)])).rows[0]
+    } else {
+      before = (await client.query<MachineConfig>(`select ${configColumns} from service_machine_registry where machine_id = $1 for update`, [id])).rows[0]
+      if (!before || before.revision !== input.expected_revision) return 'conflict' as const
+      if (input.action === 'delete') {
+        if (before.service_type !== 'skland_connector' || before.enabled) return 'disable_first' as const
+        await client.query('delete from service_machine_registry where machine_id = $1', [id])
+      } else {
+        if (before.service_type === 'optimization_worker' && (input.region || input.endpoint_url || input.token)) return 'invalid' as const
+        after = (await client.query<MachineConfig>(`update service_machine_registry set revision = revision + 1, updated_at = now(),
+          display_name = coalesce($2, display_name), region = coalesce($3, region), endpoint_url = coalesce($4, endpoint_url),
+          encrypted_token = coalesce($5, encrypted_token), enabled = coalesce($6, enabled), last_seen_at = null
+          where machine_id = $1 returning ${configColumns}`,
+        [id, input.display_name, input.region, input.endpoint_url, input.token ? encryptMachineSecret(input.token) : null, input.enabled])).rows[0]
+      }
+    }
+    const action = input.action === 'create_skland_connector' ? 'create' : input.action
+    await recordAdminOperationAuditInTransaction(client, { ...audit, action: `service_machine.${action}`, targetType: 'service_machine', targetId: id,
+      before, after: after && { ...after, token_updated: input.action !== 'delete' && Boolean(input.token) } })
+    return { machine_id: id, replayed: false }
+  })
 }
 
 export function decryptMachineSecret(encrypted: string): string {
