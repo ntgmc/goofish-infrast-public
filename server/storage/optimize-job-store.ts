@@ -452,6 +452,17 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
           }
         }
 
+        const billingSnapshot: OptimizationBillingSnapshot | null = confirmedBillingQuote ? {
+          status: 'reserved', ...confirmedBillingQuote,
+        } : null
+        const inserted = await client.query<OptimizeJobRow>([
+          'insert into optimize_jobs',
+          '  (id, status, priority, owner_key, profile_id, billing_user_id, billing_json, permission, source, payload_json, result_json, error_message, attempt_count, lock_token, lock_expires_at, next_attempt_at, expires_at, created_at, started_at, finished_at, updated_at)',
+          'values ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10, null, null, 0, null, null, $11, $12, $11, null, null, $11)',
+          'returning *',
+        ].join(' '), [input.id, 'queued', input.priority, input.owner_key, input.profile_id ?? null,
+          input.billing?.userId ?? null, billingSnapshot ? JSON.stringify(billingSnapshot) : null,
+          input.permission, input.source, input.payload_json, now, queueExpiresAt(now)])
         const payloadRecord = input.payload_json && typeof input.payload_json === 'object' && !Array.isArray(input.payload_json)
           ? input.payload_json as Record<string, unknown>
           : null
@@ -460,7 +471,7 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
           && typeof (payloadRecord.cdkUsageRef as Record<string, unknown>).code_hash === 'string'
           ? (payloadRecord.cdkUsageRef as { code_hash: string })
           : null
-        if (input.source === 'scenario_comparison' && cdkUsageRef) {
+        if (input.source === 'scenario_comparison' && cdkUsageRef && !rewardItemCodes.includes('scenario_simulation_coupon')) {
           try {
             await reserveCdkScenarioQuotaInTransaction(client, {
               jobId: input.id,
@@ -474,18 +485,6 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
             throw error
           }
         }
-
-        const billingSnapshot: OptimizationBillingSnapshot | null = confirmedBillingQuote ? {
-          status: 'reserved', ...confirmedBillingQuote,
-        } : null
-        const inserted = await client.query<OptimizeJobRow>([
-          'insert into optimize_jobs',
-          '  (id, status, priority, owner_key, profile_id, billing_user_id, billing_json, permission, source, payload_json, result_json, error_message, attempt_count, lock_token, lock_expires_at, next_attempt_at, expires_at, created_at, started_at, finished_at, updated_at)',
-          'values ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10, null, null, 0, null, null, $11, $12, $11, null, null, $11)',
-          'returning *',
-        ].join(' '), [input.id, 'queued', input.priority, input.owner_key, input.profile_id ?? null,
-          input.billing?.userId ?? null, billingSnapshot ? JSON.stringify(billingSnapshot) : null,
-          input.permission, input.source, input.payload_json, now, queueExpiresAt(now)])
         if (input.billing && confirmedBillingQuote) {
           try {
             await reserveScheduleBalanceInTransaction(client, {

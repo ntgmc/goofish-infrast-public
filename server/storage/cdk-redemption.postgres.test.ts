@@ -26,7 +26,8 @@ import { redeemProfileCdk, redeemCdkForExistingProfile } from '../handlers/user-
 import { adjustBalance, applyBalanceChangeInTransaction, BalanceError, createBalanceRequestHash, getBalanceSummary, releaseScheduleBalanceInTransaction, reserveScheduleBalanceInTransaction, reverseQualificationCredit, settleScheduleBalanceInTransaction } from './balance-store'
 import { getMeteredScheduleQuote } from '../../src/lib/metered-billing'
 import { batchArchiveCommercialProfiles, createCommercialProfile, createOrConvertMeteredPersonal, deleteCommercialProfile, listCommercialProfiles, patchCommercialProfile, updateCommercialAccount } from './metered-profile-store'
-import { createLifetimeProfileForJsonImport, getItemBalance, getProfileCapacityLimits, grantItemInTransaction } from './inventory-store'
+import { createLifetimeProfileForJsonImport, getItemBalance, getProfileCapacityLimits, grantItem, grantItemInTransaction } from './inventory-store'
+import { createPostgresOptimizeJobStore } from './optimize-job-store'
 
 let container: StartedPostgreSqlContainer
 
@@ -268,6 +269,61 @@ describe('CDK redemption PostgreSQL concurrency', () => {
     expect(Boolean(claimed)).not.toBe(deleted)
     const remaining = await query<{ status: string }>('select status from cdk_records where key = $1', [key])
     expect(deleted ? remaining.rowCount : remaining.rows[0]?.status).toBe(deleted ? 0 : 'claiming')
+  })
+
+  function scenarioAdmission(key: string, couponUserId?: string) {
+    const store = createPostgresOptimizeJobStore()
+    const submit = (request = randomUUID()) => store.admitJob({
+      id: randomUUID(), owner_key: key, permission: couponUserId ? 'growth' : 'advanced', source: 'scenario_comparison', priority: 10,
+      payload_json: { cdkUsageRef: { code_hash: key.slice('cdk/'.length, -'.json'.length) } },
+      idempotency_key: request, request_hash: request,
+      reward_item_codes: couponUserId ? ['scenario_simulation_coupon'] : [], reward_user_id: couponUserId,
+    })
+    const usage = async () => (await query<{ record_json: LegacyProfileCdkRecord }>(
+      'select record_json from cdk_records where key = $1', [key],
+    )).rows[0].record_json
+    return { store, submit, usage }
+  }
+
+  it.each([['month', 1], ['half_year', 3], ['year', 8]] as const)('admits %s scenarios atomically through the last included use', async (profile_duration, limit) => {
+    const key = await seedUsedCdk({ permission: 'advanced', profile_duration, scenario_comparison_count: limit - 1 })
+    const { store, submit, usage } = scenarioAdmission(key)
+    const request = randomUUID()
+    const [first, replay] = await Promise.all([submit(request), submit(request)])
+    expect(first.job.id).toBe(replay.job.id)
+    expect(first.replayed).not.toBe(replay.replayed)
+    expect(await usage()).toMatchObject({ scenario_comparison_reserved_count: 1, scenario_comparison_count: limit - 1 })
+    await store.requestCancel(first.job.id)
+    expect(await usage()).toMatchObject({ scenario_comparison_reserved_count: 0 })
+    const attempts = await Promise.allSettled([submit(), submit()])
+    expect(attempts.filter(result => result.status === 'rejected')).toMatchObject([
+      { reason: { code: 'subscription_scenario_quota_exceeded', status: 409 } },
+    ])
+    for (const table of ['optimize_jobs', 'optimization_idempotency', 'optimization_submissions']) {
+      expect((await query(`select * from ${table} where owner_key = $1`, [key])).rowCount).toBe(2)
+    }
+    const lock = randomUUID()
+    const claimed = await store.claimNextJob('scenario', lock, new Date(Date.now() + 60_000).toISOString(), 2)
+    expect(claimed?.owner_key).toBe(key)
+    expect(await store.completeAttempt(claimed!.id, 1, 'scenario', lock, { ok: true })).toBe(true)
+    expect(await usage()).toMatchObject({ scenario_comparison_reserved_count: 0, scenario_comparison_count: limit })
+  })
+
+  it.each(['lifetime', 'month'] as const)('keeps %s scenarios without included usage separate from periodic reservations', async (profile_duration) => {
+    const coupon = profile_duration === 'month'
+    const permission = coupon ? 'growth' : 'advanced'
+    const key = await seedUsedCdk({ permission, profile_duration })
+    const userId = await seedUser()
+    await grantItem({ userId, itemCode: 'scenario_simulation_coupon', quantity: 1, expiry: { mode: 'never' },
+      sourceType: 'regression', sourceId: randomUUID(), recipientRole: 'user' })
+    const { store, submit } = scenarioAdmission(key, coupon ? userId : undefined)
+    const { job } = await submit()
+    expect((await query('select * from optimization_job_effects where job_id = $1', [job.id])).rowCount).toBe(0)
+    const lock = randomUUID()
+    const claimed = await store.claimNextJob('scenario', lock, new Date(Date.now() + 60_000).toISOString(), 2)
+    expect(claimed?.id).toBe(job.id)
+    expect(await store.completeAttempt(job.id, 1, 'scenario', lock, { ok: true })).toBe(true)
+    expect(await getItemBalance(userId, 'scenario_simulation_coupon')).toBe(coupon ? 0 : 1)
   })
 
   it('reserves, settles, releases, and enforces periodic CDK scenario quotas atomically', async () => {
