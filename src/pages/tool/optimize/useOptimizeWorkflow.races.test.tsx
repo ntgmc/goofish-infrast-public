@@ -139,6 +139,21 @@ it('waits for comparison allowance before allowing an included calculation', asy
   expect(await screen.findByRole('button', { name: copy.v2.comparison.run })).toBeDisabled()
 })
 
+it.each([
+  { kind: 'free_preview', permission: 'recommended' },
+  { kind: 'free_preview', trial: { id: 'trial', active: true, starts_at: '2020-01-01', ends_at: '2099-01-01', effective_permission: 'advanced' } },
+  { expires_at: '2020-01-01' },
+  { status: 'frozen' },
+] as const)('keeps ineligible profiles in read-only comparison even with a coupon (%j)', async patch => {
+  vi.stubGlobal('fetch', vi.fn(async () => json({ stacks: [{ item: { code: 'scenario_simulation_coupon' }, quantity: 1 }], capacities: [], jobs: [] })))
+  const hook = renderHook(() => useOptimizeWorkflow(propsFor({ ...profile, ...patch })))
+  await waitFor(() => expect(hook.result.current.queries.inventoryLoaded).toBe(true))
+  render(<MemoryRouter><Comparison workflow={hook.result.current as V2Workflow} onConfig={() => {}} /></MemoryRouter>)
+  expect(await screen.findByRole('button', { name: new RegExp(copy.v2.comparison.run) })).toBeDisabled()
+  expect(screen.queryByRole('checkbox', { name: new RegExp(copy.inventory.scenario_coupon) })).toBeNull()
+  expect(screen.queryByLabelText(copy.v2.comparison.unlimitedRuns)).toBeNull()
+})
+
 it('requires explicit coupon selection and preserves included entitlements', async () => {
   for (const permission of ['recommended', 'advanced'] as const) {
     const requests: Array<{ use_items?: string[] }> = []

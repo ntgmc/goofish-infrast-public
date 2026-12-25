@@ -18,7 +18,8 @@ export function useOptimizeQueries(profile: UserGameAccount, profileId: string, 
   const isPreviewProfile = hasFreePreviewAccess(profile)
   const isRestrictedPreview = isPreviewProfile && !isFreePreviewTrialActive(profile)
   const permission = isProfileExpired(profile) ? 'recommended' : getPermissionMode(license)
-  const userHasScenarioLabCapability = !isRestrictedPreview && hasCapability({ permission }, 'run_scenario_comparison')
+  const scenarioEligible = !isPreviewProfile && profile.status === 'active' && !profile.archived_at && (!metered || addOnQuoteRequired)
+  const userHasScenarioLabCapability = scenarioEligible && hasCapability({ permission }, 'run_scenario_comparison')
   return {
     queries: {
       profile, permission, isPreviewProfile, isRestrictedPreview, userHasScenarioLabCapability,
@@ -28,7 +29,7 @@ export function useOptimizeQueries(profile: UserGameAccount, profileId: string, 
       userCanExportMaaWithoutCoupon: hasCapability({ kind: profile.kind, permission }, 'export_maa_json'),
       userCanViewFullData: hasCapability({ kind: profile.kind, permission }, 'view_full_data'),
       userCanUseUpgradeFeatures: !isRestrictedPreview && hasCapability({ permission }, 'view_upgrade_suggestions'),
-      userCanUseScenarioLab: userHasScenarioLabCapability || metered || (inventory.balances.scenario_simulation_coupon ?? 0) > 0,
+      userCanUseScenarioLab: scenarioEligible && (userHasScenarioLabCapability || addOnQuoteRequired || (inventory.balances.scenario_simulation_coupon ?? 0) > 0),
       scenarioCouponRequired: !userHasScenarioLabCapability && !addOnQuoteRequired,
       scenarioQuoteRequired: addOnQuoteRequired,
       billingQuote: billing.quote, billingQuoteLoading: billing.loading, billingQuoteError: billing.error,
