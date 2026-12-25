@@ -1164,7 +1164,9 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
              select job.id from optimize_jobs job
              where job.status = any($2) and coalesce(job.finished_at, job.updated_at) < $1
                and not exists (select 1 from optimization_dead_letters where job_id = job.id)
-               and not exists (select 1 from user_balance_reservations where job_id = job.id and status = 'reserved')
+               and not exists (select 1 from billing_reconciliation_cases where job_id = job.id and status = 'pending_review')
+               and not exists (select 1 from user_balance_reservations where job_id = job.id
+                 and status <> case when job.status = 'succeeded' then 'consumed' else 'released' end)
                and not exists (select 1 from reward_consumptions where status = 'reserved'
                  and (optimization_job_id = job.id or (reference_type = 'optimization_job' and reference_id = job.id)))
                and not exists (select 1 from entitlement_ledger where status = 'reserved'
@@ -1281,9 +1283,11 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
                   reservation.status as reservation_status, job.status as job_status
              from user_balance_reservations reservation
              inner join optimize_jobs job on job.id = reservation.job_id
-            where (reservation.status = 'consumed' and job.status <> 'succeeded')
-               or (reservation.status = 'released' and job.status = 'succeeded')
-            order by reservation.created_at asc limit 100`,
+            where ((reservation.status = 'consumed' and job.status <> 'succeeded')
+               or (reservation.status = 'released' and job.status = 'succeeded'))
+              and not exists (select 1 from billing_reconciliation_cases
+                where anomaly_key = concat('reservation-job:', reservation.id, ':', reservation.status, ':', job.status))
+            order by reservation.created_at, reservation.id limit 100`,
         )
         for (const mismatch of mismatches.rows) {
           await upsertBillingReconciliationCase(client, {

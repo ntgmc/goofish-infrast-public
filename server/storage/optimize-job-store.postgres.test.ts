@@ -1601,6 +1601,30 @@ describe('PostgreSQL optimization job admission', () => {
     expect((await query('select * from user_balance_reservations where job_id = $1', [letter.id])).rowCount).toBe(1)
   })
 
+  it('keeps historical mismatch evidence across cleanup and reaches cases beyond the first 100', async () => {
+    const { userId, profileId } = await seedMeteredProfile()
+    const store = createPostgresOptimizeJobStore()
+    await query(`with jobs as (
+      insert into optimize_jobs (id, owner_key, profile_id, status, priority, source, payload_json, created_at, updated_at)
+      select $1 || n, $1, $2, case when n % 2 = 0 then 'succeeded' else 'failed' end,
+             1, 'account_profile', '{}', '2020-01-01', '2020-01-01' from generate_series(1, 101) n
+      returning id, status)
+      insert into user_balance_reservations
+        (id, job_id, user_id, profile_id, billing_kind, pricing_version, list_price, discount_bps, amount, status, created_at)
+      select id, id, $1, $2, 'metered_personal', 'legacy', 10, 0, 10,
+             case when status = 'failed' then 'consumed' else 'released' end, '2020-01-01' from jobs`, [userId, profileId])
+    await store.reconcileBilling!()
+    await store.cleanupOldJobs('2021-01-01')
+    await store.reconcileBilling!()
+    const evidence = await query(`select r.id from user_balance_reservations r join optimize_jobs j on j.id = r.job_id
+      join billing_reconciliation_cases c on c.reservation_id = r.id where r.user_id = $1 and c.status = 'pending_review'`, [userId])
+    expect(evidence.rowCount).toBe(101)
+    await query(`update user_balance_reservations set status = case when status = 'consumed' then 'released' else 'consumed' end
+      where user_id = $1`, [userId])
+    await store.cleanupOldJobs('2021-01-01')
+    expect((await query('select id from user_balance_reservations where user_id = $1', [userId])).rowCount).toBe(101)
+  })
+
   it('preserves both concurrent workspace updates under the profile lock', async () => {
     const profileId = await seedProfile()
     await saveWorkspace(emptyWorkspace(profileId))
