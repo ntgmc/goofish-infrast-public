@@ -26,6 +26,7 @@ import { upsertItemGrantNotificationGroupInTransaction, upsertItemGrantNotificat
 import { createLifetimeVoucherProfileAuthorizationInTransaction } from './cdk-redemption'
 import { listCdkRecordsByKeys } from './cdk-store'
 import { getCdkScenarioQuotaLimit } from '../cdk-record'
+import { hasCapability } from '../../src/lib/product-catalog'
 
 const PROFILE_CAPACITY_LIMITS = Object.freeze({
   plan: { base: WORKSPACE_SAVED_CONFIG_LIMIT, maximum: 20, entitlement: 'plan_slots' },
@@ -1117,6 +1118,8 @@ async function getProfileCapacities(userId: string): Promise<ProfileCapacitySumm
       plan_slots: capacity(Number(usage?.plan_used ?? 0), PROFILE_CAPACITY_LIMITS.plan, units),
       history_slots: capacity(Number(usage?.history_used ?? 0), PROFILE_CAPACITY_LIMITS.history, units),
       archive_slots: capacity(Number(usage?.archive_used ?? 0), PROFILE_CAPACITY_LIMITS.archive, units),
+      ...(profile.kind === 'cdk' && !profile.cdk_key && profile.authorization_source === 'admin_grant'
+        && hasCapability(profile, 'run_scenario_comparison') && { scenario_comparison_remaining: null }),
       ...(cdk && {
         scenario_comparison_remaining: scenarioLimit === null ? null : Math.max(0,
           scenarioLimit

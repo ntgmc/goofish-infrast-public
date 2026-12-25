@@ -8,6 +8,8 @@ import { CONFIG_PRESETS, normalizeConfig } from '../../../lib/config'
 import { getFacilityIds } from '../../../lib/facility-layout'
 import type { AuthSuccessResponse, OptimizeJobAccepted, UserGameAccount, UserWorkspace, WorkspaceResultHistoryItem, WorkspaceResultHistorySummary } from '../../../lib/types'
 import { copy } from '../../../copy'
+import * as siteFeatures from '../../../lib/site-feature-context'
+import { DEFAULT_SITE_FEATURES } from '../../../lib/site-features'
 import { APP_BUILD_META } from '../../../lib/build-meta'
 import { useToolSession } from '../useToolSession'
 import { createAccountLicense } from '../tool-utils'
@@ -151,6 +153,15 @@ it.each([
   render(<MemoryRouter><Comparison workflow={hook.result.current as V2Workflow} onConfig={() => {}} /></MemoryRouter>)
   expect(await screen.findByRole('button', { name: new RegExp(copy.v2.comparison.run) })).toBeDisabled()
   expect(screen.queryByRole('checkbox', { name: new RegExp(copy.inventory.scenario_coupon) })).toBeNull()
+  expect(screen.queryByLabelText(copy.v2.comparison.unlimitedRuns)).toBeNull()
+})
+
+it('allows included comparisons with server-side quota validation when inventory is switched off', async () => {
+  vi.spyOn(siteFeatures, 'useSiteFeatures').mockReturnValue({ status: 'ready', features: { ...DEFAULT_SITE_FEATURES, inventory: false }, updatedAt: null, retry: vi.fn() })
+  vi.stubGlobal('fetch', vi.fn(async () => json({ error: 'paused' }, 403)))
+  const hook = renderHook(() => useOptimizeWorkflow(propsFor()))
+  render(<MemoryRouter><Comparison workflow={hook.result.current as V2Workflow} onConfig={() => {}} /></MemoryRouter>)
+  expect(await screen.findByRole('button', { name: copy.v2.comparison.run })).toBeEnabled()
   expect(screen.queryByLabelText(copy.v2.comparison.unlimitedRuns)).toBeNull()
 })
 

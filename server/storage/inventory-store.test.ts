@@ -184,6 +184,16 @@ describe('inventory listing', () => {
     expect(getProfileWorkspace).not.toHaveBeenCalled()
   })
 
+  it('reports unlimited comparisons only for an eligible cardless admin grant', async () => {
+    const grant = { user_id: 'user-1', kind: 'cdk', status: 'active', permission: 'advanced', authorization_source: 'admin_grant' }
+    listProfilesForUser.mockResolvedValue([
+      { ...grant, id: 'granted' }, { ...grant, id: 'missing', authorization_source: undefined },
+      { ...grant, id: 'expired', expires_at: '2020-01-01' }, { ...grant, id: 'basic', permission: 'recommended' },
+    ])
+    const inventory = await listInventory('user-1')
+    expect(inventory.capacities.map(item => item.scenario_comparison_remaining)).toEqual([null, undefined, undefined, undefined])
+  })
+
   it.each([
     ['month', 0, 0, 1],
     ['half_year', 1, 1, 1],
