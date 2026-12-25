@@ -1878,7 +1878,7 @@ describe('PostgreSQL optimization job admission', () => {
       [admitted.job.id],
     )).rows).toEqual([
       { effect_type: 'schedule_completion', status: 'pending' },
-      { effect_type: 'workspace_schedule_result', status: null },
+      { effect_type: 'workspace_schedule_result', status: 'applied' },
     ])
     await expect(store.completeAttempt(
       claimed!.id,
@@ -1895,15 +1895,18 @@ describe('PostgreSQL optimization job admission', () => {
     expect((await store.listJobsByProfile(profileId))[0].historyResultId).toBe(admitted.job.id)
     await query('update optimization_result_history set archived_at = now() where profile_id = $1 and id = $2', [profileId, admitted.job.id])
     expect((await store.listJobsByProfile(profileId))[0].historyResultId).toBe(admitted.job.id)
-    await query('delete from optimization_result_history where profile_id = $1 and id = $2', [profileId, admitted.job.id])
-    expect((await store.listJobsByProfile(profileId))[0].historyResultId).toBeNull()
     const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60_000).toISOString()
     await query("update optimize_jobs set finished_at = now() - interval '8 days' where id = $1", [admitted.job.id])
+    await query("update optimization_idempotency set updated_at = now() - interval '8 days' where job_id = $1", [admitted.job.id])
     await store.cleanupOldJobs(cutoff)
     expect(await store.getJob(admitted.job.id)).not.toBeNull()
-    await query("update optimization_job_effects set metadata_json = metadata_json || '{\"status\":\"applied\"}'::jsonb where job_id = $1", [admitted.job.id])
+    vi.stubEnv('BEHAVIOR_RISK_HMAC_SECRET', 'a'.repeat(64))
+    onTestFinished(() => vi.unstubAllEnvs())
+    expect(await processPendingOptimizationJobEffects(admitted.job.id)).toBe(1)
     await store.cleanupOldJobs(cutoff)
     expect(await store.getJob(admitted.job.id)).toBeNull()
+    expect((await query('select 1 from optimization_idempotency where job_id = $1', [admitted.job.id])).rowCount).toBe(0)
+    expect((await getProfileOptimizationResult(profileId, admitted.job.id))?.result).toEqual(saved?.result)
   })
 
   it.each([

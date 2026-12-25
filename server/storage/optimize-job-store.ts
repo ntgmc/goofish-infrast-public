@@ -1172,7 +1172,8 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
                and not exists (select 1 from entitlement_ledger where status = 'reserved'
                  and reference_type = 'optimization_job' and reference_id = job.id)
                and not exists (select 1 from optimization_job_effects where job_id = job.id
-                 and coalesce(metadata_json->>'status', 'pending') not in ('applied', 'released'))
+                 and coalesce(metadata_json->>'status', case when effect_type in ('workspace_schedule_result', 'cdk_schedule_generate')
+                   then 'applied' else 'pending' end) not in ('applied', 'released'))
              order by coalesce(job.finished_at, job.updated_at), job.id limit 100 for update skip locked
            ), removed as (
              delete from optimize_jobs where id in (select id from expired) returning id
@@ -2608,7 +2609,7 @@ async function persistScheduleCompletionInTransaction(
      values ($1, 'workspace_schedule_result', $2::jsonb, $3)
      on conflict (job_id, effect_type) do nothing
      returning job_id`,
-    [job.id, JSON.stringify({ profile_id: profileId, result_id: job.id }), nowIso],
+    [job.id, JSON.stringify({ profile_id: profileId, result_id: job.id, status: 'applied' }), nowIso],
   )
   if (workspaceEffect.rowCount) {
     const limits = await getProfileCapacityLimitsInTransaction(client, profileId)

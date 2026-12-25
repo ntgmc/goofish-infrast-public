@@ -74,6 +74,7 @@ it('keeps request keys with live jobs, unresolved quotas and queued effects, inc
     ['succeeded', 'cdk_scenario_quota', { status: 'reserved' }, true],
     ['failed', 'cdk_schedule_quota', {}, true], ['failed', 'execution_usage', {}, true],
     ['succeeded', 'schedule_completion', { status: 'pending' }, true],
+    ['succeeded', 'cdk_schedule_generate', {}, false], ['succeeded', 'workspace_schedule_result', {}, false],
     ['succeeded', 'cdk_scenario_quota', { status: 'applied' }, false],
     ['cancelled', 'cdk_schedule_quota', { status: 'released' }, false],
   ] as const) {

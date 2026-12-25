@@ -331,7 +331,7 @@ export function createPostgresCdkRecordStore(): CdkRecordStore {
              values ($1, 'cdk_schedule_generate', $2::jsonb, now())
              on conflict (job_id, effect_type) do nothing
              returning job_id`,
-            [jobId, JSON.stringify({ key })],
+            [jobId, JSON.stringify({ key, status: 'applied' })],
           )
           if (!effect.rowCount) return true
           const result = await client.query(
