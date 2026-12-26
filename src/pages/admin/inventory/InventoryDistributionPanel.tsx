@@ -96,10 +96,10 @@ export function InventoryDistributionPanel({ data, busy, run, recipients }: Inve
         event.preventDefault()
         if (!revokeGrantId.trim() || revokeReason.trim().length < 2) return
         void run('/api/admin/inventory', { action: 'revoke_grant', grant_id: revokeGrantId.trim(), reason: revokeReason.trim() },
-          '尚未消费的余额已撤回。', { confirmation: `确认撤回批次 ${revokeGrantId.trim()} 的全部未消费余额？已消费资产不会恢复。` })
+          '尚未消费的余额已撤回。', { confirmation: `确认撤回批次 ${revokeGrantId.trim()} 的全部未消费余额，包括由该批次退回的道具？已消费权益不变。` })
       }}>
         <h3 className="text-base font-semibold text-ink-primary">撤回发放批次</h3>
-        <p className="mt-2 text-sm leading-6 text-ink-secondary">只撤回该批次尚未消费的数量，不影响已消费道具、已开启礼包或永久档案权益。</p>
+        <p className="mt-2 text-sm leading-6 text-ink-secondary">撤回原批次及其退回道具的未消费余额。其他批次、已消费道具、已开启礼包和已生效档案权益不受影响。</p>
         <Field label="发放批次 ID">
           <input className="tool-field mt-2 min-w-0" required maxLength={128} value={revokeGrantId} onChange={(event) => setRevokeGrantId(event.currentTarget.value)} />
         </Field>
@@ -209,6 +209,7 @@ function CampaignCard({ campaign, data, busy, run }: InventoryPanelProps & { cam
       ...(operation === 'reverse' && requiresRoot && { root_password: rootPassword }),
     }, `活动已${label}。`, {
       confirmation: operation === 'resume' ? undefined
+        : operation === 'reverse' ? `确认撤回活动 ${campaign.id} 的未消费余额？包括该活动退回的道具。正在使用的道具会在操作结束后核对，已消费权益不变。`
         : `确认对活动 ${campaign.id} 执行“${label}”？目标 ${campaign.recipient_count} 人，当前成功 ${campaign.granted_count} 人。`,
     }).then((response) => { if (response !== null) setRootPassword('') })
 

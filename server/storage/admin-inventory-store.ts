@@ -346,29 +346,12 @@ export async function adminGrantItem(
 
 export async function revokeGrant(adminUsername: string, grantId: string, reason: string): Promise<Record<string, unknown>> {
   return withTransaction(async (client) => {
-    const grant = await client.query<{ user_id: string; reward_type: string; remaining_quantity: number; revoked_quantity: number }>(
-      'select user_id, reward_type, remaining_quantity, revoked_quantity from reward_grants where id = $1 for update', [grantId],
-    )
-    const row = grant.rows[0]
-    if (!row) throw new InventoryError('grant_missing', '发放批次不存在。', 404)
-    if (await hasReservedGrantConsumption(client, grantId)) {
-      throw new InventoryError('grant_reserved', '该批次仍有道具正在使用中，请待相关操作结束后撤回。', 409)
-    }
-    const revoked = Number(row.remaining_quantity)
-    if (revoked <= 0) throw new InventoryError('grant_consumed', '该批次没有可撤回的未消费数量。', 409)
     const now = new Date().toISOString()
-    await client.query(
-      'update reward_grants set remaining_quantity = 0, revoked_quantity = revoked_quantity + $2 where id = $1',
-      [grantId, revoked],
-    )
-    await client.query(
-      `insert into inventory_ledger
-        (id, user_id, item_code, event_type, quantity, grant_id, reference_type, reference_id, metadata_json, created_at)
-       values ($1, $2, $3, 'revoke', $4, $5, 'admin_revoke', $5, $6::jsonb, $7)
-       on conflict do nothing`,
-      [randomUUID(), row.user_id, row.reward_type, revoked, grantId, JSON.stringify({ reason, admin_username: adminUsername }), now],
-    )
-    await audit(client, adminUsername, 'revoke_grant', 'grant', grantId, reason, row, { remaining_quantity: 0, revoked }, now)
+    const result = await revokeGrantFamily(client, grantId, now, { reason, admin_username: adminUsername })
+    if (!result) throw new InventoryError('grant_reserved', '原批次或退回的道具仍在使用中，请待相关操作结束后撤回。', 409)
+    const { revoked, grants } = result
+    if (!revoked) throw new InventoryError('grant_consumed', '该批次没有可撤回的未消费数量。', 409)
+    await audit(client, adminUsername, 'revoke_grant', 'grant', grantId, reason, { grants }, { remaining_quantity: 0, revoked }, now)
     return { grant_id: grantId, revoked_quantity: revoked }
   })
 }
@@ -642,13 +625,43 @@ async function grantCampaignBatch(campaignId: string, limit: number): Promise<nu
   return processed
 }
 
-async function hasReservedGrantConsumption(client: QueryClient, grantId: string): Promise<boolean> {
-  const reserved = await client.query("select 1 from reward_consumptions where grant_id = $1 and status = 'reserved' limit 1", [grantId])
-  return Boolean(reserved.rowCount)
+function grantFamily(root: '$1' | 'r.grant_id') {
+  return `with recursive family(id, user_id, reward_type) as (
+    select id, user_id, reward_type from reward_grants where id=${root}
+    union
+    select c.refunded_grant_id, c.user_id, c.reward_type from family f join reward_consumptions c
+      on c.user_id=f.user_id and c.grant_id=f.id and c.reward_type=f.reward_type
+      where c.status='refunded' and c.refunded_grant_id is not null
+  )`
 }
 
 const REVERSIBLE_RECIPIENT = `r.status='granted' and r.grant_id is not null and not exists (
-  select 1 from reward_consumptions rc where rc.grant_id=r.grant_id and rc.status='reserved')`
+  ${grantFamily('r.grant_id')} select 1 from family f join reward_consumptions c on c.user_id=f.user_id and c.grant_id=f.id where c.status='reserved')`
+
+async function revokeGrantFamily(client: QueryClient, grantId: string, now: string, metadata: { campaign_id: string } | { reason: string; admin_username: string }) {
+  const { rows: grants } = await client.query<{ id: string; user_id: string; reward_type: string; remaining_quantity: number; revoked_quantity: number }>(
+    `${grantFamily('$1')} select g.id,g.user_id,g.reward_type,g.remaining_quantity,g.revoked_quantity
+      from reward_grants g join family f using(id,user_id,reward_type)
+      order by g.expires_at asc nulls last, g.created_at, g.id for update of g`, [grantId])
+  const root = grants.find(row => row.id === grantId)
+  if (!root) throw new InventoryError('grant_missing', '发放批次不存在。', 404)
+  const ids = grants.map(row => row.id)
+  // A refund can commit while the grant locks are being acquired. Recheck in a fresh snapshot.
+  const pending = await client.query(`select 1 from reward_consumptions where user_id=$1 and grant_id=any($2::text[])
+    and (status='reserved' or (status='refunded' and refunded_grant_id <> all($2::text[]))) limit 1`, [root.user_id, ids])
+  if (pending.rowCount) return null
+  const revoked = grants.reduce((sum, grant) => sum + grant.remaining_quantity, 0)
+  if (revoked) {
+    await client.query('update reward_grants set revoked_quantity=revoked_quantity+remaining_quantity, remaining_quantity=0 where id=any($1::text[]) and remaining_quantity>0', [ids])
+    const campaign = 'campaign_id' in metadata ? metadata.campaign_id : null
+    await client.query(`insert into inventory_ledger
+      (id,user_id,item_code,event_type,quantity,grant_id,reference_type,reference_id,metadata_json,created_at)
+      values ($1,$2,$3,'revoke',$4,$5,$6,$7,$8::jsonb,$9)`,
+    [randomUUID(), root.user_id, root.reward_type, revoked, grantId, campaign ? 'campaign_reverse' : 'admin_revoke', campaign ?? grantId,
+      JSON.stringify({ ...metadata, grants: grants.filter(g => g.remaining_quantity).map(g => ({ id: g.id, quantity: g.remaining_quantity })) }), now])
+  }
+  return { grants, revoked }
+}
 
 async function reverseCampaignBatch(campaignId: string, limit: number): Promise<number> {
   return withTransaction(async (client) => {
@@ -662,20 +675,7 @@ async function reverseCampaignBatch(campaignId: string, limit: number): Promise<
     const now = new Date().toISOString()
     let revoked = 0
     for (const recipient of recipients.rows) {
-      const grant = await client.query<{ remaining_quantity: number; reward_type: string }>('select remaining_quantity, reward_type from reward_grants where id = $1 for update', [recipient.grant_id])
-      if (await hasReservedGrantConsumption(client, recipient.grant_id)) continue
-      const remaining = Number(grant.rows[0]?.remaining_quantity ?? 0)
-      if (remaining > 0) {
-        await client.query('update reward_grants set remaining_quantity = 0, revoked_quantity = revoked_quantity + $2 where id = $1', [recipient.grant_id, remaining])
-        await client.query(
-          `insert into inventory_ledger
-            (id, user_id, item_code, event_type, quantity, grant_id, reference_type, reference_id, metadata_json, created_at)
-           values ($1, $2, $3, 'revoke', $4, $5, 'campaign_reverse', $6, $7::jsonb, $8)
-           on conflict do nothing`,
-          [randomUUID(), recipient.user_id, grant.rows[0]?.reward_type, remaining, recipient.grant_id, campaignId,
-            JSON.stringify({ campaign_id: campaignId }), now],
-        )
-      }
+      if (!await revokeGrantFamily(client, recipient.grant_id, now, { campaign_id: campaignId })) continue
       await client.query(
         "update inventory_distribution_recipients set status = 'revoked', processed_at = $3 where campaign_id = $1 and user_id = $2",
         [campaignId, recipient.user_id, now],

@@ -161,6 +161,8 @@ Review the current binding before revoking a code. A profile is disabled only if
 
 ## Item distribution from selected users
 
+Revocation follows the original grant through subsequent refunds, including repeated reservations and releases. A single grant with an outstanding reservation must be retried later. Campaigns skip these recipients and check them again automatically. One ledger entry per recipient records the total and contributing grant IDs. Completed consumption, opened packs, active entitlements and unrelated grants remain unchanged. Already completed reversals are not rerun.
+
 Limited profile vouchers require a future expiry. Set 1–3650 days for direct grants, campaigns, gift contents, tasks, invitations and QQ group rewards. Explicit calendar deadlines on voucher codes remain valid. For older vouchers without an expiry, verify the original grant and arrange manual replacement. No permanent permission is inferred.
 
 Administrators with `admin_manage` can select users on the current users page and open 向所选用户发道具. The distribution center carries one recipient into the single-user form or multiple recipients into the specified-users campaign form and focuses the corresponding recipient field. The temporary list is scoped to the current administrator, consumed on arrival and kept out of the URL. Selecting recipients performs no grant; item, quantity, validity, reason and final recipient confirmation remain required.

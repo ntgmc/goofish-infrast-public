@@ -20,6 +20,7 @@ import {
   grantFreePreviewLimitedVoucher,
   getProfileCapacityLimits,
   consumeInventoryItemImmediately,
+  commitReservedItemsInTransaction,
   grantItem,
   grantItemInTransaction,
   grantItemsInTransaction,
@@ -297,9 +298,30 @@ describe('PostgreSQL unified inventory', () => {
       await processInventoryCampaignBatch(100)
       expect((await query('select status from inventory_distribution_campaigns where id = $1', [campaignId])).rows[0].status).toBe('reversed')
     } else await revokeGrant('root', grantId, 'settled reservation')
-    const returned = (await query('select refunded_grant_id from reward_consumptions where reference_id = $1', [jobId])).rows[0].refunded_grant_id
-    await revokeGrant('root', returned, 'revoke returned batch')
     expect(await getItemBalance(userId, 'priority_compute_coupon')).toBe(0)
+    expect((await query("select quantity from inventory_ledger where user_id=$1 and event_type='revoke'", [userId])).rows).toEqual([{ quantity: 2 }])
+  })
+
+  it('follows repeated refunds while protecting a separate grant and settled consumption', async () => {
+    const { userId, profileId } = await seedUserProfile()
+    const itemCode = 'priority_compute_coupon'
+    const root = (await adminGrantItem('root', { userId, itemCode, quantity: 2, validityDays: 7, reason: 'original' }))!
+    const reserve = (id: string) => withTransaction(client => reserveItemsInTransaction(client, userId, [itemCode], 'test', id, profileId))
+    const delivered = randomUUID()
+    await reserve(delivered)
+    await withTransaction(client => commitReservedItemsInTransaction(client, 'test', delivered))
+    for (let i = 0; i < 2; i++) {
+      const job = randomUUID()
+      await reserve(job)
+      await expect(revokeGrant('root', root, 'pending')).rejects.toMatchObject({ code: 'grant_reserved' })
+      await withTransaction(client => refundReservedItemsInTransaction(client, 'test', job))
+    }
+    await adminGrantItem('root', { userId, itemCode, quantity: 1, validityDays: 0, reason: 'separate' })
+    const results = await Promise.allSettled([revokeGrant('root', root, 'reverse'), revokeGrant('root', root, 'repeat')])
+    expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(1)
+    expect(await getItemBalance(userId, itemCode)).toBe(1)
+    expect((await query("select quantity from inventory_ledger where user_id=$1 and event_type='revoke'", [userId])).rows).toEqual([{ quantity: 1 }])
+    expect((await query("select quantity from inventory_ledger where user_id=$1 and event_type='consume'", [userId])).rows).toEqual([{ quantity: 1 }])
   })
 
   it('skips backoff and reserved reversals across campaigns and within a 100-recipient batch', async () => {
