@@ -131,6 +131,7 @@ export const dashboardCopy = {
   // src/pages/tool/dashboard/ProfilesSection.tsx
   // src/pages/tool/dashboard/ProfilesSection.tsx
   // src/pages/tool/dashboard/RedeemSection.tsx
+  redeem_changed: '上次兑换结果尚未确认，输入已更改。请先核对档案和背包，确认按新内容另行兑换吗？',
   pages_tool_dashboard_RedeemSection_001: "暂时无法兑换 CDK，请检查输入或稍后重试。",
   // src/pages/tool/dashboard/RedeemSection.tsx
   pages_tool_dashboard_RedeemSection_002: "添加游戏账号",

@@ -23,6 +23,34 @@ it('honors an explicit CDK entry while keeping existing input drafts', async () 
   expect(screen.getByLabelText(copy.dashboard.pages_tool_dashboard_RedeemSection_008)).toHaveValue('已填名称')
 })
 
+it('retries the same normalized redemption and confirms a new request after changing the code or profile', async () => {
+  const keys: string[] = []
+  vi.stubGlobal('fetch', vi.fn(async (_url, init) => {
+    keys.push(JSON.parse(init.body).idempotency_key)
+    throw new Error('response lost')
+  }))
+  vi.stubGlobal('confirm', vi.fn().mockReturnValueOnce(false).mockReturnValue(true))
+  const user = userEvent.setup()
+  render(<TaskDraftProvider><MemoryRouter initialEntries={['/add?mode=cdk']}><AddAccount userId="owner" onAdded={vi.fn()} onInventory={vi.fn()} /></MemoryRouter></TaskDraftProvider>)
+  const cdk = screen.getByLabelText('CDK')
+  const submit = () => user.click(screen.getByRole('button', { name: copy.dashboard.pages_tool_dashboard_RedeemSection_015 }))
+  await user.type(cdk, 'first')
+  await submit()
+  await user.clear(cdk)
+  await user.type(cdk, ' FIRST ')
+  await submit()
+  expect(keys).toEqual([expect.any(String), keys[0]])
+  await user.type(screen.getByLabelText(copy.dashboard.pages_tool_dashboard_RedeemSection_011), 'changed')
+  await submit()
+  expect(keys).toHaveLength(2)
+  await submit()
+  await user.clear(cdk)
+  await user.type(cdk, 'second')
+  await submit()
+  expect(keys).toHaveLength(4)
+  expect(new Set(keys).size).toBe(3)
+})
+
 it('carries a detected credit code to the credit form and waits for explicit redemption', async () => {
   const fetch = vi.fn(async (url: string, _init?: RequestInit) => {
     if (url === '/api/user/cdk/redeem') return Response.json({ error: '请前往积分页兑换。', code: 'cdk_type_mismatch', target: '/tool/balance' }, { status: 409 })
