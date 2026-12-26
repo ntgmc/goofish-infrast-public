@@ -129,6 +129,16 @@ const migrations = [
       next_attempt_at timestamptz NOT NULL
     );`,
   },
+  {
+    version: '2026-12-27.3', minimum: '2.0.0',
+    sql: `CREATE TABLE IF NOT EXISTS cdk_issuance_batches (
+      operation_id uuid PRIMARY KEY,
+      admin_username text NOT NULL,
+      request_hash text NOT NULL,
+      code_hashes text[] NOT NULL,
+      created_at timestamptz NOT NULL DEFAULT now()
+    );`,
+  },
 ]
 const plan = migrations.map((entry, index) => {
   const sql = migrations.slice(0, index + 1).map((step) => step.sql).join('\n')
@@ -148,6 +158,7 @@ const TABLE_CONSTRAINT_KEYWORDS = new Set(['and', 'check', 'constraint', 'foreig
 const API_ONLY_RUNTIME_TABLES = new Set([
   'optimize_autoscaler_state',
   'inbox_expiry_retries',
+  'cdk_issuance_batches',
   'value_clock_series', 'value_clock_pending', 'value_clock_intervals', 'value_clock_days', 'value_clock_daily_totals',
   'feature_settings',
   'public_content_settings',

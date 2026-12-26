@@ -186,6 +186,7 @@ export const requestSchemas = {
   profileId: strict({ profile_id: shortString(128) }),
   deletionToken: strict({ token: shortString(512) }),
   adminCdkCreate: strict({
+    operation_id: z.string().uuid().optional(),
     cdk_type: z.enum(['profile', 'balance', 'item']).optional(),
     permission: adminPermissionSchema.optional(),
     profile_duration: z.enum(['lifetime', 'month', 'half_year', 'year']).optional(),
@@ -217,6 +218,7 @@ export const requestSchemas = {
     baseline_source: z.enum(['latest', 'workspace', 'next_import']).optional(),
   }),
   adminCdkDelete: z.union([
+    strict({ action: z.literal('void_unused_batch'), operation_id: z.string().uuid(), reason: adminOperationReasonSchema }),
     strict({ code_hash: z.string().regex(/^[a-f0-9]{64}$/i) }),
     strict({ code_hashes: z.array(z.string().regex(/^[a-f0-9]{64}$/i)).min(1).max(100).refine((values) => new Set(values).size === values.length) }),
   ]),
@@ -812,7 +814,7 @@ const ROUTE_POLICIES = new Map<string, RoutePolicy>([
   ['/api/health/live', route({ GET: none() })],
   ['/api/health/ready', route({ GET: none() })],
   ['/api/data', route({ GET: none() })],
-  ['/api/admin/cdk', route({ GET: none(), POST: json('admin', requestSchemas.adminCdkCreate), PATCH: json('admin', requestSchemas.adminCdkPatch), DELETE: json('admin', requestSchemas.adminCdkDelete) }, ['code_hash', 'view', 'permission', 'cdk_type', 'risk', 'generated', 'status', 'page', 'page_size', 'search'])],
+  ['/api/admin/cdk', route({ GET: none(), POST: json('admin', requestSchemas.adminCdkCreate), PATCH: json('admin', requestSchemas.adminCdkPatch), DELETE: json('admin', requestSchemas.adminCdkDelete) }, ['code_hash', 'view', 'permission', 'cdk_type', 'risk', 'generated', 'status', 'page', 'page_size', 'search', 'operation_id'])],
   ['/api/admin/risk-settings', route({ GET: none(), PUT: json('admin', requestSchemas.adminRiskSettings), PATCH: json('admin', requestSchemas.adminRiskSettings) })],
   ['/api/admin/behavior-risk', route({ GET: none(), POST: json('admin', requestSchemas.adminBehaviorRiskReview) }, ['status', 'page', 'page_size'])],
   ['/api/admin/operation-audit', route({ GET: none() }, ['page', 'page_size', 'actor', 'from', 'to', 'action', 'target_type', 'target_id', 'request_id', 'source', 'id', 'related_source', 'related_id'])],

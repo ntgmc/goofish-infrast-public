@@ -254,7 +254,10 @@ describe('CDK redemption PostgreSQL concurrency', () => {
       config_desc: null,
     }
 
-    await expect(store.createBatch([{ key, record }, { key, record }])).rejects.toThrow('CDK record already exists')
+    const operation = { id: randomUUID(), admin: 'issuer', requestHash: 'duplicate' }
+    await expect(store.createBatch([{ key, record }, { key, record }], operation)).rejects.toThrow('CDK record already exists')
+    expect((await query('select 1 from cdk_issuance_batches where operation_id=$1', [operation.id])).rowCount).toBe(0)
+    expect((await query('select 1 from admin_operation_audit where target_id=$1', [operation.id])).rowCount).toBe(0)
     expect((await query('select 1 from cdk_records where key = $1', [key])).rowCount).toBe(0)
   })
 

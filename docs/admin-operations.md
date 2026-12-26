@@ -155,6 +155,14 @@ the draft and requires explicit reload before another save. Other failures keep
 all input for retry. Switching admin sections keeps unsaved drafts in memory;
 reloading the browser requires a warning and loses unsaved input.
 
+## CDK issuance and lost responses
+
+Copy or download the codes as soon as they appear. Keep the batch ID with the delivery record. The issuing administrator can check the batch again after a recent login. The current tab retains the ID across reloads. It stores no codes. The receipt lists short identifiers and current statuses. A missing receipt can mean that the original request is still running. Retry with the same ID. A changed request for an issued batch returns 409.
+
+If the codes were lost, check delivery and redemption first. An unused code can already have been sold. After explicit confirmation and a reason, the issuing administrator can void all codes in that batch that are still unused. A concurrent redemption that claimed a code first keeps it. Review the final count and issue any necessary replacements separately. Do not replace redeemed codes. Both issuance and voiding are audited. The batch ID identifies one request and does not identify an external order.
+
+Migrate to `2026-12-27.3` before enabling the new console. `POST /api/admin/cdk` requires a UUID `operation_id` for more than one code. The console sends it even for a single code. Legacy single-code requests without an ID have no recovery receipt. `GET /api/admin/cdk?view=batch&operation_id=…` requires the original administrator and a recent login. Receipts survive individual code deletion. Preserve them during rollback and suspend issuance on older servers until any outstanding requests have been reconciled. Historical batches have no reconstructed receipts.
+
 ## CDK revocation
 
 Review the current binding before revoking a code. A profile is disabled only if it still uses that code at execution time. For a renewed profile, review the order history manually. Revoking a code does not refund payment, reverse points or reclaim items. Check the original `balance_cdk` transaction in user management before a separately approved reversal. For `item_cdk`, reconcile the original grant and inventory ledger with support, including any opened packs. Batch results report the effect for each successful code.

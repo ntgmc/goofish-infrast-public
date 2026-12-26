@@ -78,7 +78,14 @@ export interface GeneratedCdk {
   created_at: string;
 }
 
+export interface AdminCdkBatch {
+  operation_id: string
+  created_at: string
+  codes: Array<{ id: string; status: CdkStatus | 'missing' }>
+}
+
 export interface AdminCdkCreateResponse {
+  replayed?: boolean;
   code?: string;
   cdk_type?: CdkType;
   permission?: GeneratedPermission;
