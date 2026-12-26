@@ -272,7 +272,7 @@ export default async (req: Request): Promise<Response> => {
       if (typeof body.idempotency_key !== 'string' || !body.idempotency_key.trim()) {
         return jsonResponse({ error: '本次提交信息不完整，请重新操作。', code: 'submission_incomplete' }, 400)
       }
-      return await confirmLifetimeVoucherBinding(auth.user, body.confirmation_id.trim(), body.idempotency_key.trim(), req, auth.tokenHash)
+      return await confirmLifetimeVoucherBinding(auth.user, body.confirmation_id.trim(), body.idempotency_key.trim(), req, auth.tokenHash, body.receipt_only === true)
     }
 
     if (pathname.endsWith('/free-preview/login/start')) {
@@ -337,6 +337,7 @@ export default async (req: Request): Promise<Response> => {
         body.idempotency_key.trim(),
         req,
         auth.tokenHash,
+        body.receipt_only === true,
       )
     }
 
@@ -412,6 +413,7 @@ export default async (req: Request): Promise<Response> => {
         profile,
         confirmationId: body.confirmation_id.trim(),
         idempotencyKey: body.idempotency_key.trim(),
+        receiptOnly: body.receipt_only === true,
         req,
         auth,
         startedAt,
@@ -862,6 +864,7 @@ function assertCurrentConfirmation<T extends { stage?: string; confirmation_id: 
 }
 
 async function confirmProfileSklandBinding(input: {
+  receiptOnly: boolean
   user: AuthPayloadUser
   profile: UserGameAccountRecord
   confirmationId: string
@@ -884,6 +887,7 @@ async function confirmProfileSklandBinding(input: {
     return jsonResponse({ ...payload, replayed: true })
   }
 
+  if (input.receiptOnly) return jsonResponse({ status: 'unconfirmed' }, 202)
   const pending = input.profile.skland_pending_binding
   if (!isSklandConfirmationPending(pending) || pending.confirmation_id !== input.confirmationId) {
     await recordSklandImport('failure', 'skland_confirm_invalid', input.startedAt, input.profile.id, 'login_confirm')
@@ -1081,6 +1085,7 @@ async function confirmLifetimeVoucherBinding(
   idempotencyKey: string,
   req: Request,
   sessionTokenHash: string,
+  receiptOnly: boolean,
 ): Promise<Response> {
   const requestHash = createSklandConfirmationRequestHash('lifetime_voucher', user.id, confirmationId)
   const replay = await query<{ request_hash: string; response_json: LifetimeVoucherOperationResponse | null }>(
@@ -1095,6 +1100,7 @@ async function confirmLifetimeVoucherBinding(
     const previous = replay.rows[0].response_json
     return jsonResponse({ ...(await buildPayloadWithImport(user, previous.profile_id, previous.imported)), replayed: true })
   }
+  if (receiptOnly) return jsonResponse({ status: 'unconfirmed' }, 202)
   const pending = await getLifetimeVoucherPendingBinding(user.id, confirmationId)
   if (!isLifetimeVoucherConfirmationPending(pending) || Date.now() > Date.parse(pending.expires_at)) {
     await deleteLifetimeVoucherPendingBinding(user.id, confirmationId)
@@ -1360,6 +1366,7 @@ async function confirmFreePreviewClaim(
   idempotencyKey: string,
   req: Request,
   sessionTokenHash: string,
+  receiptOnly: boolean,
 ): Promise<Response> {
   const requestHash = createSklandConfirmationRequestHash('free_preview', user.id, confirmationId)
   const replay = await getSklandConfirmationReplay(user.id, idempotencyKey, requestHash)
@@ -1370,6 +1377,7 @@ async function confirmFreePreviewClaim(
     })
   }
 
+  if (receiptOnly) return jsonResponse({ status: 'unconfirmed' }, 202)
   const pending = await getFreePreviewPendingClaim(user.id, confirmationId)
   if (!isFreePreviewConfirmationPending(pending)) {
     throw new SklandHttpError('skland_confirm_invalid', '免费个人排班确认已过期，请重新登录森空岛。', 400, 'rebind')

@@ -561,6 +561,7 @@ export const requestSchemas = {
   sklandSelection: strict({ profile_id: shortString(128), selection_id: shortString(256), uid: shortString(128) }),
   sklandPendingCancel: strict({ profile_id: shortString(128), pending_id: shortString(256) }),
   sklandConfirmation: strict({
+    receipt_only: z.boolean().optional(),
     profile_id: shortString(128),
     confirmation_id: shortString(256),
     idempotency_key: shortString(200),
@@ -576,7 +577,7 @@ export const requestSchemas = {
   freePreviewScanComplete: strict({ scan_id: shortString(2048), display_name: optionalString(40), note: optionalString(500) }),
   freePreviewSelection: strict({ selection_id: shortString(256), uid: shortString(128) }),
   profilelessSklandPendingCancel: strict({ pending_id: shortString(256) }),
-  freePreviewConfirmation: strict({ confirmation_id: shortString(256), idempotency_key: shortString(200) }),
+  freePreviewConfirmation: strict({ receipt_only: z.boolean().optional(), confirmation_id: shortString(256), idempotency_key: shortString(200) }),
   lifetimeVoucherScanComplete: strict({ scan_id: shortString(2048) }),
   lifetimeVoucherCredential: strict({
     region: z.enum(SKLAND_REGIONS).optional(),
@@ -584,7 +585,7 @@ export const requestSchemas = {
     source: z.enum(['manual', 'bookmarklet']).optional(),
   }),
   lifetimeVoucherSelection: strict({ selection_id: shortString(256), uid: shortString(128) }),
-  lifetimeVoucherConfirmation: strict({ confirmation_id: shortString(256), idempotency_key: shortString(200) }),
+  lifetimeVoucherConfirmation: strict({ receipt_only: z.boolean().optional(), confirmation_id: shortString(256), idempotency_key: shortString(200) }),
   lifetimeVoucherProfileCreate: strict({
     idempotency_key: shortString(200),
     display_name: optionalString(40),

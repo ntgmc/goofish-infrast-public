@@ -69,7 +69,7 @@ export type SklandPayload = AuthSuccessResponse & {
 }
 
 export type SklandImportMode = 'scan' | 'manual' | 'bookmarklet'
-type SklandLoginStatus = 'idle' | 'starting' | 'waiting' | 'account_selection_required' | 'confirm_required' | 'account_mismatch' | 'importing' | 'imported' | 'frozen' | 'error'
+type SklandLoginStatus = 'idle' | 'starting' | 'waiting' | 'account_selection_required' | 'confirm_required' | 'unconfirmed' | 'account_mismatch' | 'importing' | 'imported' | 'frozen' | 'error'
 
 export type SklandLoginState = {
   mode: SklandImportMode
@@ -431,14 +431,14 @@ export function useSklandBinding({
     }
   }, [busy, captureFlow, endpointPrefix, isCurrentFlow, isDepot, isProfilelessBinding, profile, profileReferencePayload, showPayloadState, sklandLogin.selectedUid, sklandLogin.selectionId])
 
-  const confirmSklandLogin = useCallback(async () => {
+  const confirmSklandLogin = useCallback(async (receiptOnly = false) => {
     if ((!profile && !isProfilelessBinding) || !sklandLogin.confirmationId) return
     const flow = captureFlow()
     setBusy(true)
     setSklandLogin((current) => ({
       ...current,
       status: 'importing',
-      message: purpose ? copy.skland.authorizing : isDepot ? copy.workspace.hooks_useSklandBinding_025 : copy.workspace.hooks_useSklandBinding_026,
+      message: receiptOnly ? '正在核实上次确认结果…' : purpose ? copy.skland.authorizing : isDepot ? copy.workspace.hooks_useSklandBinding_025 : copy.workspace.hooks_useSklandBinding_026,
     }))
     try {
       const data = await apiJson<SklandPayload>(`${endpointPrefix}/login/confirm`, {
@@ -446,14 +446,19 @@ export function useSklandBinding({
         signal: flow.signal,
         json: {
           ...profileReferencePayload(),
+          ...(receiptOnly && { receipt_only: true }),
           confirmation_id: sklandLogin.confirmationId,
           idempotency_key: idempotencyKeyRef.current,
         },
+        timeoutMs: receiptOnly ? 15_000 : 55_000,
         fallbackMessage: copy.workspace.hooks_useSklandBinding_027,
       })
       if (!isCurrentFlow(flow.generation)) return
+      if (data.status === 'unconfirmed') {
+        setSklandLogin(current => ({ ...current, status: 'unconfirmed', message: '暂未查到完成记录，原操作可能仍在处理。可稍后核实，或重试本次确认。' }))
+        return
+      }
       if (!data.user) throw new Error(copy.workspace.hooks_useSklandBinding_028)
-      idempotencyKeyRef.current = crypto.randomUUID()
       applyCompletedPayload(data)
       setSklandLogin((current) => ({
         ...current,
@@ -467,10 +472,11 @@ export function useSklandBinding({
       }))
     } catch (caught) {
       if (!isCurrentFlow(flow.generation) || isAbortError(caught)) return
+      const rejected = !receiptOnly && caught instanceof ApiError && caught.status >= 400 && caught.status < 500 && ![408, 429].includes(caught.status)
       setSklandLogin((current) => ({
         ...current,
-        status: 'error',
-        message: errorWithRecovery(caught, purpose ? copy.skland.authorizationFailed : isDepot ? copy.workspace.hooks_useSklandBinding_029 : copy.workspace.hooks_useSklandBinding_030),
+        status: rejected ? 'error' : 'unconfirmed',
+        message: !rejected ? '尚未确认操作结果。请先核实，或重试本次确认，无需重新扫码。' : errorWithRecovery(caught, purpose ? copy.skland.authorizationFailed : isDepot ? copy.workspace.hooks_useSklandBinding_029 : copy.workspace.hooks_useSklandBinding_030),
       }))
     } finally {
       if (isCurrentFlow(flow.generation)) setBusy(false)
@@ -536,23 +542,21 @@ export function useSklandBinding({
 
   useEffect(() => {
     invalidateFlow()
-    if (!open) {
-      setSklandLogin(createInitialState())
-      startedForProfileRef.current = null
-      setRegion(null)
-      return
-    }
+    startedForProfileRef.current = null
     setBusy(false)
     setSklandLogin(createInitialState())
     setRegion(null)
-    if (!options || !initialRegion) return
-    regionRef.current = initialRegion
+  }, [context, invalidateFlow, open, profile?.id, purpose])
+
+  useEffect(() => {
+    if (!open || !options || !initialRegion || sklandLogin.status !== 'idle' || sklandLogin.mode !== 'scan') return
     const startKey = profile?.id ?? (isFreePreviewClaim ? 'free-preview-claim' : null)
     if (autoStart && startKey && startedForProfileRef.current !== startKey) {
       startedForProfileRef.current = startKey
+      regionRef.current = initialRegion
       void startSklandLogin()
     }
-  }, [autoStart, context, invalidateFlow, isFreePreviewClaim, open, profile?.id, options, initialRegion, startSklandLogin])
+  }, [autoStart, isFreePreviewClaim, open, profile?.id, options, initialRegion, sklandLogin.status, sklandLogin.mode, startSklandLogin])
 
   useEffect(() => {
     if (!open || sklandLogin.mode !== 'scan' || !sklandLogin.scanId || sklandLogin.status !== 'waiting') return
@@ -588,7 +592,7 @@ export function useSklandBinding({
     regionNotice: !selectedRegion && savedUnavailable ? (useGuangzhou ? copy.skland.hangzhouUnavailable : copy.skland.reselectRegion) : null,
     regionsError: regionsQuery.isError || regionsQuery.isPaused ? copy.skland.regionsFailed : null,
     reloadRegions: regionsQuery.refetch,
-    busy: busy || !region,
+    busy: busy || (!region && !sklandLogin.confirmationId),
     credentialInputRef,
     completeSklandLogin,
     startSklandLogin,

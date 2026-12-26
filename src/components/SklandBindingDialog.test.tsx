@@ -128,7 +128,7 @@ describe('SklandBindingDialog accessibility', () => {
     await user.click(screen.getByRole('button', { name: '确认保存并导入' }))
     expect(document.querySelector('[role="status"][aria-busy="true"]')).toBeInTheDocument()
     expect(screen.getByText('88 名')).toBeInTheDocument()
-    await act(async () => rejectImport(new Error('导入暂时失败')))
+    await act(async () => rejectImport(new ApiError('导入暂时失败', 400, { code: 'skland_confirm_invalid' }, '/confirm')))
     expect(await screen.findByRole('alert')).toHaveTextContent('导入暂时失败')
     expect(document.querySelector('[role="status"][aria-busy="true"]')).not.toBeInTheDocument()
     expect(onOpenChange).not.toHaveBeenCalled()
@@ -185,6 +185,8 @@ describe('SklandBindingDialog accessibility', () => {
           operator_count: 42,
         },
       })
+      .mockRejectedValueOnce(new ApiError('timeout', 0, { code: 'request_timeout' }, '/confirm'))
+      .mockResolvedValueOnce({ status: 'unconfirmed' })
       .mockResolvedValueOnce({ user: { id: 'user-free' } })
 
     render(
@@ -240,9 +242,16 @@ describe('SklandBindingDialog accessibility', () => {
           confirmation_id: 'confirmation-free',
           idempotency_key: expect.any(String),
         },
+        timeoutMs: 55_000,
         signal: expect.any(AbortSignal),
       }),
     ))
+    const original = mockedApiJson.mock.calls[2][1]?.json
+    await user.click(await screen.findByRole('button', { name: '核实确认结果' }))
+    expect(mockedApiJson.mock.calls[3][1]?.json).toEqual({ ...original as object, receipt_only: true })
+    await user.click(await screen.findByRole('button', { name: '重试本次确认' }))
+    expect(mockedApiJson.mock.calls[4][1]?.json).toEqual(original)
+    expect(mockedApiJson).toHaveBeenCalledTimes(5)
   })
 
   it('shows a rate-limit recovery message without appending a generic QR failure', async () => {
