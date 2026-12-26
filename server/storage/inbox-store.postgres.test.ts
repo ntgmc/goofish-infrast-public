@@ -31,7 +31,14 @@ const audience = () => audienceSchema.parse({ recipients: [userId] })
 async function campaign(value = content, scheduled_at: string | null = null, test = false) {
   const preview = await previewInboxCampaign('root', value, audience())
   const input = { preview_id: preview.id, request_id: randomUUID(), content: value, audience: audience(), scheduled_at, test }
-  return { id: await createInboxCampaign('root', input), input, preview }
+  const id = await createInboxCampaign('root', input)
+  // Make immediate deliveries due before the next simulated scan, even with PostgreSQL microseconds.
+  if (!scheduled_at) {
+    const due = new Date(Date.now() - 1000)
+    await query('update inbox_campaigns set scheduled_at=$2 where id=$1', [id, due])
+    await query('update inbox_deliveries set next_attempt_at=$2 where campaign_id=$1', [id, due])
+  }
+  return { id, input, preview }
 }
 it('keeps all categories on initially, snapshots audiences, and sends one message despite concurrent processing and confirmation replay', async () => {
   expect((await getInboxState(userId)).preferences).toEqual({ system: true, marketing: true, important_only: false })
@@ -41,6 +48,17 @@ it('keeps all categories on initially, snapshots audiences, and sends one messag
   const records = await listInboxDeliveries(task.id, 1)
   expect(records.deliveries).toHaveLength(1)
   expect(records.deliveries[0].status).toBe('sent')
+  expect((await query('select id from user_notifications where campaign_id=$1', [task.id])).rowCount).toBe(1)
+})
+it('exposes no message before the deadline and delivers once on the next due scan', async () => {
+  const due = new Date(Date.now() + 60000)
+  const task = await campaign({ ...content, title: '定时消息' }, due.toISOString())
+  await runInboxMaintenance(new Date(due.getTime() - 1))
+  expect((await listInboxDeliveries(task.id, 1)).deliveries[0]).toMatchObject({ status: 'pending', notification_id: null })
+  expect((await listUserNotifications(userId)).notifications.some(n => n.title === '定时消息')).toBe(false)
+  await runInboxMaintenance(due)
+  await runInboxMaintenance(new Date(due.getTime() + 60000))
+  expect((await listInboxDeliveries(task.id, 1)).deliveries[0]).toMatchObject({ status: 'sent', notification_id: expect.any(String) })
   expect((await query('select id from user_notifications where campaign_id=$1', [task.id])).rowCount).toBe(1)
 })
 it('rechecks marketing unsubscribe at delivery and never bypasses it with an important label', async () => {
@@ -108,7 +126,10 @@ it('cancels old-cycle expiry after renewal, emits one renewal message, and attri
   const task = await campaign(renewalPrompt)
   await runInboxMaintenance()
   const delivery = (await listInboxDeliveries(task.id, 1)).deliveries[0]
-  await recordInboxClick(userId, delivery.notification_id!, 0)
+  expect(delivery).toMatchObject({ status: 'sent', notification_id: expect.any(String) })
+  const message = (await listUserNotifications(userId, { id: delivery.notification_id })).notifications[0]
+  expect(message.id).toBe(delivery.notification_id)
+  await recordInboxClick(userId, message.id, 0)
   const renewed = { ...profile, expires_at: new Date(Date.now() + 60 * 86400000).toISOString(), updated_at: new Date().toISOString() }
   await withTransaction(async (client) => { await saveProfileInTransaction(client, renewed); await recordInboxRedemption(client, profile.id, userId, 'renewal', 'renewal-1', new Date().toISOString()) })
   await runInboxMaintenance()
