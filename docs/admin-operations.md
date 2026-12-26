@@ -157,6 +157,12 @@ reloading the browser requires a warning and loses unsaved input.
 
 Administrators with `admin_manage` can select users on the current users page and open 向所选用户发道具. The distribution center carries one recipient into the single-user form or multiple recipients into the specified-users campaign form and focuses the corresponding recipient field. The temporary list is scoped to the current administrator, consumed on arrival and kept out of the URL. Selecting recipients performs no grant; item, quantity, validity, reason and final recipient confirmation remain required.
 
+## Public content publication and recovery
+
+An empty database starts at revision zero with built-in content. An existing incompatible document returns HTTP 503 to both the public and admin readers. The purchase page offers a retry and hides links. Ordinary publication also checks the stored document under lock and cannot replace unreadable content, even with a matching revision. Use a compatible release to inspect it before making changes.
+
+Each successful publication records the previous and new documents and revisions in the append-only `public_content.publish` audit entry in the same transaction. To restore an earlier publication, an operator with `sensitive_data_view` reviews the selected snapshot in the global audit. A publisher with `admin_manage` checks the current version and submits the reviewed draft fields (`cdk_purchase`, `faq`, `qq_group`, `pricing`, `thanks`) to `PUT /api/admin/public-content` with the current `expected_revision`. Verify the links and discounts before submission. The restored content gets a new revision and audit entry. A concurrent publication returns 409 and requires a fresh review. History starts with the first audited publication.
+
 ## AI prompt publication and trials
 
 AI 服务 → 提示词调试 uses `admin_manage` to edit and publish four task prompts.
