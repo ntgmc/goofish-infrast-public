@@ -72,6 +72,7 @@ async function processExpiryReminders(now: Date): Promise<void> {
     from user_game_accounts p join user_accounts u on u.id=p.user_id cross join inbox_settings s
     left join inbox_expiry_retries retry on retry.profile_id=p.id and retry.cycle=coalesce(nullif(p.record_json->>'expires_at',''),p.record_json->'temporary_permission'->>'ends_at')
     where u.status='active' and p.status='active' and p.archived_at is null and p.kind in ('cdk','free_preview')
+      and (p.kind <> 'free_preview' or (p.record_json->'temporary_permission'->>'starts_at')::timestamptz <= $1)
       and coalesce(nullif(p.record_json->>'expires_at',''),p.record_json->'temporary_permission'->>'ends_at')::timestamptz > s.enabled_at
       and coalesce(nullif(p.record_json->>'expires_at',''),p.record_json->'temporary_permission'->>'ends_at')::timestamptz between $1::timestamptz-interval '7 days' and $1::timestamptz+interval '7 days'
       and not exists(select 1 from user_notifications n where n.user_id=p.user_id and n.type='inbox' and n.source_type='expiry'
@@ -81,15 +82,15 @@ async function processExpiryReminders(now: Date): Promise<void> {
     order by retry.next_attempt_at nulls first, p.id limit 500`, [now.toISOString()])
   for (const item of rows.rows) await withTransaction(async (client) => {
     const profile = (await client.query<{ record_json: UserGameAccountRecord }>('select record_json from user_game_accounts where id=$1 for update', [item.id])).rows[0]?.record_json
-    if (!profile || !activeInboxProfile(profile)) return
+    if (!profile) return
     const cycle = profileExpiry(profile)
-    if (!cycle) return
+    if (!activeInboxProfile(profile) || !cycle || cycle !== item.cycle) return deferExpiryReminder(item, now, client)
     const remaining = Date.parse(cycle) - now.getTime()
-    if (remaining > 7 * 86400000 || remaining < -7 * 86400000) return
-    if (profile.kind === 'free_preview' && profile.temporary_permission && Date.parse(profile.temporary_permission.starts_at) > now.getTime()) return
+    if (remaining > 7 * 86400000 || remaining < -7 * 86400000) return deferExpiryReminder(item, now, client)
+    if (profile.kind === 'free_preview' && profile.temporary_permission && Date.parse(profile.temporary_permission.starts_at) > now.getTime()) return deferExpiryReminder(item, now, client)
     const event = remaining <= 0 ? 'expired' : 'before_expiry'
     const content = await automaticContent(client, event, profile)
-    if (!await canReceiveMessage(client, profile.user_id, content, true)) return
+    if (!await canReceiveMessage(client, profile.user_id, content, true)) return deferExpiryReminder(item, now, client)
     await sendAutomaticMessage(client, { userId: profile.user_id, profileId: profile.id, sourceType: 'expiry', sourceId: `${profile.id}:${cycle}:${event}`, content,
       payload: { kind: 'inbox', event, cycle, facts: profileFacts(profile), ctas: content.ctas, test: false }, transactional: true, now: now.toISOString() })
     await client.query('delete from inbox_expiry_retries where profile_id=$1', [item.id])
@@ -98,8 +99,8 @@ async function processExpiryReminders(now: Date): Promise<void> {
     await deferExpiryReminder(item, now)
   })
 }
-async function deferExpiryReminder(item: { id: string; cycle: string }, now: Date): Promise<void> {
-  await query(`insert into inbox_expiry_retries(profile_id,cycle,next_attempt_at)
+async function deferExpiryReminder(item: { id: string; cycle: string }, now: Date, client: QueryClient = { query }): Promise<void> {
+  await client.query(`insert into inbox_expiry_retries(profile_id,cycle,next_attempt_at)
     select id,$2,$3::timestamptz + interval '5 minutes' from user_game_accounts where id=$1
     on conflict(profile_id) do update set cycle=excluded.cycle,next_attempt_at=excluded.next_attempt_at`, [item.id, item.cycle, now])
 }

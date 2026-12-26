@@ -6,6 +6,7 @@ import { audienceSchema, type MessageContent } from '../../src/lib/inbox-contrac
 import { runInboxMaintenance } from '../inbox-maintenance'
 import { closePool, query, withTransaction } from './postgres'
 import { ensureDatabaseSchema } from './schema'
+import { DEFAULT_SITE_FEATURE_SETTINGS, saveSiteFeatureSettings } from './feature-settings-store'
 import { deleteUserAccount, insertUserAccountForRegistration, type UserGameAccountRecord } from './user-store'
 import { saveProfileInTransaction } from './cdk-redemption'
 import { createInboxCampaign, listInboxCampaigns, listInboxDeliveries, listInboxTemplates, mutateInboxCampaign, previewInboxCampaign, saveInboxTemplate } from './inbox-admin-store'
@@ -227,6 +228,33 @@ it('defers a failing profile independently and continues other events, expiry an
   await runInboxMaintenance(new Date(+now + 360000))
   expect(await counts()).toEqual(expect.arrayContaining(profiles.map(p => ({ profile_id: p.id, count: 2 }))))
 })
+it('rotates past 500 ineligible expiry profiles and delivers once when their access returns', async () => {
+  const excluded = randomUUID()
+  const now = new Date()
+  const cycle = new Date(+now + 3 * 86400000).toISOString()
+  await query(`insert into user_accounts(id,email,password_hash,salt,iterations,permission,status,record_json,created_at,updated_at)
+    values ($1,$2,'test','test',1,'advanced','active','{}',now(),now())`, [excluded, `${excluded}@example.test`])
+  await query(`insert into user_game_accounts(id,user_id,kind,permission,status,display_name,note,record_json,created_at,updated_at)
+    select id,owner,'cdk','advanced','active',id,'',jsonb_build_object('id',id,'user_id',owner,'kind','cdk','permission','advanced',
+      'status','active','expires_at',$3::text),now(),now() from (select 'rotate-'||i as id,case when i<1500 then $1::text else $2 end as owner
+      from generate_series(1000,1501) i) profiles`, [excluded, userId, cycle])
+  const count = async () => (await query(`select id from user_notifications where source_type='expiry' and profile_id like 'rotate-%'`)).rowCount
+  const settings = await saveSiteFeatureSettings(DEFAULT_SITE_FEATURE_SETTINGS.features, 0, undefined,
+    { notifications: { mode: 'selected', user_ids: [userId] } })
+  try {
+    await runInboxMaintenance(now)
+    expect(await count()).toBe(0)
+    await runInboxMaintenance(new Date(+now + 60000))
+    expect(await count()).toBe(2)
+    await saveSiteFeatureSettings(settings.features, settings.revision, undefined, {})
+    await runInboxMaintenance(new Date(+now + 300000))
+    await runInboxMaintenance(new Date(+now + 360000))
+    expect(await count()).toBe(502)
+  } finally {
+    await deleteUserAccount(excluded)
+    await query(`delete from user_game_accounts where id like 'rotate-%'`)
+  }
+}, 20000)
 it('passes the migration verifier with inbox data and validated constraints', async () => {
   const report = JSON.parse(execFileSync(process.execPath, ['scripts/verify-migrated-data.mjs'], { encoding: 'utf8', env: process.env }))
   expect(report).toMatchObject({ ok: true })
