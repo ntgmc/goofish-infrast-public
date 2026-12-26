@@ -357,10 +357,10 @@ describe('optimization job dispatcher', () => {
       })
   })
 
-  it('keeps finalization progress while assigning stable ids and attaching training costs', async () => {
+  it('keeps finalization progress and stable ids without using independent worker egress', async () => {
     const payload = {
       ...schedulePayload(),
-      activeProfileId: null,
+      activeProfileId: 'bound-profile',
       request: { include_upgrade_suggestions: true, upgrade_suggestions_allowed: true },
     }
     const result = {
@@ -387,7 +387,7 @@ describe('optimization job dispatcher', () => {
     const received = await executeOptimizationJobWithPort(job(payload), executionContext, port)
     expect('upgrade_suggestions' in received && received.upgrade_suggestions?.[0]).toMatchObject({
       suggestion_id: expect.stringMatching(/^upgrade-[a-f0-9]{20}$/),
-      training_cost: { status: 'unavailable' },
+      training_cost: { status: 'unavailable', warnings: [expect.stringContaining('重新核算')] },
       roi: { payback_days: null },
     })
     expect(reportStage.mock.calls.map(([stage]) => stage)).toEqual([

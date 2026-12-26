@@ -5,6 +5,8 @@ import type { LicenseOperator, UpgradeTrainingCost } from '../../src/lib/types'
 import { operatorStars } from '../../src/lib/operator-rarity'
 import { decryptSklandCredential, SklandClient } from './skland-client'
 import { resolveSklandBindingRegion } from '../skland-transport'
+import { computeEffectiveSiteFeatures } from '../../shared/site-features'
+import { getSiteFeatureSettings } from '../storage/feature-settings-store'
 import { getSklandSnapshot, readSnapshotItems } from '../skland-snapshot'
 import type { UserGameAccountRecord } from '../storage/user-store'
 import {
@@ -30,6 +32,7 @@ type TrainingCostParams<T extends UpgradeSuggestionLike> = {
   suggestions: T[]
   operators: LicenseOperator[]
   profile?: UserGameAccountRecord | null
+  offline?: boolean
 }
 
 type MaterialAmount = {
@@ -152,27 +155,25 @@ export async function attachTrainingCostsToUpgradeSuggestions<T extends UpgradeS
   suggestions,
   operators,
   profile,
+  offline,
 }: TrainingCostParams<T>): Promise<(T & { training_cost: UpgradeTrainingCost })[]> {
   if (suggestions.length === 0) return []
 
-  if (!profile?.skland_binding?.encrypted_cred) {
-    return suggestions.map((suggestion) => ({
-      ...suggestion,
-      training_cost: createUnavailableCost('当前档案未绑定森空岛，无法读取养成库存。'),
-    }))
-  }
+  const unavailable = (message: string) => suggestions.map(suggestion => ({ ...suggestion, training_cost: createUnavailableCost(message) }))
+  if (offline) return unavailable('已保留练度建议，打开排班结果后可重新核算培养成本。')
+  if (!profile?.skland_binding?.encrypted_cred) return unavailable('当前档案未绑定森空岛，无法读取养成库存。')
 
   let context: CultivateContext
   try {
+    if (!profile.user_id || !computeEffectiveSiteFeatures(await getSiteFeatureSettings(), profile.user_id).skland) {
+      return unavailable('当前账号无法使用森空岛，已保留练度建议，培养成本暂不可用。')
+    }
     const client = new SklandClient(decryptSklandCredential(profile.skland_binding.encrypted_cred), await resolveSklandBindingRegion(profile.skland_binding.region))
     const snapshot = await getSklandSnapshot(profile, ['inventory'])
     const calInfo = await client.getCultivateInfo()
     context = createCultivateContext(client, calInfo, snapshot.inventory!.data)
   } catch {
-    return suggestions.map((suggestion) => ({
-      ...suggestion,
-      training_cost: createUnavailableCost('森空岛养成数据暂不可用，已保留练度建议。'),
-    }))
+    return unavailable('森空岛养成数据暂不可用，已保留练度建议。')
   }
 
   const pricing = await getYituliuPricing().catch(unavailablePricingState)

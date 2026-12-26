@@ -6,7 +6,6 @@ import { getUpgradePaybackDays } from '../../../src/lib/upgrade-suggestion-roi'
 import { toOptimizerOperator } from '../../../src/lib/operator-rarity'
 import { attachTrainingCostsToUpgradeSuggestions } from '../../handlers/training-cost'
 import type { OptimizeJobRecord } from '../../storage/optimize-job-store'
-import { getProfileById } from '../../storage/user-store'
 import {
   requireRegisteredOptimizerPort,
   OptimizerExecutionError,
@@ -85,13 +84,11 @@ async function enrichScheduleTrainingCosts(
   if (suggestions.length === 0) return scheduleResult
 
   await context.reportStage?.('persisting_result')
-  const profile = payload.activeProfileId
-    ? await getProfileById(payload.activeProfileId).catch(() => null)
-    : null
+  // Compute threads do not own the API's connector directory or its credentialed caches.
   const enriched = await attachTrainingCostsToUpgradeSuggestions({
     suggestions,
     operators: payload.operators,
-    profile,
+    offline: true,
   })
   return {
     ...resultWithSuggestionIds,

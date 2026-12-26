@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { UserGameAccountRecord } from '../storage/user-store'
+import { DEFAULT_SITE_FEATURE_SETTINGS } from '../../shared/site-features'
 import type { OptimizeResult } from '../../src/lib/types'
 import { buildCurrentScheduleExplanationSummary } from '../schedule-explanation'
 import { attachTrainingCostsToUpgradeSuggestions } from './training-cost'
@@ -8,12 +9,13 @@ import { getUpgradePaybackDays } from '../../src/lib/upgrade-suggestion-roi'
 import { projectsFromUpgradeSuggestion } from '../../src/lib/cultivation-project-import'
 import { isUpgradeSuggestionCompleted } from '../../src/lib/upgrade-suggestion-completion'
 
-const mocks = vi.hoisted(() => ({ snapshot: vi.fn(), info: vi.fn(), character: vi.fn(), workspace: vi.fn() }))
+const mocks = vi.hoisted(() => ({ settings: vi.fn(), region: vi.fn(), decrypt: vi.fn(), snapshot: vi.fn(), info: vi.fn(), character: vi.fn(), workspace: vi.fn() }))
+vi.mock('../storage/feature-settings-store', () => ({ getSiteFeatureSettings: mocks.settings }))
 vi.mock('../storage/user-store', () => ({ getProfileWorkspace: mocks.workspace }))
-vi.mock('../skland-transport', () => ({ resolveSklandBindingRegion: async () => 'local' }))
+vi.mock('../skland-transport', () => ({ resolveSklandBindingRegion: mocks.region }))
 vi.mock('../skland-snapshot', async (load) => ({ ...await load<typeof import('../skland-snapshot')>(), getSklandSnapshot: mocks.snapshot }))
 vi.mock('./skland-client', () => ({
-  decryptSklandCredential: () => 'test',
+  decryptSklandCredential: mocks.decrypt,
   SklandClient: class {
     getCultivateInfo = mocks.info
     getCultivateCharacter = mocks.character
@@ -29,9 +31,35 @@ const params = { profile, operators: [{ id: 'char_120_hibisc', name: '测试干�
 
 beforeEach(() => {
   vi.clearAllMocks()
+  mocks.region.mockResolvedValue('local')
+  mocks.decrypt.mockReturnValue('test')
+  mocks.settings.mockResolvedValue(DEFAULT_SITE_FEATURE_SETTINGS)
   mocks.workspace.mockResolvedValue({ operators: params.operators })
   mocks.info.mockResolvedValue({ items: {} })
   mocks.character.mockResolvedValue({ evolvePhaseCost: [{ items: [] }] })
+})
+
+it.each([undefined, 'guangzhou'] as const)('checks the profile owner before cached or fresh Skland reads for region %s', async region => {
+  const owner = { ...profile, skland_binding: { ...profile.skland_binding!, region } }
+  const report = { plans: [], upgrade_suggestions: params.suggestions } as unknown as OptimizeResult
+  mocks.snapshot.mockResolvedValue({ inventory: { data: { items: [] } } })
+  mocks.settings.mockResolvedValue({ ...DEFAULT_SITE_FEATURE_SETTINGS, rollouts: { skland: { mode: 'selected', user_ids: ['admin'] } } })
+  expect((await buildCurrentScheduleExplanationSummary(report, owner)).training[0].costStatus).toBe('unavailable')
+  expect((await attachTrainingCostsToUpgradeSuggestions({ ...params, profile: owner }))[0].training_cost.warnings[0]).toContain('培养成本暂不可用')
+  mocks.settings.mockRejectedValueOnce(new Error('settings unavailable'))
+  expect((await attachTrainingCostsToUpgradeSuggestions(params))[0].training_cost.status).toBe('unavailable')
+  expect(mocks.region).not.toHaveBeenCalled()
+  expect(mocks.decrypt).not.toHaveBeenCalled()
+  expect(mocks.snapshot).not.toHaveBeenCalled()
+  mocks.settings.mockResolvedValue({ ...DEFAULT_SITE_FEATURE_SETTINGS, rollouts: { skland: { mode: 'selected', user_ids: ['user'] } } })
+  expect((await attachTrainingCostsToUpgradeSuggestions({ ...params, profile: owner }))[0].training_cost.status).toBe('available')
+  expect(mocks.region).toHaveBeenCalledWith(region)
+  mocks.settings.mockResolvedValue({ ...DEFAULT_SITE_FEATURE_SETTINGS, features: { ...DEFAULT_SITE_FEATURE_SETTINGS.features, skland: false } })
+  expect((await buildCurrentScheduleExplanationSummary(report, owner)).training[0].costStatus).toBe('unavailable')
+  expect(mocks.region).toHaveBeenCalledOnce()
+  expect(mocks.info).toHaveBeenCalledOnce()
+  expect(mocks.character).toHaveBeenCalledOnce()
+  expect(mocks.snapshot).toHaveBeenCalledOnce()
 })
 
 const five = { ...params.operators[0], id: 'char_002_amiya', name: '阿米娅', rarity: 5 }
