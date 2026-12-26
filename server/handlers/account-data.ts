@@ -114,7 +114,7 @@ async function exportData(userId: string): Promise<Response> {
     listOptimizationResultsForProfiles(profileIds),
     query<{ record_json: Record<string, unknown> }>('select record_json from user_workspaces where user_id = $1', [userId]),
     query<{ record_json: unknown }>(
-      'select record_json from usage_events where user_id = $1 or profile_id = any($2::text[])',
+      'select record_json from usage_events where expires_at > now() and (user_id = $1 or profile_id = any($2::text[]))',
       [userId, profileIds],
     ),
     query(

@@ -6,6 +6,9 @@ import { mergeDuplicateSklandProfiles } from '../storage/profile-merge-store'
 import userProfilesHandler from './user-profiles'
 import { closePool, getPool, query } from '../storage/postgres'
 import { ensureDatabaseSchema } from '../storage/schema'
+import { listOnboardingTasks } from '../storage/inventory-store'
+import { cleanupExpiredUsageEvents } from '../storage/usage-store'
+import { initializeAuthDataMaintenance, shutdownAuthDataMaintenance } from '../auth-data-maintenance'
 import {
   emptyWorkspace, getProfileById, getProfileWorkspace, listProfilesForUser, saveUserProfile,
   saveUserProfileByAdmin, updateProfileWorkspaceAtomically,
@@ -35,6 +38,56 @@ afterAll(async () => {
 })
 
 describe('personal data export V4 PostgreSQL contract', () => {
+  it('hides expired user and profile events before cleanup and keeps earned task progress', async () => {
+    const now = new Date()
+    const user = await seedUser('retention@example.test', now)
+    const profile = await seedProfile(user.id, now)
+    const token = await seedSession(user.id, now)
+    await query(`insert into usage_events (key, event, user_id, profile_id, date, created_at, expires_at, record_json)
+      values ('expired-user', 'page_view', $1, null, current_date, now(), now(), '{}'),
+             ('expired-profile', 'schedule_generate', null, $2, current_date, now(), now(), '{}'),
+             ('current', 'page_view', $1, null, current_date, now(), now() + interval '1 day', '{"current":true}')`, [user.id, profile.id])
+    const response = await accountDataHandler(userRequest(token, 'data/export'))
+    expect(await response.json()).toMatchObject({ usage_events: [{ current: true }] })
+    await query("update onboarding_task_versions set enabled = true where task_code = 'first_main_schedule'")
+    const task = async () => (await listOnboardingTasks(user.id)).find(row => row.code === 'first_main_schedule')
+    expect((await task())?.status).toBe('incomplete')
+    await query("update usage_events set expires_at = now() + interval '1 day' where key = 'expired-profile'")
+    expect((await task())?.status).toBe('claimable')
+    await query("update usage_events set expires_at = now() where key = 'expired-profile'")
+    await cleanupExpiredUsageEvents()
+    expect((await task())?.status).toBe('claimable')
+  })
+
+  it('drains more than the previous daily capacity without new traffic, skipping locked rows until restart', async () => {
+    await query(`insert into usage_events (key, event, date, created_at, expires_at, record_json)
+      select 'old-' || n, 'page_view', current_date, now(), now() - interval '1 hour', '{}'::jsonb from generate_series(1, 48001) n
+      union all select event, event, current_date, now(), 'infinity', '{}' from unnest(array['business_metrics_started', 'tool_metrics_started']) event`)
+    const count = async () => Number((await query('select count(*) from usage_events where expires_at <= now()')).rows[0].count)
+    const lock = await getPool().connect()
+    try {
+      await lock.query('begin')
+      await lock.query("select key from usage_events where key = 'old-1' for update")
+      await Promise.all([cleanupExpiredUsageEvents(), cleanupExpiredUsageEvents()])
+      expect(await count()).toBe(44001)
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      await initializeAuthDataMaintenance()
+      for (let remaining = 42001; remaining >= 1; remaining -= 2000) {
+        await vi.waitFor(async () => expect(await count()).toBe(remaining))
+        await vi.advanceTimersByTimeAsync(1200)
+      }
+    } finally {
+      await shutdownAuthDataMaintenance()
+      vi.useRealTimers()
+      await lock.query('rollback')
+      lock.release()
+    }
+    await initializeAuthDataMaintenance()
+    await shutdownAuthDataMaintenance()
+    expect(await count()).toBe(0)
+    expect((await query("select event from usage_events where expires_at = 'infinity'")).rowCount).toBe(2)
+  })
+
   it('exports invitation, reorder submission, idempotency, and legacy workspace fixtures', async () => {
     const now = new Date('2026-07-31T06:00:00.000Z')
     const user = await seedUser('export-user@example.test', now)

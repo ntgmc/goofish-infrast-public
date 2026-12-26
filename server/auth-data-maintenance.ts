@@ -1,6 +1,8 @@
 import { FREE_PREVIEW_LIMITED_CDK_ACTIVITY } from './free-preview-trial'
 import { projectExpiredFreePreviewWorkspace } from './free-preview-workspace'
 import { ensureDatabaseSchema } from './storage/schema'
+import { createBackgroundWorker } from './background-worker-runtime'
+import { cleanupExpiredUsageEvents } from './storage/usage-store'
 import { query, withTransaction } from './storage/postgres'
 import {
   normalizeWorkspaceRecord,
@@ -23,6 +25,17 @@ export interface AuthDataMaintenanceResult {
   sklandSnapshots: number
 }
 
+const usageRetention = createBackgroundWorker({
+  name: 'usage_retention', intervalMs: 1_000, idleIntervalMs: 60_000,
+  run: async () => {
+    try { return await cleanupExpiredUsageEvents() } catch (error) {
+      // Keep scheduling even if the first database call fails during startup.
+      console.warn('[usage-retention] batch failed', { error: error instanceof Error ? error.name : typeof error })
+      return false
+    }
+  },
+})
+
 let initialized = false
 let running: Promise<void> | null = null
 let timer: ReturnType<typeof setInterval> | null = null
@@ -30,6 +43,7 @@ let timer: ReturnType<typeof setInterval> | null = null
 export async function initializeAuthDataMaintenance(): Promise<void> {
   if (initialized) return
   initialized = true
+  void usageRetention.initialize()
   timer = setInterval(() => void runSafely(), AUTH_MAINTENANCE_INTERVAL_MS)
   timer.unref?.()
   void runSafely()
@@ -39,7 +53,8 @@ export async function shutdownAuthDataMaintenance(): Promise<void> {
   if (timer) clearInterval(timer)
   timer = null
   initialized = false
-  await running
+  usageRetention.stop()
+  await Promise.all([running, usageRetention.waitForIdle()])
 }
 
 export async function runAuthDataMaintenance(now = new Date()): Promise<AuthDataMaintenanceResult> {

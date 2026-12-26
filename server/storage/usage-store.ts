@@ -1,13 +1,10 @@
 import { query } from './postgres'
 
 export const USAGE_RETENTION_DAYS = 180
-const USAGE_CLEANUP_INTERVAL_MS = 60 * 60 * 1000
 const USAGE_CLEANUP_BATCH_SIZE = 2_000
 const USAGE_METRICS_VERSION = '2026-08-03.v2'
 const USAGE_STATS_RAW_EVENT_LIMIT = 100_000
 
-let nextUsageCleanupAt = 0
-let usageCleanupPromise: Promise<void> | null = null
 
 export type UsageEventName =
   | 'tool_visit'
@@ -353,7 +350,6 @@ export function createPostgresUsageEventStore(): UsageEventStore {
 
   return {
     set: async (key, record) => {
-      await maybeCleanupExpiredUsageEvents()
       const expiresAt = record.event === 'business_metrics_started' || record.event === 'tool_metrics_started' ? 'infinity' : new Date(
         Date.parse(record.created_at) + USAGE_RETENTION_DAYS * 24 * 60 * 60 * 1000,
       ).toISOString()
@@ -732,19 +728,18 @@ function roundToTenth(value: number): number {
   return Math.round(value * 10) / 10
 }
 
-async function maybeCleanupExpiredUsageEvents(now = Date.now()): Promise<void> {
-  if (now < nextUsageCleanupAt) return
-  if (usageCleanupPromise) return usageCleanupPromise
-  nextUsageCleanupAt = now + USAGE_CLEANUP_INTERVAL_MS
-  usageCleanupPromise = query(
+export async function cleanupExpiredUsageEvents(): Promise<boolean> {
+  const started = performance.now()
+  const { rows: [batch] } = await query<{ deleted: number; oldest_seconds: number | null }>(
     `with expired as (
        select key from usage_events where expires_at <= now()
-       order by expires_at asc limit $1
+       order by expires_at limit $1 for update skip locked
+     ), removed as (
+       delete from usage_events events using expired where events.key = expired.key returning events.expires_at
      )
-     delete from usage_events events using expired where events.key = expired.key`,
+     select count(*)::int as deleted, extract(epoch from now() - min(expires_at))::float8 as oldest_seconds from removed`,
     [USAGE_CLEANUP_BATCH_SIZE],
-  ).then(() => undefined).finally(() => {
-    usageCleanupPromise = null
-  })
-  return usageCleanupPromise
+  )
+  if (batch.deleted) console.info('[usage-retention]', { ...batch, duration_ms: Math.round(performance.now() - started) })
+  return batch.deleted === USAGE_CLEANUP_BATCH_SIZE
 }

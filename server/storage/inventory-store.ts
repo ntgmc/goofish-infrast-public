@@ -1284,7 +1284,7 @@ async function backfillOnboardingProgress(userId: string): Promise<void> {
      exists (
        select 1 from usage_events usage
        join user_game_accounts profile on profile.id = coalesce(usage.profile_id, usage.record_json->>'profile_id')
-        where profile.user_id = $1 and usage.event = 'schedule_generate'
+        where profile.user_id = $1 and usage.event = 'schedule_generate' and usage.expires_at > now()
           and coalesce(usage.record_json->>'status', 'success') = 'success'
           and coalesce(usage.record_json->>'source', '') <> 'scenario_comparison'
      ) as has_schedule`,
