@@ -8,7 +8,7 @@
 
 ## 配置备份
 
-安装 `age`、`rclone`、PostgreSQL 客户端工具、GNU tar、OpenSSH 签名工具、Node.js 及脚本所需的常规 Linux 工具。使用同版本的 [backup-postgres.sh](../scripts/backup-postgres.sh)、[restore-postgres.sh](../scripts/restore-postgres.sh) 及配套 Node 工具。公开运行工件不包含这两个 shell 脚本，须另外部署；仓库也没有 `goofish-backup.*` 单元或 `backup.env.example`，由运维创建服务、每日定时任务和权限为 `0600` 的 `/etc/goofish-infrast-v1/backup.env`。
+安装 `age`、`rclone`、PostgreSQL 客户端工具、GNU tar、OpenSSH 签名工具、Node.js 及脚本所需的常规 Linux 工具。使用同版本的 [backup-postgres.sh](../scripts/backup-postgres.sh)、[restore-postgres.sh](../scripts/restore-postgres.sh)、[配置归档检查](../scripts/check-config-archive.sh)及配套 Node 工具。公开运行工件不包含这些 shell 脚本，须另外部署；仓库也没有 `goofish-backup.*` 单元或 `backup.env.example`，由运维创建服务、每日定时任务和权限为 `0600` 的 `/etc/goofish-infrast-v1/backup.env`。
 
 在独立账号或项目建立 S3 兼容备份存储，启用版本保留，目标为 35 份每日备份和 12 份月备份。权限目标是追加写入、仅列举本桶，备份身份不授予对象读取权限，恢复身份独立管理。**当前脚本还会用 `rclone hashsum SHA-256` 校验远端并删除超期对象，与纯追加写入权限存在冲突。** 部署前需核实目标存储的远端哈希能力及删除／保留策略；解决前不能认为这套权限可直接运行，也不能直接放宽权限来跳过审查。
 
@@ -23,11 +23,13 @@
 | `BACKUP_AGE_RECIPIENT` | age 公钥，匹配私钥不得放在生产机或桶中 |
 | `BACKUP_MANIFEST_SIGNING_KEY` | 独立 Ed25519 manifest 签名私钥文件 |
 | `BACKUP_EXPECTED_DATABASE_FINGERPRINT` | 经复核的数据库指纹，生成方式见下文 |
-| `BACKUP_CONFIG_PATHS` | 冒号分隔的实际配置路径；默认值包含环境专属路径，需逐一核对 |
+| `BACKUP_CONFIG_PATHS` | 冒号分隔的绝对路径。逐项核准实际普通文件或目录，例如 Nginx 的 `sites-available/maatool.conf`。路径及目录内均不能含软链接、硬链接或特殊文件，不要同时指定目录及其子文件。 |
 | `BACKUP_TMPDIR` | tmpfs 临时目录，默认 `/run/goofish-backup` |
 | `BACKUP_HEALTHCHECK_URL` | 成功后发送的心跳地址，同样按敏感配置保护 |
 
 创建独立的 Ed25519 签名密钥，将私钥路径配置为 `BACKUP_MANIFEST_SIGNING_KEY`，公钥以 `goofish-backup:<环境名>` 身份写入 OpenSSH allowed-signers 文件。恢复机通过单独受控渠道获取该文件。运行 `scripts/write-pg-service.mjs` 生成不含密码的主机／端口／数据库／用户指纹，人工复核后固定为 `BACKUP_EXPECTED_DATABASE_FINGERPRINT`；参数见该[工具源码](../scripts/write-pg-service.mjs)。签名私钥和数据库密码仅放在 `0600` 文件中，连接串不作为进程参数传递。
+
+切换脚本前先在隔离目录试跑，核对实际启用的 Nginx 配置与清单一致。备份和恢复使用同一归档检查，拒绝重复条目、不安全路径、链接及特殊文件。预检失败时修正清单，保留既有备份，禁止自动跟随链接扩大备份范围。恢复旧库后按[行为复核保留规则](admin-operations.md#behavior-review-retention)隔离来源不明的旧记录、核对到期数据，再开放访问。
 
 备份开始前会检查数据库指纹，以及本次发布对应的迁移账本是否已完成并带 SHA-256 checksum。非 Git 发布目录必须设置 `BACKUP_GIT_SHA`。
 

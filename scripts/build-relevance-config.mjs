@@ -37,6 +37,7 @@ export const BUILD_RELEVANT_SCRIPTS = Object.freeze([
   'scripts/check-architecture.mjs',
   'scripts/check-auth-security.mjs',
   'scripts/check-build-relevance.mjs',
+  'scripts/check-config-archive.sh',
   'scripts/check-depot-profile.mjs',
   'scripts/check-public-export.mjs',
   'scripts/check-public-http-smoke.mjs',

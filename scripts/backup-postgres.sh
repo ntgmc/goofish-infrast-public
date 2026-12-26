@@ -12,7 +12,7 @@ BACKUP_MANIFEST_SIGNING_KEY="${BACKUP_MANIFEST_SIGNING_KEY:?BACKUP_MANIFEST_SIGN
 BACKUP_EXPECTED_DATABASE_FINGERPRINT="${BACKUP_EXPECTED_DATABASE_FINGERPRINT:?BACKUP_EXPECTED_DATABASE_FINGERPRINT is required}"
 BACKUP_DATABASE_URL="${BACKUP_DATABASE_URL:-${DATABASE_URL:-}}"
 BACKUP_TMPDIR="${BACKUP_TMPDIR:-/run/goofish-backup}"
-BACKUP_CONFIG_PATHS="${BACKUP_CONFIG_PATHS:-/etc/goofish-infrast-v1/backend.env:/etc/goofish-infrast-v1/backup.env:/etc/systemd/system/goofish-infrast-v1.service:/etc/systemd/system/goofish-backup.service:/etc/nginx/sites-enabled/maatool.conf}"
+BACKUP_CONFIG_PATHS="${BACKUP_CONFIG_PATHS:-/etc/goofish-infrast-v1/backend.env:/etc/goofish-infrast-v1/backup.env:/etc/systemd/system/goofish-infrast-v1.service:/etc/systemd/system/goofish-backup.service:/etc/nginx/sites-available/maatool.conf}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 fail() {
@@ -28,7 +28,7 @@ require_command() {
 [[ -r "$BACKUP_MANIFEST_SIGNING_KEY" ]] || fail "BACKUP_MANIFEST_SIGNING_KEY is not readable"
 export BACKUP_DATABASE_URL
 
-for command in age curl findmnt node pg_dump pg_restore psql rclone sha256sum ssh-keygen stat tar; do
+for command in age curl find findmnt node pg_dump pg_restore psql rclone realpath sha256sum ssh-keygen stat tar; do
   require_command "$command"
 done
 
@@ -57,18 +57,21 @@ schema_identity="$(psql --no-psqlrc --tuples-only --no-align --dbname=service=go
 schema_identity="${schema_identity//[[:space:]]/}"
 [[ "$schema_identity" =~ ^completed:[0-9a-f]{64}$ ]] || fail "database schema ledger is not completed for $database_schema_version"
 
+[[ "$BACKUP_CONFIG_PATHS" != *$'\n'* && "$BACKUP_CONFIG_PATHS" != *: ]] || fail 'invalid runtime configuration paths'
+IFS=':' read -r -a config_paths <<< "$BACKUP_CONFIG_PATHS"
+for path in "${config_paths[@]}"; do
+  [[ "$path" != / && -r "$path" && "$(realpath -e -- "$path")" == "$path" ]] \
+    || fail 'configuration must use a readable, absolute real path without links'
+  invalid="$(find -P "$path" ! -type d \( ! -type f -o -links +1 \) -printf x -quit)"
+  [[ -z "$invalid" ]] || fail 'configuration includes links or unsupported entries'
+done
+
 printf '[backup] creating PostgreSQL dump at %s\n' "$timestamp"
 pg_dump --format=custom --no-owner --no-privileges --file "$dump_path" --dbname=service=goofish_backup
 pg_restore --list "$dump_path" >/dev/null
 
 age --recipient "$BACKUP_AGE_RECIPIENT" --output "$encrypted_dump_path" "$dump_path"
 rm -f "$dump_path"
-
-IFS=':' read -r -a config_paths <<< "$BACKUP_CONFIG_PATHS"
-for path in "${config_paths[@]}"; do
-  [[ -n "$path" ]] || continue
-  [[ -r "$path" ]] || fail "required runtime configuration is not readable: $path"
-done
 
 git_sha="${BACKUP_GIT_SHA:-}"
 if [[ -z "$git_sha" && -d "$APP_DIR/.git" ]]; then
@@ -78,10 +81,10 @@ fi
 printf 'created_at=%s\ngit_sha=%s\ndatabase_fingerprint=%s\n' "$timestamp" "$git_sha" "$database_fingerprint" > "$workdir/backup-metadata.txt"
 tar --create --file "$config_tar" --files-from /dev/null
 for path in "${config_paths[@]}"; do
-  [[ -n "$path" ]] || continue
-  tar --append --file "$config_tar" --directory=/ "${path#/}"
+  tar --append --file "$config_tar" --directory=/ -- "${path#/}"
 done
 tar --append --file "$config_tar" --directory="$workdir" backup-metadata.txt
+bash "$SCRIPT_DIR/check-config-archive.sh" "$config_tar"
 age --recipient "$BACKUP_AGE_RECIPIENT" --output "$encrypted_config_path" "$config_tar"
 rm -f "$config_tar"
 

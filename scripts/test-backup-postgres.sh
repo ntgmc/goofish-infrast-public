@@ -24,7 +24,7 @@ cat > "$fake_bin/pg_restore" <<'EOF'
 EOF
 cat > "$fake_bin/psql" <<'EOF'
 #!/usr/bin/env bash
-printf 'completed:%064d\n' 0
+if [[ "$*" == *goofish_restore* ]]; then printf '0\n'; else printf 'completed:%064d\n' 0; fi
 EOF
 cat > "$fake_bin/age" <<'EOF'
 #!/usr/bin/env bash
@@ -52,6 +52,7 @@ EOF
 cat > "$fake_bin/ssh-keygen" <<'EOF'
 #!/usr/bin/env bash
 set -Eeuo pipefail
+if [[ "$2" == verify ]]; then cat >/dev/null; exit 0; fi
 input="${!#}"
 printf 'fixture signature' > "$input.sig"
 EOF
@@ -96,7 +97,29 @@ if grep -F 'fixture-secret' "$PG_DUMP_ARGUMENTS" >/dev/null; then
   exit 1
 fi
 
+export RESTORE_DATABASE_URL='postgresql://restore_user@db.example.test:5432/empty'
+export RESTORE_TMPDIR="$workdir/tmpfs" RESTORE_MAINTENANCE_LOCK_FILE="$workdir/restore.lock"
+export RESTORE_AGE_IDENTITY="$workdir/signing-key" RESTORE_MANIFEST_ALLOWED_SIGNERS="$workdir/signing-key"
+export RESTORE_CONFIG_OUTPUT_DIR="$workdir/recovered"
+target="$(node "$repo_root/scripts/write-pg-service.mjs" --url-env RESTORE_DATABASE_URL --output "$workdir/restore.service" --service expected)"
+manifest="$(find "$workdir/remote/daily" -name '*.manifest.json' -printf '%f' -quit)"
+bash "$repo_root/scripts/restore-postgres.sh" --manifest-object "daily/$manifest" --environment test \
+  --expected-target-fingerprint "$target" --change-id roundtrip --confirm-empty-target
+cmp "$workdir/backend.env" "$RESTORE_CONFIG_OUTPUT_DIR/$workdir/backend.env"
+
 rm -f "$workdir/heartbeat"
+mkdir "$workdir/conf"
+ln -s "$workdir/backend.env" "$workdir/conf/enabled"
+ln -s "$workdir/conf" "$workdir/linked-directory"
+for path in "$workdir/conf/enabled" "$workdir/conf" "$workdir/linked-directory/enabled"; do
+  if BACKUP_CONFIG_PATHS="$path" bash "$repo_root/scripts/backup-postgres.sh"; then exit 1; fi
+  test ! -e "$workdir/heartbeat"
+done
+ln "$workdir/backend.env" "$workdir/conf/hard"
+tar -cf "$workdir/links.tar" -C "$workdir" backend.env conf/hard
+if bash "$repo_root/scripts/check-config-archive.sh" "$workdir/links.tar"; then exit 1; fi
+if BACKUP_CONFIG_PATHS="$workdir/conf/hard" bash "$repo_root/scripts/backup-postgres.sh"; then exit 1; fi
+rm "$workdir/conf/hard"
 if FAIL_PG_RESTORE=1 bash "$repo_root/scripts/backup-postgres.sh"; then
   printf 'backup unexpectedly succeeded after validation failure\n' >&2
   exit 1

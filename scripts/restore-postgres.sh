@@ -88,11 +88,7 @@ rclone copyto "$remote_root/$config_object" "$workdir/runtime-config.tar.age"
 age --decrypt --identity "$RESTORE_AGE_IDENTITY" --output "$workdir/database.dump" "$workdir/database.dump.age"
 age --decrypt --identity "$RESTORE_AGE_IDENTITY" --output "$workdir/runtime-config.tar" "$workdir/runtime-config.tar.age"
 pg_restore --list "$workdir/database.dump" >/dev/null
-while IFS= read -r entry; do
-  [[ "$entry" != /* && "$entry" != *'../'* && "$entry" != '..' ]] || { printf 'unsafe path in runtime config archive\n' >&2; exit 1; }
-done < <(tar --list --file "$workdir/runtime-config.tar")
-tar --list --verbose --file "$workdir/runtime-config.tar" | awk '$1 ~ /^[lh]/ { exit 1 }' \
-  || { printf 'runtime config archive contains links\n' >&2; exit 1; }
+bash "$SCRIPT_DIR/check-config-archive.sh" "$workdir/runtime-config.tar"
 
 export PGSERVICEFILE="$workdir/pg_service.conf"
 target_fingerprint="$(node "$SCRIPT_DIR/write-pg-service.mjs" \
