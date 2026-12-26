@@ -3,6 +3,7 @@ import { projectExpiredFreePreviewWorkspace } from './free-preview-workspace'
 import { ensureDatabaseSchema } from './storage/schema'
 import { createBackgroundWorker } from './background-worker-runtime'
 import { cleanupExpiredUsageEvents } from './storage/usage-store'
+import { purgeExpiredBehaviorRiskData } from './storage/behavior-risk-store'
 import { query, withTransaction } from './storage/postgres'
 import {
   normalizeWorkspaceRecord,
@@ -25,6 +26,20 @@ export interface AuthDataMaintenanceResult {
   sklandSnapshots: number
 }
 
+const riskRetention = createBackgroundWorker({
+  name: 'risk_retention', intervalMs: 1_000, idleIntervalMs: 60_000,
+  run: async () => {
+    try {
+      const result = await purgeExpiredBehaviorRiskData()
+      if (result.status === 'success') console.info('[risk-retention]', { ...result, completed_at: new Date().toISOString() })
+      return result.more
+    } catch (error) {
+      console.warn('[risk-retention] batch failed', { error: error instanceof Error ? error.name : typeof error })
+      return false
+    }
+  },
+})
+
 const usageRetention = createBackgroundWorker({
   name: 'usage_retention', intervalMs: 1_000, idleIntervalMs: 60_000,
   run: async () => {
@@ -44,6 +59,7 @@ export async function initializeAuthDataMaintenance(): Promise<void> {
   if (initialized) return
   initialized = true
   void usageRetention.initialize()
+  void riskRetention.initialize()
   timer = setInterval(() => void runSafely(), AUTH_MAINTENANCE_INTERVAL_MS)
   timer.unref?.()
   void runSafely()
@@ -54,7 +70,8 @@ export async function shutdownAuthDataMaintenance(): Promise<void> {
   timer = null
   initialized = false
   usageRetention.stop()
-  await Promise.all([running, usageRetention.waitForIdle()])
+  riskRetention.stop()
+  await Promise.all([running, usageRetention.waitForIdle(), riskRetention.waitForIdle()])
 }
 
 export async function runAuthDataMaintenance(now = new Date()): Promise<AuthDataMaintenanceResult> {

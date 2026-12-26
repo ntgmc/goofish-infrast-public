@@ -103,6 +103,13 @@ const migrations = [
     INSERT INTO skland_managed_regions(region) SELECT DISTINCT region FROM service_machine_registry
       WHERE service_type = 'skland_connector' ON CONFLICT DO NOTHING;`,
   },
+  {
+    version: '2026-12-26.1', minimum: '2.0.0',
+    sql: `ALTER TABLE behavior_risk_cases ADD COLUMN IF NOT EXISTS evidence_expires_at timestamptz;
+    ALTER TABLE behavior_risk_review_audit ADD COLUMN IF NOT EXISTS evidence_expires_at timestamptz;
+    CREATE INDEX IF NOT EXISTS idx_risk_review_evidence_expiry ON behavior_risk_review_audit(evidence_expires_at)
+      WHERE evidence_expires_at IS NOT NULL;`,
+  },
 ]
 const plan = migrations.map((entry, index) => {
   const sql = migrations.slice(0, index + 1).map((step) => step.sql).join('\n')

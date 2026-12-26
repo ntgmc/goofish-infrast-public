@@ -285,7 +285,9 @@ function evaluateGroup(events: IdentifiedEvent[], userIds: string[], now: Date):
   const categories = [...new Set(rules.map((item) => item.category))]
   const firstSeenAt = events[0]?.occurred_at ?? now.toISOString()
   const lastSeenAt = events.at(-1)?.occurred_at ?? now.toISOString()
-  const expiresAt = events.map((event) => event.expires_at).sort().at(-1) ?? now.toISOString()
+  // Rules and member summaries combine events, so the entire snapshot expires with its earliest source.
+  const expiresAt = new Date(events.reduce((deadline, event) => Math.min(deadline,
+    Date.parse(event.expires_at), Date.parse(event.occurred_at) + 90 * 86_400_000), Infinity)).toISOString()
   return {
     userIds,
     score,

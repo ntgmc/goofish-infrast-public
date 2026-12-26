@@ -233,6 +233,14 @@ without an action column use `risk.settings.update` or
 `commercial.limits.update`; risk review outcomes use `risk.review.`, registration
 actions use `registration_invitation.`, and balance kinds use `balance.`.
 
+### Behavior review retention
+
+Each event expires at its original deadline or 90 days after it occurred, whichever comes first. A case combines multiple events. Its member summaries, review notes, actions and snapshot share the earliest deadline in that set. Reassessment may shorten this deadline. A manual decision, automatic archive, account deletion or restore cannot extend it. Expiration removes access and blocks review, leaving any account restriction unchanged.
+
+API maintenance clears expired rows in batches of up to 500 per table even when evaluation is unavailable. Check `risk-retention` logs for completion times, failures and continuing backlog. After erasure the audit row retains its position, outcome, timestamps and hashes. It no longer contains account IDs, reviewer names, actions, notes or snapshots. Previous and next links can still be checked. The erased payload cannot be reconstructed or independently rehashed.
+
+The migration adds nullable evidence deadlines without guessing dates for existing cases or audit snapshots. Unverified records are hidden from the review list, actions, counts and global audit. Before enabling access after an upgrade or restore, stop older readers and writers. Inventory legacy records separately, verify available original deadlines and chain links, and obtain approval before any irreversible cleanup. Isolate records without reliable provenance. Never use a review, migration or restore time as the start date. Validate counts, expired rows and chain continuity in isolation before reopening access.
+
 ## Timestamp ownership
 
 The profile record and its workspace have separate timestamps:

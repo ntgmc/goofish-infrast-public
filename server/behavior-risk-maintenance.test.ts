@@ -35,5 +35,6 @@ describe('behavior risk maintenance lifecycle', () => {
     runBehaviorRiskEvaluation.mockRejectedValue(error)
 
     await expect(initializeBehaviorRiskMaintenance()).rejects.toBe(error)
+    expect(purgeExpiredBehaviorRiskData).toHaveBeenCalledOnce()
   })
 })

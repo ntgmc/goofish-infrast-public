@@ -32,7 +32,9 @@ const auditSql = `select 'admin'::text as source, id, actor_username, action, ta
     coalesce(case_id, case_snapshot_json->>'id', id), note, null, null, null::jsonb, null::jsonb,
     jsonb_build_object('case_snapshot', case_snapshot_json, 'actions', actions_json,
       'outcome', outcome, 'integrity_hash', entry_hash, 'previous_hash', previous_hash), created_at
-  from behavior_risk_review_audit
+  from behavior_risk_review_audit a
+  where a.expires_at > now() and a.evidence_expires_at > now()
+    and exists (select 1 from behavior_risk_cases c where c.id = a.case_id and c.expires_at > now() and c.evidence_expires_at > now())
   union all
   select 'risk_access', id, admin_username, action, 'admin_capability', capability,
     reason, request_id, null, null::jsonb, null::jsonb,
