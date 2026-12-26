@@ -1,4 +1,5 @@
 export const publicContentCopy = {
+  legacy_unlimited_generation: '不限次数生成排班，优先处理',
   legacy_pricing_task_copy: {
     recommendations: { single_account_monthly: '尝鲜首选', single_account_lifetime: '长期之选' },
     exports: {

@@ -362,18 +362,21 @@ describe('optimization job submission admission', () => {
     const store = createMemoryOptimizeJobStore()
     const ownerKey = `license:${randomUUID()}`
 
+    vi.useFakeTimers()
+    const start = Date.parse('2026-08-29T00:00:00Z')
+    const first = admissionInput(ownerKey, 'account_profile')
     for (let index = 0; index < 12; index += 1) {
-      const schedule = await store.admitJob(admissionInput(ownerKey, 'account_profile'))
-      store.records.get(schedule.job.id)!.status = 'succeeded'
+      vi.setSystemTime(start + index * 60000)
+      const schedule = await store.admitJob(index ? admissionInput(ownerKey, 'account_profile') : first)
+      store.records.get(schedule.job.id)!.status = index ? 'succeeded' : 'cancelled'
     }
-
-    await expect(store.admitJob(admissionInput(ownerKey, 'account_profile'))).rejects.toEqual(
-      new OptimizeJobAdmissionError(
-        'submission_rate_exceeded',
-        429,
-        '当前账号的优化提交次数已达小时上限。请1小时后再试。',
-      ),
-    )
+    await store.admitJob(first)
+    vi.setSystemTime(start + 3600000)
+    await expect(store.admitJob(admissionInput(ownerKey, 'account_profile'))).rejects.toMatchObject({
+      code: 'submission_rate_exceeded', status: 429, retryAt: '2026-08-29T01:00:00.001Z', message: expect.stringContaining('09:00:00.001'),
+    })
+    vi.setSystemTime(start + 3600001)
+    await expect(store.admitJob(admissionInput(ownerKey, 'account_profile'))).resolves.toBeDefined()
   })
 
   it.each([['account_profile', 12], ['free_preview', 2]] as const)('exempts a trusted administrator from the %s time-window limit while counting submissions', async (source, limit) => {
@@ -423,13 +426,9 @@ describe('optimization job submission admission', () => {
     store.records.get(second.job.id)!.status = 'succeeded'
     vi.setSystemTime(new Date(startedAt.getTime() + 5 * 60 * 60_000))
 
-    await expect(store.admitJob(admissionInput(ownerKey, 'free_preview'))).rejects.toEqual(
-      new OptimizeJobAdmissionError(
-        'submission_rate_exceeded',
-        429,
-        '免费预览每 6 小时最多提交 2 次排班，请稍后再试。',
-      ),
-    )
+    await expect(store.admitJob(admissionInput(ownerKey, 'free_preview'))).rejects.toMatchObject({
+      code: 'submission_rate_exceeded', status: 429, retryAt: '2026-08-29T06:00:00.001Z',
+    })
 
     vi.setSystemTime(new Date(startedAt.getTime() + 6 * 60 * 60_000 + 1))
     await expect(store.admitJob(admissionInput(ownerKey, 'free_preview'))).resolves.toMatchObject({ replayed: false })

@@ -144,11 +144,21 @@ interface OptimizeJobPreemption {
   job: OptimizeJobRecord
 }
 
+function submissionRateError(free: boolean, acceptedAt: number) {
+  const policy = free ? productPolicies.free_preview : productPolicies.paid_submission
+  // The rolling window includes submissions exactly on its lower boundary.
+  const retry = new Date(acceptedAt + policy.submission_window_hours * 3600000 + 1)
+  const time = new Date(retry.getTime() + 8 * 3600000).toISOString().slice(5, 23).replace('T', ' ')
+  const message = `${free ? '免费预览' : '当前档案'}每 ${policy.submission_window_hours} 小时最多受理 ${policy.max_submissions_per_window} 个新任务，请于北京时间 ${time} 起重试。`
+  return new OptimizeJobAdmissionError('submission_rate_exceeded', 429, message, retry.toISOString())
+}
+
 export class OptimizeJobAdmissionError extends Error {
   constructor(
     readonly code: 'idempotency_conflict' | 'idempotency_in_progress' | 'active_job_exists' | 'queue_capacity_exceeded' | 'commercial_queue_capacity_exceeded' | 'global_queue_capacity_exceeded' | 'queue_wait_capacity_exceeded' | 'submission_rate_exceeded' | 'commercial_submission_rate_exceeded' | 'priority_coupon_unavailable' | 'item_unavailable' | 'insufficient_balance' | 'pricing_changed' | 'quote_already_used' | 'profile_not_found' | 'not_metered_profile' | 'profile_archived' | 'profile_merged' | 'commercial_not_eligible' | 'commercial_suspended' | 'debt_outstanding' | 'subscription_scenario_quota_exceeded' | MeteredBillingQuoteError['code'],
     readonly status: 404 | 409 | 429,
     message: string,
+    readonly retryAt?: string,
   ) {
     super(message)
     this.name = 'OptimizeJobAdmissionError'
@@ -388,7 +398,7 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
               submissions: productPolicies.free_preview.max_submissions_per_window,
               submissionWindowHours: productPolicies.free_preview.submission_window_hours,
             }
-          : { running: 1, queued: 3, submissions: 12, submissionWindowHours: 1 }
+          : { running: 1, queued: 3, submissions: productPolicies.paid_submission.max_submissions_per_window, submissionWindowHours: productPolicies.paid_submission.submission_window_hours }
         const current = await client.query<{ running: string; queued: string }>(
           `select count(*) filter (where status = 'running')::text as running,
                   count(*) filter (where status = 'queued')::text as queued
@@ -415,16 +425,12 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
         if (running >= limits.running || queued >= limits.queued + (input.source === 'free_preview' ? 1 : 0)) {
           throw new OptimizeJobAdmissionError('queue_capacity_exceeded', 429, '当前账号的优化队列已满，请稍后重试。')
         }
-        const submitted = await client.query<{ count: string }>(
-          `select count(*)::text as count from optimization_submissions
-           where owner_key = $1 and created_at >= now() - make_interval(hours => $2::int)`,
-          [input.owner_key, limits.submissionWindowHours],
-        )
-        if (!input.bypass_submission_rate_limit && Number(submitted.rows[0]?.count ?? 0) >= limits.submissions) {
-          const message = input.source === 'free_preview'
-            ? `免费预览每 ${limits.submissionWindowHours} 小时最多提交 ${limits.submissions} 次排班，请稍后再试。`
-            : '当前账号的优化提交次数已达小时上限。请1小时后再试。'
-          throw new OptimizeJobAdmissionError('submission_rate_exceeded', 429, message)
+        if (!input.bypass_submission_rate_limit) {
+          const submitted = await client.query<{ created_at: Date }>(
+            `select created_at from optimization_submissions where owner_key = $1 and created_at >= now() - make_interval(hours => $2::int)
+             order by created_at desc offset $3 limit 1`, [input.owner_key, limits.submissionWindowHours, limits.submissions - 1],
+          )
+          if (submitted.rows[0]) throw submissionRateError(input.source === 'free_preview', submitted.rows[0].created_at.getTime())
         }
         if (input.billing && confirmedBillingQuote?.billing_kind === 'metered_commercial') {
           const commercialPolicy = getMeteredBillingPolicy().commercial
@@ -1422,14 +1428,10 @@ export function createMemoryOptimizeJobStore(
         if (!input.bypass_submission_rate_limit && accountRecent.length >= 30) throw new OptimizeJobAdmissionError('commercial_submission_rate_exceeded', 429, '商用账户每小时最多接纳 30 个新任务。')
         commercialSubmission = { key: accountKey, recent: accountRecent }
       }
-      const submissionWindowHours = free ? productPolicies.free_preview.submission_window_hours : 1
-      const submissionLimit = free ? productPolicies.free_preview.max_submissions_per_window : 12
+      const { submission_window_hours: submissionWindowHours, max_submissions_per_window: submissionLimit } = free ? productPolicies.free_preview : productPolicies.paid_submission
       const recent = (submissions.get(input.owner_key) ?? []).filter((time) => time >= now - submissionWindowHours * 60 * 60_000)
       if (!input.bypass_submission_rate_limit && recent.length >= submissionLimit) {
-        const message = free
-          ? `免费预览每 ${submissionWindowHours} 小时最多提交 ${submissionLimit} 次排班，请稍后再试。`
-          : '当前账号的优化提交次数已达小时上限。请1小时后再试。'
-        throw new OptimizeJobAdmissionError('submission_rate_exceeded', 429, message)
+        throw submissionRateError(free, recent[recent.length - submissionLimit]!)
       }
       recent.push(now)
       submissions.set(input.owner_key, recent)

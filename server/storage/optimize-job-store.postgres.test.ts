@@ -641,7 +641,8 @@ describe('PostgreSQL optimization job admission', () => {
     await expect(store.admitJob(input({ owner_key: owner }))).rejects.toMatchObject({
       code: 'submission_rate_exceeded',
       status: 429,
-      message: '当前账号的优化提交次数已达小时上限。请1小时后再试。',
+      message: expect.stringContaining('北京时间'),
+      retryAt: new Date((await query('select min(created_at) as first from optimization_submissions where owner_key=$1', [owner])).rows[0].first.getTime() + 3600001).toISOString(),
     })
   })
 
@@ -672,7 +673,7 @@ describe('PostgreSQL optimization job admission', () => {
     await expect(store.admitJob(input({ owner_key: owner, source: 'free_preview' }))).rejects.toMatchObject({
       code: 'submission_rate_exceeded',
       status: 429,
-      message: '免费预览每 6 小时最多提交 2 次排班，请稍后再试。',
+      message: expect.stringContaining('免费预览每 6 小时最多受理 2 个新任务'),
     })
   })
 

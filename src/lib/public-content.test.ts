@@ -12,6 +12,15 @@ import {
 } from './public-content'
 
 describe('public content settings', () => {
+  it('updates only the old default submission claim', () => {
+    const stored = cloneDefaultPublicContentSettings()
+    stored.pricing.presentation.cards.features[0] = '不限次数生成排班，优先处理'
+    stored.pricing.presentation.cards.features[1] = '自定义说明'
+    const cards = normalizePublicContentSettings({ ...stored, defaults_revision: 27 }).pricing.presentation.cards
+    expect(cards.features[0]).toContain('12 个新任务')
+    expect(cards.features[1]).toBe('自定义说明')
+  })
+
   it('updates the previous default training FAQ while retaining edited answers', () => {
     const stored = { ...cloneDefaultPublicContentSettings(), defaults_revision: 26 }
     const item = stored.faq.items.find(entry => entry.id === 'training-roi')!

@@ -52,6 +52,7 @@ export function validateCatalog(value) {
     throw new Error('积分按次计价策略无效。')
   }
   const freePreview = value.policies.free_preview
+  if (value.policies.paid_submission?.submission_window_hours !== 1 || value.policies.paid_submission.max_submissions_per_window !== 12) throw new Error('维护卡每个档案每滚动小时最多受理 12 个新任务。')
   if (freePreview?.submission_window_hours !== 6 || freePreview?.max_submissions_per_window !== 2) {
     throw new Error('免费预览权益必须为每 6 小时最多 2 次完整排班。')
   }
@@ -126,6 +127,7 @@ ${publicSkus.map(([, sku]) => `| ${tableCell(sku.label)} | ${tableCell(formatPub
 ## 单账号卡账号规则
 
 - 完整个人排班：30 天、90 天和 365 天卡均可在有效期内不限次数生成，终身卡可长期不限次数生成。
+- 同一维护档案在任意 ${value.policies.paid_submission.submission_window_hours} 小时内最多受理 ${value.policies.paid_submission.max_submissions_per_window} 个新任务。排班、重算、手动排班和方案对比共享次数，受理后取消或失败也计入。重复查询同一任务不计次。
 - 基于已有排班重算：所有有效付费 CDK 均已包含，绑定同一档案的已有成功结果后即可不限次数使用。
 - 场景对比额度：30 天卡 ${scenarioQuotas.month} 次、90 天卡 ${scenarioQuotas.half_year} 次、365 天卡 ${scenarioQuotas.year} 次，终身卡无限；每次最多提交 3 个额外基建配置。周期卡额度用完后不能继续提交场景对比，个人按次档案可购买 ${scenarioPoints} 积分场景对比包。
 

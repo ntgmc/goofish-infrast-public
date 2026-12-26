@@ -133,6 +133,7 @@
     "ultimate_internal": { "label": "Admin卡", "public": false, "price": null, "display_price": null, "account_scope": "内部发放", "runtime_permission": "ultimate", "summary": "内部卡种", "audience": "内部使用" }
   },
   "policies": {
+    "paid_submission": { "submission_window_hours": 1, "max_submissions_per_window": 12 },
     "metered_billing": {
       "pricing_version": "2026-08-09-v4",
       "personal": {

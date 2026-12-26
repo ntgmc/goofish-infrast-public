@@ -374,7 +374,8 @@ export const publicCopy = {
     },
   },
   pricing_cards: {
-    features: ["不限次数生成排班，优先处理", "导出排班，交给 MAA 自动换班", "自定义基建策略，分析培养收益", "手动排班，模拟心情与产量"],
+    submission_limit: '同一维护档案任意 1 小时内最多受理 12 个新任务。排班、重算、手动排班和方案对比共享次数，受理后取消或失败也计入。',
+    features: ["排班总次数不限，每小时最多受理 12 个新任务，优先处理", "导出排班，交给 MAA 自动换班", "自定义基建策略，分析培养收益", "手动排班，模拟心情与产量"],
     comparisons: (count: number | null) => count === null ? "方案对比不限次数" : `含 ${count} 次方案对比`,
     comparisons_help: "用同一份干员数据，比较当前方案与最多三套额外配置的每日产量和换班次数，再决定如何调整。",
     archive_gift: (count: number) => `可同时封存 ${count} 份排班结果`,
