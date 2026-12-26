@@ -204,6 +204,29 @@ it('counts message delivery, recipient reads, and CTA recipients separately in c
   const stats = (await listInboxCampaigns(1)).campaigns.find((row) => row.id === task.id)!
   expect(stats).toMatchObject({ total: 1, sent: 1, reached: 1, read: 1, clicked: 1, clicks: [{ index: 0, users: 1 }] })
 })
+it('defers a failing profile independently and continues other events, expiry and manual delivery', async () => {
+  const now = new Date()
+  const profiles = ['broken', 'healthy'].map(name => ({ ...profile, id: randomUUID(), display_name: name,
+    expires_at: new Date(now.getTime() + 2 * 86400000).toISOString() }))
+  for (const value of profiles) {
+    await withTransaction(client => saveProfileInTransaction(client, value))
+    await withTransaction(client => saveProfileInTransaction(client, { ...value, permission: 'ultimate' }))
+  }
+  const task = await campaign()
+  const counts = async () => (await query(`select profile_id,count(*)::int as count from user_notifications
+    where profile_id=any($1) and source_type in ('expiry','profile_event') group by profile_id`, [profiles.map(p => p.id)])).rows
+  await query(`alter table user_notifications add constraint test_reject_inbox check(profile_id <> '${profiles[0]!.id}') not valid`)
+  try {
+    await runInboxMaintenance(now)
+    expect(await counts()).toEqual([{ profile_id: profiles[1]!.id, count: 2 }])
+    expect((await listInboxDeliveries(task.id, 1)).deliveries[0].status).toBe('sent')
+  } finally { await query('alter table user_notifications drop constraint test_reject_inbox') }
+  await runInboxMaintenance(new Date(+now + 60000))
+  expect(await counts()).toHaveLength(1)
+  await runInboxMaintenance(new Date(+now + 300000))
+  await runInboxMaintenance(new Date(+now + 360000))
+  expect(await counts()).toEqual(expect.arrayContaining(profiles.map(p => ({ profile_id: p.id, count: 2 }))))
+})
 it('passes the migration verifier with inbox data and validated constraints', async () => {
   const report = JSON.parse(execFileSync(process.execPath, ['scripts/verify-migrated-data.mjs'], { encoding: 'utf8', env: process.env }))
   expect(report).toMatchObject({ ok: true })

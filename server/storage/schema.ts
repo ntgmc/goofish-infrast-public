@@ -120,6 +120,15 @@ const migrations = [
       attempts integer not null default 0 check (attempts >= 0)
     );`,
   },
+  {
+    version: '2026-12-27.2', minimum: '2.0.0',
+    sql: `ALTER TABLE inbox_profile_events ADD COLUMN IF NOT EXISTS next_attempt_at timestamptz;
+    CREATE TABLE IF NOT EXISTS inbox_expiry_retries (
+      profile_id text PRIMARY KEY REFERENCES user_game_accounts(id) ON DELETE CASCADE,
+      cycle text NOT NULL,
+      next_attempt_at timestamptz NOT NULL
+    );`,
+  },
 ]
 const plan = migrations.map((entry, index) => {
   const sql = migrations.slice(0, index + 1).map((step) => step.sql).join('\n')
@@ -138,6 +147,7 @@ const CREATE_SCHEMA_SQL = migrations.map((step) => step.sql).join('\n')
 const TABLE_CONSTRAINT_KEYWORDS = new Set(['and', 'check', 'constraint', 'foreign', 'or', 'primary', 'unique'])
 const API_ONLY_RUNTIME_TABLES = new Set([
   'optimize_autoscaler_state',
+  'inbox_expiry_retries',
   'value_clock_series', 'value_clock_pending', 'value_clock_intervals', 'value_clock_days', 'value_clock_daily_totals',
   'feature_settings',
   'public_content_settings',
