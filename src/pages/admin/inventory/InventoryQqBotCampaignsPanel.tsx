@@ -19,7 +19,8 @@ export function InventoryQqBotCampaignsPanel({ data, busy, run }: InventoryPanel
     quantity, validity_days: validityDays, min_join_days: joinDays,
     joined_before: date(joinedBefore), ends_at: date(endsAt),
   })
-  const valid = input.success && candidates.some((item) => item.code === itemCode)
+  const limited = itemCode === 'limited_profile_voucher'
+  const valid = input.success && (!limited || validityDays > 0) && candidates.some((item) => item.code === itemCode)
     && (!input.data.ends_at || Date.parse(input.data.ends_at) > Date.now())
 
   return <div className="min-w-0 space-y-6">
@@ -38,7 +39,7 @@ export function InventoryQqBotCampaignsPanel({ data, busy, run }: InventoryPanel
           <option value="">请选择可发放道具</option>{candidates.map((item) => <option key={item.code} value={item.code}>{item.name}</option>)}
         </select>{data.definitions.find((item) => item.code === itemCode)?.kind === 'gift_pack' && <p className="mt-1 text-xs text-ink-muted">创建时固定最新已发布礼包版本。</p>}</div>
         <Field label="每人数量"><input type="number" className="tool-field mt-2 min-w-0" required min={1} max={10000} step={1} value={Number.isNaN(quantity) ? '' : quantity} onChange={(event) => setQuantity(event.currentTarget.valueAsNumber)} /></Field>
-        <Field label="到账后有效天数（0 永久）"><input type="number" className="tool-field mt-2 min-w-0" required min={0} max={3650} step={1} value={Number.isNaN(validityDays) ? '' : validityDays} onChange={(event) => setValidityDays(event.currentTarget.valueAsNumber)} /></Field>
+        <Field label={limited ? '到账后有效天数（至少 1 天）' : '到账后有效天数（0 永久）'}><input type="number" className="tool-field mt-2 min-w-0" required min={limited ? 1 : 0} max={3650} step={1} value={Number.isNaN(validityDays) ? '' : validityDays} onChange={(event) => setValidityDays(event.currentTarget.valueAsNumber)} /></Field>
         <Field label="入群满多少天（0 不限）"><input type="number" className="tool-field mt-2 min-w-0" required min={0} max={36500} step={1} value={Number.isNaN(joinDays) ? '' : joinDays} onChange={(event) => setJoinDays(event.currentTarget.valueAsNumber)} /></Field>
         <Field label="入群早于日期（可选）"><input type="date" className="tool-field mt-2 min-w-0" value={joinedBefore} onChange={(event) => setJoinedBefore(event.currentTarget.value)} /></Field>
         <Field label="结束日期（可选）"><input type="date" className="tool-field mt-2 min-w-0" value={endsAt} onChange={(event) => setEndsAt(event.currentTarget.value)} /></Field>

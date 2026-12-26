@@ -90,7 +90,7 @@ export default function InvitationSettingsSection({ active = true }: { active?: 
         recipient,
         item_code: item.item_code,
         quantity: 1,
-        expiry: { mode: 'never' },
+        expiry: item.item_code === 'limited_profile_voucher' ? { mode: 'relative_days', days: 30 } : { mode: 'never' },
         gift_pack_version_id: item.latest_gift_pack_version?.id ?? null,
       }],
     }))
@@ -269,7 +269,7 @@ function RewardGroup({ recipient, rewards, catalogByCode, giftPackVersionById, o
                 </div>
                 <div className="admin-settings-fields mt-4">
                   <label><span className="mb-1.5 block text-xs font-medium text-ink-secondary">数量</span><input className="tool-field" type="number" min={1} max={10000} value={reward.quantity} onChange={(event) => onUpdate(recipient, reward.item_code, { quantity: Number(event.currentTarget.value) })} /></label>
-                  <label><span className="mb-1.5 block text-xs font-medium text-ink-secondary">有效期</span><select className="tool-field" value={reward.expiry.mode} onChange={(event) => onUpdate(recipient, reward.item_code, { expiry: event.currentTarget.value === 'never' ? { mode: 'never' } : { mode: 'relative_days', days: 30 } })}><option value="never">永久有效</option><option value="relative_days">领取后 N 天</option></select></label>
+                  <label><span className="mb-1.5 block text-xs font-medium text-ink-secondary">有效期</span><select className="tool-field" value={reward.expiry.mode} onChange={(event) => onUpdate(recipient, reward.item_code, { expiry: event.currentTarget.value === 'never' ? { mode: 'never' } : { mode: 'relative_days', days: 30 } })}><option value="never" disabled={reward.item_code === 'limited_profile_voucher'}>永久有效</option><option value="relative_days">领取后 N 天</option></select></label>
                   {reward.expiry.mode === 'relative_days' && <label><span className="mb-1.5 block text-xs font-medium text-ink-secondary">天数</span><input className="tool-field" type="number" min={1} max={3650} value={reward.expiry.days} onChange={(event) => onUpdate(recipient, reward.item_code, { expiry: { mode: 'relative_days', days: Number(event.currentTarget.value) } })} /></label>}
                 </div>
                 <div className="admin-danger-actions">

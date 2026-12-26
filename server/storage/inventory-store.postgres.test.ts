@@ -7,6 +7,7 @@ import {
   createCustomGiftPack,
   createDistributionCampaign,
   createGiftPackDraft,
+  createQqBotCampaign,
   processInventoryCampaignBatch,
   publishGiftPackVersion,
   revokeGrant,
@@ -21,6 +22,7 @@ import {
   consumeInventoryItemImmediately,
   grantItem,
   grantItemInTransaction,
+  grantItemsInTransaction,
   listInventory,
   listOnboardingTasks,
   markOnboardingTaskComplete,
@@ -29,7 +31,7 @@ import {
   useInventoryItem,
 } from './inventory-store'
 import { closePool, query, withTransaction } from './postgres'
-import { getAdminInvitationSettingsOverview } from './invitation-store'
+import { getAdminInvitationSettingsOverview, validateInvitationSettingsPatch } from './invitation-store'
 import { ensureDatabaseSchema } from './schema'
 import { buildAuthPayload } from '../handlers/user-auth'
 import type { UserAccountRecord } from './user-store'
@@ -52,6 +54,26 @@ afterAll(async () => {
 })
 
 describe('PostgreSQL unified inventory', () => {
+  it('rejects permanent limited vouchers before publishing or granting and retains explicit deadlines', async () => {
+    const { userId } = await seedUserProfile()
+    const itemCode = 'limited_profile_voucher'
+    const item = { item_code: itemCode, quantity: 1, expiry: { mode: 'never' as const } }
+    const input = { userId, itemCode, quantity: 1, validityDays: 0, reason: '期限测试' }
+    const grant = { ...input, expiry: item.expiry, sourceType: 'test', sourceId: 'expiry', recipientRole: 'test' }
+    const invalid = { code: 'expiry_invalid' }
+    await expect(adminGrantItem('root', input)).rejects.toMatchObject(invalid)
+    await expect(withTransaction(client => grantItemsInTransaction(client, [grant]))).rejects.toMatchObject(invalid)
+    await expect(createDistributionCampaign('root', { ...input, targetMode: 'user_ids', userIds: [userId] })).rejects.toMatchObject(invalid)
+    await expect(createCustomGiftPack('root', { name: '测试礼包', description: '测试期限设置', contents: [item], publish: true })).rejects.toMatchObject(invalid)
+    await expect(configureOnboardingTask('root', 'welcome_inventory', true, [item])).rejects.toMatchObject(invalid)
+    await expect(createQqBotCampaign('root', { group_id: '12345', campaign_id: 'expiry', min_join_days: 0, joined_before: null, ends_at: null,
+      item_code: itemCode, quantity: 1, validity_days: 0, idempotency_key: randomUUID() })).rejects.toMatchObject(invalid)
+    expect(() => validateInvitationSettingsPatch({ rewards: [{ ...item, recipient: 'inviter' }] })).toThrow('必须设置有效期')
+    expect(await getItemBalance(userId, itemCode)).toBe(0)
+    await adminGrantItem('root', { ...input, validityDays: 1 })
+    await withTransaction(client => grantItemsInTransaction(client, [{ ...grant, expiresAt: new Date(Date.now() + 86400000).toISOString() }]))
+    expect(await getItemBalance(userId, itemCode)).toBe(2)
+  })
   it.each([1, 2])('recovers only the original paid export with %i initial coupons', async quantity => {
     const { userId, profileId } = await seedUserProfile()
     const itemCode = 'maa_export_trial_coupon'

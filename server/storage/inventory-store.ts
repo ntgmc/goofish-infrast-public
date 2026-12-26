@@ -349,6 +349,19 @@ export async function getItemBalance(userId: string, itemCode: string, now = new
   return Number(result.rows[0]?.available ?? 0)
 }
 
+export function requireVoucherExpiry(itemCode: string, hasDeadline: boolean) {
+  if (itemCode === 'limited_profile_voucher' && !hasDeadline) throw new InventoryError('expiry_invalid', '限时高级权限券必须设置有效期。', 400)
+}
+
+function grantExpiry(input: GrantInput, now: string) {
+  const validityDays = input.expiry.mode === 'relative_days' ? input.expiry.days : 0
+  const expiresAt = input.expiresAt !== undefined
+    ? normalizeAbsoluteExpiry(input.expiresAt, now)
+    : validityDays > 0 ? new Date(Date.parse(now) + validityDays * 86_400_000).toISOString() : null
+  requireVoucherExpiry(input.itemCode, expiresAt !== null)
+  return { validityDays, expiresAt }
+}
+
 export async function grantItem(input: GrantInput): Promise<string | null> {
   await ensureSchema()
   return withTransaction((client) => grantItemInTransaction(client, input))
@@ -396,10 +409,7 @@ export async function grantItemsInTransaction(client: QueryClient, inputs: Grant
     const version = input.giftPackVersionId ? versionsById.get(input.giftPackVersionId) ?? null : null
     const quantity = normalizeQuantity(input.quantity)
     const now = input.now ?? new Date().toISOString()
-    const validityDays = input.expiry.mode === 'relative_days' ? input.expiry.days : 0
-    const expiresAt = input.expiresAt !== undefined
-      ? normalizeAbsoluteExpiry(input.expiresAt, now)
-      : validityDays > 0 ? new Date(Date.parse(now) + validityDays * 86_400_000).toISOString() : null
+    const { validityDays, expiresAt } = grantExpiry(input, now)
     const historicalInvitationSnapshot = input.allowHistoricalSnapshot === true
       && input.sourceType === 'invitation'
       && input.metadata?.invitation_snapshot === true
@@ -547,10 +557,7 @@ async function grantItemWithSnapshot(
 ): Promise<string | null> {
   const quantity = normalizeQuantity(input.quantity)
   const now = input.now ?? new Date().toISOString()
-  const validityDays = input.expiry.mode === 'relative_days' ? input.expiry.days : 0
-  const expiresAt = input.expiresAt !== undefined
-    ? normalizeAbsoluteExpiry(input.expiresAt, now)
-    : validityDays > 0 ? new Date(Date.parse(now) + validityDays * 86_400_000).toISOString() : null
+  const { validityDays, expiresAt } = grantExpiry(input, now)
   const historicalInvitationSnapshot = input.allowHistoricalSnapshot === true
     && input.sourceType === 'invitation'
     && input.metadata?.invitation_snapshot === true

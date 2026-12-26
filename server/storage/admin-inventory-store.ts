@@ -13,7 +13,7 @@ import {
 } from '../../src/lib/inventory-contracts'
 import { ensureDatabaseSchema } from './schema'
 import { query, withTransaction } from './postgres'
-import { grantItemInTransaction, InventoryError } from './inventory-store'
+import { grantItemInTransaction, InventoryError, requireVoucherExpiry } from './inventory-store'
 import {
   assertInvitationGiftVersionCanBeRetired,
   assertInvitationItemCanBeDisabled,
@@ -96,6 +96,7 @@ export async function createQqBotCampaign(
     if (input.ends_at && Date.parse(input.ends_at) <= Date.parse(now)) {
       throw new InventoryError('campaign_end_invalid', '活动结束时间必须晚于当前时间。', 400)
     }
+    requireVoucherExpiry(input.item_code, input.validity_days > 0)
     const [reward] = await snapshotRewardContents(client, [{
       item_code: input.item_code, quantity: input.quantity,
       expiry: input.validity_days ? { mode: 'relative_days', days: input.validity_days } : { mode: 'never' },
@@ -233,8 +234,9 @@ export async function publishGiftPackVersion(adminUsername: string, versionId: s
     const row = version.rows[0]
     if (!row) throw new InventoryError('gift_pack_version_missing', '礼包版本不存在。', 404)
     if (row.status !== 'draft') throw new InventoryError('gift_pack_version_immutable', '只有草稿版本可以发布。', 409)
-    const count = await client.query<{ count: string }>('select count(*)::text as count from gift_pack_version_contents where gift_pack_version_id = $1', [versionId])
-    if (Number(count.rows[0]?.count ?? 0) === 0) throw new InventoryError('gift_pack_empty', '空礼包不能发布。', 409)
+    const contents = await client.query<{ item_code: string; validity_days: number }>('select item_code, validity_days from gift_pack_version_contents where gift_pack_version_id = $1', [versionId])
+    for (const item of contents.rows) requireVoucherExpiry(item.item_code, item.validity_days > 0)
+    if (!contents.rows.length) throw new InventoryError('gift_pack_empty', '空礼包不能发布。', 409)
     const now = new Date().toISOString()
     await client.query("update gift_pack_versions set status = 'published', published_at = $2 where id = $1", [versionId, now])
     await client.query('update item_definitions set issuance_enabled = true, updated_at = $2 where code = $1', [row.item_code, now])
@@ -391,6 +393,7 @@ export async function createDistributionCampaign(adminUsername: string, input: {
     if (!Number.isInteger(input.quantity) || input.quantity < 1 || input.quantity > 10000) {
       throw new InventoryError('quantity_invalid', '发放数量必须是 1 到 10000 之间的整数。', 400)
     }
+    requireVoucherExpiry(input.itemCode, input.validityDays > 0)
     if (!Number.isInteger(input.validityDays) || input.validityDays < 0 || input.validityDays > 3650) {
       throw new InventoryError('expiry_invalid', '有效天数必须是 0 到 3650 之间的整数。', 400)
     }
@@ -713,6 +716,7 @@ function normalizeContents(value: unknown): GiftPackContentInput[] {
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > 10000) throw new InventoryError('quantity_invalid', '奖励数量必须是 1 到 10000 之间的整数。', 400)
     const expiry = normalizeExpiryPolicy(row.expiry)
     if (!expiry) throw new InventoryError('expiry_invalid', '必须明确配置永久或 1 到 3650 天有效期。', 400)
+    requireVoucherExpiry(itemCode, expiry.mode === 'relative_days')
     return { item_code: itemCode, quantity, expiry }
   })
 }

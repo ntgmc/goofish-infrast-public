@@ -46,7 +46,7 @@ export function InventoryDistributionPanel({ data, busy, run, recipients }: Inve
       && (!draft.giftVersionId || data.gift_pack_versions.some((version) =>
         version.id === draft.giftVersionId && version.item_code === draft.itemCode && version.status === 'published'))
       && Number.isInteger(draft.quantity) && draft.quantity >= 1 && draft.quantity <= 10000
-      && Number.isInteger(draft.validityDays) && draft.validityDays >= 0 && draft.validityDays <= 3650
+      && Number.isInteger(draft.validityDays) && draft.validityDays >= (draft.itemCode === 'limited_profile_voucher' ? 1 : 0) && draft.validityDays <= 3650
   }
   const grantValid = userId.trim() && grantReason.trim().length >= 2 && validItem(grant)
   const campaignValid = recipientCount > 0 && campaignReason.trim().length >= 2 && validItem(campaignDraft)
@@ -191,8 +191,8 @@ function ItemFields({ definitions, versions, value, onChange }: {
         <input type="number" required min={1} max={10000} step={1} className="tool-field mt-2 min-w-0" value={Number.isNaN(value.quantity) ? '' : value.quantity}
           onChange={(event) => onChange({ ...value, quantity: event.currentTarget.valueAsNumber })} />
       </Field>
-      <Field label="有效天数（0 永久）">
-        <input type="number" required min={0} max={3650} step={1} className="tool-field mt-2 min-w-0" value={Number.isNaN(value.validityDays) ? '' : value.validityDays}
+      <Field label={value.itemCode === 'limited_profile_voucher' ? '有效天数（至少 1 天）' : '有效天数（0 永久）'}>
+        <input type="number" required min={value.itemCode === 'limited_profile_voucher' ? 1 : 0} max={3650} step={1} className="tool-field mt-2 min-w-0" value={Number.isNaN(value.validityDays) ? '' : value.validityDays}
           onChange={(event) => onChange({ ...value, validityDays: event.currentTarget.valueAsNumber })} />
       </Field>
     </div>

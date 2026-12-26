@@ -16,7 +16,7 @@ import type {
   InviterRewardStatus,
 } from '../../src/lib/types'
 import { saveUserAccountInTransaction } from './cdk-redemption'
-import { grantItemsInTransaction, InventoryError } from './inventory-store'
+import { grantItemsInTransaction, InventoryError, requireVoucherExpiry } from './inventory-store'
 import { query, withTransaction } from './postgres'
 import { ensureDatabaseSchema as ensureSchema } from './schema'
 import { SettingsConflictError } from './settings-conflict'
@@ -150,11 +150,13 @@ export function validateInvitationSettingsPatch(value: unknown): InvitationSetti
       const recipientCount = (counts.get(reward.recipient) ?? 0) + 1
       counts.set(reward.recipient, recipientCount)
       if (recipientCount > MAX_REWARDS_PER_RECIPIENT) throw new Error(`每个奖励对象最多配置 ${MAX_REWARDS_PER_RECIPIENT} 项道具。`)
+      const expiry = requireExpiry(reward.expiry)
+      requireVoucherExpiry(itemCode, expiry.mode === 'relative_days')
       return {
         recipient: reward.recipient,
         item_code: itemCode,
         quantity: requireInteger(reward.quantity, 1, 10_000, '奖励数量'),
-        expiry: requireExpiry(reward.expiry),
+        expiry,
         gift_pack_version_id: reward.gift_pack_version_id === null || reward.gift_pack_version_id === undefined
           ? null
           : requireString(reward.gift_pack_version_id, 1, 128, '礼包版本'),
