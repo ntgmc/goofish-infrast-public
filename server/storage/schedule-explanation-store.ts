@@ -54,7 +54,14 @@ export async function reserveScheduleExplanation(input: ExplanationInput) {
     }
     if (!state.available) return { state, attemptId: null }
     const charge = state.credits.charge
-    if (pointsToMinor(charge) > pointsToMinor(input.acceptedPoints ?? '0.00')) {
+    // Model, feature and rollout writers all hold the exclusive lock until commit.
+    await client.query("select pg_advisory_xact_lock_shared(hashtext('ai-settings'))")
+    const revisions = await client.query<{ model: number; features: number }>(`select
+      coalesce((select revision from ai_settings where key='global'), 0) as model,
+      coalesce((select revision from feature_settings where key='global'), 0) as features`)
+    const current = revisions.rows[0]
+    if (current.model !== input.config.settingsRevision || current.features !== input.config.featureRevision
+      || pointsToMinor(charge) > pointsToMinor(input.acceptedPoints ?? '0.00')) {
       return { state: { ...state, available: false, reason: 'pricing_changed' as const }, attemptId: null }
     }
     await reserveAiCredits(client, input.userId, charge)

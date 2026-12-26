@@ -32,7 +32,7 @@ export async function getScheduleExplanationConfig(feature: ModelFeature = 'ai_s
   const [stored, features] = await Promise.all([readStoredSettings(), getSiteFeatureSettings()])
   const state = await resolveFeatureState(features)
   const enabled = state.features[feature] && aiConfigurationIssues(stored.settings, Boolean(stored.encrypted_api_key)).length === 0
-  return { ...stored.settings, settingsRevision: stored.revision, enabled, accessAllowed: state.access[feature], creditsAccessAllowed: state.access.ai_credits, creditsEnabled: state.features.ai_credits,
+  return { ...stored.settings, settingsRevision: stored.revision, featureRevision: features.revision, enabled, accessAllowed: state.access[feature], creditsAccessAllowed: state.access.ai_credits, creditsEnabled: state.features.ai_credits,
     apiKey: enabled ? decryptKey(stored.encrypted_api_key!) : '',
     reservation: getAiRequestReservation(stored.settings),
     dailyBudget: Math.floor(stored.settings.dailyBudget * 1e6), monthlyBudget: Math.floor(stored.settings.monthlyBudget * 1e6) }

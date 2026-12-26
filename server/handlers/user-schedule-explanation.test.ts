@@ -67,6 +67,23 @@ it('GET only reads; cached or pending POSTs do not call the model', async () => 
   expect(mocks.costs).not.toHaveBeenCalled()
 })
 
+it('stops before the provider when settings changed during training preparation', async () => {
+  const profile = { id: 'p1', kind: 'cdk', permission: 'ultimate' }
+  mocks.profile.mockResolvedValue(profile)
+  mocks.authorization.mockResolvedValue({ ok: true, subject: profile })
+  mocks.workspace.mockResolvedValue({ operators: [] })
+  mocks.config.mockReturnValue({ settingsRevision: 3, featureRevision: 2 })
+  mocks.costs.mockImplementationOnce(async () => {
+    mocks.config.mockReturnValue({ settingsRevision: 4, featureRevision: 3, enabled: false })
+    mocks.reserve.mockResolvedValueOnce({ state: { ...state, available: false, reason: 'pricing_changed' }, attemptId: null })
+    return []
+  })
+  expect(await (await handler(request('POST'))).json()).toMatchObject({ reason: 'pricing_changed' })
+  expect(mocks.reserve.mock.calls[0][0].config).toMatchObject({ settingsRevision: 3, featureRevision: 2 })
+  expect(mocks.generate).not.toHaveBeenCalled()
+  expect(mocks.settle).not.toHaveBeenCalled()
+})
+
 it('sends refreshed inventory costs to AI while reads and duplicate submissions keep the saved answer key', async () => {
   const profile = { id: 'p1', kind: 'cdk', permission: 'ultimate' }
   mocks.profile.mockResolvedValue(profile)

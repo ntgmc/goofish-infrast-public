@@ -26,9 +26,25 @@ beforeAll(async () => {
 })
 afterAll(async () => { await closePool(); if (container) await container.stop() })
 
-const config = { ...DEFAULT_AI_SETTINGS, enabled: true, creditsEnabled: true, apiKey: 'test', baseURL: 'https://example.test/v1',
+const config = { ...DEFAULT_AI_SETTINGS, settingsRevision: 0, featureRevision: 0, enabled: true, creditsEnabled: true, apiKey: 'test', baseURL: 'https://example.test/v1',
   model: 'chat', provider: '测试', inputPrice: 1, outputPrice: 2, reservation: 9600, dailyBudget: 10e6, monthlyBudget: 200e6,
   creditPrices: { schedule_explanation: '1.00', comparison: '2.00', cultivation: '3.00', changes: '4.00' } }
+
+it.each(['model', 'features'])('rejects stale %s preparation before reserving credits', async kind => {
+  const input = await fixture()
+  const before = await getBalanceSummary(input.userId)
+  try {
+    if (kind === 'model') await query(`insert into ai_settings (key, settings, revision, updated_at) values ('global', $1, 1, now())`,
+      [{ ...DEFAULT_AI_SETTINGS, provider: '新服务商' }])
+    else await query(`insert into feature_settings (key, record_json, revision, updated_at) values ('global', $1, 1, now())`,
+      [{ features: { ai_schedule_explanation: false } }])
+    expect(await reserveScheduleExplanation(input)).toMatchObject({ attemptId: null, state: { available: false, reason: 'pricing_changed' } })
+    expect(await getBalanceSummary(input.userId)).toEqual(before)
+    expect((await query('select 1 from ai_schedule_usage where user_id=$1', [input.userId])).rowCount).toBe(0)
+  } finally {
+    await query(kind === 'model' ? "delete from ai_settings where key='global'" : "delete from feature_settings where key='global'")
+  }
+})
 
 function accounted(text: string | null, cost: number): AiGenerationResult & { durationMs: number } {
   return { text, outputText: text, cost, costBasis: text ? 'usage' : 'reserved', usage: text ? { input_tokens: 500, output_tokens: 50,

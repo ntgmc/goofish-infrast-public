@@ -23,7 +23,7 @@ export const scheduleExplanationCopy = {
     busy: '账号已有 AI 内容正在生成，请稍后再试。',
     balance: '积分不足，请兑换积分后重试。',
     debt: '账号有待补扣积分，请补足积分后重试。',
-    pricing_changed: '本次费用已更新，请重新读取后确认。',
+    pricing_changed: '服务设置或费用已更新。本次未扣积分，请刷新后重新确认。',
   },
   estimate: 'AI 根据本次计算结果生成解读，具体数值以排班报告为准。',
   sampleTitle: '示例解读',
