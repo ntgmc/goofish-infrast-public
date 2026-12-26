@@ -4,6 +4,7 @@ import { requestSchemas } from '../security/request-policy'
 import { getValidatedJson } from '../security/request-validation'
 import { getSiteFeatureSettings, saveFeatureTestPlans } from '../storage/feature-settings-store'
 import { query } from '../storage/postgres'
+import { AiSettingsValidationError } from '../storage/ai-enablement'
 import { SettingsConflictError } from '../storage/settings-conflict'
 import { authenticateAdminRequest } from './admin-auth'
 import { AdminPaginationError, buildAdminPagination, parseAdminPageRequest } from './admin-pagination'
@@ -32,6 +33,7 @@ export default async function adminFeatureTestPlansHandler(req: Request): Promis
     }, enable_features)
     return settingsResponse(settings)
   } catch (error) {
+    if (error instanceof AiSettingsValidationError) return jsonResponse({ error: error.message, code: 'ai_settings_incomplete' }, 400)
     if (error instanceof SettingsConflictError) return jsonResponse({ error: '功能配置或测试计划已更新，请重新加载后再保存。', code: 'settings_conflict' }, 409)
     if (error instanceof AdminPaginationError) return jsonResponse({ error: error.message, code: 'invalid_request' }, 400)
     throw error

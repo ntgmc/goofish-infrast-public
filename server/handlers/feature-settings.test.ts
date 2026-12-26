@@ -1,16 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_SITE_FEATURE_SETTINGS, computeEffectiveSiteFeatures, MODEL_FEATURES } from '../../src/lib/site-features'
-import { DEFAULT_AI_SETTINGS } from '../../src/lib/ai-settings'
+import { AiSettingsValidationError } from '../storage/ai-enablement'
 
 const { query } = vi.hoisted(() => ({ query: vi.fn() }))
 vi.mock('../storage/postgres', async (original) => ({ ...await original<typeof import('../storage/postgres')>(), query }))
 const auth = vi.hoisted(() => ({ authenticateAdminRequest: vi.fn() }))
 const store = vi.hoisted(() => ({ getSiteFeatureSettings: vi.fn(), saveSiteFeatureSettings: vi.fn() }))
-const { routeHandler, getAdminAiSettings } = vi.hoisted(() => ({ routeHandler: vi.fn(), getAdminAiSettings: vi.fn() }))
+const routeHandler = vi.hoisted(() => vi.fn())
 
 vi.mock('./admin-auth', () => auth)
 vi.mock('../storage/feature-settings-store', () => store)
-vi.mock('../storage/ai-settings-store', () => ({ getAdminAiSettings }))
 vi.mock('../routes', () => ({ API_ROUTES: [['/api/admin/feature-settings', routeHandler]] }))
 
 import handler from './admin-feature-settings'
@@ -27,7 +26,6 @@ describe('admin feature settings handler', () => {
     store.saveSiteFeatureSettings.mockReset().mockResolvedValue({ ...settings, revision: 3 })
     routeHandler.mockReset().mockImplementation(handler)
     query.mockReset().mockResolvedValue({ rows: [] })
-    getAdminAiSettings.mockReset().mockResolvedValue({ settings: DEFAULT_AI_SETTINGS, has_api_key: false })
   })
 
   it('reads and writes a complete revisioned feature map', async () => {
@@ -39,9 +37,10 @@ describe('admin feature settings handler', () => {
 
   it.each(MODEL_FEATURES)('requires usable AI settings before enabling %s, while allowing closure', async (feature) => {
     const features = { ...settings.features, [feature]: true }
-    expect((await handler(jsonRequest({ features, expected_revision: 2 }))).status).toBe(400)
-    expect(store.saveSiteFeatureSettings).not.toHaveBeenCalled()
-    getAdminAiSettings.mockResolvedValueOnce({ settings: { ...DEFAULT_AI_SETTINGS, provider: '测试', model: 'chat', baseURL: 'https://example.test/v1', inputPrice: 1, outputPrice: 2 }, has_api_key: true })
+    store.saveSiteFeatureSettings.mockRejectedValueOnce(new AiSettingsValidationError([]))
+    const failure = await handler(jsonRequest({ features, expected_revision: 2 }))
+    expect(failure.status).toBe(400)
+    expect(await failure.json()).toMatchObject({ code: 'ai_settings_incomplete' })
     expect((await handler(jsonRequest({ features, expected_revision: 2 }))).status).toBe(200)
     expect((await handler(jsonRequest({ features: settings.features, expected_revision: 2 }))).status).toBe(200)
   })

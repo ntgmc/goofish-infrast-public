@@ -12,11 +12,10 @@ import { resolveFeatureState } from '../feature-access'
 import { DEFAULT_AI_PROMPTS } from '../ai-prompts'
 import type { AdminAiPrompts, adminAiPromptUpdateSchema } from '../../src/lib/ai-prompts'
 import type { z } from 'zod'
+import { requireAiConfiguration } from './ai-enablement'
 
 interface StoredAiSettings { settings: AiSettings; encrypted_api_key: string | null; revision: number; updated_at: Date | null }
-export class AiSettingsValidationError extends Error {
-  constructor(readonly issues: Array<{ path: string; message: string }>) { super('AI 设置无效。') }
-}
+export { AiSettingsValidationError } from './ai-enablement'
 
 export async function getAdminAiSettings(): Promise<AdminAiSettings> {
   const [stored, features] = await Promise.all([readStoredSettings(), getSiteFeatureSettings()])
@@ -55,8 +54,7 @@ export async function saveAdminAiSettings(update: AiSettingsUpdate, actorUsernam
     const before = { settings: previous?.settings ?? DEFAULT_AI_SETTINGS, enabled: features.features.ai_schedule_explanation, has_api_key: Boolean(previous?.encrypted_api_key) }
     features.features.ai_schedule_explanation = update.enabled
     if (MODEL_FEATURES.some((feature) => features.features[feature])) {
-      const issues = aiConfigurationIssues(update.settings, Boolean(encryptedKey))
-      if (issues.length) throw new AiSettingsValidationError(issues)
+      requireAiConfiguration(update.settings, Boolean(encryptedKey))
     }
     const updatedAt = new Date().toISOString()
     await client.query(`insert into ai_settings (key, settings, encrypted_api_key, revision, updated_at) values ('global', $1::jsonb, $2, $3, $4)

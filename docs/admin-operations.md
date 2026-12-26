@@ -65,6 +65,8 @@ schedules, jobs and cultivation targets are preserved when a switch is closed.
 
 ## Account feature rollouts
 
+Feature switches, test plans and AI settings validate the provider configuration under the same database lock before enabling a model. Missing connection details, credentials or supplier pricing block the entire change. Operators can still save a plan without enabling it, edit audiences or disable a feature. Account eligibility and per-service credit prices remain separate checks.
+
 Under 站点管理 → 测试计划 (`/admin/test-plans`), create a named plan, search
 existing accounts by email or user ID, and select one or more features. The
 separate 功能开关 page controls global availability and pause notices. Selecting a

@@ -3,9 +3,12 @@ import type { AdminSiteFeatureSettingsV1, FeaturePauseNotices, FeatureRollouts, 
 import {
   DEFAULT_SITE_FEATURE_SETTINGS,
   SITE_FEATURE_KEYS,
+  MODEL_FEATURES,
   normalizeSiteFeatureSettings,
 } from '../../shared/site-features'
 import { eq } from 'drizzle-orm'
+import { aiSettingsSchema, DEFAULT_AI_SETTINGS } from '../../src/lib/ai-settings'
+import { requireAiConfiguration } from './ai-enablement'
 import { getDrizzle } from './drizzle'
 import { featureSettings } from './drizzle-schema'
 import { retryPostgresQuery, withTransaction } from './postgres'
@@ -64,6 +67,10 @@ async function saveSettings(patch: Partial<Pick<AdminSiteFeatureSettingsV1, 'fea
     const saved = { ...normalizeSiteFeatureSettings({ features: { ...(patch.features ?? before.features), ...Object.fromEntries(enableFeatures.map((feature) => [feature, true])) }, pause_notices: patch.pause_notices ?? before.pause_notices,
       rollouts: patch.rollouts ?? before.rollouts, updated_at: new Date().toISOString() }),
       ...((patch.test_plans ?? before.test_plans) && { test_plans: patch.test_plans ?? before.test_plans }) }
+    if (MODEL_FEATURES.some(key => saved.features[key] && !before.features[key])) {
+      const ai = (await client.query('select settings, encrypted_api_key is not null as has_key from ai_settings where key=$1', [FEATURE_SETTINGS_KEY])).rows[0]
+      requireAiConfiguration(aiSettingsSchema.parse(ai?.settings ?? DEFAULT_AI_SETTINGS), Boolean(ai?.has_key))
+    }
     const revision = expectedRevision + 1
     await client.query(`insert into feature_settings (key, record_json, revision, updated_at) values ($1, $2::jsonb, $3, $4)
       on conflict (key) do update set record_json = excluded.record_json, revision = excluded.revision, updated_at = excluded.updated_at`,
