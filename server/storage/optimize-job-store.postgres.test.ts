@@ -2134,7 +2134,7 @@ describe('PostgreSQL optimization job admission', () => {
     await store.failAttempt(next!.id, next!.attempt_count, next!.worker_id!, next!.lock_token!, 'fixture complete')
   })
 
-  it.each(['expired', 'interrupted', 'legacy_queued'])('settles cancellation and refunds reserved items during %s recovery', async (mode) => {
+  it.each(['expired', 'interrupted', 'legacy_queued', 'complete', 'fail', 'retry'])('settles cancellation and refunds reserved items during %s recovery', async (mode) => {
     const store = createPostgresOptimizeJobStore()
     const profileId = await seedProfile()
     const userId = (await query('select user_id from user_game_accounts where id = $1', [profileId])).rows[0].user_id
@@ -2144,13 +2144,24 @@ describe('PostgreSQL optimization job admission', () => {
       reward_user_id: userId, use_priority_coupon: true }))
     const claimed = await store.claimNextJob('cancel-recovery', randomUUID(), new Date(Date.now() + 60_000).toISOString(), 100, 100)
     expect(claimed?.id).toBe(admitted.job.id)
-    await store.requestCancel(claimed!.id)
-    if (mode === 'interrupted') await store.releaseInterruptedAttempt(claimed!.id, claimed!.attempt_count, claimed!.worker_id!, claimed!.lock_token!)
+    const attempt = [claimed!.id, claimed!.attempt_count, claimed!.worker_id!, claimed!.lock_token!] as const
+    await withTransaction(async reader => {
+      expect((await reader.query('select cancel_requested_at from optimize_jobs where id=$1', [claimed!.id])).rows[0].cancel_requested_at).toBeNull()
+      await store.requestCancel(claimed!.id)
+    })
+    expect(await store.failAttempt(claimed!.id, claimed!.attempt_count, claimed!.worker_id!, 'old-token', 'stale')).toBe(false)
+    expect((await store.getJob(claimed!.id))?.status).toBe('running')
+    if (mode === 'complete') expect(await store.completeAttempt(...attempt, formalScheduleResult('cancelled'))).toBe(false)
+    else if (mode === 'fail') expect(await store.failAttempt(...attempt, 'cancelled')).toBe(false)
+    else if (mode === 'retry') expect(await store.retryFailedAttempt(...attempt, 'transient_error', 'cancelled', 2)).toBeNull()
+    else if (mode === 'interrupted') await store.releaseInterruptedAttempt(...attempt)
     else {
       if (mode === 'legacy_queued') await query("update optimize_jobs set status = 'queued' where id = $1", [claimed!.id])
       await store.recoverExpiredAttempts(new Date(Date.now() + 61_000).toISOString(), 100)
     }
     await expect(store.getJob(claimed!.id)).resolves.toMatchObject({ status: 'cancelled', worker_id: null })
+    expect(await store.cancelAttempt(...attempt)).toBe(false)
+    expect((await query("select id from inventory_ledger where reference_id=$1 and event_type='refund'", [claimed!.id])).rows).toHaveLength(1)
     expect((await query('select status from reward_consumptions where optimization_job_id = $1', [claimed!.id])).rows[0].status).toBe('refunded')
   })
 

@@ -333,6 +333,27 @@ const JOB_SUMMARY_FIELDS = `job.id, job.status, job.priority, job.source, job.bi
       'Fiammetta', jsonb_build_object('enable', job.payload_json #> '{effectiveConfig,Fiammetta,enable}'))
   ) as payload_json`
 
+async function cancelOwnedAttempt(client: QueryClient, id: string, attemptNo: number, workerId: string, lockToken: string, now: string) {
+  const cancelled = await client.query<{ payload_json: unknown }>(
+    `update optimize_jobs set status = 'cancelled', error_message = '任务已由用户取消。',
+       public_error_code = 'cancelled_by_user', failure_kind = null,
+       worker_id = null, heartbeat_at = null, lock_token = null, lock_expires_at = null,
+       next_attempt_at = null, expires_at = null, finished_at = $5, updated_at = $5
+     where id = $1 and attempt_count = $2 and worker_id = $3 and lock_token = $4
+       and status = 'running' and cancel_requested_at is not null returning payload_json`,
+    [id, attemptNo, workerId, lockToken, now],
+  )
+  if (!cancelled.rowCount) return false
+  await client.query(
+    `update optimize_job_attempts set status = 'cancelled', failure_kind = null,
+       error_message = '任务已由用户取消。', finished_at = $5, heartbeat_at = $5
+     where job_id = $1 and attempt_no = $2 and worker_id = $3 and lock_token = $4`,
+    [id, attemptNo, workerId, lockToken, now],
+  )
+  await releaseOptimizationJobReservationsInTransaction(client, id, cancelled.rows[0]?.payload_json, now)
+  return true
+}
+
 export function createPostgresOptimizeJobStore(): OptimizeJobStore {
   return {
     createJob: async (input) => {
@@ -856,7 +877,10 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
           [id, attemptNo, workerId, lockToken],
         )
         const selectedRow = selected.rows[0]
-        if (!selectedRow) return false
+        if (!selectedRow) {
+          await cancelOwnedAttempt(client, id, attemptNo, workerId, lockToken, now)
+          return false
+        }
         const selectedJob = fromRow(selectedRow)
         let formalPayload: OptimizationJobPayload | null = null
         try {
@@ -921,7 +945,10 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
            returning payload_json`,
           [id, attemptNo, workerId, lockToken, failure.publicMessage, now, failure.failureKind, failure.code],
         )
-        if (!failed.rowCount) return false
+        if (!failed.rowCount) {
+          await cancelOwnedAttempt(client, id, attemptNo, workerId, lockToken, now)
+          return false
+        }
         await client.query(
           `update optimize_job_attempts
            set status = 'failed', failure_kind = $7, error_message = $5, finished_at = $6, heartbeat_at = $6
@@ -958,7 +985,10 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
         )
         const updatedJob = updated.rows[0] ? fromRow(updated.rows[0]) : null
         const status = updatedJob?.status ?? null
-        if (!status || !updatedJob) return null
+        if (!status || !updatedJob) {
+          await cancelOwnedAttempt(client, id, attemptNo, workerId, lockToken, now)
+          return null
+        }
         const attemptStatus: OptimizeJobAttemptStatus = failureKind === 'timed_out'
           ? 'timed_out'
           : failureKind === 'lease_lost' ? 'lease_lost' : 'failed'
@@ -1039,26 +1069,7 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
     cancelAttempt: async (id, attemptNo, workerId, lockToken) => {
       await ensureSchema()
       const now = new Date().toISOString()
-      return withTransaction(async (client) => {
-        const cancelled = await client.query<{ payload_json: unknown }>(
-          `update optimize_jobs set status = 'cancelled', error_message = '任务已由用户取消。',
-             public_error_code = 'cancelled_by_user', failure_kind = null,
-             worker_id = null, heartbeat_at = null, lock_token = null, lock_expires_at = null,
-             next_attempt_at = null, expires_at = null, finished_at = $5, updated_at = $5
-           where id = $1 and attempt_count = $2 and worker_id = $3 and lock_token = $4
-             and status = 'running' and cancel_requested_at is not null returning payload_json`,
-          [id, attemptNo, workerId, lockToken, now],
-        )
-        if (!cancelled.rowCount) return false
-        await client.query(
-          `update optimize_job_attempts set status = 'cancelled', failure_kind = null,
-             error_message = '任务已由用户取消。', finished_at = $5, heartbeat_at = $5
-           where job_id = $1 and attempt_no = $2 and worker_id = $3 and lock_token = $4`,
-          [id, attemptNo, workerId, lockToken, now],
-        )
-        await releaseOptimizationJobReservationsInTransaction(client, id, cancelled.rows[0]?.payload_json, now)
-        return true
-      })
+      return withTransaction(client => cancelOwnedAttempt(client, id, attemptNo, workerId, lockToken, now))
     },
     recoverExpiredAttempts: async (nowIso, maxFailures) => {
       await ensureSchema()
