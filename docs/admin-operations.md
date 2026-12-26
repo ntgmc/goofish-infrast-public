@@ -190,6 +190,8 @@ separate from saved user explanations. Details and data retention are in
 
 ## Optimization dead letters
 
+Use oldest-first order or search by exact letter or original job ID to investigate a backlog. The list uses a creation time and ID cursor, including when the previous page’s last item was resolved. Refresh from the first page for new arrivals. Discarding all still affects every pending record at execution, including records outside the filter.
+
 An operator with `optimization_manage` and a recent login can request one complimentary replay of a pending job. The server checks the original payload, current profile authorization, other work on the profile and queue capacity. A successful request returns the new job ID for follow-up. It does not consume another quota or grant compensation. Jobs involving points or items require separate reconciliation. Check the original transaction or voucher expiry before asking the user to resubmit. A conflict leaves the letter pending unless another operator already handled it.
 
 ## Optimization submission rate exemption

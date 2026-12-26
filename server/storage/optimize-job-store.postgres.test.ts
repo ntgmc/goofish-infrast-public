@@ -8,6 +8,8 @@ import {
   createMemoryOptimizeJobStore,
   getAdminOptimizationQueueSnapshot,
   replayOptimizationDeadLetter,
+  listOptimizationDeadLetters,
+  discardOptimizationDeadLetter,
   OptimizeJobAdmissionError,
 } from './optimize-job-store'
 import { emptyWorkspace, getWorkspace, saveWorkspace, updateProfileWorkspaceAtomically, updateProfileWorkspaceInTransaction } from './user-store'
@@ -2168,6 +2170,27 @@ describe('PostgreSQL optimization job admission', () => {
     expect(await store.cancelAttempt(...attempt)).toBe(false)
     expect((await query("select id from inventory_ledger where reference_id=$1 and event_type='refund'", [claimed!.id])).rows).toHaveLength(1)
     expect((await query('select status from reward_consumptions where optimization_job_id = $1', [claimed!.id])).rows[0].status).toBe('refunded')
+  })
+
+  it('pages tied dead letters past a resolved anchor while new failures arrive', async () => {
+    const prefix = randomUUID()
+    await query(`insert into optimize_jobs(id,status,priority,owner_key,source,payload_json,created_at,updated_at)
+      select $1||i,'dead_lettered',0,$1||i,'free_preview','{}',now(),now() from generate_series(1,120) i`, [prefix])
+    await query(`insert into optimization_dead_letters(id,job_id,owner_key,source,failure_kind,public_error_code,internal_error_message,diagnostic_json,attempt_count,status,created_at,updated_at)
+      select 'l'||id,id,owner_key,source,'worker_crash','test','test','{}',2,'pending_review','2000-01-01',now() from optimize_jobs where id like $1`, [prefix + '%'])
+    const list = (after = '', id = '') => listOptimizationDeadLetters(50, 'pending_review', { oldest: true, after, id })
+    const first = await list()
+    expect(first.dead_letters).toHaveLength(50)
+    await discardOptimizationDeadLetter(first.next_cursor!, { actorUsername: 'ops', reason: 'test', requestId: randomUUID() })
+    const incoming = await createPostgresOptimizeJobStore().createJob(input())
+    await query(`insert into optimization_dead_letters(id,job_id,owner_key,source,failure_kind,public_error_code,internal_error_message,diagnostic_json,attempt_count,status,created_at,updated_at)
+      values ($1,$2,$3,'account_profile','worker_crash','test','test','{}',2,'pending_review',now(),now())`, [randomUUID(), incoming.id, incoming.owner_key])
+    await createPostgresOptimizeJobStore().requestCancel(incoming.id)
+    const second = await list(first.next_cursor)
+    const third = await list(second.next_cursor)
+    const ids = [...first.dead_letters, ...second.dead_letters, ...third.dead_letters].map(row => row.id)
+    expect(new Set(ids.filter(id => id.startsWith('l' + prefix))).size).toBe(120)
+    expect((await list('', prefix + '80')).dead_letters.map(row => row.id)).toEqual(['l' + prefix + '80'])
   })
 
   it.each(['coupon', 'expired', 'version', 'billing', 'active', 'ready'])('checks complimentary replay before enqueueing: %s', async mode => {

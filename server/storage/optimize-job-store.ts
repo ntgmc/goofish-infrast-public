@@ -2388,15 +2388,21 @@ function safeOptimizationErrorSummary(publicErrorCode: string | null, failureKin
 export async function listOptimizationDeadLetters(
   limit = 50,
   status: OptimizationDeadLetterRecord['status'] | null = null,
-): Promise<OptimizationDeadLetterRecord[]> {
+  options: { oldest: boolean; after: string; id: string },
+) {
   await ensureSchema()
+  const direction = options.oldest ? 'asc' : 'desc'
+  // Resolve the anchor independently of its current status and retain timestamp precision.
   const result = await query<OptimizationDeadLetterRow>(
     `select * from optimization_dead_letters
-     where ($1::text is null or status = $1)
-     order by created_at desc limit $2`,
-    [status, Math.max(1, Math.min(100, Math.floor(limit)))],
+     where ($1::text is null or status = $1) and ($3='' or id=$3 or job_id=$3)
+       and ($4='' or (created_at,id) ${options.oldest ? '>' : '<'}
+         (select created_at,id from optimization_dead_letters where id=$4))
+     order by created_at ${direction}, id ${direction} limit $2`,
+    [status, limit + 1, options.id, options.after],
   )
-  return result.rows.map(fromDeadLetterRow)
+  const dead_letters = result.rows.slice(0, limit).map(fromDeadLetterRow)
+  return { dead_letters, ...(result.rows.length > limit && { next_cursor: dead_letters.at(-1)!.id }) }
 }
 
 export async function getOptimizationDeadLetterDetail(id: string): Promise<OptimizationDeadLetterDetail | null> {

@@ -15,7 +15,18 @@ export default function DeadLetterPanel({ active = true, pendingOnly = false }: 
   const [notice, setNotice] = useState<string | null>(null)
   const [writeError, setError] = useState<string | null>(null)
   const owner = usePrivateQueryScope('admin', active)
-  const query = useAdminPanelQuery<{ dead_letters?: AdminOptimizationDeadLetter[] }>('dead-letters', `/api/admin/optimization?limit=50${pendingOnly ? '&status=pending_review' : ''}`, active, { refetchInterval: 15_000, staleTime: 0, refetchOnWindowFocus: 'always' })
+  const [oldest, setOldest] = useState(false)
+  const [lookup, setLookup] = useState('')
+  const [anchors, setAnchors] = useState<string[]>([])
+  const params = new URLSearchParams({ limit: '50' })
+  if (pendingOnly) params.set('status', 'pending_review')
+  if (oldest) params.set('order', 'oldest')
+  if (lookup) params.set('id', lookup)
+  if (anchors.length) params.set('after', anchors[anchors.length - 1])
+  const query = useAdminPanelQuery<{ dead_letters?: AdminOptimizationDeadLetter[]; next_cursor?: string }>(
+    'dead-letters', `/api/admin/optimization?${params}`, active,
+    { refetchInterval: anchors.length ? undefined : 15_000, staleTime: 0, refetchOnWindowFocus: 'always' },
+  )
   const { capabilities } = useContext(AdminQueryScope)
   const canManage = capabilities.includes('optimization_manage')
   const canInspect = capabilities.includes('sensitive_data_view')
@@ -115,7 +126,7 @@ export default function DeadLetterPanel({ active = true, pendingOnly = false }: 
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 id="optimization-dlq-title" className="text-base font-semibold text-ink-primary">异步优化死信队列</h2>
-          <p className="mt-1 text-sm text-ink-muted">按时间倒序显示最近 50 条。{canManage && '管理员重放不扣用户额度。全部丢弃会影响全站待处理记录。'}</p>
+          <p className="mt-1 text-sm text-ink-muted">每页最多 50 条。{canManage && '管理员重放不扣用户额度。全部丢弃会影响全站待处理记录。'}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {query.data && <span className={`tool-status ${pendingCount > 0 ? 'tool-status--warning' : 'tool-status--current'}`}>本页待处理 {pendingCount}</span>}
@@ -127,7 +138,18 @@ export default function DeadLetterPanel({ active = true, pendingOnly = false }: 
         </div>
       </div>
       {error && <div className="tool-alert tool-alert--error mt-4" role="alert">{error}</div>}
-      {pendingOnly && <p className="mt-4 text-sm text-ink-secondary">待处理异常任务，按时间倒序显示最近 50 条；处理后刷新可继续查看。</p>}
+      <form className="mt-4 flex flex-wrap items-center gap-2" onSubmit={event => {
+        event.preventDefault()
+        setLookup(String(new FormData(event.currentTarget).get('lookup') ?? '').trim())
+        setAnchors([])
+      }}>
+        <input name="lookup" aria-label="死信或原任务 ID" className="tool-field w-full min-w-0 sm:flex-1" maxLength={128} placeholder="死信或原任务 ID" defaultValue={lookup} />
+        <button className="tool-secondary-action" disabled={!!busyAction}>查询</button>
+        <button type="button" className="tool-secondary-action" disabled={!!busyAction} onClick={() => { setOldest(!oldest); setAnchors([]) }}>{oldest ? '改为最新优先' : '改为最早优先'}</button>
+        <span>{pendingOnly ? '待处理 · ' : ''}第 {anchors.length + 1} 页</span>
+        <button type="button" className="tool-secondary-action" disabled={!anchors.length || !!busyAction} onClick={() => setAnchors(anchors.slice(0, -1))}>上一页</button>
+        <button type="button" className="tool-secondary-action" disabled={!query.data?.next_cursor || query.isError || loading || !!busyAction} onClick={() => setAnchors([...anchors, query.data!.next_cursor!])}>下一页</button>
+      </form>
       {notice && <div className="tool-alert tool-alert--success mt-4" role="status">{notice}</div>}
       {query.data && (records.length === 0 ? <p className="mt-4 text-sm text-ink-muted">暂无死信任务。</p> : (
         <div className="mt-4 space-y-3">
