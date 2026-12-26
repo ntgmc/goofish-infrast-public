@@ -550,16 +550,16 @@ describe('PostgreSQL optimization job admission', () => {
         [`${prefix}-burst`],
       )
       expect((await getAdminOptimizationQueueSnapshot()).capacity).toMatchObject({
-        worker_instances: 4, worker_concurrency: 4, billable_worker_instances: 1,
+        worker_instances: 4, worker_concurrency: 2, billable_worker_instances: 1,
       })
       await query('update service_machine_registry set enabled = true where machine_id = $1', [`${prefix}-burst`])
       expect((await getAdminOptimizationQueueSnapshot()).capacity).toMatchObject({
-        worker_instances: 5, worker_concurrency: 5, billable_worker_instances: 2,
+        worker_instances: 5, worker_concurrency: 2, billable_worker_instances: 2,
         heartbeat_interval_ms: 10_000, stale_after_ms: 30_000,
       })
       await query("update optimize_worker_registry set draining = true where worker_id = any($1::text[])", [[`${prefix}-burst`, `${prefix}-legacy-burst`]])
       expect((await getAdminOptimizationQueueSnapshot()).capacity).toMatchObject({
-        worker_instances: 3, worker_concurrency: 3, billable_worker_instances: 0,
+        worker_instances: 3, worker_concurrency: 1, billable_worker_instances: 0,
       })
       await query("update optimize_worker_registry set heartbeat_at = now() - interval '1 minute' where worker_id = $1", [`${prefix}-resident`])
       expect((await getAdminOptimizationQueueSnapshot()).capacity).toMatchObject({
@@ -2412,6 +2412,36 @@ describe('worker claim priority (postgres)', () => {
   async function resetPriorityWorkers(): Promise<void> {
     await query(`delete from optimize_worker_registry where worker_id like 'hz-%' or worker_id like 'resident-%'`)
   }
+
+  it('excludes a standby from wait estimates and replaces free work on the saturated primary', async () => {
+    await resetPriorityWorkers()
+    // Other suites in this database leave live jobs with higher dispatch priority.
+    await query("delete from optimize_jobs where status in ('queued','running')")
+    const store = createPostgresOptimizeJobStore()
+    const workerId = `hz-${randomUUID()}`
+    const fallback = `resident-${randomUUID()}`
+    const lockExpiresAt = new Date(Date.now() + 60_000).toISOString()
+    await query(`insert into optimize_worker_registry
+      (worker_id, concurrency, heartbeat_interval_ms, stale_after_ms, capabilities, started_at, heartbeat_at, draining)
+      values ($1, 1, 10000, 30000, '{worker-claim-priority:10}', now(), now(), false),
+             ($2, 1, 10000, 30000, '{worker-claim-priority:0}', now(), now(), false)`, [workerId, fallback])
+    const free = await store.createJob(input({ priority: 0, source: 'free_preview' }))
+    expect((await store.claimNextJob(workerId, randomUUID(), lockExpiresAt, 2, 3, 10))?.id).toBe(free.id)
+    const paid = await store.createJob(input({ priority: 10, source: 'account_profile' }))
+    await query(`update optimize_jobs set created_at=now()-interval '20 seconds', next_attempt_at=null where id=$1`, [paid.id])
+    expect((await getAdminOptimizationQueueSnapshot()).capacity.worker_concurrency).toBe(1)
+    expect((await store.getQueueEstimate(paid.id)).estimatedWaitMs).toBeGreaterThan(0)
+    const lockToken = randomUUID()
+    const [low, high] = await Promise.all([
+      store.claimNextJob(fallback, randomUUID(), lockExpiresAt, 2, 3, 0),
+      store.preemptFreeJobForPaid({ workerId, lockToken, lockExpiresAt, candidateJobIds: [free.id], maxFailures: 2, maxGlobalRunning: 3, claimPriority: 10, graceMs: 15000 }),
+    ])
+    expect(low).toBeNull()
+    expect(high).toMatchObject({ interruptedJobId: free.id, job: { id: paid.id } })
+    await store.failAttempt(paid.id, high!.job.attempt_count, workerId, lockToken, 'cleanup')
+    await store.requestCancel(free.id)
+    await resetPriorityWorkers()
+  })
 
   it('prefers a live higher-priority worker over the resident fallback', async () => {
     await resetPriorityWorkers()
