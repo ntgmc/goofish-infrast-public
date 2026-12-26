@@ -7,7 +7,8 @@ import { adjustBalance, getBalanceSummary, getPublicBalancePage } from './balanc
 import { createPostgresOptimizeJobStore } from './optimize-job-store'
 import type { AiGenerationResult } from '../../src/lib/ai-usage'
 import { getAiUsage, listAiUsage } from './ai-usage-store'
-import { closePool, query } from './postgres'
+import { closePool, query, withTransaction } from './postgres'
+import { insertProfileOptimizationResultInTransaction } from './optimization-result-store'
 import { migrateDatabaseSchema } from './schema'
 import { readScheduleExplanation, reserveScheduleExplanation, settleScheduleExplanation, AiPromptTrialConflictError } from './schedule-explanation-store'
 import { readAiPromptTrial } from './ai-prompt-trial-store'
@@ -230,19 +231,42 @@ it('shares the same points balance across profiles and stops when it is exhauste
   expect((await reserveScheduleExplanation({ ...second, cacheKey: randomUUID() })).attemptId).toBeNull()
 })
 
-it('accounts for a workspace request and retains its profile without creating a saved report', async () => {
+it.each(['delete', 'evict', 'trial', 'workspace'] as const)('refunds a valid response when %s removes its target during generation', async kind => {
+  const base = kind === 'workspace' ? await workspaceFixture() : await fixture()
+  const input = kind === 'trial' ? { ...base, trial: { requestId: randomUUID(), requestHash: 'trial' } } : base
+  const { attemptId } = await reserveScheduleExplanation(input)
+  const model = Promise.withResolvers<string>()
+  const completion = model.promise.then(text => settleScheduleExplanation(input, attemptId!, {
+    ...accounted(text, 700), workspaceReply: { status: 'ready', answer: '建议', plans: ['current'], schedules: ['8x3'], drones: ['off'], goal: { metrics: ['lmd'], priority: 'lmd' } },
+  }))
+  await withTransaction(async client => {
+    if (kind === 'workspace') await client.query('delete from user_game_accounts where id = $1', [input.profileId])
+    else if (kind === 'evict') await insertProfileOptimizationResultInTransaction(client, input.profileId, {
+      id: randomUUID(), name: '新报告', result: {} as never, operator_count: 0, created_at: new Date().toISOString(), config: null, source: 'generated',
+    }, 1)
+    else await client.query('delete from optimization_result_history where profile_id = $1 and id = $2', [input.profileId, input.resultId])
+    model.resolve('有效的解读')
+  })
+  await expect(completion).resolves.toBe(false)
+  await settleScheduleExplanation(input, attemptId!, accounted('迟到', 900))
+  expect(await getAiUsage(attemptId!)).toMatchObject({ item: { status: 'failed', error_code: 'delivery_failed', cost_micro_cny: 700 }, diagnostics: null })
+  expect(await getBalanceSummary(input.userId)).toMatchObject({ reserved: '0.00', available: '20.00' })
+  expect((await getPublicBalancePage(input.userId)).transactions.filter(row => row.kind === 'ai_debit')).toHaveLength(0)
+})
+
+it('refunds an attempt without any durable destination', async () => {
   const report = await fixture()
   const input = { ...report, resultId: null, cacheKey: randomUUID() }
   const [first, duplicate] = await Promise.all([reserveScheduleExplanation(input), reserveScheduleExplanation(input)])
   const accepted = first.attemptId ? first : duplicate
   expect([first, duplicate].filter((row) => row.attemptId)).toHaveLength(1)
   await settleScheduleExplanation(input, accepted.attemptId!, accounted('{"keys":["candidate-1"]}', 600))
-  expect(await getAiUsage(accepted.attemptId!)).toMatchObject({ item: { profile_id: input.profileId, result_id: null, status: 'succeeded', cost_micro_cny: 600 }, explanation: null, diagnostics: null })
-  expect(await readScheduleExplanation(report)).toMatchObject({ explanation: null, credits: { available: '19.00', charge: '1.00' } })
+  expect(await getAiUsage(accepted.attemptId!)).toMatchObject({ item: { profile_id: input.profileId, result_id: null, status: 'failed', cost_micro_cny: 600 }, explanation: null })
+  expect(await readScheduleExplanation(report)).toMatchObject({ explanation: null, credits: { available: '20.00', charge: '1.00' } })
 })
 
 it('stores actual failed input and rejected output only in admin details, with idempotent refund and cleanup after success', async () => {
-  const input = { ...await fixture(), resultId: null, service: 'cultivation' as const }
+  const input = await workspaceFixture()
   const failed = await reserveScheduleExplanation(input)
   const result = { ...accounted(null, 700), outputText: '{"keys":["unknown"]}', errorCode: 'incomplete_output' as const }
   await settleScheduleExplanation(input, failed.attemptId!, result)
@@ -251,8 +275,11 @@ it('stores actual failed input and rejected output only in admin details, with i
     diagnostics: { ...input.diagnostics, output: result.outputText } })
   expect(JSON.stringify(await listAiUsage(1, 25, { user_id: input.userId }))).not.toContain('unknown')
   expect(await getBalanceSummary(input.userId)).toMatchObject({ available: '20.00', reserved: '0.00' })
-  const success = await reserveScheduleExplanation(input)
-  await settleScheduleExplanation(input, success.attemptId!, accounted('{"keys":["candidate-1"]}', 600))
+  const retry = { ...input, workspace: { ...input.workspace, requestId: randomUUID() } }
+  const success = await reserveScheduleExplanation(retry)
+  await settleScheduleExplanation(retry, success.attemptId!, { ...accounted('有效回答', 600), workspaceReply: {
+    status: 'ready', answer: '建议', plans: ['current'], schedules: ['8x3'], drones: ['off'], goal: { metrics: ['lmd'], priority: 'lmd' },
+  } })
   expect((await query('select attempt_id from ai_call_diagnostics where attempt_id = $1', [success.attemptId])).rows).toHaveLength(0)
   expect(await getAiUsage(success.attemptId!)).toMatchObject({ diagnostics: null })
 })
@@ -347,8 +374,9 @@ it('preserves pricing and token details, summarizes filtered records, and keeps 
     pricing: { inputPrice: 1, cachedInputPrice: 0.1 }, usage: { input_tokens: 1000, cached_input_tokens: 800 },
     breakdown: { cached_input: 80 }, provider_request_id: 'req-test' }, explanation: { text: '已保存的分析' } })
   expect(JSON.stringify(detail)).not.toMatch(/apiKey|api_key|cache_key|example.test/)
-  const second = await reserveScheduleExplanation({ ...input, cacheKey: randomUUID() })
-  await settleScheduleExplanation(input, second.attemptId!, { ...accounted(null, 640), costBasis: 'estimated',
+  const secondInput = { ...input, cacheKey: randomUUID() }
+  const second = await reserveScheduleExplanation(secondInput)
+  await settleScheduleExplanation(secondInput, second.attemptId!, { ...accounted(null, 640), costBasis: 'estimated',
     usage: { input_tokens: 500, output_tokens: 70, cached_input_tokens: null, cache_write_tokens: 0, cache_write_5m_tokens: 0, cache_write_1h_tokens: 0 } })
   await query("update ai_schedule_usage set created_at = '2026-11-16T15:59:59Z' where id = $1", [first.attemptId])
   await query("update ai_schedule_usage set created_at = '2026-11-16T16:00:00Z' where id = $1", [second.attemptId])
