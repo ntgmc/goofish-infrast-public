@@ -20,6 +20,7 @@ import {
   grantFreePreviewLimitedVoucher,
   getProfileCapacityLimits,
   consumeInventoryItemImmediately,
+  beginInventoryOperation,
   commitReservedItemsInTransaction,
   grantItem,
   grantItemInTransaction,
@@ -82,12 +83,41 @@ describe('PostgreSQL unified inventory', () => {
     const input = { userId, profileId, itemCode, idempotencyKey: randomUUID(), requestHash: 'original', operationType: 'maa_export', response: { result_id: 'result' } }
     const recover = { ...input, recoverOnly: true }
     await expect(consumeInventoryItemImmediately(recover)).rejects.toMatchObject({ code: 'export_receipt_missing' })
-    const original = await consumeInventoryItemImmediately(input)
+    const [original, concurrent] = await Promise.all([consumeInventoryItemImmediately(input), consumeInventoryItemImmediately(input)])
+    expect(concurrent).toEqual(original)
     expect(await consumeInventoryItemImmediately(recover)).toEqual(original)
     await expect(consumeInventoryItemImmediately({ ...recover, requestHash: 'other' })).rejects.toMatchObject({ code: 'idempotency_conflict' })
     expect(await getItemBalance(userId, itemCode)).toBe(quantity - 1)
     expect((await query("select 1 from inventory_ledger where user_id=$1 and event_type='consume'", [userId])).rowCount).toBe(1)
   })
+  it.each([true, false])('waits on a concurrent first insert and respects commit=%s', async commit => {
+    const { userId } = await seedUserProfile()
+    const input = { userId, idempotencyKey: randomUUID(), requestHash: 'first', operationType: 'result_history_mutation' }
+    const now = new Date().toISOString()
+    let second!: ReturnType<typeof beginInventoryOperation>
+    const first = withTransaction(async client => {
+      const op = await beginInventoryOperation(client, input, now)
+      if (op.replay) throw new Error('unexpected replay')
+      const pid = (await client.query('select pg_backend_pid() as pid')).rows[0].pid
+      second = withTransaction(other => beginInventoryOperation(other, { ...input, requestHash: 'second' }, now))
+      void second.catch(() => {})
+      const deadline = Date.now() + 3000
+      while (!(await client.query('select 1 from pg_stat_activity where $1=any(pg_blocking_pids(pid))', [pid])).rowCount) {
+        if (Date.now() > deadline) throw new Error('second transaction never waited')
+        await client.query('select pg_stat_clear_snapshot()')
+      }
+      if (!commit) throw new Error('roll back first')
+      await client.query(`update inventory_operations set response_json='{}' where id=$1`, [op.operationId])
+    })
+    if (commit) {
+      await first
+      await expect(second).rejects.toMatchObject({ code: 'idempotency_conflict', status: 409 })
+    } else {
+      await expect(first).rejects.toThrow('roll back first')
+      await expect(second).resolves.toMatchObject({ replay: null, operationId: expect.any(String) })
+    }
+  })
+
   it('uses archive folders in a single idempotent batch and rolls back insufficient stock or capacity', async () => {
     const { userId, profileId } = await seedUserProfile()
     await grantItem({
@@ -95,7 +125,8 @@ describe('PostgreSQL unified inventory', () => {
       sourceType: 'test', sourceId: 'batch-folders', recipientRole: 'test',
     })
     const request = { item_code: 'result_archive_folder', quantity: 3, profile_id: profileId, idempotency_key: randomUUID() }
-    const response = await useInventoryItem(userId, request)
+    const [response, repeated] = await Promise.all([useInventoryItem(userId, request), useInventoryItem(userId, request)])
+    expect(repeated).toEqual(response)
     expect(response).toMatchObject({ quantity: 3, previous_limit: 0, next_limit: 3 })
     expect(await useInventoryItem(userId, request)).toEqual(response)
     expect(await getItemBalance(userId, request.item_code)).toBe(2)

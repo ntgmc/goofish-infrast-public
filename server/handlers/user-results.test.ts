@@ -34,23 +34,14 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('../feature-access', () => ({ currentFeatureAccess: mocks.featureAccess }))
-vi.mock('../storage/inventory-store', () => {
-  class MockInventoryError extends Error {
-    constructor(
-      readonly code: string,
-      message: string,
-      readonly status: 400 | 403 | 404 | 409 = 409,
-    ) {
-      super(message)
-      this.name = 'InventoryError'
-    }
-  }
-
+vi.mock('../storage/inventory-store', async original => {
+  const { beginInventoryOperation, InventoryError } = await original<typeof import('../storage/inventory-store')>()
   return {
+    beginInventoryOperation,
     consumeInventoryItemImmediately: mocks.consumeInventoryItemImmediately,
     getProfileCapacityLimits: vi.fn(),
     getProfileCapacityLimitsInTransaction: mocks.getProfileCapacityLimitsInTransaction,
-    InventoryError: MockInventoryError,
+    InventoryError,
   }
 })
 
@@ -226,8 +217,9 @@ describe('result history mutations', () => {
   it('replays a completed mutation with the same idempotency key', async () => {
     const replay = { workspace: null, action: 'delete', result_id: 'result-1', operation_id: 'operation-replay' }
     mocks.getValidatedJson.mockResolvedValue({ ...exportBody, action: 'delete' })
-    mocks.clientQuery.mockResolvedValueOnce({
+    mocks.clientQuery.mockResolvedValueOnce({ rowCount: 0 }).mockResolvedValueOnce({
       rows: [{
+        operation_type: 'result_history_mutation',
         request_hash: createHash('sha256')
           .update(JSON.stringify({ profile_id: 'profile-1', result_id: 'result-1', action: 'delete' }))
           .digest('hex'),
@@ -264,8 +256,9 @@ describe('result archive rename', () => {
 
   it('rejects reusing a rename idempotency key with a different name', async () => {
     mocks.getValidatedJson.mockResolvedValue({ ...exportBody, action: 'rename', name: '新名字' })
-    mocks.clientQuery.mockResolvedValueOnce({
+    mocks.clientQuery.mockResolvedValueOnce({ rowCount: 0 }).mockResolvedValueOnce({
       rows: [{
+        operation_type: 'result_history_mutation',
         request_hash: createHash('sha256').update(JSON.stringify({
           profile_id: 'profile-1', result_id: 'result-1', action: 'rename', name: '旧名字',
         })).digest('hex'),

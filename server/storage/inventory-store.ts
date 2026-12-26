@@ -54,6 +54,32 @@ export async function getProfileCapacityLimitsInTransaction(
   }
 }
 
+export async function beginInventoryOperation(client: QueryClient, input: {
+  userId: string; idempotencyKey: string; requestHash: string; operationType: string; recoverOnly?: boolean
+}, now: string): Promise<{ operationId: string; replay: null } | { replay: Record<string, unknown> }> {
+  const { userId, idempotencyKey, requestHash, operationType } = input
+  if (!input.recoverOnly) {
+    const operationId = randomUUID()
+    const inserted = await client.query(
+      `insert into inventory_operations (id, user_id, idempotency_key, operation_type, request_hash, created_at)
+       values ($1, $2, $3, $4, $5, $6) on conflict (user_id, idempotency_key) do nothing`,
+      [operationId, userId, idempotencyKey, operationType, requestHash, now],
+    )
+    if (inserted.rowCount) return { operationId, replay: null }
+  }
+  // A separate statement sees the winner's receipt after the unique-key wait.
+  const existing = (await client.query<{ operation_type: string; request_hash: string; response_json: Record<string, unknown> | null }>(
+    'select operation_type, request_hash, response_json from inventory_operations where user_id=$1 and idempotency_key=$2 for update',
+    [userId, idempotencyKey],
+  )).rows[0]
+  if (!existing && input.recoverOnly) throw new InventoryError('export_receipt_missing', '暂未查到上次导出记录，请稍后再次核对。', 404)
+  if (existing && (existing.operation_type !== operationType || existing.request_hash !== requestHash)) {
+    throw new InventoryError('idempotency_conflict', '提交内容已发生变化，请刷新页面后重新操作。', 409)
+  }
+  if (!existing?.response_json) throw new InventoryError('operation_in_progress', '道具操作正在处理中。', 409)
+  return { replay: existing.response_json }
+}
+
 export async function consumeInventoryItemImmediately(input: {
   recoverOnly?: boolean
   userId: string
@@ -66,25 +92,10 @@ export async function consumeInventoryItemImmediately(input: {
 }): Promise<Record<string, unknown>> {
   await ensureSchema()
   return withTransaction(async (client) => {
-    const existing = await client.query<{ request_hash: string; response_json: Record<string, unknown> | null }>(
-      'select request_hash, response_json from inventory_operations where user_id = $1 and idempotency_key = $2 for update',
-      [input.userId, input.idempotencyKey],
-    )
-    if (existing.rows[0]) {
-      if (existing.rows[0].request_hash !== input.requestHash) {
-        throw new InventoryError('idempotency_conflict', '提交内容已发生变化，请刷新页面后重新操作。', 409)
-      }
-      if (!existing.rows[0].response_json) throw new InventoryError('operation_in_progress', '道具操作正在处理中。', 409)
-      return existing.rows[0].response_json
-    }
-    if (input.recoverOnly) throw new InventoryError('export_receipt_missing', '暂未查到上次导出记录，请稍后再次核对。', 404)
-    const operationId = randomUUID()
     const now = new Date().toISOString()
-    await client.query(
-      `insert into inventory_operations (id, user_id, idempotency_key, operation_type, request_hash, created_at)
-       values ($1, $2, $3, $4, $5, $6)`,
-      [operationId, input.userId, input.idempotencyKey, input.operationType, input.requestHash, now],
-    )
+    const operation = await beginInventoryOperation(client, input, now)
+    if (operation.replay) return operation.replay
+    const { operationId } = operation
     await reserveItemsInTransaction(client, input.userId, [input.itemCode], 'inventory_operation', operationId, input.profileId, now)
     await commitReservedItemsInTransaction(client, 'inventory_operation', operationId, now)
     const response = { ...input.response, operation_id: operationId }
@@ -732,24 +743,10 @@ export async function useInventoryItem(userId: string, input: ItemUseRequest, op
   await ensureSchema()
   const requestHash = createHash('sha256').update(JSON.stringify(input)).digest('hex')
   return withTransaction(async (client) => {
-    const existing = await client.query<{ request_hash: string; response_json: Record<string, unknown> | null }>(
-      'select request_hash, response_json from inventory_operations where user_id = $1 and idempotency_key = $2 for update',
-      [userId, input.idempotency_key],
-    )
-    if (existing.rows[0]) {
-      if (existing.rows[0].request_hash !== requestHash) {
-        throw new InventoryError('idempotency_conflict', '提交内容已发生变化，请刷新页面后重新操作。', 409)
-      }
-      if (!existing.rows[0].response_json) throw new InventoryError('operation_in_progress', '道具操作正在处理中。', 409)
-      return existing.rows[0].response_json
-    }
-    const operationId = randomUUID()
     const now = operationNow.toISOString()
-    await client.query(
-      `insert into inventory_operations (id, user_id, idempotency_key, operation_type, request_hash, created_at)
-       values ($1, $2, $3, 'use_item', $4, $5)`,
-      [operationId, userId, input.idempotency_key, requestHash, now],
-    )
+    const operation = await beginInventoryOperation(client, { userId, idempotencyKey: input.idempotency_key, requestHash, operationType: 'use_item' }, now)
+    if (operation.replay) return operation.replay
+    const { operationId } = operation
     const definition = await client.query<{ kind: string; effect_code: string | null }>(
       'select kind, effect_code from item_definitions where code = $1', [input.item_code],
     )
@@ -976,24 +973,10 @@ async function claimOnboardingTaskInTransaction(
   operationNow = new Date(),
 ): Promise<Record<string, unknown>> {
   const requestHash = createHash('sha256').update(JSON.stringify({ task_code: taskCode })).digest('hex')
-  const existingOperation = await client.query<{ request_hash: string; response_json: Record<string, unknown> | null }>(
-    'select request_hash, response_json from inventory_operations where user_id = $1 and idempotency_key = $2 for update',
-    [userId, idempotencyKey],
-  )
-  if (existingOperation.rows[0]) {
-    if (existingOperation.rows[0].request_hash !== requestHash) {
-      throw new InventoryError('idempotency_conflict', '提交内容已发生变化，请刷新页面后重新操作。', 409)
-    }
-    if (!existingOperation.rows[0].response_json) throw new InventoryError('operation_in_progress', '任务领取正在处理中。', 409)
-    return existingOperation.rows[0].response_json
-  }
-  const operationId = randomUUID()
   const operationStartedAt = operationNow.toISOString()
-  await client.query(
-    `insert into inventory_operations (id, user_id, idempotency_key, operation_type, request_hash, created_at)
-     values ($1, $2, $3, 'onboarding_claim', $4, $5)`,
-    [operationId, userId, idempotencyKey, requestHash, operationStartedAt],
-  )
+  const operation = await beginInventoryOperation(client, { userId, idempotencyKey, requestHash, operationType: 'onboarding_claim' }, operationStartedAt)
+  if (operation.replay) return operation.replay
+  const { operationId } = operation
   const progress = await client.query<{
     version_id: string; completed_at: string; claimed_at: string | null; rewards_json: GiftPackContentInput[]; enabled: boolean
   }>(

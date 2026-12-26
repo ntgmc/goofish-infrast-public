@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto'
+import { createHash } from 'node:crypto'
 import { ZodError } from 'zod'
 import { hasCapability, isProfileExpired } from '../../src/lib/product-catalog'
 import { isFreePreviewTrialActive } from '../free-preview-trial'
@@ -9,6 +9,7 @@ import { attachTrainingCostsToUpgradeSuggestions } from './training-cost'
 import { requestSchemas } from '../security/request-policy'
 import { getValidatedJson, stableJsonStringify } from '../security/request-validation'
 import {
+  beginInventoryOperation,
   consumeInventoryItemImmediately,
   getProfileCapacityLimitsInTransaction,
   InventoryError,
@@ -257,26 +258,12 @@ export async function handleUserResultsRequest(
       ...(body.action === 'rename' ? { name: body.name } : {}),
     })).digest('hex')
     const response = await withTransaction(async (client) => {
-      const existing = await client.query<{ request_hash: string; response_json: Record<string, unknown> | null }>(
-        'select request_hash, response_json from inventory_operations where user_id = $1 and idempotency_key = $2 for update',
-        [auth.user.id, body.idempotency_key],
-      )
-      if (existing.rows[0]) {
-        if (existing.rows[0].request_hash !== requestHash) {
-          throw new InventoryError('idempotency_conflict', '提交内容已发生变化，请刷新页面后重新操作。', 409)
-        }
-        if (!existing.rows[0].response_json) {
-          throw new InventoryError('operation_in_progress', '结果操作正在处理中。', 409)
-        }
-        return existing.rows[0].response_json
-      }
-      const operationId = randomUUID()
       const now = new Date().toISOString()
-      await client.query(
-        `insert into inventory_operations (id, user_id, idempotency_key, operation_type, request_hash, created_at)
-         values ($1, $2, $3, 'result_history_mutation', $4, $5)`,
-        [operationId, auth.user.id, body.idempotency_key, requestHash, now],
-      )
+      const operation = await beginInventoryOperation(client, {
+        userId: auth.user.id, idempotencyKey: body.idempotency_key, requestHash, operationType: 'result_history_mutation',
+      }, now)
+      if (operation.replay) return operation.replay
+      const { operationId } = operation
       const limits = await getProfileCapacityLimitsInTransaction(client, profile.id)
       await mutateProfileOptimizationResultInTransaction(client, {
         profileId: profile.id,
