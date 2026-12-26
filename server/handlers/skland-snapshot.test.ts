@@ -7,7 +7,7 @@ vi.mock('../skland-transport', () => ({ resolveSklandBindingRegion: async () => 
 vi.mock('../skland-snapshot', async (original) => ({ ...await original<typeof import('../skland-snapshot')>(),
   requireSklandProfile: mocks.profile, getSklandSnapshot: mocks.snapshot }))
 vi.mock('./skland-client', async (original) => ({ ...await original<typeof import('./skland-client')>(),
-  decryptSklandCredential: () => 'private-credential', SklandClient: class { getCultivateInfo = mocks.info } }))
+  cachedSklandDefinition: mocks.info }))
 import handler from './skland-snapshot'
 import { SklandSnapshotError } from '../skland-snapshot'
 const request = (method = 'GET', body: unknown = { profile_id: 'mine' }) => new Request(
@@ -22,7 +22,7 @@ beforeEach(() => {
   mocks.snapshot.mockResolvedValue({ version: '1', game: { data: { secretField: 'server-only' }, fetchedAt },
     inventory: { data: { items: [{ id: '4001', count: 500 }, { id: '2004', count: 5 }] }, fetchedAt }, errors: {}, retryAt: null })
   mocks.gate.mockResolvedValue(null)
-  mocks.info.mockResolvedValue({ items: { '4001': { name: '龙门币' } } })
+  mocks.info.mockReturnValue({ items: { '4001': { name: '龙门币' } } })
 })
 
 describe('Skland snapshot HTTP boundary', () => {
@@ -53,8 +53,8 @@ describe('Skland snapshot HTTP boundary', () => {
     expect(mocks.info).not.toHaveBeenCalled()
   })
 
-  it('rechecks authorization after waiting for public item definitions', async () => {
-    mocks.info.mockImplementationOnce(async () => {
+  it('rechecks authorization after reading cached public item definitions', async () => {
+    mocks.info.mockImplementationOnce(() => {
       mocks.profile.mockResolvedValue({ id: 'mine', skland_binding: { uid: 'other', encrypted_cred: 'changed' } })
       return { items: {} }
     })

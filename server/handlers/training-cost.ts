@@ -3,8 +3,7 @@ import { calculateTrainingCost } from '../../src/lib/training-ratio'
 import { allocateCultivationMaterials } from '../../src/lib/cultivation-planner'
 import type { LicenseOperator, UpgradeTrainingCost } from '../../src/lib/types'
 import { operatorStars } from '../../src/lib/operator-rarity'
-import { decryptSklandCredential, SklandClient } from './skland-client'
-import { resolveSklandBindingRegion } from '../skland-transport'
+import { cachedSklandDefinition, decryptSklandCredential, sklandDefinitions, type SklandClient } from './skland-client'
 import { computeEffectiveSiteFeatures } from '../../shared/site-features'
 import { getSiteFeatureSettings } from '../storage/feature-settings-store'
 import { getSklandSnapshot, readSnapshotItems } from '../skland-snapshot'
@@ -73,7 +72,7 @@ type CostTarget = {
 }
 
 type CultivateContext = {
-  client: SklandClient
+  client: Pick<SklandClient, 'getCultivateCharacter'>
   calInfo: Record<string, unknown>
   calPlayer: Record<string, unknown>
   itemMeta: Record<string, unknown>
@@ -168,9 +167,9 @@ export async function attachTrainingCostsToUpgradeSuggestions<T extends UpgradeS
     if (!profile.user_id || !computeEffectiveSiteFeatures(await getSiteFeatureSettings(), profile.user_id).skland) {
       return unavailable('当前账号无法使用森空岛，已保留练度建议，培养成本暂不可用。')
     }
-    const client = new SklandClient(decryptSklandCredential(profile.skland_binding.encrypted_cred), await resolveSklandBindingRegion(profile.skland_binding.region))
     const snapshot = await getSklandSnapshot(profile, ['inventory'])
-    const calInfo = await client.getCultivateInfo()
+    const client = sklandDefinitions(decryptSklandCredential(profile.skland_binding.encrypted_cred), profile.skland_binding.region)
+    const calInfo = cachedSklandDefinition(profile.skland_binding.region)
     context = createCultivateContext(client, calInfo, snapshot.inventory!.data)
   } catch {
     return unavailable('森空岛养成数据暂不可用，已保留练度建议。')
@@ -488,7 +487,7 @@ function calculateBucketSanity(bucket: CostBucket, pricing: PricingState): Bucke
   return { value: round(total, 2), unpricedItems }
 }
 
-function createCultivateContext(client: SklandClient, calInfo: unknown, calPlayer: unknown): CultivateContext {
+function createCultivateContext(client: CultivateContext['client'], calInfo: unknown, calPlayer: unknown): CultivateContext {
   const calInfoRecord = unwrapDataRecord(calInfo)
   const calPlayerRecord = unwrapDataRecord(calPlayer)
   return {

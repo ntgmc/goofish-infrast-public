@@ -2,7 +2,7 @@ import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes }
 import { z } from 'zod'
 import { endfieldRoleSchema, type EndfieldRole } from '../../src/lib/skland-attendance'
 import type { LicenseOperator } from '../../src/lib/types'
-import { fetchSkland, getDefaultSklandRegion, SklandConnectorError } from '../skland-transport'
+import { fetchSkland, getDefaultSklandRegion, resolveSklandBindingRegion, SklandConnectorError } from '../skland-transport'
 import type { SklandRegion } from '../../shared/skland-region'
 
 const APP_CODE = '4ca99fa6b56cc2ba'
@@ -152,14 +152,17 @@ export async function importSklandOperatorsByCred(cred: string, options: SklandI
 }> {
   const selectedUid = stringValue(options.uid)
   if (!selectedUid) throw new Error('缺少要导入的森空岛 UID。')
-  const client = new SklandClient(cred, options.region)
-  const bindings = options.binding ? [options.binding] : await client.getArknightsBindings()
+  let live: SklandClient | undefined
+  const client = () => live ??= new SklandClient(cred, options.region)
+  const bindings = options.binding ? [options.binding] : await client().getArknightsBindings()
   const binding = bindings.find((candidate) => candidate.uid === selectedUid)
   if (!binding) throw new Error('所选账号已不在森空岛绑定列表中，请重新授权。')
-  const playerInfo = options.snapshot?.game ?? await client.getGamePlayerInfo(binding.uid)
+  const playerInfo = options.snapshot ? options.snapshot.game : await client().getGamePlayerInfo(binding.uid)
   const operators = convertSklandCharactersToOperators(playerInfo)
   const inventoryResult = options.includeInventory
-    ? await readIntermediateInventoryForImport(client, binding.uid, options.snapshot?.inventory)
+    ? await readIntermediateInventoryForImport(options.snapshot
+      ? [sklandDefinitions(cred, options.region).getCultivateInfo(), options.snapshot.inventory]
+      : [client().getCultivateInfo(), client().getCultivatePlayer(binding.uid)])
     : {}
   const importedAt = options.snapshot?.fetchedAt ?? new Date().toISOString()
   return {
@@ -172,15 +175,10 @@ export async function importSklandOperatorsByCred(cred: string, options: SklandI
 }
 
 async function readIntermediateInventoryForImport(
-  client: SklandClient,
-  uid: string,
-  inventory?: unknown,
+  inputs: [Promise<unknown>, unknown],
 ): Promise<{ intermediateInventory?: IntermediateInventory; inventoryWarning?: string; inventory?: unknown }> {
   try {
-    const [calInfo, calPlayer] = await Promise.all([
-      client.getCultivateInfo(),
-      inventory === undefined ? client.getCultivatePlayer(uid) : Promise.resolve(inventory),
-    ])
+    const [calInfo, calPlayer] = await Promise.all(inputs)
     return { intermediateInventory: readSklandIntermediateInventory(calInfo, calPlayer), inventory: calPlayer }
   } catch (error) {
     if (error instanceof SklandClientError && (
@@ -345,7 +343,26 @@ export function generateSklandSign(token: string, path: string, queryOrBody: str
   return createHash('md5').update(hmac, 'utf8').digest('hex') // nosemgrep: javascript.security.no-weak-cryptographic-hash
 }
 
-const publicData = new Map<string, { expiresAt: number; retry: boolean; promise: Promise<unknown> }>()
+type PublicDataEntry = { expiresAt: number; retry: boolean; promise: Promise<unknown>; value?: unknown }
+const publicData = new Map<string, PublicDataEntry>()
+
+// Only completed public metadata may be reused without selecting a live route.
+export function cachedSklandDefinition(region?: SklandRegion, key = 'info') {
+  const regions: SklandRegion[] = region === 'hangzhou' ? ['hangzhou', 'guangzhou'] : region ? [region] : ['guangzhou', 'hangzhou', 'local']
+  for (const candidate of regions) {
+    const cached = publicData.get(`${candidate}:${key}`)
+    if (cached && cached.expiresAt > Date.now() && cached.value !== undefined) return cached.value
+  }
+}
+
+export function sklandDefinitions(cred: string, region?: SklandRegion) {
+  let client: Promise<SklandClient> | undefined
+  const live = () => client ??= resolveSklandBindingRegion(region).then(route => new SklandClient(cred, route))
+  return {
+    getCultivateInfo: async () => cachedSklandDefinition(region) ?? (await live()).getCultivateInfo(),
+    getCultivateCharacter: async (id: string) => cachedSklandDefinition(region, `character:${id}`) ?? (await live()).getCultivateCharacter(id),
+  }
+}
 
 async function readPublicSklandData(key: string, load: () => Promise<unknown>, retry = false): Promise<unknown> {
   const current = publicData.get(key)
@@ -358,9 +375,9 @@ async function readPublicSklandData(key: string, load: () => Promise<unknown>, r
     }
   }
   if (publicData.size >= 600) publicData.delete(publicData.keys().next().value!)
-  const entry = { expiresAt: Date.now() + 24 * 3600_000, retry, promise: load() }
+  const entry: PublicDataEntry = { expiresAt: Date.now() + 24 * 3600_000, retry, promise: load() }
   publicData.set(key, entry)
-  void entry.promise.catch(() => { if (publicData.get(key) === entry) publicData.delete(key) })
+  void entry.promise.then(value => { entry.value = value },  () => { if (publicData.get(key) === entry) publicData.delete(key) })
   return entry.promise
 }
 

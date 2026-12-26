@@ -1,11 +1,28 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { importSklandOperatorsByCred, SklandClient } from './skland-client'
+import { importSklandOperatorsByCred, sklandDefinitions, SklandClient } from './skland-client'
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs() })
+
+it('uses only completed definitions for the selected region while egress is offline', async () => {
+  const fetch = vi.fn(async (url: string) => Response.json({ code: 0, message: 'OK', data: url.endsWith('/auth/refresh') ? { token: 'fixture' } : { items: [] } }))
+  vi.stubGlobal('fetch', fetch)
+  await new SklandClient('fixture', 'local').getCultivateCharacter('warm')
+  fetch.mockClear()
+  vi.stubEnv('SKLAND_EGRESS_MODE', 'disabled')
+  await expect(sklandDefinitions('fixture', 'local').getCultivateCharacter('warm')).resolves.toEqual({ items: [] })
+  await expect(sklandDefinitions('fixture', 'seoul').getCultivateCharacter('warm')).rejects.toThrow()
+  const game = { data: { chars: [{ charId: 'char_002_amiya', evolvePhase: 2 }], charInfoMap: { char_002_amiya: { name: '阿米娅', rarity: 4 } } } }
+  const imported = await importSklandOperatorsByCred('fixture', { uid: 'uid', binding: { uid: 'uid', nickname: '博士', channel_name: '官服' },
+    snapshot: { game, fetchedAt: new Date().toISOString() } })
+  expect(imported.operators.length).toBeGreaterThan(0)
+  expect(imported.intermediateInventory).toBeUndefined()
+  expect(fetch).not.toHaveBeenCalled()
+})
 
 it('keeps a 1902 verification warning on the affected UID during concurrent inventory imports', async () => {
   const requests: string[] = []
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (init.method === 'HEAD') return new Response()
     if (url.endsWith('/auth/refresh')) return Response.json({ code: 0, message: 'OK', data: { token: 'fixture' } })
     const cred = new Headers(init.headers).get('cred')!
     requests.push(cred)

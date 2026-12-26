@@ -64,7 +64,7 @@ import {
   isSklandCredentialCurrent,
   listSklandArknightsBindingsByCred,
   readSklandIntermediateInventory,
-  SklandClient,
+  sklandDefinitions,
   SklandClientError,
   type IntermediateInventory,
   type SklandAccountOption,
@@ -435,7 +435,7 @@ export default async (req: Request): Promise<Response> => {
       let configuration_error: string | null = null
       try {
         const facilities = readSklandFacilityConfig(snapshot.game!.data)
-        const metadata = await new SklandClient(decryptSklandCredential(binding.encrypted_cred), await resolveSklandBindingRegion(binding.region)).getCultivateInfo()
+        const metadata = await sklandDefinitions(decryptSklandCredential(binding.encrypted_cred), binding.region).getCultivateInfo()
         configuration = { ...facilities, intermediate_inventory: readSklandIntermediateInventory(metadata, snapshot.inventory!.data) }
       } catch (error) { configuration_error = error instanceof Error ? error.message : '无法读取基建配置。' }
       return jsonResponse({ rooms, configuration, configuration_error,
@@ -680,7 +680,7 @@ async function prepareSklandImport(
 ): Promise<PreparedSklandImport> {
   if (profile.archived_at) throw new SklandProfileError('profile_archived', '归档档案不能更新森空岛绑定或工作区。', 409)
   // The metadata request follows the working route without rewriting the saved binding on refresh.
-  const requestRegion = snapshot ? await resolveSklandBindingRegion(profile.skland_binding?.region) : region ?? getDefaultSklandRegion()
+  const requestRegion = snapshot ? profile.skland_binding?.region : region ?? getDefaultSklandRegion()
   const imported = await importSklandOperatorsByCred(cred, { uid, region: requestRegion, includeInventory: snapshot ? snapshot.inventory !== undefined : true,
     ...(snapshot ? { snapshot, binding: profile.skland_binding! } : {}) })
   const operatorsCheck = validateOperators(imported.operators)
@@ -694,7 +694,7 @@ async function prepareSklandImport(
   await validateSklandOperatorRisk(profile, operatorsCheck.operators)
 
   return {
-    region: snapshot ? profile.skland_binding?.region : requestRegion,
+    region: requestRegion,
     binding: imported.binding,
     operators: operatorsCheck.operators,
     intermediateInventory: imported.intermediateInventory,
