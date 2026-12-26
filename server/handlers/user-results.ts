@@ -175,13 +175,13 @@ export async function handleUserResultsRequest(
     }
 
     if (isMaaExportRequest) {
-      const body = await getValidatedJson(req, requestSchemas.maaExport)
+      const { recover_only, ...body } = await getValidatedJson(req, requestSchemas.maaExport)
       const access = await resolveResultProfileAccess(auth.user.id, body.profile_id)
       if (access.response) return access.response
       const profile = access.profile!
       const authorization = access.authorization!
       const historyItem = await getProfileOptimizationResult(profile.id, body.result_id)
-      if (!historyItem) return jsonResponse({ error: '排班结果不存在。' }, 404)
+      if (!historyItem) return jsonResponse({ error: recover_only ? '排班结果已不可用，无法恢复下载。请联系支持核对上次扣券记录。' : '排班结果不存在。' }, 404)
       const featureAccess = await currentFeatureAccess(auth.user.id)
       if (historyItem.source === 'manual' && featureAccess?.manual_schedule === false) return featureAccessDeniedResponse('manual_schedule')
       if (historyItem.result.schedule_mode === 'rotation') {
@@ -221,7 +221,7 @@ export async function handleUserResultsRequest(
       const recordExportUsage = () => recordMaaExport({
         userId: auth.user.id, profileId: profile.id, jobId: historyItem.job_id ?? null, idempotencyKey: body.idempotency_key,
       })
-      if (canExportWithoutCoupon) {
+      if (canExportWithoutCoupon && !recover_only) {
         await recordExportBehavior()
         await recordExportUsage()
         return jsonResponse({ result, result_id: historyItem.id, filename: `maa_schedule_${historyItem.id}.json`, consumed_coupon: false })
@@ -234,6 +234,7 @@ export async function handleUserResultsRequest(
         idempotencyKey: body.idempotency_key,
         requestHash,
         operationType: 'maa_export',
+        recoverOnly: recover_only,
         response: { result, result_id: historyItem.id, filename: `maa_schedule_${historyItem.id}.json`, consumed_coupon: true },
       })
       await recordExportBehavior()

@@ -533,6 +533,21 @@ describe('MAA JSON export entitlement', () => {
     expect(mocks.consumeInventoryItemImmediately).not.toHaveBeenCalled()
   })
 
+  it('rechecks result access before recovering the same coupon receipt', async () => {
+    vi.setSystemTime(new Date(FREE_PREVIEW_LIMITED_CDK_ACTIVITY.endsAt))
+    mocks.getProfileForUser.mockResolvedValue(profile('free_preview', 'growth'))
+    mocks.getValidatedJson.mockResolvedValue({ ...exportBody, use_coupon: true })
+    expect((await userResultsHandler(exportRequest())).status).toBe(200)
+    mocks.getValidatedJson.mockResolvedValue({ ...exportBody, use_coupon: true, recover_only: true })
+    expect((await userResultsHandler(exportRequest())).status).toBe(200)
+    expect(mocks.consumeInventoryItemImmediately.mock.calls[1]?.[0]).toMatchObject({
+      recoverOnly: true, requestHash: mocks.consumeInventoryItemImmediately.mock.calls[0]?.[0].requestHash,
+    })
+    mocks.getProfileOptimizationResult.mockResolvedValueOnce(null)
+    expect((await userResultsHandler(exportRequest())).status).toBe(404)
+    expect(mocks.consumeInventoryItemImmediately).toHaveBeenCalledTimes(2)
+  })
+
   it('consumes a trial coupon for an ordinary free preview after the advanced trial', async () => {
     vi.setSystemTime(new Date(FREE_PREVIEW_LIMITED_CDK_ACTIVITY.endsAt))
     mocks.getProfileForUser.mockResolvedValue(profile('free_preview', 'growth'))

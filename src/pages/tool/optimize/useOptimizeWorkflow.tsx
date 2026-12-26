@@ -262,6 +262,7 @@ export function useOptimizeWorkflow(props: Props) {
   }, [onWorkspaceUpdated, profileId])
 
   const { downloadMaaResult, downloadFullResult, exportFailure } = useResultDownloads({
+    userId: profile.user_id,
     profileId,
     guardExport: guardGeneratedResultExport,
     canExportMaaWithoutCoupon: userCanExportMaaWithoutCoupon,

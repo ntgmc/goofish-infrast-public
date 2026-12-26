@@ -17,6 +17,7 @@ import { MotionNavIndicator, motionTokens } from '../../components/MotionPrimiti
 import { prepareResult } from '../../components/result-panel/formatters'
 import InventoryDepletionWarning from '../../components/result-panel/InventoryDepletionWarning'
 import { downloadScheduleJson } from '../tool/optimize/optimization-api'
+import { hasPendingExport } from '../../lib/pending-export'
 import { getMaaExportNotice } from '../tool/optimize/maa-export-notice'
 import { manualSourceKey } from '../../lib/manual-schedule'
 import { hasCapability, isProfileExpired } from '../../lib/product-catalog'
@@ -135,7 +136,8 @@ function OverviewContent({ session, workflow, generationProgress, result, operat
     return () => { for (const animation of animations) animation.cancel() }
   }, [arrivalKey, reduceMotion, section, workflow?.state.currentResult, workflow?.state.finalResult])
   const exportFailure = !sample && workflow?.view.exportFailure?.resultId === exportResultId ? workflow?.view.exportFailure : null
-  const exportNotice = getMaaExportNotice(sample ? config.schedule_mode : result.schedule_mode, features.maa_export, workflow?.queries)
+  const pendingExport = features.maa_export && session.activeProfile && exportResultId && hasPendingExport(session.activeProfile.user_id, session.activeProfile.id, exportResultId)
+  const exportNotice = pendingExport ? copy.inventory.maa_export_check : getMaaExportNotice(sample ? config.schedule_mode : result.schedule_mode, features.maa_export, workflow?.queries)
   const simulationBaseline = exportResultId && source?.config ? { id: exportResultId, config: source.config } : undefined
   useEffect(() => { setShift(0); setManualOpened(false); setManualDirty(false) }, [manualKey, setManualDirty])
   useEffect(() => { if (!showManual && view === 'manual') setView('schedule') }, [showManual, view])
@@ -221,7 +223,7 @@ function OverviewContent({ session, workflow, generationProgress, result, operat
         onRecover={(action) => { setExportOpen(false); if (action === 'login') void navigate(authPath('login', returnTo)); else navigateSection(action) }}
         onDownloadMaa={!sample && features.maa_export ? onExport : undefined} onDownloadSample={sample ? () => downloadScheduleJson(result, 'maatool-example-schedule.json') : undefined}
         onDownloadFullResult={!sample && canViewAnalysis && !result.preview_limit && features.full_result_export && workflow?.queries.userCanDownloadFullResult ? workflow.commands.handleDownloadFullResult : undefined}
-        onRenewMaa={renewalProfile && features.maa_export && hasCapability({ permission: renewalProfile.permission }, 'export_maa_json') && workflow?.queries.inventoryLoaded && !workflow.queries.inventoryError && !workflow.queries.userCanExportMaaWithoutCoupon && !(workflow.queries.itemBalances.maa_export_trial_coupon ?? 0) ? () => setRenewalFeature(text.maaFile) : undefined}
+        onRenewMaa={!pendingExport && renewalProfile && features.maa_export && hasCapability({ permission: renewalProfile.permission }, 'export_maa_json') && workflow?.queries.inventoryLoaded && !workflow.queries.inventoryError && !workflow.queries.userCanExportMaaWithoutCoupon && !(workflow.queries.itemBalances.maa_export_trial_coupon ?? 0) ? () => setRenewalFeature(text.maaFile) : undefined}
         onRenewFullResult={renewalProfile && features.full_result_export && hasCapability({ permission: renewalProfile.permission }, 'export_full_result_json') ? () => setRenewalFeature(text.calculationFile) : undefined} />
       {renewalProfile?.expires_at && <ProfileRenewalDialog feature={renewalFeature} name={renewalProfile.display_name || text.account} expiresAt={renewalProfile.expires_at}
         onDismiss={() => setRenewalFeature(null)} onRenew={() => { setRenewalFeature(null); setExportOpen(false); void openProfile(renewalProfile, 'add-account', 'renew') }} />}

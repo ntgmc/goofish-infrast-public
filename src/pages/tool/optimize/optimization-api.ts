@@ -107,7 +107,7 @@ export interface MaaExportResponse extends ResultFile {
 export async function requestMaaExport(
   profileId: string,
   resultId: string,
-  options: { idempotencyKey: string; useCoupon: boolean },
+  options: { idempotencyKey: string; useCoupon: boolean; recoverOnly?: boolean },
 ): Promise<MaaExportResponse> {
   return apiJson<MaaExportResponse>('/api/user/maa-export', {
     method: 'POST',
@@ -116,6 +116,7 @@ export async function requestMaaExport(
       result_id: resultId,
       idempotency_key: options.idempotencyKey,
       ...(options.useCoupon && { use_coupon: true }),
+      ...(options.recoverOnly && { recover_only: true }),
     },
     fallbackMessage: copy.inventory.maa_export_failed,
   })

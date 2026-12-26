@@ -18,6 +18,7 @@ import {
   getItemBalance,
   grantFreePreviewLimitedVoucher,
   getProfileCapacityLimits,
+  consumeInventoryItemImmediately,
   grantItem,
   grantItemInTransaction,
   listInventory,
@@ -51,6 +52,19 @@ afterAll(async () => {
 })
 
 describe('PostgreSQL unified inventory', () => {
+  it.each([1, 2])('recovers only the original paid export with %i initial coupons', async quantity => {
+    const { userId, profileId } = await seedUserProfile()
+    const itemCode = 'maa_export_trial_coupon'
+    await grantItem({ userId, itemCode, quantity, expiry: { mode: 'never' }, sourceType: 'test', sourceId: 'export', recipientRole: 'test' })
+    const input = { userId, profileId, itemCode, idempotencyKey: randomUUID(), requestHash: 'original', operationType: 'maa_export', response: { result_id: 'result' } }
+    const recover = { ...input, recoverOnly: true }
+    await expect(consumeInventoryItemImmediately(recover)).rejects.toMatchObject({ code: 'export_receipt_missing' })
+    const original = await consumeInventoryItemImmediately(input)
+    expect(await consumeInventoryItemImmediately(recover)).toEqual(original)
+    await expect(consumeInventoryItemImmediately({ ...recover, requestHash: 'other' })).rejects.toMatchObject({ code: 'idempotency_conflict' })
+    expect(await getItemBalance(userId, itemCode)).toBe(quantity - 1)
+    expect((await query("select 1 from inventory_ledger where user_id=$1 and event_type='consume'", [userId])).rowCount).toBe(1)
+  })
   it('uses archive folders in a single idempotent batch and rolls back insufficient stock or capacity', async () => {
     const { userId, profileId } = await seedUserProfile()
     await grantItem({

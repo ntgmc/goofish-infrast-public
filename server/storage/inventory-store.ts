@@ -55,6 +55,7 @@ export async function getProfileCapacityLimitsInTransaction(
 }
 
 export async function consumeInventoryItemImmediately(input: {
+  recoverOnly?: boolean
   userId: string
   itemCode: string
   profileId: string | null
@@ -76,6 +77,7 @@ export async function consumeInventoryItemImmediately(input: {
       if (!existing.rows[0].response_json) throw new InventoryError('operation_in_progress', '道具操作正在处理中。', 409)
       return existing.rows[0].response_json
     }
+    if (input.recoverOnly) throw new InventoryError('export_receipt_missing', '暂未查到上次导出记录，请稍后再次核对。', 404)
     const operationId = randomUUID()
     const now = new Date().toISOString()
     await client.query(

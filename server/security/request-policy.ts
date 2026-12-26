@@ -670,6 +670,7 @@ export const requestSchemas = {
     idempotency_key: shortString(200),
   }),
   maaExport: strict({
+    recover_only: z.literal(true).optional(),
     profile_id: shortString(128),
     result_id: shortString(128),
     idempotency_key: shortString(200),
