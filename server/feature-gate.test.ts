@@ -154,6 +154,7 @@ describe('feature gate', () => {
   it.each([
     ['tools', '/api/cultivation-plan', 'POST'],
     ['skland', '/api/cultivation-plan', 'POST'],
+    ['skland', '/api/skland/regions', 'GET'],
     ['service_status', '/api/status', 'GET'],
     ['changelog', '/api/changelog', 'GET'],
     ['notifications', '/api/user/notifications', 'GET'],

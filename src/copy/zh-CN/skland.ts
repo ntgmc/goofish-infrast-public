@@ -25,6 +25,7 @@ export const sklandCopy = {
   chooseRegion: '请选择地区',
   changeRegion: '更换地区并重新授权',
   reselectRegion: '原地区暂不可用，请重新选择授权与刷新地区。',
+  hangzhouFallback: '后续刷新时，若杭州不可用，会尝试广州。',
   hangzhouSelection: '当前保存的是杭州。杭州不可用时会尝试通过广州刷新。要保存其他地区，请选择「更换地区并重新授权」。',
   hangzhouUnavailable: '杭州暂不可用，已选中广州。确认授权后将保存所选地区。',
   overseasRegionHelp: '选择境外地区后，授权凭据和游戏数据将经该地区传输。',

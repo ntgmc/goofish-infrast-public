@@ -33,7 +33,7 @@
 | `MAA_ADMIN_SECRET`、`CDK_HASH_SECRET`、`MAA_ADMIN_PASSWORD` | 分别用于基础签名／加密、CDK 摘要和 Root 操作；管理员创建见[开发指南](development.md#4-初始化管理员与注册) |
 | `DEPOT_SAMPLE_HASH_SECRET`、`FREE_PREVIEW_UID_HASH_SECRET`、`SKLAND_CREDENTIAL_SECRET` | 独立用途密钥；生产启动校验仓库样本与森空岛配置，不能因暂不使用功能而省略 |
 | `BEHAVIOR_RISK_HMAC_SECRET` 及其版本 | 行为风险证据使用独立密钥，多进程保持一致；轮换约束见[灾难恢复](disaster-recovery.md#key-rotation) |
-| 森空岛出口 | 无 connector 配置时使用 API 本机出口；有配置时按所选地区固定出口，故障不自动改地区。见[连接服务](skland-connector.md) |
+| 森空岛出口 | 生产默认只用远端，单机直连须显式设 `SKLAND_EGRESS_MODE=local`，暂停出口设 `disabled`。杭州刷新可回退广州，境外需主动选择。见[连接服务](skland-connector.md) |
 
 密钥存放在服务账号可读的受保护文件或密钥管理服务，不能放在命令参数、工件或日志中。各密钥的旧值退役条件统一见[密钥轮换](disaster-recovery.md#key-rotation)。本文不维护第二份完整环境变量清单，按功能继续阅读对应主题。
 

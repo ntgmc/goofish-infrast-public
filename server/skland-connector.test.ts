@@ -107,6 +107,7 @@ describe('Skland login and import transport', () => {
   it.each(SKLAND_REGIONS)('routes every login and data endpoint through %s with signed headers intact', async (region) => {
     if (region === 'local') {
       vi.stubEnv('NODE_ENV', 'production')
+      vi.stubEnv('SKLAND_EGRESS_MODE', 'local')
       vi.stubEnv('SKLAND_CONNECTOR_URL', '')
       vi.stubEnv('SKLAND_CONNECTOR_TOKEN', '')
     } else if (region !== 'hangzhou') {
@@ -272,12 +273,31 @@ describe('Skland connector readiness', () => {
     vi.stubEnv('SKLAND_CONNECTOR_URL', '')
     vi.stubEnv('SKLAND_CONNECTOR_TOKEN', '')
     vi.stubEnv('NODE_ENV', environment)
+    vi.stubEnv('SKLAND_EGRESS_MODE', 'local')
     expect(await getSklandRegionOptions()).toEqual({ regions: ['local'], default_region: 'local' })
     expect(getSklandConnectorConfiguration()).toBeNull()
     await fetchSkland(signedRequest.url, signedRequest)
     expect(upstream).toHaveBeenCalledWith(signedRequest.url, expect.objectContaining({ headers: signedRequest.headers, redirect: 'error' }))
     expect(() => getSklandConnectorConfiguration('hangzhou')).toThrow()
     expect(() => getSklandConnectorConfiguration('guangzhou')).toThrow()
+  })
+
+  it.each(['disabled', 'invalid', 'local'])('blocks conflicting remote settings in %s mode until restored', async mode => {
+    vi.stubEnv('SKLAND_EGRESS_MODE', mode)
+    expect(await getSklandRegionOptions()).toEqual({ regions: [], default_region: null })
+    await expect(fetchSkland(signedRequest.url, signedRequest, 'hangzhou')).rejects.toBeInstanceOf(SklandConnectorError)
+    expect(globalThis.fetch).not.toHaveBeenCalled()
+    vi.stubEnv('SKLAND_EGRESS_MODE', 'remote')
+    expect((await getSklandRegionOptions()).regions).toContain('hangzhou')
+  })
+
+  it('never switches a production API to direct egress on removal of its last connector', async () => {
+    vi.stubEnv('NODE_ENV', 'production')
+    vi.stubEnv('SKLAND_CONNECTOR_URL', '')
+    vi.stubEnv('SKLAND_CONNECTOR_TOKEN', '')
+    expect(await getSklandRegionOptions()).toEqual({ regions: [], default_region: null })
+    await expect(fetchSkland(signedRequest.url, signedRequest)).rejects.toBeInstanceOf(SklandConnectorError)
+    expect(globalThis.fetch).not.toHaveBeenCalled()
   })
 
   it('checks local readiness with cached credential-free upstream probes', async () => {

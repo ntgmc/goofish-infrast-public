@@ -18,7 +18,8 @@ const HEALTH_CACHE_MS = 10_000
 export const SKLAND_UPSTREAM_ORIGINS = ['https://as.hypergryph.com', 'https://zonai.skland.com'] as const
 
 export function getConfiguredSklandRegions(): SklandRegion[] {
-  if (!isSklandDirectoryAvailable()) return []
+  const mode = process.env.SKLAND_EGRESS_MODE?.trim()
+  if (!isSklandDirectoryAvailable() || (mode && mode !== 'remote' && mode !== 'local')) return []
   let managed = false
   const configured = SKLAND_REGIONS.filter(region => {
     if (region === 'local') return false
@@ -30,7 +31,8 @@ export function getConfiguredSklandRegions(): SklandRegion[] {
     return process.env[`SKLAND_CONNECTOR_${region.toUpperCase()}_URL`] || process.env[`SKLAND_CONNECTOR_${region.toUpperCase()}_TOKEN`]
       || region === 'hangzhou' && (process.env.SKLAND_CONNECTOR_URL || process.env.SKLAND_CONNECTOR_TOKEN)
   })
-  return configured.length || managed ? configured : ['local']
+  if (configured.length || managed) return mode === 'local' ? [] : configured
+  return mode === 'local' || (!mode && process.env.NODE_ENV !== 'production') ? ['local'] : []
 }
 
 function defaultRegion(regions: SklandRegion[]) {
@@ -123,7 +125,7 @@ export const sklandMachineProbes = createBackgroundWorker({
   run: async () => {
     await refreshSklandConnectorRegistry()
     // Only managed connectors need idle probes. Leave local and environment egress on demand.
-    await Promise.all(SKLAND_REGIONS.filter(region => getDynamicSklandConnectorConfigurations(region)?.length).map(isRegionReady))
+    await Promise.all(getConfiguredSklandRegions().filter(region => getDynamicSklandConnectorConfigurations(region)?.length).map(isRegionReady))
   },
 })
 

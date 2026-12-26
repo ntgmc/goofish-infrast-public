@@ -7,6 +7,7 @@ import {
   type ServiceStatusLevel,
   type ServiceStatusResponse,
 } from '../../src/lib/service-status'
+import { requireGlobalSiteFeatures } from '../feature-gate'
 import { isServiceReady } from '../lifecycle'
 import { getOptimizeStatusQueuePickupGraceMs, getOptimizeWorkerAutoscalingConfiguration } from '../optimize-job-config'
 import { ensureSklandServiceConfiguration } from '../skland-config'
@@ -96,6 +97,7 @@ async function unavailablePayload(): Promise<ServiceStatusResponse> {
 async function resolveSklandImportStatus(serviceReady: boolean): Promise<ServiceStatusLevel> {
   if (!serviceReady) return 'unavailable'
   try {
+    if (await requireGlobalSiteFeatures(['skland'])) return 'unavailable'
     ensureSklandServiceConfiguration()
     return await isSklandConnectorReady() ? 'available' : 'unavailable'
   } catch {

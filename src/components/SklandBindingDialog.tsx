@@ -152,6 +152,7 @@ export default function SklandBindingDialog({
             {region === 'seoul' || region === 'us' || !region && regions.every((option) => option === 'seoul' || option === 'us')
               ? copy.skland.overseasRegionHelp
               : sklandLogin.mode !== 'scan' ? copy.skland.manualRegionHelp : region === 'local' ? copy.skland.localRegionHelp : copy.skland.regionHelp}
+            {region === 'hangzhou' && copy.skland.hangzhouFallback}
           </p>}
           {regionsError && <div className="skland-region-help flex flex-wrap items-center gap-2">
             <p role="alert" className="text-xs text-error">{regionsError}</p>
