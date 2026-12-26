@@ -1,9 +1,9 @@
 import { isSklandRegion, type SklandRegion } from '../shared/skland-region'
 
-export type SklandConnectorConfiguration = { url: string; token: string; machineId?: string }
+export type SklandConnectorConfiguration = { url: string; token: string; machineId?: string; revision?: number }
 type RegistryEntry = { region: SklandRegion } | (SklandConnectorConfiguration & { region: SklandRegion })
 type RegistryLoader = () => Promise<RegistryEntry[]>
-type RegistryToucher = (machineId: string) => Promise<void>
+type RegistryToucher = (machineId: string, revision: number, healthy: boolean, startedAt: string) => Promise<void>
 
 const REGISTRY_CACHE_MS = 10_000
 let loader: RegistryLoader | null = null
@@ -13,7 +13,7 @@ let generation = 0
 let expiresAt = 0
 let refreshPromise: Promise<void> | null = null
 let toucher: RegistryToucher | null = null
-const preferred = new Map<SklandRegion, SklandConnectorConfiguration>()
+const preferred = new Map<SklandRegion, { id: string; revision?: number }>()
 
 export function setSklandConnectorRegistryLoader(next: RegistryLoader): void {
   loader = next
@@ -24,8 +24,10 @@ export function setSklandConnectorMachineToucher(next: RegistryToucher): void {
   toucher = next
 }
 
-export function touchSklandConnectorMachine(machineId: string): void {
-  void toucher?.(machineId).catch(() => undefined)
+export async function touchSklandConnectorMachine(connector: SklandConnectorConfiguration, healthy: boolean, startedAt: string): Promise<void> {
+  if (connector.machineId && connector.revision) {
+    await toucher?.(connector.machineId, connector.revision, healthy, startedAt).catch(() => undefined)
+  }
 }
 
 export function invalidateSklandConnectorRegistry(): void {
@@ -45,11 +47,14 @@ export function getDynamicSklandConnectorConfigurations(region: SklandRegion): S
 }
 
 export function getPreferredSklandConnector(region: SklandRegion): SklandConnectorConfiguration | undefined {
-  return preferred.get(region)
+  const choice = preferred.get(region)
+  return choice && configurations.get(region)?.find(machine => machine.machineId === choice.id && machine.revision === choice.revision)
 }
 
 export function setPreferredSklandConnector(region: SklandRegion, connector: SklandConnectorConfiguration): void {
-  preferred.set(region, connector)
+  if (connector.machineId && configurations.get(region)?.includes(connector)) {
+    preferred.set(region, { id: connector.machineId, revision: connector.revision })
+  }
 }
 
 export async function initializeSklandConnectorRegistry(): Promise<void> {
@@ -70,15 +75,15 @@ export async function refreshSklandConnectorRegistry(force = false): Promise<voi
       for (const entry of await loader!()) {
         if (!isSklandRegion(entry.region) || entry.region === 'local') throw new Error('Invalid connector region')
         const connectors = next.get(entry.region) ?? []
-        if ('url' in entry) connectors.push({ url: entry.url, token: entry.token, machineId: entry.machineId })
+        if ('url' in entry) connectors.push({ url: entry.url, token: entry.token, machineId: entry.machineId, revision: entry.revision })
         next.set(entry.region, connectors)
       }
       if (current !== generation) return
       configurations = next
       available = true
       expiresAt = Date.now() + REGISTRY_CACHE_MS
-      for (const [region, connector] of preferred) {
-        if (!next.get(region)?.some((candidate) => candidate.machineId === connector.machineId)) preferred.delete(region)
+      for (const region of preferred.keys()) {
+        if (!getPreferredSklandConnector(region)) preferred.delete(region)
       }
     } catch {
       if (current !== generation) return

@@ -34,7 +34,7 @@ it('serializes creation, edits and deletion while heartbeats leave revisions unc
   const saves = await Promise.all([changeServiceMachine(create, audit), changeServiceMachine(create, audit)])
   expect(saves).toEqual(expect.arrayContaining([{ machine_id, replayed: false }, { machine_id, replayed: true }]))
   expect(await changeServiceMachine({ ...create, token: randomUUID() }, audit)).toBe('conflict')
-  await touchServiceMachine(machine_id)
+  await touchServiceMachine(machine_id, 1, true, new Date().toISOString())
   expect(await listServiceMachines()).toMatchObject([{ machine_id, healthy: true, revision: 1 }])
   const remove = { action: 'delete', machine_id, expected_revision: 1 } as const
   expect(await changeServiceMachine(remove, audit)).toBe('disable_first')

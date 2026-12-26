@@ -15,6 +15,7 @@ export type ServiceMachineRecord = {
   capabilities: string[]
   enabled: boolean
   healthy: boolean
+  probe_status: 'pending' | 'failed' | 'stale' | 'ready' | null
   last_seen_at: string | null
   build_sha: string | null
   started_at: string | null
@@ -39,6 +40,7 @@ type ServiceMachineRow = {
   created_at: string | Date
   updated_at: string | Date
   stale_after_ms: number | null
+  probe_status: ServiceMachineRecord['probe_status']
 }
 
 type ConnectorMachineSecretRow = { region: string } & (
@@ -50,16 +52,19 @@ export async function listServiceMachines(): Promise<ServiceMachineRecord[]> {
   const result = await query<ServiceMachineRow>(`
     select machine_id, service_type, display_name, region, endpoint_url, capabilities, enabled,
            last_seen_at, build_sha, started_at, draining, created_at, updated_at,
-           coalesce(stale_after_ms, 30000) as stale_after_ms, revision
+           coalesce(stale_after_ms, 30000) as stale_after_ms, revision, probe_status
       from (
         select machine_id, service_type, display_name, region, endpoint_url, capabilities, enabled,
-               last_seen_at, build_sha, started_at, draining, created_at, updated_at, stale_after_ms, revision
+               last_seen_at, build_sha, started_at, draining, created_at, updated_at, stale_after_ms, revision,
+               case when metadata->>'probe_at' is null then 'pending'
+                    when (metadata->>'probe_at')::timestamptz < now() - interval '30 seconds' then 'stale'
+                    when metadata->>'probe_ok' = 'true' then 'ready' else 'failed' end as probe_status
           from service_machine_registry where service_type = 'skland_connector'
         union all
         select machine.machine_id, machine.service_type, machine.display_name, null, null, runtime.capabilities,
                machine.enabled, runtime.heartbeat_at, runtime.build_sha, runtime.started_at, coalesce(runtime.draining, false),
                machine.created_at, machine.updated_at, runtime.stale_after_ms,
-               case when runtime.machine_id is not null then machine.revision end
+               case when runtime.machine_id is not null then machine.revision end, null
           from service_machine_registry machine
           left join lateral (
             select * from optimize_worker_registry worker
@@ -70,7 +75,7 @@ export async function listServiceMachines(): Promise<ServiceMachineRecord[]> {
         union all
         select worker.worker_id, 'optimization_worker', worker.worker_id, null, null, worker.capabilities, true,
                worker.heartbeat_at, worker.build_sha, worker.started_at, worker.draining, worker.started_at, worker.heartbeat_at,
-               worker.stale_after_ms, null
+               worker.stale_after_ms, null, null
           from optimize_worker_registry worker
          where worker.machine_id is null and not exists (select 1 from service_machine_registry where machine_id = worker.worker_id)
       ) machines
@@ -86,8 +91,9 @@ export async function listServiceMachines(): Promise<ServiceMachineRecord[]> {
     endpoint_url: row.endpoint_url,
     capabilities: row.capabilities ?? [],
     enabled: row.enabled,
-    healthy: row.enabled && !row.draining && Boolean(row.last_seen_at
-      && now - Date.parse(String(row.last_seen_at)) <= Number(row.stale_after_ms ?? 30_000)),
+    probe_status: row.probe_status,
+    healthy: row.enabled && !row.draining && (row.service_type === 'skland_connector' ? row.probe_status === 'ready'
+      : Boolean(row.last_seen_at && now - Date.parse(String(row.last_seen_at)) <= Number(row.stale_after_ms ?? 30_000))),
     last_seen_at: normalizeTimestamp(row.last_seen_at),
     build_sha: row.build_sha,
     started_at: normalizeTimestamp(row.started_at),
@@ -108,11 +114,13 @@ export async function listSklandConnectorDirectory(): Promise<ConnectorMachineSe
   return result.rows
 }
 
-export async function touchServiceMachine(machineId: string): Promise<void> {
+export async function touchServiceMachine(machineId: string, revision: number, healthy: boolean, startedAt: string): Promise<void> {
   await query(
-    `update service_machine_registry set last_seen_at = now()
-      where machine_id = $1 and service_type = 'skland_connector'`,
-    [machineId],
+    `update service_machine_registry set last_seen_at = case when $3 then now() else last_seen_at end,
+       metadata = metadata || jsonb_build_object('probe_at', $4::timestamptz, 'probe_ok', $3::boolean)
+      where machine_id = $1 and revision = $2 and enabled and service_type = 'skland_connector'
+        and (metadata->>'probe_at' is null or (metadata->>'probe_at')::timestamptz <= $4)`,
+    [machineId, revision, healthy, startedAt],
   )
 }
 
@@ -155,7 +163,8 @@ export function changeServiceMachine(input: MachineChange, audit: Pick<AdminOper
         }
         after = (await client.query<MachineConfig>(`update service_machine_registry set revision = revision + 1, updated_at = now(),
           display_name = coalesce($2, display_name), region = coalesce($3, region), endpoint_url = coalesce($4, endpoint_url),
-          encrypted_token = coalesce($5, encrypted_token), enabled = coalesce($6, enabled), last_seen_at = null
+          encrypted_token = coalesce($5, encrypted_token), enabled = coalesce($6, enabled), last_seen_at = null,
+          metadata = metadata - 'probe_at' - 'probe_ok'
           where machine_id = $1 returning ${configColumns}`,
         [id, input.display_name, input.region, input.endpoint_url, input.token ? encryptMachineSecret(input.token) : null, input.enabled])).rows[0]
       }

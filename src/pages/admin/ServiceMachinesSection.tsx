@@ -12,12 +12,22 @@ type Machine = {
   capabilities: string[]
   enabled: boolean
   healthy: boolean
+  probe_status: 'pending' | 'failed' | 'stale' | 'ready' | null
   last_seen_at: string | null
   build_sha: string | null
   started_at: string | null
   draining: boolean
   created_at: string
   updated_at: string
+}
+
+function statusLabel(machine: Machine) {
+  if (!machine.enabled) return '已停用'
+  if (machine.draining) return '排空中'
+  if (machine.healthy) return '可用'
+  if (machine.probe_status === 'failed') return '探测失败'
+  if (machine.probe_status === 'stale') return '探测已过期'
+  return machine.service_type === 'skland_connector' ? '等待探测' : '未就绪'
 }
 
 type Props = { active?: boolean; canManage: boolean }
@@ -116,7 +126,7 @@ export default function ServiceMachinesSection({ active = true, canManage }: Pro
       <div className="border-b border-line px-5 py-4"><h2 id="service-machines-title" className="text-lg font-semibold">全部服务机器</h2><p className="mt-1 text-sm text-ink-secondary">停用排班服务后，正在计算的任务会继续完成。旧版服务只能查看，请先升级再管理。</p></div>
       {!query.data && !query.error && <p className="p-5 text-sm text-ink-secondary">正在加载服务机器…</p>}
       {query.data && machines.length === 0 && <p className="p-5 text-sm text-ink-secondary">暂无已登记的服务机器。</p>}
-      {machines.length > 0 && <div className="overflow-x-auto"><table className="min-w-full whitespace-nowrap text-left text-sm"><thead><tr className="border-b border-line text-ink-secondary"><th className="px-5 py-3">机器</th><th className="px-5 py-3">类型</th><th className="px-5 py-3">地区 / 地址</th><th className="px-5 py-3">状态</th><th className="px-5 py-3">版本</th>{canManage && <th className="px-5 py-3">操作</th>}</tr></thead><tbody>{machines.map((machine) => <tr key={machine.machine_id} className="border-b border-line last:border-0"><td className="px-5 py-4"><strong className="block max-w-xs truncate" title={machine.display_name}>{machine.display_name}</strong><div className="mt-1 text-xs text-ink-secondary">{machine.machine_id}</div></td><td className="px-5 py-4">{machine.service_type === 'skland_connector' ? '森空岛连接服务' : '排班服务'}</td><td className="px-5 py-4">{machine.region ? (regions.find(([value]) => value === machine.region)?.[1] ?? machine.region) : '—'}<div className="mt-1 max-w-xs truncate text-xs text-ink-secondary" title={machine.endpoint_url ?? undefined}>{machine.endpoint_url ?? '由排班服务自动登记'}</div></td><td className="px-5 py-4"><span className={machine.enabled && machine.healthy ? 'text-success' : 'text-ink-secondary'}>{!machine.enabled ? '已停用' : machine.healthy ? '可用' : machine.service_type === 'optimization_worker' && machine.draining ? '排空中' : '未就绪'}</span><div className="mt-1 text-xs text-ink-secondary">{machine.last_seen_at ? `最近 ${new Date(machine.last_seen_at).toLocaleString('zh-CN')}` : '尚未探测'}</div></td><td className="px-5 py-4 text-xs text-ink-secondary">{machine.build_sha ?? '未提供'}</td>{canManage && <td className="px-5 py-4"><div className="flex gap-2"><button type="button" className="tool-secondary-action" disabled={busy || machine.revision == null} onClick={() => void toggle(machine)}>{machine.revision == null ? '只读' : machine.enabled ? '停用' : '启用'}</button>{machine.service_type === 'skland_connector' && <><button type="button" className="tool-secondary-action" disabled={busy} onClick={() => { setEditing(machine); setForm({ display_name: machine.display_name, region: machine.region ?? 'guangzhou', endpoint_url: machine.endpoint_url ?? '', token: '' }); setError(''); setNotice('') }}>修改</button><button type="button" className="tool-secondary-action text-error" disabled={busy || machine.enabled} onClick={() => void remove(machine)}>删除</button></>}</div></td>}</tr>)}</tbody></table></div>}
+      {machines.length > 0 && <div className="overflow-x-auto"><table className="min-w-full whitespace-nowrap text-left text-sm"><thead><tr className="border-b border-line text-ink-secondary"><th className="px-5 py-3">机器</th><th className="px-5 py-3">类型</th><th className="px-5 py-3">地区 / 地址</th><th className="px-5 py-3">状态</th><th className="px-5 py-3">版本</th>{canManage && <th className="px-5 py-3">操作</th>}</tr></thead><tbody>{machines.map((machine) => <tr key={machine.machine_id} className="border-b border-line last:border-0"><td className="px-5 py-4"><strong className="block max-w-xs truncate" title={machine.display_name}>{machine.display_name}</strong><div className="mt-1 text-xs text-ink-secondary">{machine.machine_id}</div></td><td className="px-5 py-4">{machine.service_type === 'skland_connector' ? '森空岛连接服务' : '排班服务'}</td><td className="px-5 py-4">{machine.region ? (regions.find(([value]) => value === machine.region)?.[1] ?? machine.region) : '—'}<div className="mt-1 max-w-xs truncate text-xs text-ink-secondary" title={machine.endpoint_url ?? undefined}>{machine.endpoint_url ?? '由排班服务自动登记'}</div></td><td className="px-5 py-4"><span className={machine.enabled && machine.healthy ? 'text-success' : 'text-ink-secondary'}>{statusLabel(machine)}</span><div className="mt-1 text-xs text-ink-secondary">{machine.last_seen_at ? `最近在线 ${new Date(machine.last_seen_at).toLocaleString('zh-CN')}` : '暂无在线记录'}</div></td><td className="px-5 py-4 text-xs text-ink-secondary">{machine.build_sha ?? '未提供'}</td>{canManage && <td className="px-5 py-4"><div className="flex gap-2"><button type="button" className="tool-secondary-action" disabled={busy || machine.revision == null} onClick={() => void toggle(machine)}>{machine.revision == null ? '只读' : machine.enabled ? '停用' : '启用'}</button>{machine.service_type === 'skland_connector' && <><button type="button" className="tool-secondary-action" disabled={busy} onClick={() => { setEditing(machine); setForm({ display_name: machine.display_name, region: machine.region ?? 'guangzhou', endpoint_url: machine.endpoint_url ?? '', token: '' }); setError(''); setNotice('') }}>修改</button><button type="button" className="tool-secondary-action text-error" disabled={busy || machine.enabled} onClick={() => void remove(machine)}>删除</button></>}</div></td>}</tr>)}</tbody></table></div>}
     </section>
   </div>
 }

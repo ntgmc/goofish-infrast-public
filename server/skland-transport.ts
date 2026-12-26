@@ -1,4 +1,5 @@
 import { SKLAND_REGIONS, type SklandRegion, type SklandRegionOptions } from '../shared/skland-region'
+import { createBackgroundWorker } from './background-worker-runtime'
 import {
   getDynamicSklandConnectorConfigurations,
   isSklandDirectoryAvailable,
@@ -114,10 +115,22 @@ export async function isSklandConnectorReady(): Promise<boolean> {
   return (await getSklandRegionOptions()).regions.length > 0
 }
 
+export const sklandMachineProbes = createBackgroundWorker({
+  name: 'skland_machine_probes',
+  intervalMs: HEALTH_CACHE_MS,
+  run: async () => {
+    await refreshSklandConnectorRegistry()
+    // Only managed connectors need idle probes. Leave local and environment egress on demand.
+    await Promise.all(SKLAND_REGIONS.filter(region => getDynamicSklandConnectorConfigurations(region)?.length).map(isRegionReady))
+  },
+})
+
 async function isRegionReady(region: SklandRegion): Promise<boolean> {
   try {
     const connector = getSklandConnectorConfiguration(region)
-    const key = connector ? `${connector.url}\n${connector.token}` : 'local'
+    const machines = getDynamicSklandConnectorConfigurations(region)
+    const key = machines ? JSON.stringify(machines.map(machine => [machine.machineId, machine.revision]))
+      : connector ? `${connector.url}\n${connector.token}` : 'local'
     const cached = connectorHealth.get(region)
     if (cached?.key === key && cached.expiresAt > Date.now()) return cached.promise
     const promise = connector ? checkConfiguredConnectors(region) : checkSklandUpstreams()
@@ -130,24 +143,33 @@ async function isRegionReady(region: SklandRegion): Promise<boolean> {
 
 async function checkConfiguredConnectors(region: SklandRegion): Promise<boolean> {
   const connectors = getDynamicSklandConnectorConfigurations(region) ?? [getSklandConnectorConfiguration(region)!]
-  for (const connector of connectors) {
-    try {
-      const response = await fetch(`${connector.url}/health/ready`, {
-        headers: { Authorization: `Bearer ${connector.token}` },
-        redirect: 'error',
-        signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS + 1_000),
-      })
-      const data = response.ok ? await response.json() : null
-      if (data?.ok === true && data?.role === 'skland-connector') {
-        setPreferredSklandConnector(region, connector)
-        if (connector.machineId) touchSklandConnectorMachine(connector.machineId)
-        return true
-      }
-    } catch {
-      // Try the next registered connector in this region.
-    }
+  let preferred: SklandConnectorConfiguration | undefined
+  for (let i = 0; i < connectors.length; i += 2) {
+    const batch = connectors.slice(i, i + 2)
+    const ready = await Promise.all(batch.map(probeConnector))
+    preferred ??= batch.find((_, index) => ready[index])
   }
-  return false
+  if (preferred) setPreferredSklandConnector(region, preferred)
+  return Boolean(preferred)
+}
+
+async function probeConnector(connector: SklandConnectorConfiguration): Promise<boolean> {
+  const startedAt = new Date().toISOString()
+  let healthy = false
+  try {
+    const response = await fetch(`${connector.url}/health/ready`, {
+      headers: { Authorization: `Bearer ${connector.token}` },
+      redirect: 'error',
+      signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS + 1_000),
+    })
+    const data = response.ok ? await response.json() : null
+    if (!response.ok) await response.body?.cancel()
+    healthy = data?.ok === true && data?.role === 'skland-connector'
+  } catch {
+    // A failed probe is independent of other machines in the same region.
+  }
+  await touchSklandConnectorMachine(connector, healthy, startedAt)
+  return healthy
 }
 
 export async function checkSklandUpstreams(): Promise<boolean> {

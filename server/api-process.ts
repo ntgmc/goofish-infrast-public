@@ -17,6 +17,7 @@ import { resolveTrustedProxyAddresses } from './security/client-ip'
 import { closePool, getPostgresPoolSnapshot } from './storage/postgres'
 import { ensureDatabaseSchema } from './storage/schema'
 import { ensureSklandServiceConfiguration, initializeSklandServiceConfiguration } from './skland-config'
+import { sklandMachineProbes } from './skland-transport'
 import {
   resolveProcessShutdownDeadlineMs,
   scheduleProcessHardExit,
@@ -82,6 +83,8 @@ export function createApiProcess(
       return
     }
     await listen(server, port, host)
+    if (getServiceLifecycleState() !== 'starting') return
+    void sklandMachineProbes.initialize().catch(error => logServerError('connector probe startup failed', error))
     markServiceReady()
     console.log(`goofish-infrast-v1 API listening on http://${host}:${port}`)
   }
@@ -90,6 +93,7 @@ export function createApiProcess(
     cancelHardExit = scheduleProcessHardExit(false)
     logServerError('server startup failed', error)
     beginServiceDrain()
+    sklandMachineProbes.stop()
     accountDeletionWorker?.stop()
     await Promise.resolve(hooks.forceDrain()).catch((forceDrainError) => {
       logServerError('server startup force drain failed', forceDrainError)
@@ -97,6 +101,7 @@ export function createApiProcess(
     server.closeAllConnections?.()
     await closeServer(server).catch(() => undefined)
     await accountDeletionWorker?.waitForIdle().catch(() => undefined)
+    await sklandMachineProbes.waitForIdle()
     await closeDatabase().catch(() => undefined)
     stopObservation?.()
     markServiceStopped()
@@ -134,6 +139,7 @@ export function createApiProcess(
 
   async function shutdown(signal: NodeJS.Signals): Promise<void> {
     console.log(`received ${signal}; draining API process`)
+    sklandMachineProbes.stop()
     accountDeletionWorker?.stop()
     const httpClosed = closeServer(server)
     server.closeIdleConnections?.()
@@ -142,6 +148,7 @@ export function createApiProcess(
     await httpClosed
     await hooks.drain()
     await accountDeletionWorker?.waitForIdle()
+    await sklandMachineProbes.waitForIdle()
     await closeDatabase()
     stopObservation?.()
     markServiceStopped()
