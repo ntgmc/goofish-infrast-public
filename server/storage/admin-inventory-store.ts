@@ -45,8 +45,27 @@ export async function getAdminInventoryOverview(): Promise<Record<string, unknow
          from onboarding_task_current current join onboarding_task_versions version on version.id = current.version_id
         order by case current.task_code when 'welcome_inventory' then 1 when 'bind_skland' then 2 else 3 end`,
     ),
-    query(
-      `select campaign.*,
+    listDistributionCampaigns(),
+    query('select * from inventory_admin_audit order by created_at desc limit 100'),
+    query<{ count: string }>('select count(*)::text as count from user_accounts'),
+    query<QqBotCampaign>('select * from qqbot_reward_campaigns order by created_at desc, group_id, campaign_id limit 100'),
+  ])
+  return {
+    definitions: definitions.rows,
+    gift_pack_versions: versions.rows,
+    tasks: tasks.rows,
+    campaigns: campaigns.rows,
+    qqbot_campaigns: qqbotCampaigns.rows,
+    audits: audits.rows,
+    user_count: Number(users.rows[0]?.count ?? 0),
+  }
+}
+
+export async function listDistributionCampaigns(status = '', id = '', after = '', exportFailures = false) {
+  await ensureDatabaseSchema()
+  if (exportFailures && !id) throw new InventoryError('campaign_missing', '请选择发放活动。', 400)
+  return query(
+      `select campaign.*, statement_timestamp() as snapshot_at,
               count(recipient.user_id)::integer as recipient_count,
               count(*) filter (where recipient.status = 'granted')::integer as granted_count,
               count(*) filter (where recipient.status = 'failed')::integer as failed_count,
@@ -61,26 +80,16 @@ export async function getAdminInventoryOverview(): Promise<Record<string, unknow
                       from inventory_distribution_recipients failed
                      where failed.campaign_id = campaign.id and failed.status = 'failed'
                      order by failed.processed_at desc, failed.user_id
-                     limit 50
+                     limit $4
                   ) failure
               ), '[]'::jsonb) as failed_recipients
          from inventory_distribution_campaigns campaign
          left join inventory_distribution_recipients recipient on recipient.campaign_id = campaign.id
-        group by campaign.id order by campaign.created_at desc limit 100`,
-    ),
-    query('select * from inventory_admin_audit order by created_at desc limit 100'),
-    query<{ count: string }>('select count(*)::text as count from user_accounts'),
-    query<QqBotCampaign>('select * from qqbot_reward_campaigns order by created_at desc, group_id, campaign_id limit 100'),
-  ])
-  return {
-    definitions: definitions.rows,
-    gift_pack_versions: versions.rows,
-    tasks: tasks.rows,
-    campaigns: campaigns.rows,
-    qqbot_campaigns: qqbotCampaigns.rows,
-    audits: audits.rows,
-    user_count: Number(users.rows[0]?.count ?? 0),
-  }
+        where ($1='' or campaign.status=$1) and ($2='' or campaign.id=$2)
+          and ($3='' or (campaign.created_at,campaign.id)<(select created_at,id from inventory_distribution_campaigns where id=$3))
+        group by campaign.id order by campaign.created_at desc, campaign.id desc limit 100`,
+    [status, id, after, exportFailures ? null : 50],
+  )
 }
 
 export async function createQqBotCampaign(

@@ -163,6 +163,10 @@ Review the current binding before revoking a code. A profile is disabled only if
 
 In invitation statistics, open the failed and retrying records. `admin_manage` permits paged inspection and exact invitation ID lookup. The list omits user identities and raw exceptions. Missing historical reward snapshots require manual reconciliation. A retry requires a recent login, Root confirmation and a reason. Acceptance returns the invitation to pending settlement. Refresh by ID to verify the actual outcome. A settled invitation can have no grant under the existing eligibility and daily limit rules.
 
+## Distribution campaign follow-up
+
+Use the distribution center to page through older campaigns or filter by status and exact ID. The failure preview shows up to 50 people. The CSV reads all failed recipients of that campaign in a single database statement and records the snapshot time. Retry covers everyone still failed when the operation runs. Check the returned count and refresh to confirm delivery. A later export can differ when delivery has progressed.
+
 ## Item distribution from selected users
 
 Revocation follows the original grant through subsequent refunds, including repeated reservations and releases. A single grant with an outstanding reservation must be retried later. Campaigns skip these recipients and check them again automatically. One ledger entry per recipient records the total and contributing grant IDs. Completed consumption, opened packs, active entitlements and unrelated grants remain unchanged. Completed campaigns are not rerun. If an earlier withdrawal missed a refund, an administrator can explicitly withdraw the remaining balance using the original grant ID. The new receipt preserves the earlier withdrawal record.

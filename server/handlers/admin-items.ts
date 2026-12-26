@@ -7,6 +7,7 @@ import {
   createGiftPackDraft,
   createQqBotCampaign,
   getAdminInventoryOverview,
+  listDistributionCampaigns,
   isAllUsersDistributionCampaign,
   processInventoryCampaignBatch,
   publishGiftPackVersion,
@@ -32,7 +33,19 @@ export default async function adminItemsHandler(req: Request): Promise<Response>
     if (!authentication.ok) return authentication.response
     const path = new URL(req.url).pathname
 
-    if (req.method === 'GET') return jsonResponse(await getAdminInventoryOverview())
+    if (req.method === 'GET') {
+      const params = new URL(req.url).searchParams
+      const view = params.get('view')
+      if (!view) return jsonResponse(await getAdminInventoryOverview())
+      const id = params.get('campaign_id')?.trim() ?? ''
+      const after = params.get('after') ?? ''
+      const status = params.get('status') ?? ''
+      if (!['campaigns', 'failures'].includes(view) || id.length > 128 || after.length > 128 || status.length > 32) {
+        return jsonResponse({ error: '请检查活动查询条件。' }, 400)
+      }
+      const { rows } = await listDistributionCampaigns(status, id, after, view === 'failures')
+      return jsonResponse({ campaigns: rows })
+    }
 
     if (path === '/api/admin/items') {
       const body = await getValidatedJson(req, requestSchemas.adminItems)

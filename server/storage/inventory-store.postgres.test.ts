@@ -13,6 +13,7 @@ import {
   revokeGrant,
   recoverStaleInventoryCampaignRecipients,
   retryFailedCampaignRecipients,
+  listDistributionCampaigns,
   updateCampaignStatus,
 } from './admin-inventory-store'
 import {
@@ -894,6 +895,36 @@ describe('PostgreSQL unified inventory', () => {
       'select status from inventory_distribution_recipients where campaign_id = $1 and user_id = $2',
       [campaignId, userId],
     )).rows[0]?.status).toBe('skipped')
+  })
+
+  it('finds an older campaign and exports precisely the failed recipients beyond the preview', async () => {
+    const id = randomUUID()
+    await query(`insert into inventory_distribution_campaigns
+      (id,item_code,quantity,validity_days,target_mode,status,reason,created_by,created_at,updated_at)
+      select $1||i,'priority_compute_coupon',1,0,'user_ids',case when i=0 then 'completed_with_failures' else 'paused' end,
+        'test','ops',now()+i*interval '1 second',now() from generate_series(0,100) i`, [id])
+    const oldest = id + '0'
+    const page = (await listDistributionCampaigns()).rows
+    expect(page).toHaveLength(100)
+    expect(page.some(row => row.id === oldest)).toBe(false)
+    expect((await listDistributionCampaigns('', '', page[99].id)).rows.some(row => row.id === oldest)).toBe(true)
+    expect((await listDistributionCampaigns('completed_with_failures')).rows[0].id).toBe(oldest)
+    await query(`insert into user_accounts(id,email,password_hash,salt,iterations,permission,status,record_json,created_at,updated_at)
+      select $1||i,$1||i||'@example.test','hash','salt',1,'free_preview','active','{}',now(),now() from generate_series(1,151) i`, [id])
+    await query(`insert into inventory_distribution_recipients(campaign_id,user_id,status,processed_at)
+      select $1,$2||i,'granted',now() from generate_series(1,151) i`, [oldest, id])
+    for (const count of [49, 50, 51, 150]) {
+      await query(`update inventory_distribution_recipients set status='failed' where campaign_id=$1 and user_id in
+        (select $2||i from generate_series(1,$3::int) i)`, [oldest, id, count])
+      const preview = (await listDistributionCampaigns('', oldest)).rows[0]
+      const snapshot = (await listDistributionCampaigns('', oldest, '', true)).rows[0]
+      expect(preview.failed_recipients).toHaveLength(Math.min(50, count))
+      expect(snapshot.failed_count).toBe(count)
+      expect(new Set(snapshot.failed_recipients.map((r: { user_id: string }) => r.user_id)).size).toBe(count)
+    }
+    expect(await retryFailedCampaignRecipients('ops', oldest, 'retry all failures')).toBe(150)
+    expect((await listDistributionCampaigns('', oldest)).rows[0]).toMatchObject({ granted_count: 1, pending_count: 150 })
+    await updateCampaignStatus('ops', oldest, 'pause', 'pause after retry')
   })
 
   it('retries campaign failures before exposing a partial completion and supports a controlled retry', async () => {
