@@ -270,7 +270,7 @@ export function useAdminController(section: AdminSection = 'overview', search = 
 
   const handleExportUsageReport = async (format: 'csv' | 'json') => {
       if (!authenticated) return
-      if (!businessOverview || loading) {
+      if (!businessOverview || loading || queryClient.isFetching({ queryKey: ['admin', adminUsername, 'overview'] })) {
         setError('请等待当前报表加载完成后再导出。')
         return
       }
