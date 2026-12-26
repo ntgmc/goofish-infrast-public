@@ -11,7 +11,10 @@ import { usePublicContent } from '../../../lib/public-content-context'
 import { useSiteFeatures } from '../../../lib/site-feature-context'
 import Purchase from './Purchase'
 
-vi.mock('../../../lib/public-content-context', () => ({ usePublicContent: vi.fn() }))
+vi.mock('../../../lib/public-content-context', () => {
+  const usePublicContent = vi.fn()
+  return { usePublicContent, usePurchaseContent: usePublicContent }
+})
 vi.mock('../../../lib/site-feature-context', () => ({ useSiteFeatures: vi.fn() }))
 
 const text = copy.public.purchase

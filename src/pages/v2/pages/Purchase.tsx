@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogTitle } from '../../../components/ui/dialo
 import { copy } from '../../../copy'
 import { PUBLIC_PRICING_PLAN_IDS } from '../../../lib/public-content'
 import { usePricingCopy } from '../../../lib/pricing-copy'
-import { usePublicContent } from '../../../lib/public-content-context'
+import { usePurchaseContent } from '../../../lib/public-content-context'
 import { useSiteFeatures } from '../../../lib/site-feature-context'
 import type { UserGameAccount } from '../../../lib/types'
 import { isFreePreviewProfile } from '../../tool/tool-utils'
@@ -21,7 +21,7 @@ export default function Purchase({ profile = null }: { profile?: UserGameAccount
   const profileId = params.get('profile_id')
   return <div className="v2-purchase-page">
     <Link to={v2Path('pricing', profileId)} className="v2-text-button"><BackIcon size={16} aria-hidden="true" />{text.back}</Link>
-    <PurchaseDetails offer={params.get('offer')} profileId={profileId} profile={profile} />
+    <PurchaseDetails key={params.get('offer')} offer={params.get('offer')} profileId={profileId} profile={profile} />
   </div>
 }
 
@@ -39,7 +39,7 @@ export function PurchaseDialog({ offer, profileId, profile, onClose }: { offer: 
 }
 
 function PurchaseDetails({ offer, profileId, profile, dialog = false }: { offer: string | null; profileId: string | null; profile?: UserGameAccount | null; dialog?: boolean }) {
-  const { content, status, isFallback, refresh } = usePublicContent()
+  const { content, status, isFallback, refresh } = usePurchaseContent()
   const pricing = usePricingCopy()
   const text = pricing.purchase
   const { features } = useSiteFeatures()

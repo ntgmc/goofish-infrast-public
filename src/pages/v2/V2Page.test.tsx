@@ -2566,7 +2566,7 @@ describe('V2 feature continuity', () => {
     content.pricing.plans.single_account_lifetime.purchase_url = 'https://example.com/lifetime'
     content.pricing.plans.single_account_half_year.purchase_url = ''
     content.pricing.lifetime_upgrade.purchase_url = 'https://example.com/upgrade'
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify(content), { headers: { 'Content-Type': 'application/json' } }))
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json(content))
     const user = userEvent.setup()
     render(<MemoryRouter initialEntries={['/v2?section=pricing&profile_id=profile-1']}><PublicContentProvider><V2Page /><RouteLocation /></PublicContentProvider></MemoryRouter>, { wrapper: MotionPreferenceProvider })
     await screen.findByRole('button', { name: copy.public.pricing_purchase_labels.single_account_monthly })
@@ -2586,7 +2586,7 @@ describe('V2 feature continuity', () => {
       }
       await user.click(purchase)
       const dialog = within(await screen.findByRole('dialog', { name: copy.public.purchase.title }))
-      expect(dialog.getByRole('link', { name: copy.public.purchase.open })).toHaveAttribute('href', content.pricing.plans[id].purchase_url)
+      expect(await dialog.findByRole('link', { name: copy.public.purchase.open })).toHaveAttribute('href', content.pricing.plans[id].purchase_url)
       expect(dialog.getByRole('heading', { name: content.pricing.plans[id].label.replace(/\s*CDK$/u, '') })).toBeVisible()
       expect(dialog.getByRole('link', { name: copy.public.purchase.redeem_action })).toHaveAttribute('href', '/v2?section=add-account&profile_id=profile-1&mode=cdk')
       expect(screen.getByTestId('route-location')).toHaveTextContent('section=pricing&profile_id=profile-1')
@@ -2601,7 +2601,7 @@ describe('V2 feature continuity', () => {
     expect(upgrade).toBeVisible()
     await user.click(upgrade)
     const upgradeDialog = within(await screen.findByRole('dialog', { name: copy.public.purchase.title }))
-    expect(upgradeDialog.getByRole('link', { name: copy.public.purchase.open })).toHaveAttribute('href', 'https://example.com/upgrade')
+    expect(await upgradeDialog.findByRole('link', { name: copy.public.purchase.open })).toHaveAttribute('href', 'https://example.com/upgrade')
     expect(upgradeDialog.getByText(copy.public.pricing_upgrade_process)).toBeVisible()
     expect(upgradeDialog.getByRole('link', { name: copy.public.pricing_upgrade_contact })).toBeVisible()
     await user.click(upgradeDialog.getByText(copy.public.purchase.flow_title))
