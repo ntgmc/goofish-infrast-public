@@ -1,4 +1,5 @@
 import type { ApiProcessHooks } from './api-process'
+import { initializeBusinessMaintenance, stopBusinessMaintenance } from './business-maintenance'
 import { valueClockMaintenance } from './value-clock-maintenance'
 import { initializeAttendanceMaintenance, shutdownAttendanceMaintenance } from './skland-attendance-maintenance'
 import { initializeInboxMaintenance, shutdownInboxMaintenance } from './inbox-maintenance'
@@ -40,6 +41,7 @@ export function createCombinedProcessHooks(optimizerPort: OptimizerPort): ApiPro
     stopWorkerLifecycleStages()
     shutdownServiceStatusHistory()
     valueClockMaintenance.stop()
+    const businessStopped = stopBusinessMaintenance()
     const authStopped = shutdownAuthDataMaintenance()
     try {
       if (graceMs === undefined) await shutdownOptimizeJobProcessing()
@@ -48,6 +50,7 @@ export function createCombinedProcessHooks(optimizerPort: OptimizerPort): ApiPro
       try {
         await waitForOptimizeWorkerRegistrationIdle()
         await waitForWorkerLifecycleStagesIdle()
+        await businessStopped
         await authStopped
         await valueClockMaintenance.waitForIdle()
         await waitForServiceStatusHistoryIdle()
@@ -70,6 +73,7 @@ export function createCombinedProcessHooks(optimizerPort: OptimizerPort): ApiPro
         await valueClockMaintenance.initialize()
         initializeInboxMaintenance()
         initializeAttendanceMaintenance()
+        await initializeBusinessMaintenance()
         await initializeOptimizeWorkerRegistration()
         await initializeOptimizeJobProcessing()
       } catch (error) {

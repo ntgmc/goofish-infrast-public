@@ -7,11 +7,12 @@ const SETTLEMENT_INTERVAL_MS = 2_000
 const controller = createBackgroundWorker({
   name: 'invitation_settlement',
   intervalMs: SETTLEMENT_INTERVAL_MS,
+  deferInitialRun: true,
   idleIntervalMs: 10_000,
   run: async () => {
     const results = await Promise.allSettled([
-      processInvitationSettlementBatch(100),
-      processAdminInvitationVerificationOutboxBatch(resendEmailVerificationForUserId, 20),
+      processInvitationSettlementBatch(100, () => controller.getHealth().initialized),
+      processAdminInvitationVerificationOutboxBatch(resendEmailVerificationForUserId, 20, () => controller.getHealth().initialized),
     ])
     const failures = results
       .filter((result): result is PromiseRejectedResult => result.status === 'rejected')

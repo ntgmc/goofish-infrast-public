@@ -37,6 +37,10 @@
 
 密钥存放在服务账号可读的受保护文件或密钥管理服务，不能放在命令参数、工件或日志中。各密钥的旧值退役条件统一见[密钥轮换](disaster-recovery.md#key-rotation)。本文不维护第二份完整环境变量清单，按功能继续阅读对应主题。
 
+常驻 API（含组合进程）负责邀请结算、群体发放和注册验证邮件补偿，独立计算进程无需承担这些任务。每个 API 实例在启动约两秒后开始处理，首批失败记录错误并退避重试。排空时停止领取新批次，等待已领取的发放和正在处理的邮件、奖励结束。既有暂停与失败重放规则保持不变。
+
+升级时先启动新 API，确认邀请、发放和邮件队列持续推进，再逐步退出旧计算进程。重叠期间共用数据库锁、租约与发放记录。外部邮件在发送成功但回执未落库时仍可能重发。回滚时先恢复兼容的常驻计算进程，再切回旧 API。监控 `inventory_campaign`、`invitation_settlement` 的失败日志，并核对 `invitations`、`inventory_distribution_campaigns`、`admin_invitation_verification_outbox` 中最早到期待处理时间与失败状态。
+
 API 的入口是 `server/dist/index.js`。仓库中的 `pnpm run start:api` 固定加载当前目录 `.env`；使用 systemd EnvironmentFile 等外部注入方式时，在发布目录直接运行 `node server/dist/index.js`，并设置正确的 WorkingDirectory。不要在运行工件目录执行需要开发依赖的重建命令。
 
 养成公共快照及其缓存需要持久可写目录，见[数据部署与维护](cultivation-planning.md#数据部署与维护)。数据库、运行配置、密钥与这些持久数据不能随发布目录清理。

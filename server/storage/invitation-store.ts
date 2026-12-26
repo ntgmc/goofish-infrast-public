@@ -605,14 +605,14 @@ export async function activateInvitationForUser(userId: string): Promise<boolean
   })
 }
 
-export async function processInvitationSettlementBatch(limit = 100): Promise<number> {
+export async function processInvitationSettlementBatch(limit = 100, accepting = () => true): Promise<number> {
   await ensureSchema()
   const batchLimit = Math.max(1, Math.min(limit, 100))
   await reconcileRegisteredInvitations(batchLimit)
   const settings = await getInvitationSettings()
   if (!settings.enabled) return 0
   let processed = 0
-  for (let index = 0; index < batchLimit; index += 1) {
+  for (let index = 0; index < batchLimit && accepting(); index += 1) {
     const claimed = await claimInvitationSettlement()
     if (!claimed) break
     try {

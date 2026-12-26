@@ -21,15 +21,30 @@ import {
 afterEach(async () => {
   shutdownInvitationSettlementWorker()
   await waitForInvitationSettlementWorkerIdle()
+  vi.useRealTimers()
   processInvitationSettlementBatch.mockReset()
   processAdminInvitationVerificationOutboxBatch.mockReset()
 })
 
 describe('invitation settlement worker lifecycle', () => {
-  it('blocks initialization when either first-run subtask fails', async () => {
-    processInvitationSettlementBatch.mockResolvedValue(undefined)
-    processAdminInvitationVerificationOutboxBatch.mockRejectedValue(new Error('outbox unavailable'))
-
-    await expect(initializeInvitationSettlementWorker()).rejects.toThrow('1 invitation worker subtasks failed')
+  it('retries independently of startup and stops claiming before waiting for active mail', async () => {
+    vi.useFakeTimers()
+    const delivery = Promise.withResolvers<number>()
+    processInvitationSettlementBatch.mockResolvedValue(0)
+    processAdminInvitationVerificationOutboxBatch.mockRejectedValueOnce(new Error('outbox unavailable')).mockReturnValueOnce(delivery.promise)
+    await initializeInvitationSettlementWorker()
+    await vi.advanceTimersByTimeAsync(7000)
+    expect(processInvitationSettlementBatch).toHaveBeenCalledTimes(2)
+    const accepting = processAdminInvitationVerificationOutboxBatch.mock.calls[1][2]
+    expect(accepting()).toBe(true)
+    shutdownInvitationSettlementWorker()
+    expect(accepting()).toBe(false)
+    const drained = vi.fn()
+    const idle = waitForInvitationSettlementWorkerIdle().then(drained)
+    await vi.advanceTimersByTimeAsync(30000)
+    expect(drained).not.toHaveBeenCalled()
+    delivery.resolve(1)
+    await idle
+    expect(processAdminInvitationVerificationOutboxBatch).toHaveBeenCalledTimes(2)
   })
 })

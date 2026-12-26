@@ -26,6 +26,7 @@ type BackgroundWorkerOptions = {
   name: string
   intervalMs: number
   idleIntervalMs?: number
+  deferInitialRun?: boolean
   run: () => Promise<number | boolean | void>
   maximumBackoffMs?: number
   jitterRatio?: number
@@ -110,7 +111,7 @@ export function createBackgroundWorker(options: BackgroundWorkerOptions): Backgr
       if (initializing) return initializing
       stopped = false
       startedAt = new Date(now()).toISOString()
-      initializing = runOnce()
+      initializing = (options.deferInitialRun ? Promise.resolve() : runOnce())
         .then(() => {
           if (stopped) return
           initialized = true

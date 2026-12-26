@@ -1,4 +1,5 @@
 import type { ApiProcessHooks } from './api-process'
+import { initializeBusinessMaintenance, stopBusinessMaintenance } from './business-maintenance'
 import { valueClockMaintenance } from './value-clock-maintenance'
 import { initializeAttendanceMaintenance, shutdownAttendanceMaintenance } from './skland-attendance-maintenance'
 import { initializeInboxMaintenance, shutdownInboxMaintenance } from './inbox-maintenance'
@@ -24,12 +25,14 @@ export const apiOnlyProcessHooks: ApiProcessHooks = {
     initializeCultivationMaintenance()
     initializeInboxMaintenance()
     initializeAttendanceMaintenance()
+    await initializeBusinessMaintenance()
   },
   drain: async () => {
     shutdownServiceStatusHistory()
     shutdownOptimizeQueueMaintenance()
     valueClockMaintenance.stop()
     await Promise.all([
+      stopBusinessMaintenance(),
       valueClockMaintenance.waitForIdle(),
       shutdownAuthDataMaintenance(),
       shutdownCultivationMaintenance(),
@@ -40,6 +43,7 @@ export const apiOnlyProcessHooks: ApiProcessHooks = {
     ])
   },
   forceDrain: () => {
+    void stopBusinessMaintenance()
     valueClockMaintenance.stop()
     shutdownServiceStatusHistory()
     void shutdownAuthDataMaintenance()

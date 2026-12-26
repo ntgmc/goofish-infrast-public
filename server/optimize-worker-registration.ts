@@ -94,8 +94,7 @@ function workerCapabilities(): string[] {
   return [
     'optimize_jobs',
     'optimize_queue',
-    'inventory_campaign',
-    'invitation_settlement',
+    ...(isCombined ? ['inventory_campaign', 'invitation_settlement'] : []),
     'behavior_risk',
     runtimeKind,
     `billing:${billingRole}`,
