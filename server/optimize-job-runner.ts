@@ -325,7 +325,7 @@ function spawnObservedWorker(job: OptimizeJobRecord, lockToken: string): void {
     job,
     worker,
     lockToken,
-    leaseDeadlineMs: Date.parse(job.lock_expires_at ?? lockExpiresAt()),
+    leaseDeadlineMs: localDeadline(job, Date.parse(job.lock_expires_at ?? lockExpiresAt())),
     heartbeatTimer: undefined as unknown as ReturnType<typeof setInterval>,
     hardTimeout: undefined as unknown as ReturnType<typeof setTimeout>,
     heartbeatBusy: false,
@@ -568,7 +568,7 @@ function executionContext(
     attemptNo: job.attempt_count,
     workerId: processWorkerId,
     lockToken,
-    deadlineAtMs: calculateOptimizeExecutionDeadlineAtMs(job.started_at),
+    deadlineAtMs: localDeadline(job, calculateOptimizeExecutionDeadlineAtMs(job.started_at)),
     ...(reportStage && { reportStage }),
   }
 }
@@ -600,6 +600,11 @@ function progressFlushTimeoutMs(): number {
 function positiveInteger(value: string | undefined, fallback: number, minimum: number): number {
   const configured = Number(value ?? fallback)
   return Number.isFinite(configured) ? Math.max(minimum, Math.floor(configured)) : fallback
+}
+
+// Anchor database deadlines to the claim heartbeat, independent of machine clock skew.
+function localDeadline(job: OptimizeJobRecord, deadline: number): number {
+  return job.heartbeat_at ? Date.now() + (deadline - Date.parse(job.heartbeat_at)) : deadline
 }
 
 function lockExpiresAt(): string {

@@ -982,14 +982,17 @@ describe('PostgreSQL optimization job admission', () => {
     expect(claimed).toMatchObject({ id: admitted.job.id, status: 'running', expires_at: null, execution_stage: 'starting' })
 
     await expect(store.heartbeatAttempt(admitted.job.id, claimed!.attempt_count, 'worker-b', 'attempt-lock', new Date(Date.now() + 60_000).toISOString())).resolves.toBe(false)
-    const renewedUntil = new Date(Date.now() + 120_000).toISOString()
-    await expect(store.heartbeatAttempt(admitted.job.id, claimed!.attempt_count, 'worker-a', 'attempt-lock', renewedUntil)).resolves.toBe(true)
+    const skewed = Date.now() + 3_600_000
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(skewed)
+    try {
+      await expect(store.heartbeatAttempt(admitted.job.id, claimed!.attempt_count, 'worker-a', 'attempt-lock', new Date(skewed + 120_000).toISOString())).resolves.toBe(true)
+    } finally { clock.mockRestore() }
     expect((await query(
       `select job.heartbeat_at = attempt.heartbeat_at as synchronized,
-              job.lock_expires_at = $2::timestamptz as renewed
+              job.lock_expires_at = job.heartbeat_at + interval '120 seconds' and job.heartbeat_at <= clock_timestamp() as renewed
        from optimize_jobs job join optimize_job_attempts attempt on attempt.job_id = job.id
        where job.id = $1 and attempt.attempt_no = job.attempt_count`,
-      [admitted.job.id, renewedUntil],
+      [admitted.job.id],
     )).rows[0]).toEqual({ synchronized: true, renewed: true })
     await expect(store.updateAttemptStage(admitted.job.id, claimed!.attempt_count, 'worker-b', 'attempt-lock', 'simulating_upgrades')).resolves.toBe(false)
     await expect(store.updateAttemptStage(admitted.job.id, claimed!.attempt_count, 'worker-a', 'attempt-lock', 'simulating_upgrades')).resolves.toBe(true)
@@ -1096,7 +1099,7 @@ describe('PostgreSQL optimization job admission', () => {
 
     await query('update optimize_jobs set next_attempt_at = $2 where id = $1', [admitted.job.id, '2020-01-01T00:00:00.000Z'])
     await query('update optimize_dispatch_state set prioritized_streak = 0 where id = true')
-    const second = await store.claimNextJob('retry-worker', 'retry-lock', '2020-01-01T00:00:00.000Z', 3, 10)
+    const second = await store.claimNextJob('retry-worker', 'retry-lock', new Date(Date.now() + 60_000).toISOString(), 3, 10)
     expect(second?.id).toBe(admitted.job.id)
     await expect(store.retryFailedAttempt(
       admitted.job.id,
@@ -2157,7 +2160,8 @@ describe('PostgreSQL optimization job admission', () => {
     else if (mode === 'interrupted') await store.releaseInterruptedAttempt(...attempt)
     else {
       if (mode === 'legacy_queued') await query("update optimize_jobs set status = 'queued' where id = $1", [claimed!.id])
-      await store.recoverExpiredAttempts(new Date(Date.now() + 61_000).toISOString(), 100)
+      if (mode === 'expired') await query('update optimize_jobs set lock_expires_at=clock_timestamp() where id=$1', [claimed!.id])
+      await store.recoverExpiredAttempts(new Date().toISOString(), 100)
     }
     await expect(store.getJob(claimed!.id)).resolves.toMatchObject({ status: 'cancelled', worker_id: null })
     expect(await store.cancelAttempt(...attempt)).toBe(false)
@@ -2236,7 +2240,7 @@ describe('PostgreSQL attempt heartbeat atomicity', () => {
     const lockToken = randomUUID()
     await query(
       `update optimize_jobs set status = 'running', attempt_count = 1, worker_id = $2, lock_token = $3,
-         heartbeat_at = '2026-01-01', lock_expires_at = '2026-01-02', started_at = '2026-01-01'
+         heartbeat_at = now(), lock_expires_at = now()+interval '1 minute', started_at = now()
        where id = $1`,
       [job.id, workerId, lockToken],
     )
@@ -2276,6 +2280,29 @@ describe('PostgreSQL attempt heartbeat atomicity', () => {
       }
     },
   )
+
+  it('fences expired results and renewals before recovery and preserves the new attempt', async () => {
+    const { store, id, workerId, lockToken } = await runningJob()
+    const attempt = [id, 1, workerId, lockToken] as const
+    const lease = new Date(Date.now() + 60_000).toISOString()
+    await store.recoverExpiredAttempts('2100-01-01T00:00:00Z', 3)
+    expect(await store.ownsAttempt(...attempt)).toBe(true)
+    await query('update optimize_jobs set lock_expires_at=clock_timestamp(), priority=2100000000 where id=$1', [id])
+    expect(await store.ownsAttempt(...attempt)).toBe(false)
+    expect(await store.completeAttempt(...attempt, formalScheduleResult('late'))).toBe(false)
+    expect(await store.failAttempt(...attempt, 'late')).toBe(false)
+    expect(await store.retryFailedAttempt(...attempt, 'worker_crash', 'late', 3)).toBeNull()
+    const [renewed] = await Promise.all([store.heartbeatAttempt(...attempt, lease), store.recoverExpiredAttempts('2000-01-01T00:00:00Z', 3)])
+    expect(renewed).toBe(false)
+    await query(`update optimize_jobs set next_attempt_at=null where id=$1`, [id])
+    expect(await store.claimNextJob('new-owner', 'new-lock', lease, 3, 100)).toMatchObject({ id, attempt_count: 2 })
+    expect(await store.completeAttempt(...attempt, formalScheduleResult('stale'))).toBe(false)
+    expect(await store.releaseInterruptedAttempt(id, 2, 'new-owner', 'new-lock')).toBe(true)
+    await query(`update optimize_jobs set started_at=now()-interval '1 day' where id=$1`, [id])
+    expect((await store.claimNextJob('new-owner', 'third-lock', lease, 3, 100))?.id).not.toBe(id)
+    await store.recoverExpiredAttempts(new Date().toISOString(), 3)
+    expect(await store.getJob(id)).toMatchObject({ status: 'dead_lettered', failure_kind: 'timed_out', attempt_count: 2 })
+  })
 
   it('rolls back the job renewal when the attempt heartbeat cannot be written', async () => {
     const { store, id, workerId, lockToken } = await runningJob()

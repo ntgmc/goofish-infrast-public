@@ -333,6 +333,17 @@ const JOB_SUMMARY_FIELDS = `job.id, job.status, job.priority, job.source, job.bi
       'Fiammetta', jsonb_build_object('enable', job.payload_json #> '{effectiveConfig,Fiammetta,enable}'))
   ) as payload_json`
 
+async function databaseNow(client: QueryClient) {
+  return (await client.query<{ now: Date }>('select clock_timestamp() as now')).rows[0].now.toISOString()
+}
+
+// Check expiry after taking the lock, including time spent waiting for another writer.
+const LOCKED_ATTEMPT = `with locked as materialized (
+  select * from optimize_jobs where id=$1 and attempt_count=$2 and worker_id=$3 and lock_token=$4
+    and status='running' and cancel_requested_at is null for update
+)`
+const LIVE_ATTEMPT_ID = 'select id from locked where lock_expires_at > clock_timestamp()'
+
 async function cancelOwnedAttempt(client: QueryClient, id: string, attemptNo: number, workerId: string, lockToken: string, now: string) {
   const cancelled = await client.query<{ payload_json: unknown }>(
     `update optimize_jobs set status = 'cancelled', error_message = '任务已由用户取消。',
@@ -632,11 +643,12 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
     getQueuePosition: async (id) => (await getPostgresQueueEstimates())(id).queuePosition,
     getQueueEstimate: async (id) => (await getPostgresQueueEstimates())(id),
     claimNextJob: async (workerId, lockToken, lockExpiresAt, maxFailures, maxGlobalRunning = Number.MAX_SAFE_INTEGER, claimPriority = 0) => {
+      const ttl = Date.parse(lockExpiresAt) - Date.now()
       await ensureSchema()
-      const now = new Date().toISOString()
       return withTransaction(async (client) => {
         if (!await canClaimOnMachine(client, workerId)) return null
         const state = await client.query<{ prioritized_streak: number }>('select prioritized_streak from optimize_dispatch_state where id = true for update')
+        const now = await databaseNow(client)
         const higherPriorityWorker = await client.query<{ has_higher_priority: boolean }>(
           `select exists (
              select 1
@@ -646,7 +658,7 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
                and peer.draining = false
                and coalesce(peer_machine.enabled, true)
                and peer.heartbeat_at is not null
-               and peer.heartbeat_at + peer.stale_after_ms * interval '1 millisecond' > transaction_timestamp()
+               and peer.heartbeat_at + peer.stale_after_ms * interval '1 millisecond' > statement_timestamp()
                and exists (
                  select 1
                  from unnest(peer.capabilities) as capability
@@ -665,6 +677,7 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
         '  select id from optimize_jobs',
         '  where status = $6 and cancel_requested_at is null and failure_count < $4 and (next_attempt_at is null or next_attempt_at <= $5)',
         `  and ${queueDeadlineSql()} > statement_timestamp()`,
+        `  and (started_at is null or started_at > statement_timestamp() - interval '${getOptimizeJobHardTimeoutMs()} milliseconds')`,
         "  and not exists (select 1 from optimize_jobs running where running.owner_key = optimize_jobs.owner_key and running.status = 'running')",
         "  and (coalesce(billing_json->>'billing_kind', '') <> 'metered_commercial'",
         `       or (select count(*) from optimize_jobs account_running where account_running.billing_user_id = optimize_jobs.billing_user_id and account_running.status = 'running') < ${COMMERCIAL_RUNNING_LIMIT})`,
@@ -689,7 +702,7 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
         'from next_job',
         'where job.id = next_job.id',
         'returning job.*',
-      ].join(' '), [workerId, lockToken, lockExpiresAt, maxFailures, now, 'queued', 'running', prioritizeAnalysis(streak)])
+      ].join(' '), [workerId, lockToken, new Date(Date.parse(now) + ttl).toISOString(), maxFailures, now, 'queued', 'running', prioritizeAnalysis(streak)])
       const claimed = result.rows[0] ? fromRow(result.rows[0]) : null
       if (claimed) {
         await client.query(
@@ -706,12 +719,13 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
     },
     preemptFreeJobForPaid: async (input) => {
       if (input.candidateJobIds.length === 0) return null
+      const ttl = Date.parse(input.lockExpiresAt) - Date.now()
       await ensureSchema()
-      const now = new Date().toISOString()
-      const paidReadyBefore = new Date(Date.parse(now) - input.graceMs).toISOString()
       return withTransaction(async (client) => {
         if (!await canClaimOnMachine(client, input.workerId)) return null
         const state = await client.query<{ prioritized_streak: number }>('select prioritized_streak from optimize_dispatch_state where id = true for update')
+        const now = await databaseNow(client)
+        const paidReadyBefore = new Date(Date.parse(now) - input.graceMs).toISOString()
         const higherPriorityWorker = await client.query<{ has_higher_priority: boolean }>(
           `select exists (
              select 1
@@ -721,7 +735,7 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
                and peer.draining = false
                and coalesce(peer_machine.enabled, true)
                and peer.heartbeat_at is not null
-               and peer.heartbeat_at + peer.stale_after_ms * interval '1 millisecond' > transaction_timestamp()
+               and peer.heartbeat_at + peer.stale_after_ms * interval '1 millisecond' > statement_timestamp()
                and exists (
                  select 1
                  from unnest(peer.capabilities) as capability
@@ -751,6 +765,7 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
           `select candidate.* from optimize_jobs candidate
            where candidate.status = 'queued'
              and candidate.priority > 0
+             and (candidate.started_at is null or candidate.started_at > statement_timestamp() - interval '${getOptimizeJobHardTimeoutMs()} milliseconds')
              and candidate.cancel_requested_at is null
              and candidate.failure_count < $1
              and ${queueDeadlineSql()} > statement_timestamp()
@@ -776,7 +791,7 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
            where id = any($1::text[])
              and worker_id = $2
              and status = 'running'
-             and priority <= 0
+             and priority <= 0 and lock_expires_at > clock_timestamp()
              and cancel_requested_at is null
            order by started_at desc nulls last, created_at desc, id desc
            limit 1 for update skip locked`,
@@ -811,7 +826,7 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
                finished_at = null, updated_at = $4
            where id = $1 and status = 'queued'
            returning *`,
-          [paidRow.id, input.workerId, input.lockToken, now, input.lockExpiresAt],
+          [paidRow.id, input.workerId, input.lockToken, now, new Date(Date.parse(now) + ttl).toISOString()],
         )
         const claimedRow = claimed.rows[0]
         if (!claimedRow) throw new Error('Paid optimization job could not claim the preempted slot.')
@@ -828,20 +843,20 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
       })
     },
     heartbeatAttempt: async (id, attemptNo, workerId, lockToken, lockExpiresAt) => {
+      const ttl = Date.parse(lockExpiresAt) - Date.now()
       await ensureSchema()
-      const now = new Date().toISOString()
       const owned = await query(
-        `with owned_job as (
-           update optimize_jobs set heartbeat_at = $6, lock_expires_at = $5, updated_at = $6
-           where id = $1 and attempt_count = $2 and worker_id = $3 and lock_token = $4 and status = 'running' and cancel_requested_at is null
-           returning id
+        `${LOCKED_ATTEMPT}, renewal as materialized (select id, clock_timestamp() as stamp from locked where lock_expires_at > clock_timestamp()),
+         owned_job as (
+           update optimize_jobs job set heartbeat_at = stamp, lock_expires_at = stamp + $5 * interval '1 millisecond', updated_at = stamp
+           from renewal where job.id = renewal.id returning job.id, job.heartbeat_at
          ), attempt_heartbeat as (
-           update optimize_job_attempts set heartbeat_at = $6
-           where job_id in (select id from owned_job)
+           update optimize_job_attempts attempt set heartbeat_at = owned_job.heartbeat_at from owned_job
+           where attempt.job_id = owned_job.id
              and attempt_no = $2 and worker_id = $3 and lock_token = $4 and status = 'running'
          )
          select id from owned_job`,
-        [id, attemptNo, workerId, lockToken, lockExpiresAt, now],
+        [id, attemptNo, workerId, lockToken, ttl],
       )
       return Boolean(owned.rowCount)
     },
@@ -849,33 +864,29 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
       await ensureSchema()
       const owned = await query(
         `select id from optimize_jobs
-         where id = $1 and attempt_count = $2 and worker_id = $3 and lock_token = $4 and status = 'running' and cancel_requested_at is null`,
+         where id = $1 and attempt_count = $2 and worker_id = $3 and lock_token = $4 and status = 'running' and cancel_requested_at is null and lock_expires_at > clock_timestamp()`,
         [id, attemptNo, workerId, lockToken],
       )
       return Boolean(owned.rowCount)
     },
     updateAttemptStage: async (id, attemptNo, workerId, lockToken, stage) => {
       await ensureSchema()
-      const now = new Date().toISOString()
       const updated = await query(
-        `update optimize_jobs set execution_stage = $5, stage_updated_at = $6, updated_at = $6
-         where id = $1 and attempt_count = $2 and worker_id = $3 and lock_token = $4
-           and status = 'running' and cancel_requested_at is null`,
-        [id, attemptNo, workerId, lockToken, stage, now],
+        `${LOCKED_ATTEMPT} update optimize_jobs set execution_stage = $5, stage_updated_at = clock_timestamp(), updated_at = clock_timestamp()
+         where id in (${LIVE_ATTEMPT_ID})`,
+        [id, attemptNo, workerId, lockToken, stage],
       )
       return Boolean(updated.rowCount)
     },
     completeAttempt: async (id, attemptNo, workerId, lockToken, resultJson) => {
       await ensureSchema()
-      const now = new Date().toISOString()
       return withTransaction(async (client) => {
         const selected = await client.query<OptimizeJobRow>(
-          `select * from optimize_jobs
-           where id = $1 and attempt_count = $2 and worker_id = $3 and lock_token = $4
-             and status = 'running' and cancel_requested_at is null
-           for update`,
+          `${LOCKED_ATTEMPT} select * from locked where lock_expires_at > clock_timestamp()
+             and (started_at is null or started_at > clock_timestamp() - interval '${getOptimizeJobHardTimeoutMs()} milliseconds')`,
           [id, attemptNo, workerId, lockToken],
         )
+        const now = await databaseNow(client)
         const selectedRow = selected.rows[0]
         if (!selectedRow) {
           await cancelOwnedAttempt(client, id, attemptNo, workerId, lockToken, now)
@@ -931,17 +942,17 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
     },
     failAttempt: async (id, attemptNo, workerId, lockToken, failureInput) => {
       await ensureSchema()
-      const now = new Date().toISOString()
       const failure = normalizeTerminalFailure(failureInput)
       return withTransaction(async (client) => {
+        const now = await databaseNow(client)
         const failed = await client.query<{ payload_json: unknown }>(
-          `update optimize_jobs
+          `${LOCKED_ATTEMPT} update optimize_jobs
            set status = 'failed', failure_count = failure_count + 1, error_message = $5,
                failure_kind = $7, public_error_code = $8,
                worker_id = null, heartbeat_at = null, lock_token = null, lock_expires_at = null,
                next_attempt_at = null,
                finished_at = $6, updated_at = $6
-           where id = $1 and attempt_count = $2 and worker_id = $3 and lock_token = $4 and status = 'running' and cancel_requested_at is null
+           where id in (${LIVE_ATTEMPT_ID})
            returning payload_json`,
           [id, attemptNo, workerId, lockToken, failure.publicMessage, now, failure.failureKind, failure.code],
         )
@@ -962,10 +973,10 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
     },
     retryFailedAttempt: async (id, attemptNo, workerId, lockToken, failureKind, errorMessage, maxFailures) => {
       await ensureSchema()
-      const now = new Date().toISOString()
       return withTransaction(async (client) => {
+        const now = await databaseNow(client)
         const updated = await client.query<OptimizeJobRow>(
-          `update optimize_jobs
+          `${LOCKED_ATTEMPT} update optimize_jobs
            set failure_count = failure_count + 1,
                status = case when failure_count + 1 >= $5 then 'dead_lettered' else 'queued' end,
                error_message = case when failure_count + 1 >= $5 then $9 else null end,
@@ -978,9 +989,9 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
                expires_at = case when failure_count + 1 < $5 then ${queueDeadlineSql()} end,
                finished_at = case when failure_count + 1 >= $5 then $6::timestamptz else null end,
                updated_at = $6
-           where id = $1 and attempt_count = $2 and worker_id = $3 and lock_token = $4 and status = 'running' and cancel_requested_at is null
+           where id in (${LIVE_ATTEMPT_ID})
            returning *`,
-          [id, attemptNo, workerId, lockToken, maxFailures, now, retryAt(attemptNo), failureKind,
+          [id, attemptNo, workerId, lockToken, maxFailures, now, retryAtForNow(now, attemptNo), failureKind,
             '优化任务在多次自动重试后仍未完成，请稍后重新生成。'],
         )
         const updatedJob = updated.rows[0] ? fromRow(updated.rows[0]) : null
@@ -1009,8 +1020,8 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
     },
     releaseInterruptedAttempt: async (id, attemptNo, workerId, lockToken) => {
       await ensureSchema()
-      const now = new Date().toISOString()
       return withTransaction(async (client) => {
+        const now = await databaseNow(client)
         const released = await client.query<{ status: string; payload_json: unknown }>(
           `update optimize_jobs
            set status = case when cancel_requested_at is not null then 'cancelled' else 'queued' end,
@@ -1022,6 +1033,7 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
                execution_stage = null, stage_updated_at = null,
                finished_at = case when cancel_requested_at is not null then $5::timestamptz else null end, updated_at = $5
            where id = $1 and attempt_count = $2 and worker_id = $3 and lock_token = $4 and status = 'running'
+             and lock_expires_at > clock_timestamp()
            returning status, payload_json`,
           [id, attemptNo, workerId, lockToken, now],
         )
@@ -1071,20 +1083,23 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
       const now = new Date().toISOString()
       return withTransaction(client => cancelOwnedAttempt(client, id, attemptNo, workerId, lockToken, now))
     },
-    recoverExpiredAttempts: async (nowIso, maxFailures) => {
+    recoverExpiredAttempts: async (_nowIso, maxFailures) => {
       await ensureSchema()
       return withTransaction(async (client) => {
+        // Preserve PostgreSQL microseconds when scanning a lease that just expired.
+        const nowIso = (await client.query<{ stamp: string }>('select clock_timestamp()::text as stamp')).rows[0].stamp
         const hardTimeoutMs = getOptimizeJobHardTimeoutMs()
         const cancellations = await client.query<OptimizeJobRow>(
-          `update optimize_jobs set status = 'cancelled', error_message = '任务已由用户取消。',
+          `with due as materialized (select id from optimize_jobs
+             where cancel_requested_at is not null and (status = 'queued'
+               or (status = 'running' and (lock_expires_at <= $1
+                 or started_at <= $1::timestamptz - ($2::integer * interval '1 millisecond'))))
+             order by updated_at, id limit 100 for update skip locked)
+           update optimize_jobs set status = 'cancelled', error_message = '任务已由用户取消。',
              public_error_code = 'cancelled_by_user', failure_kind = null,
              worker_id = null, heartbeat_at = null, lock_token = null, lock_expires_at = null,
              next_attempt_at = null, expires_at = null, finished_at = $1, updated_at = $1
-           where id in (select id from optimize_jobs
-             where cancel_requested_at is not null and (status = 'queued'
-               or (status = 'running' and (lock_expires_at < $1
-                 or started_at <= $1::timestamptz - ($2::integer * interval '1 millisecond'))))
-             order by updated_at limit 100 for update skip locked)
+           where id in (select id from due)
            returning *`, [nowIso, hardTimeoutMs],
         )
         for (const job of cancellations.rows) {
@@ -1141,8 +1156,8 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
                  else null
                end,
                updated_at = $1
-           where status = 'running' and cancel_requested_at is null and (
-             (lock_expires_at is not null and lock_expires_at < $1)
+           where status in ('queued', 'running') and cancel_requested_at is null and (
+             (status='running' and lock_expires_at is not null and lock_expires_at <= $1)
              or (started_at is not null and started_at <= ($1::timestamptz - ($4::integer * interval '1 millisecond')))
            )
            returning *`,
@@ -1548,6 +1563,7 @@ export function createMemoryOptimizeJobStore(
       if (runningOwners.size >= maxGlobalRunning) return null
       const next = [...records.values()]
         .filter((job) => job.status === 'queued' && !job.cancel_requested_at && job.failure_count < maxFailures
+          && !isOptimizeJobExecutionTimedOut(job, nowMs)
           && Date.parse(job.expires_at ?? queueExpiresAt(job.created_at)) > nowMs
           && !runningOwners.has(job.owner_key)
           && (job.billing_json?.billing_kind !== 'metered_commercial' || !job.billing_user_id || (commercialRunning.get(job.billing_user_id) ?? 0) < COMMERCIAL_RUNNING_LIMIT)
@@ -1591,6 +1607,7 @@ export function createMemoryOptimizeJobStore(
       }
       const paid = [...records.values()]
         .filter((job) => job.status === 'queued' && job.priority > 0 && !job.cancel_requested_at
+          && !isOptimizeJobExecutionTimedOut(job, nowMs)
           && job.failure_count < input.maxFailures
           && Date.parse(job.expires_at ?? queueExpiresAt(job.created_at)) > nowMs
           && Math.max(Date.parse(job.created_at), Date.parse(job.next_attempt_at ?? job.created_at)) <= nowMs - input.graceMs
@@ -1845,7 +1862,7 @@ export function createMemoryOptimizeJobStore(
       const nowMs = Date.parse(nowIso)
       const timedOutMessage = `任务计算超过${formatOptimizeJobHardTimeout()}上限，请重试。`
       for (const job of records.values()) {
-        const leaseExpired = Boolean(job.lock_expires_at) && Date.parse(job.lock_expires_at!) < nowMs
+        const leaseExpired = Boolean(job.lock_expires_at) && Date.parse(job.lock_expires_at!) <= nowMs
         const timedOut = isOptimizeJobExecutionTimedOut(job, nowMs)
         if (job.cancel_requested_at && (job.status === 'queued' || (job.status === 'running' && (leaseExpired || timedOut)))) {
           recovered += 1
@@ -1866,7 +1883,7 @@ export function createMemoryOptimizeJobStore(
           if (attempt) { attempt.status = 'cancelled'; attempt.failure_kind = null; attempt.heartbeat_at = nowIso }
           continue
         }
-        if (job.cancel_requested_at || job.status !== 'running' || (!leaseExpired && !timedOut)) continue
+        if (job.cancel_requested_at || !(job.status === 'running' && (leaseExpired || timedOut) || job.status === 'queued' && timedOut)) continue
         recovered += 1
         const failureKind: OptimizeJobFailureKind = timedOut ? 'timed_out' : 'lease_lost'
         const errorMessage = timedOut ? timedOutMessage : '计算意外中断，请重新提交。'
@@ -2773,5 +2790,5 @@ function ownsMemoryAttempt(
     && job.status === 'running'
     && job.attempt_count === attemptNo
     && job.worker_id === workerId
-    && job.lock_token === lockToken)
+    && job.lock_token === lockToken && Date.parse(job.lock_expires_at ?? '') > Date.now())
 }
