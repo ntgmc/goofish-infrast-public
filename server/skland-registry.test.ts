@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fetchSkland, getSklandRegionOptions, resolveSklandBindingRegion, SklandConnectorError } from './skland-transport'
+import { runAttendanceAttempt } from './skland-attendance-attempt'
+import { SklandClient } from './handlers/skland-client'
 import {
   getDynamicSklandConnectorConfigurations,
   initializeSklandConnectorRegistry,
@@ -52,6 +54,34 @@ describe('Skland connector registry', () => {
       expect(await resolveSklandBindingRegion()).toBe('hangzhou')
       failed = true
     }
+  })
+
+  it.each(['lost', 'unmarked', 'unverifiable'])('verifies an uncertain attendance write before any retry (%s)', async mode => {
+    setSklandConnectorRegistryLoader(async () => ['a', 'b'].map(machineId => ({
+      machineId, region: 'guangzhou', url: `https://${machineId}.invalid`, token: 'x'.repeat(32),
+    })))
+    const calls: string[] = []
+    const upstream = (data: unknown) => Response.json({ code: 0, message: 'OK', data }, { headers: { 'X-Skland-Upstream': 'true' } })
+    let accepted = false
+    vi.stubGlobal('fetch', vi.fn(async (endpoint: string, init: RequestInit) => {
+      const { method, url } = JSON.parse(String(init.body))
+      if (url.endsWith('/auth/refresh')) return upstream({ token: 'test' })
+      const machine = new URL(endpoint).hostname[0]
+      calls.push(`${machine} ${method}`)
+      if (method === 'POST') {
+        accepted = true
+        if (mode === 'unmarked') return Response.json({}, { status: 502 })
+        throw new Error('response lost')
+      }
+      if (accepted && (machine === 'a' || mode === 'unverifiable')) throw new Error('cannot read status')
+      return upstream({ already: accepted, awards: null })
+    }))
+    const client = new SklandClient('test', 'guangzhou')
+    const attempt = runAttendanceAttempt(async () => await client.getAttendance('test') as { already: boolean; awards: null },
+      async () => { await client.attend('test'); return { already: true, awards: null } }, async () => {}, 'guangzhou')
+    if (mode === 'unverifiable') await expect(attempt).rejects.toMatchObject({ uncertain: true, diagnostic: { verification: 'unavailable' } })
+    else await expect(attempt).resolves.toMatchObject({ already: true, diagnostic: { verification: 'signed' } })
+    expect(calls).toEqual(['a GET', 'a POST', 'a GET', 'b GET'])
   })
 
   it('prefers Guangzhou across mixed sources and requires an explicit overseas selection', async () => {

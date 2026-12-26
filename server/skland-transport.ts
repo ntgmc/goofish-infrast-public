@@ -87,7 +87,9 @@ export async function fetchSkland(url: string, init: RequestInit, region?: Sklan
   try { connector = getSklandConnectorConfiguration(region) } catch { throw new SklandConnectorError() }
   if (!connector) return fetch(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) })
   const dynamic = getDynamicSklandConnectorConfigurations(region)
-  const connectors = dynamic?.length
+  // Only game reads are replayable. A lost write or login response needs business-level verification.
+  const retryable = init.method === 'GET' && url.startsWith('https://zonai.skland.com/api/v1/game/')
+  const connectors = retryable && dynamic?.length
     ? [connector, ...dynamic.filter((candidate) => candidate.machineId !== connector.machineId)]
     : [connector]
   for (const candidate of connectors) {
@@ -103,7 +105,7 @@ export async function fetchSkland(url: string, init: RequestInit, region?: Sklan
       if (response.headers.get('X-Skland-Upstream') === 'true') return response
       await response.body?.cancel()
     } catch {
-      // Try the next registered machine in this region.
+      // Only the safe read path has another candidate.
     }
   }
   throw new SklandConnectorError()
