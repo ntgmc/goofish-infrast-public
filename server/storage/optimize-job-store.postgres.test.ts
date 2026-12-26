@@ -920,7 +920,8 @@ describe('PostgreSQL optimization job admission', () => {
     expect((await query<{ status: string }>('select status from invitations where id = $1', [healthyId])).rows[0]?.status).toBe('settled')
 
     for (let attempt = 1; attempt < 5; attempt += 1) {
-      await query("update invitations set next_retry_at = now() where id = $1 and status = 'failed'", [poisonId])
+      // PostgreSQL now() can be ahead of the claimant's millisecond clock within the same tick.
+      await query("update invitations set next_retry_at = now() - interval '1 second' where id = $1 and status = 'failed'", [poisonId])
       await expect(processInvitationSettlementBatch(1)).resolves.toBe(1)
     }
     expect((await query<{ status: string; attempt_count: number; dead_lettered_at: string | null }>(
