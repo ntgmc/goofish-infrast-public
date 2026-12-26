@@ -519,8 +519,14 @@ export async function processInventoryCampaignBatch(limit = 100): Promise<number
   await ensureDatabaseSchema()
   await recoverStaleInventoryCampaignRecipients()
   const campaign = await query<{ id: string; status: CampaignStatus }>(
-    `select id, status from inventory_distribution_campaigns
-      where status in ('queued', 'running', 'reversing') order by created_at asc limit 1`,
+    `select c.id, c.status from inventory_distribution_campaigns c
+      where (c.status in ('queued','running') and (
+        exists (select 1 from inventory_distribution_recipients r where r.campaign_id=c.id and r.status='pending' and r.next_attempt_at <= now())
+        or not exists (select 1 from inventory_distribution_recipients r where r.campaign_id=c.id and r.status in ('pending','processing'))
+      )) or (c.status='reversing' and (
+        exists (select 1 from inventory_distribution_recipients r where r.campaign_id=c.id and ${REVERSIBLE_RECIPIENT})
+        or not exists (select 1 from inventory_distribution_recipients r where r.campaign_id=c.id and r.status='granted')
+      )) order by c.created_at, c.id limit 1`,
   )
   const selected = campaign.rows[0]
   if (!selected) return 0
@@ -556,7 +562,7 @@ async function grantCampaignBatch(campaignId: string, limit: number): Promise<nu
     const recipients = await client.query<{ user_id: string }>(
       `with selected as (
          select user_id from inventory_distribution_recipients
-          where campaign_id = $1 and status = 'pending' and next_attempt_at <= $3
+          where campaign_id = $1 and status = 'pending' and next_attempt_at <= now()
           order by user_id for update skip locked limit $2
        )
        update inventory_distribution_recipients recipient set status = 'processing', processed_at = $3, error_message = null
@@ -568,9 +574,10 @@ async function grantCampaignBatch(campaignId: string, limit: number): Promise<nu
     return { row, recipients: recipients.rows.map((recipient) => recipient.user_id) }
   })
   if (!claimed.row) return 0
+  let processed = 0
   for (const userId of claimed.recipients) {
     try {
-      await withTransaction(async (client) => {
+      const granted = await withTransaction(async (client) => {
         const now = new Date().toISOString()
         const row = claimed.row!
         const campaignState = await client.query<{ status: CampaignStatus }>(
@@ -600,9 +607,11 @@ async function grantCampaignBatch(campaignId: string, limit: number): Promise<nu
           "update inventory_distribution_recipients set status = 'granted', grant_id = $3, processed_at = $4, error_message = null where campaign_id = $1 and user_id = $2 and status = 'processing'",
           [campaignId, userId, resolvedGrant, now],
         )
+        return true
       })
+      if (granted) processed++
     } catch (error) {
-      await query(
+      const failed = await query(
         `update inventory_distribution_recipients
             set attempt_count = attempt_count + 1,
                 status = case when attempt_count + 1 >= $5 then 'failed' else 'pending' end,
@@ -612,6 +621,7 @@ async function grantCampaignBatch(campaignId: string, limit: number): Promise<nu
           where campaign_id = $1 and user_id = $2 and status = 'processing'`,
         [campaignId, userId, error instanceof Error ? error.message.slice(0, 500) : 'unknown error', new Date().toISOString(), CAMPAIGN_MAX_ATTEMPTS],
       )
+      processed += failed.rowCount ?? 0
     }
   }
   await withTransaction(async (client) => {
@@ -626,7 +636,7 @@ async function grantCampaignBatch(campaignId: string, limit: number): Promise<nu
       await client.query('update inventory_distribution_campaigns set status = $2, updated_at = $3 where id = $1 and status = \'running\'', [campaignId, status, new Date().toISOString()])
     }
   })
-  return claimed.recipients.length
+  return processed
 }
 
 async function hasReservedGrantConsumption(client: QueryClient, grantId: string): Promise<boolean> {
@@ -634,15 +644,20 @@ async function hasReservedGrantConsumption(client: QueryClient, grantId: string)
   return Boolean(reserved.rowCount)
 }
 
+const REVERSIBLE_RECIPIENT = `r.status='granted' and r.grant_id is not null and not exists (
+  select 1 from reward_consumptions rc where rc.grant_id=r.grant_id and rc.status='reserved')`
+
 async function reverseCampaignBatch(campaignId: string, limit: number): Promise<number> {
   return withTransaction(async (client) => {
+    if (!(await client.query("select 1 from inventory_distribution_campaigns where id=$1 and status='reversing' for update", [campaignId])).rowCount) return 0
     const recipients = await client.query<{ user_id: string; grant_id: string }>(
-      `select user_id, grant_id from inventory_distribution_recipients
-        where campaign_id = $1 and status = 'granted' and grant_id is not null
+      `select user_id, grant_id from inventory_distribution_recipients r
+        where campaign_id = $1 and ${REVERSIBLE_RECIPIENT}
         order by user_id for update skip locked limit $2`,
       [campaignId, Math.max(1, Math.min(500, limit))],
     )
     const now = new Date().toISOString()
+    let revoked = 0
     for (const recipient of recipients.rows) {
       const grant = await client.query<{ remaining_quantity: number; reward_type: string }>('select remaining_quantity, reward_type from reward_grants where id = $1 for update', [recipient.grant_id])
       if (await hasReservedGrantConsumption(client, recipient.grant_id)) continue
@@ -662,10 +677,11 @@ async function reverseCampaignBatch(campaignId: string, limit: number): Promise<
         "update inventory_distribution_recipients set status = 'revoked', processed_at = $3 where campaign_id = $1 and user_id = $2",
         [campaignId, recipient.user_id, now],
       )
+      revoked++
     }
     const left = await client.query<{ count: string }>("select count(*)::text as count from inventory_distribution_recipients where campaign_id = $1 and status = 'granted'", [campaignId])
     if (Number(left.rows[0]?.count ?? 0) === 0) await client.query("update inventory_distribution_campaigns set status = 'reversed', updated_at = $2 where id = $1", [campaignId, now])
-    return recipients.rows.length
+    return revoked
   })
 }
 

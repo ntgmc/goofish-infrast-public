@@ -266,6 +266,35 @@ describe('PostgreSQL unified inventory', () => {
     expect(await getItemBalance(userId, 'priority_compute_coupon')).toBe(0)
   })
 
+  it('skips backoff and reserved reversals across campaigns and within a 100-recipient batch', async () => {
+    const users = (await Promise.all(Array.from({ length: 101 }, () => seedUserProfile()))).sort((a,b) => a.userId < b.userId ? -1 : 1)
+    const create = async (userIds: string[]) => String((await createDistributionCampaign('root', {
+      itemCode: 'priority_compute_coupon', quantity: 2, validityDays: 0, targetMode: 'user_ids', userIds, reason: 'campaign fairness',
+    })).campaign_id)
+    const waiting = await create([users[0]!.userId])
+    await query(`update inventory_distribution_recipients set next_attempt_at=now()+interval '1 hour' where campaign_id=$1`, [waiting])
+    const reversing = await create(users.map(u => u.userId))
+    expect(await processInventoryCampaignBatch(101)).toBe(101)
+    const reserved = users.slice(0, 100)
+    await withTransaction(async client => {
+      for (const u of reserved) await reserveItemsInTransaction(client, u.userId, ['priority_compute_coupon'], 'test', u.userId, u.profileId)
+    })
+    await updateCampaignStatus('root', reversing, 'reverse', 'waiting for in-flight jobs')
+    const delivery = await create([users[100]!.userId])
+    expect(await processInventoryCampaignBatch(100)).toBe(1)
+    expect((await query(`select user_id from inventory_distribution_recipients where campaign_id=$1 and status='revoked'`, [reversing])).rows)
+      .toEqual([{ user_id: users[100]!.userId }])
+    expect(await processInventoryCampaignBatch()).toBe(1)
+    expect(await processInventoryCampaignBatch()).toBe(0)
+    expect((await query(`select status from inventory_distribution_campaigns where id=$1`, [delivery])).rows[0].status).toBe('completed')
+    await withTransaction(async client => {
+      for (const u of reserved) await refundReservedItemsInTransaction(client, 'test', u.userId)
+    })
+    expect(await processInventoryCampaignBatch()).toBe(100)
+    expect(await processInventoryCampaignBatch()).toBe(0)
+    await updateCampaignStatus('root', waiting, 'cancel', 'cleanup')
+  }, 20000)
+
   it('consumes the earliest expiring batch and refunds once with the original absolute expiry', async () => {
     const { userId, profileId } = await seedUserProfile()
     const grantedAt = '2026-07-01T00:00:00.000Z'
