@@ -7,7 +7,7 @@ import { DetailItem, StatusPill, SmallButton, formatDate, getNextProductPermissi
 import { AnimatedValue, RevealItem } from '../../../components/MotionPrimitives'
 import { PaginationControls } from '../shared/PaginationControls'
 import { requestAdminOperationReason } from '../../../lib/admin-operation-reason'
-import type { BulkCdkAction } from './bulk-actions'
+import { revocationEffect, type BulkCdkAction } from './bulk-actions'
 import { copy } from '../../../copy'
 import { formatPoints } from '../../../lib/balance-contracts'
 
@@ -229,6 +229,7 @@ function CdkDetailPanel({
             <span className="tool-status tool-status--current">{detail.cdk_type === 'balance' ? copy.balance.cdk_value(formatPoints(detail.amount!)) : detail.cdk_type === 'item' ? itemCdkLabel(detail) : profileCdkLabel(detail)}</span>
           </div>
           <p className="mt-2 max-w-3xl text-sm leading-6 text-ink-secondary">订单备注：{detail.order_note || '-'}</p>
+          {(detail.status === 'used' || detail.status === 'frozen') && <p className="mt-2 text-sm leading-6 text-ink-secondary">撤码不会自动退款。{revocationEffect(detail)}</p>}
         </div>
         <div className="flex flex-wrap gap-2">
           {canManage && <><SmallButton onClick={() => void onUpdateNote(detail)} loading={busyAction === `update_note:${detail.code_hash}`}>改备注</SmallButton>

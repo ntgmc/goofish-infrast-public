@@ -10,7 +10,7 @@ import { useAdminOverview } from './overview/useAdminOverview'
 import { useAnnouncementDraft } from './announcements/useAnnouncementDraft'
 import { useAdminUserBalance } from './users/balance-actions'
 import { downloadAdminUserWorkspaces } from './users/workspace-export-actions'
-import { mutateSelectedCdks, type BulkCdkAction } from './cdk/bulk-actions'
+import { mutateSelectedCdks, revocationEffect, type RevocationResult, type BulkCdkAction } from './cdk/bulk-actions'
 import { saveRiskControlSettings } from './risk/settings-actions'
 import { cancelAdminOperation, requestAdminOperationEdit, requestAdminOperationReason } from '../../lib/admin-operation-reason'
 import { createAdminProfileActions } from './users/profile-actions'
@@ -427,10 +427,11 @@ export function useAdminController(section: AdminSection = 'overview', search = 
       nextPermission?: GeneratedPermission,
       extraBody: Record<string, unknown> = {},
     ) => {
+      if (action === 'revoke' && !window.confirm(`确认撤销 CDK ${record.cdk_id}？撤码不会自动退款。\n${revocationEffect(record)}`)) return null
       setBusyAction(`${action}:${record.code_hash}`)
       setError(null)
       try {
-        const data = await apiJson<{ cdk?: AdminCdkDetail }>('/api/admin/cdk', {
+        const data = await apiJson<RevocationResult & { cdk?: AdminCdkDetail }>('/api/admin/cdk', {
           method: 'PATCH',
           json: {
             code_hash: record.code_hash,
@@ -446,7 +447,7 @@ export function useAdminController(section: AdminSection = 'overview', search = 
         } else if (selectedCdkDetail?.code_hash === record.code_hash) {
           await cdkDetailQuery.load(record.code_hash)
         }
-        setNotice('CDK 已更新')
+        setNotice(action === 'revoke' ? `${record.cdk_id} 已撤销。${revocationEffect(record, data)}` : 'CDK 已更新')
         await refreshAdminData()
         return null
       } catch (caught) {

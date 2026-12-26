@@ -530,14 +530,14 @@ describe('useAdminController announcement drafts', () => {
   it('revokes selected CDKs with one batch request', async () => {
     const firstHash = 'a'.repeat(64)
     const secondHash = 'b'.repeat(64)
-    const records = [adminCdkRecord(firstHash), adminCdkRecord(secondHash)]
+    const records = [{ ...adminCdkRecord(firstHash), profile_linked: true }, { ...adminCdkRecord(secondHash), cdk_type: 'item' }]
     const originalImplementation = adminApi.json.getMockImplementation()!
     adminApi.json.mockImplementation(async (url: string, init?: { method?: string; json?: unknown }) => {
       if (url === '/api/admin/cdk' && init?.method === 'PATCH') {
         return {
           succeeded: 2,
           failed: 0,
-          results: records.map((record) => ({ code_hash: record.code_hash, ok: true })),
+          results: records.map((record) => ({ code_hash: record.code_hash, ok: true, profile_updated: false })),
         }
       }
       if (url.startsWith('/api/admin/cdk?') && !url.includes('view=summary') && !url.includes('view=risk')) {
@@ -551,9 +551,14 @@ describe('useAdminController announcement drafts', () => {
     act(() => result.current.setSelectedCdkHashes([firstHash, secondHash]))
 
     await act(async () => result.current.handleBulkCdk('revoke'))
+    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('将停用当前绑定的档案'))
+    expect(result.current.notice).toContain('续期换码后的期限不变')
+    expect(result.current.notice).toContain('已发道具和已使用权益不变')
+    await act(async () => result.current.patchCdk({ ...adminCdkRecord(firstHash), cdk_type: 'balance' }, 'revoke'))
+    expect(result.current.notice).toContain('积分余额不变')
 
     const batchCalls = adminApi.json.mock.calls.filter(([url, init]) => url === '/api/admin/cdk' && init?.method === 'PATCH')
-    expect(batchCalls).toHaveLength(1)
+    expect(batchCalls).toHaveLength(2)
     expect(batchCalls[0]?.[1]).toMatchObject({
       json: { action: 'revoke', code_hashes: [firstHash, secondHash] },
     })

@@ -6,6 +6,7 @@ export type ItemCdkCode = 'lifetime_profile_voucher' | 'limited_profile_voucher'
 export type ProfileCdkDuration = 'lifetime' | 'month' | 'half_year' | 'year'
 
 export interface AdminCdkRecord {
+  profile_linked?: boolean;
   code_hash: string;
   cdk_id: string;
   cdk_type: CdkType;

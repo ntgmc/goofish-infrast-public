@@ -138,7 +138,7 @@ export interface CdkRecordStore {
   mutate: (
     key: string,
     mutate: (current: CdkRecord) => CdkRecord | null,
-    options?: { allowedStatuses?: CdkStatus[] },
+    options?: { allowedStatuses?: CdkStatus[]; onProfileSync?: (updated: boolean) => void },
   ) => Promise<CdkRecord | null>;
   incrementScheduleGenerateCount: (key: string, jobId?: string) => Promise<boolean>;
   deleteUnused: (key: string) => Promise<boolean>;
@@ -160,6 +160,7 @@ export interface AdminCdkPageOptions {
 
 export interface AdminCdkPageResult {
   records: CdkRecord[];
+  linkedHashes?: Set<string>;
   total: number;
   page: number;
   totalPages: number;

@@ -377,7 +377,7 @@ async function handleList(req: Request): Promise<Response> {
     return jsonResponse({
       status,
       cdk_type: cdkType,
-      cdks: result.records.map(toAdminCdkRecord),
+      cdks: result.records.map(record => ({ ...toAdminCdkRecord(record), profile_linked: result.linkedHashes?.has(record.code_hash) })),
       pagination: buildAdminPagination(result.page, request.pageSize, result.total),
     })
   } catch (error) {
@@ -572,15 +572,17 @@ async function patchCdkByHash(
     }
 
     const revokedAt = new Date().toISOString()
+    let profileUpdated: boolean | undefined
     const updated = await store.mutate(key, (current) => ({
       ...current,
       status: 'revoked',
       revoked_at: revokedAt,
-    }), { allowedStatuses: ['used', 'frozen'] }) ?? existing
+    }), { allowedStatuses: ['used', 'frozen'], onProfileSync: updated => { profileUpdated = updated } }) ?? existing
     if (updated.status !== 'revoked') return jsonResponse({ error: 'Only used or frozen CDKs can be revoked.' }, 409)
     return jsonResponse({
       revoked: true,
       already_revoked: false,
+      profile_updated: profileUpdated,
       cdk_id: existing.code_hash.slice(0, 12),
       revoked_at: revokedAt,
     })
@@ -705,14 +707,15 @@ async function toAdminCdkDetail(record: CdkRecord) {
       ? { account_id: record.account_id, profile_id: record.profile_id }
       : null,
     ...(isProfileCdkRecord(record) && {
-      operator_baseline_options: await buildOperatorBaselineOptions(record),
+      ...await buildOperatorBaselineOptions(record),
     }),
   }
 }
 
 async function buildOperatorBaselineOptions(record: CdkRecord) {
-  const workspace = await resolveWorkspaceBaseline(record)
-  return [
+  const profile = record.profile_id ? await getProfileById(record.profile_id) : null
+  const workspace = await resolveWorkspaceBaseline(record, profile)
+  return { profile_linked: profile ? profile.cdk_key === `cdk/${record.code_hash}.json` : undefined, operator_baseline_options: [
     {
       source: 'latest' as const,
       available: Boolean(record.latest_operator_fingerprint),
@@ -731,12 +734,12 @@ async function buildOperatorBaselineOptions(record: CdkRecord) {
       owned_count: null,
       updated_at: null,
     },
-  ]
+  ] }
 }
 
-async function resolveWorkspaceBaseline(record: CdkRecord) {
+async function resolveWorkspaceBaseline(record: CdkRecord, linked?: Awaited<ReturnType<typeof getProfileById>>) {
   if (!record.account_id || !record.profile_id) return null
-  const profile = await getProfileById(record.profile_id)
+  const profile = linked === undefined ? await getProfileById(record.profile_id) : linked
   if (
     !profile
     || profile.user_id !== record.account_id

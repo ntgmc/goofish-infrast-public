@@ -429,7 +429,12 @@ describe('CDK redemption PostgreSQL concurrency', () => {
       'select permission, record_json from user_game_accounts where id = $1', [profileId],
     )).rows[0]).toMatchObject({ permission: 'recommended', record_json: { permission: 'recommended', status: 'active' } })
 
-    await store.mutate(key, (current) => ({ ...current, status: 'revoked', revoked_at: new Date().toISOString() }), { allowedStatuses: ['used'] })
+    const effects: boolean[] = []
+    const options = { allowedStatuses: ['used' as const], onProfileSync: (updated: boolean) => effects.push(updated) }
+    const oldKey = await seedUsedCdk({ permission: 'advanced' })
+    await store.mutate(oldKey, current => ({ ...current, status: 'revoked' }), options)
+    await store.mutate(key, (current) => ({ ...current, status: 'revoked', revoked_at: new Date().toISOString() }), options)
+    expect(effects).toEqual([false, true])
     expect((await query<{ status: string; record_json: UserGameAccountRecord }>(
       'select status, record_json from user_game_accounts where id = $1', [profileId],
     )).rows[0]).toMatchObject({ status: 'revoked', record_json: { permission: 'recommended', status: 'revoked' } })

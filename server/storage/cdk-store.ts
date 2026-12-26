@@ -318,7 +318,8 @@ export function createPostgresCdkRecordStore(): CdkRecordStore {
             getCdkItemExpiresAt(next), next.license_order_hash, JSON.stringify(next)],
         )
         if (result.rowCount !== 1 || !result.rows[0]) throw new Error('CDK record changed before it could be updated')
-        await syncLinkedProfileAuthorization(client, key, next)
+        const linked = await syncLinkedProfileAuthorization(client, key, next)
+        options?.onProfileSync?.(linked)
         return result.rows[0].record_json
       })
     },
@@ -416,12 +417,13 @@ export function createPostgresCdkRecordStore(): CdkRecordStore {
       const page = totalPages === 0 ? 1 : Math.min(options.page, totalPages)
       const limit = add(options.pageSize)
       const offset = add((page - 1) * options.pageSize)
-      const result = await query<{ record_json: CdkRecord }>(
-        `select record_json from cdk_records where ${where}
+      const result = await query<{ record_json: CdkRecord; linked: boolean }>(
+        `select record_json, key in (select cdk_key from user_game_accounts where cdk_key is not null) as linked from cdk_records where ${where}
          order by created_at desc nulls last, key asc limit ${limit} offset ${offset}`,
         values,
       )
-      return { records: result.rows.map((row) => row.record_json), total, page, totalPages }
+      const linkedHashes = new Set(result.rows.filter(row => row.linked).map(row => row.record_json.code_hash))
+      return { records: result.rows.map((row) => row.record_json), linkedHashes, total, page, totalPages }
     },
   }
 }
@@ -474,13 +476,13 @@ function normalizeCdkRecordForPersistence(record: CdkRecord): CdkRecord {
   return { ...record, permission: normalizeRuntimePermission(record.permission) }
 }
 
-async function syncLinkedProfileAuthorization(client: QueryClient, cdkKey: string, record: CdkRecord): Promise<void> {
-  if (!isProfileCdkRecord(record) || !['used', 'frozen', 'revoked'].includes(record.status)) return
+async function syncLinkedProfileAuthorization(client: QueryClient, cdkKey: string, record: CdkRecord): Promise<boolean> {
+  if (!isProfileCdkRecord(record) || !['used', 'frozen', 'revoked'].includes(record.status)) return false
   const permission = normalizeRuntimePermission(record.permission)
   const status = record.status === 'used' ? 'active' : record.status
   const updatedAt = new Date().toISOString()
   const patch = JSON.stringify({ permission, status, updated_at: updatedAt })
-  await client.query(
+  const result = await client.query(
     `update user_game_accounts
         set permission = $2,
             status = $3,
@@ -489,4 +491,5 @@ async function syncLinkedProfileAuthorization(client: QueryClient, cdkKey: strin
       where cdk_key = $1`,
     [cdkKey, permission, status, updatedAt, patch],
   )
+  return Boolean(result.rowCount)
 }

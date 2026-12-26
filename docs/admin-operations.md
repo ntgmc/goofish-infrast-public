@@ -155,6 +155,10 @@ the draft and requires explicit reload before another save. Other failures keep
 all input for retry. Switching admin sections keeps unsaved drafts in memory;
 reloading the browser requires a warning and loses unsaved input.
 
+## CDK revocation
+
+Review the current binding before revoking a code. A profile is disabled only if it still uses that code at execution time. For a renewed profile, review the order history manually. Revoking a code does not refund payment, reverse points or reclaim items. Check the original `balance_cdk` transaction in user management before a separately approved reversal. For `item_cdk`, reconcile the original grant and inventory ledger with support, including any opened packs. Batch results report the effect for each successful code.
+
 ## Item distribution from selected users
 
 Administrators with `admin_manage` can select users on the current users page and open 向所选用户发道具. The distribution center carries one recipient into the single-user form or multiple recipients into the specified-users campaign form and focuses the corresponding recipient field. The temporary list is scoped to the current administrator, consumed on arrival and kept out of the URL. Selecting recipients performs no grant; item, quantity, validity, reason and final recipient confirmation remain required.
