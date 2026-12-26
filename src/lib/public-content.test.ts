@@ -12,6 +12,17 @@ import {
 } from './public-content'
 
 describe('public content settings', () => {
+  it('updates only the previous default priority coupon refund answer', () => {
+    const stored = { ...cloneDefaultPublicContentSettings(), defaults_revision: 28 }
+    const item = stored.faq.items.find(entry => entry.id === 'task-failure')!
+    item.answer = copy.publicContent.legacy_task_failure_answer
+    item.question = '取消后如何核对？'
+    const read = () => resolvePublicContentSettings(stored).content.faq.items.find(entry => entry.id === item.id)!
+    expect(read()).toMatchObject({ question: item.question, answer: expect.stringContaining('按原有效期退回') })
+    item.answer = '请在背包核对原到期时间。'
+    expect(read()).toEqual(item)
+  })
+
   it('updates only the old default submission claim', () => {
     const stored = cloneDefaultPublicContentSettings()
     stored.pricing.presentation.cards.features[0] = '不限次数生成排班，优先处理'
