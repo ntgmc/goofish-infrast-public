@@ -43,7 +43,7 @@ workdir="$(mktemp -d "$BACKUP_TMPDIR/postgres.XXXXXX")"
 trap 'rm -rf "$workdir"' EXIT
 
 timestamp="$(date -u +%Y-%m-%dT%H%M%SZ)"
-month="$(date -u +%Y-%m)"
+month="${timestamp:0:7}"
 dump_path="$workdir/database.dump"
 encrypted_dump_path="$workdir/${timestamp}.dump.age"
 config_tar="$workdir/runtime-config.tar"
@@ -121,7 +121,13 @@ publish_set() {
 }
 
 publish_set daily "$timestamp"
-if [[ "$(date -u +%d)" == "01" ]]; then publish_set monthly "$timestamp"; fi
+if bash "$SCRIPT_DIR/backup-retention.sh" --check-month "$month"; then
+  printf '[backup] verified existing monthly set for %s\n' "$month"
+else
+  status=$?
+  [[ "$status" == 10 ]] || fail 'daily set verified, monthly check failed'
+  publish_set monthly "$timestamp"
+fi
 
 curl --fail --silent --show-error --retry 3 --max-time 30 "$BACKUP_HEALTHCHECK_URL" >/dev/null
 printf '[backup] completed successfully at %s\n' "$timestamp"
