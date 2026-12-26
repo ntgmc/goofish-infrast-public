@@ -436,7 +436,8 @@ describe('behavior risk PostgreSQL store', () => {
       await purgeExpiredBehaviorRiskData(cutoff)
       expect((await query('select 1 from behavior_risk_events where user_id = $1', [account.userId])).rowCount).toBe(4)
       expect((await query('select 1 from behavior_risk_review_audit where case_id = $1', [first.id])).rowCount).toBe(0)
-      await query("update behavior_risk_events set occurred_at = now() - interval '2160 hours', expires_at = now() + interval '1 hour' where event_key = 'mixed-old'")
+      // Match the maintenance worker's millisecond clock at the exact 90-day cutoff.
+      await query("update behavior_risk_events set occurred_at = $1::timestamptz - interval '2160 hours', expires_at = now() + interval '1 hour' where event_key = 'mixed-old'", [new Date().toISOString()])
       await initializeAuthDataMaintenance()
       await shutdownAuthDataMaintenance()
       expect((await query("select 1 from behavior_risk_events where event_key = 'mixed-old'")).rowCount).toBe(0)
