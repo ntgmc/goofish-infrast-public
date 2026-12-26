@@ -27,7 +27,8 @@ type BackgroundWorkerOptions = {
   intervalMs: number
   idleIntervalMs?: number
   deferInitialRun?: boolean
-  run: () => Promise<number | boolean | void>
+  retryInitialError?: (error: unknown) => boolean
+  run: () => Promise<number | boolean | void | 'skipped'>
   maximumBackoffMs?: number
   jitterRatio?: number
   random?: () => number
@@ -70,6 +71,7 @@ export function createBackgroundWorker(options: BackgroundWorkerOptions): Backgr
     lastStartedAt = new Date(now()).toISOString()
     running = options.run()
       .then((activity) => {
+        if (activity === 'skipped') return
         lastRunHadActivity = typeof activity === 'number' ? activity > 0 : activity !== false
         lastSuccessAt = new Date(now()).toISOString()
         consecutiveFailures = 0
@@ -99,8 +101,8 @@ export function createBackgroundWorker(options: BackgroundWorkerOptions): Backgr
       timer = null
       nextRunAt = null
       void runOnce()
-        .catch((error) => logError(`[${options.name}] scheduled run failed`, describeServerError(error)))
         .finally(schedule)
+        .catch((error) => logError(`[${options.name}] scheduled run failed`, describeServerError(error)))
     }, delayMs)
     timer.unref?.()
   }
@@ -112,10 +114,14 @@ export function createBackgroundWorker(options: BackgroundWorkerOptions): Backgr
       stopped = false
       startedAt = new Date(now()).toISOString()
       initializing = (options.deferInitialRun ? Promise.resolve() : runOnce())
+        .catch((error) => {
+          if (!options.retryInitialError?.(error)) throw error
+        })
         .then(() => {
           if (stopped) return
           initialized = true
           schedule()
+          if (consecutiveFailures && lastError) logError(`[${options.name}] initial run failed`, lastError)
         })
         .catch((error) => {
           stopped = true

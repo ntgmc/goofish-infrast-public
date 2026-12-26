@@ -28,6 +28,7 @@ export class AliyunEcsApiError extends Error {
     readonly code: string,
     message: string,
     readonly requestId?: string,
+    readonly status?: number,
   ) {
     super(message)
     this.name = 'AliyunEcsApiError'
@@ -104,13 +105,17 @@ export function createAliyunEcsWorkerController(
         headers: { Accept: 'application/json' },
         signal: controller.signal,
       })
-      const payload = await parseResponse(response)
+      const payload = await parseResponse(response).catch((error) => {
+        if (response.ok) throw error
+        throw new AliyunEcsApiError(action, `http_${response.status}`, `Aliyun ECS ${action} request failed`, undefined, response.status)
+      })
       if (!response.ok || typeof payload.Code === 'string') {
         throw new AliyunEcsApiError(
           action,
           typeof payload.Code === 'string' ? payload.Code : `http_${response.status}`,
           typeof payload.Message === 'string' ? payload.Message : `Aliyun ECS ${action} request failed`,
           typeof payload.RequestId === 'string' ? payload.RequestId : undefined,
+          response.status,
         )
       }
       return payload

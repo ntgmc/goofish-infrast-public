@@ -3,6 +3,7 @@ import {
   type OptimizeWorkerAutoscalingConfiguration,
 } from './optimize-job-config'
 import {
+  AliyunEcsApiError,
   createAliyunEcsWorkerControllerFromEnvironment,
   type AliyunEcsWorkerController,
 } from './aliyun-ecs-worker-controller'
@@ -109,18 +110,29 @@ export async function initializeOptimizeWorkerAutoscaling(): Promise<void> {
     configuration,
     readQueueLoad: getOptimizeQueueLoad,
   })
+  let degraded = false
   controller = createBackgroundWorker({
     name: 'optimize_worker_autoscaler',
+    retryInitialError: error => error instanceof AliyunEcsApiError && (
+      error.status === undefined && error.code === 'request_failed' || error.status === 408 || error.status === 429
+      || (error.status ?? 0) >= 500 || /^Throttling(?:\.|$)/.test(error.code)
+    ),
     intervalMs: configuration.intervalMs,
     maximumBackoffMs: Math.max(configuration.intervalMs, configuration.intervalMs * 8),
     run: async () => {
       const action = await runAutoscalingTick()
+      if (action === 'skipped') return 'skipped' as const
+      if (degraded) {
+        degraded = false
+        console.info('[optimize_worker_autoscaler] recovered')
+      }
       return action === 'started' || action === 'stopped'
     },
-    logError: (message, error) => console.warn(message, {
-      name: error.name,
-      code: error.code,
-    }),
+    logError: (message, error) => {
+      degraded = true
+      const health = controller?.getHealth()
+      console.warn(message, { name: error.name, code: error.code, last_success_at: health?.last_success_at, next_run_at: health?.next_run_at })
+    },
   })
   try {
     await controller.initialize()
@@ -147,14 +159,14 @@ export async function waitForOptimizeWorkerAutoscalingIdle(): Promise<void> {
   drainingController = null
 }
 
-async function runAutoscalingTick(): Promise<OptimizeWorkerAutoscalerAction> {
+async function runAutoscalingTick(): Promise<OptimizeWorkerAutoscalerAction | 'skipped'> {
   if (!autoscaler) return 'noop'
   return runAutoscalerAsLeader(autoscaler)
 }
 
 async function runAutoscalerAsLeader(
   current: OptimizeWorkerAutoscaler,
-): Promise<OptimizeWorkerAutoscalerAction> {
+): Promise<OptimizeWorkerAutoscalerAction | 'skipped'> {
   if (!hasDatabaseUrl()) return current.runOnce()
   const result = await withPostgresAdvisoryLock(
     OPTIMIZE_WORKER_AUTOSCALER_ADVISORY_LOCK,
@@ -162,7 +174,7 @@ async function runAutoscalerAsLeader(
   )
   if (!result.acquired) {
     console.info('[optimize-worker-autoscaler] leader lock busy; run skipped')
-    return 'waiting'
+    return 'skipped'
   }
   if (result.value !== 'noop') {
     console.info(`[optimize-worker-autoscaler] ${result.value}`)
