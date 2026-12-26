@@ -244,7 +244,11 @@ function capacityForItem(code: string, profileId: string, profiles: ProfileCapac
   return null
 }
 
-export function ledgerEventLabel(eventType: InventoryResponse['recent_events'][number]['event_type']): string {
+export function ledgerEventLabel({ event_type: eventType, metadata }: InventoryResponse['recent_events'][number]): string {
+  if (eventType === 'refund' && metadata?.restored === false) {
+    const date = metadata.original_expires_at
+    return copy.inventory.ledger_expired(typeof date === 'string' && Number.isFinite(Date.parse(date)) ? formatShanghaiDateTime(date) : null)
+  }
   if (eventType === 'grant') return copy.inventory.ledger_grant
   if (eventType === 'reserve') return copy.inventory.ledger_reserve
   if (eventType === 'consume') return copy.inventory.ledger_consume

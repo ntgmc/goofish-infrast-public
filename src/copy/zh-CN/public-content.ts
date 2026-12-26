@@ -1,4 +1,5 @@
 export const publicContentCopy = {
+  legacy_task_failure_answer: '查看失败提示，确认干员数据和配置，再按页面指引重试。主动取消后，正在运行的计算可能需要稍等才能停止。优先计算券在任务失败、取消或最终超时时自动返还。反复失败时，请通过网站反馈提交时间、报错和操作步骤。',
   legacy_unlimited_generation: '不限次数生成排班，优先处理',
   legacy_pricing_task_copy: {
     recommendations: { single_account_monthly: '尝鲜首选', single_account_lifetime: '长期之选' },

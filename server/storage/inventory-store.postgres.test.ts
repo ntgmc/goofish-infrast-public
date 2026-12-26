@@ -377,7 +377,8 @@ describe('PostgreSQL unified inventory', () => {
     expect(new Date(refund.rows[0]!.expires_at).toISOString()).toBe('2026-07-06T00:00:00.000Z')
   })
 
-  it('does not restore an already expired reservation as renewed inventory', async () => {
+  it.each(['2026-07-03T00:00:00.000Z', '2026-07-04T00:00:00.000Z'])('does not restore an expired reservation at %s', async refundedAt => {
+    const jobId = randomUUID()
     const { userId, profileId } = await seedUserProfile()
     await grantItem({
       userId,
@@ -394,22 +395,22 @@ describe('PostgreSQL unified inventory', () => {
       userId,
       ['priority_compute_coupon'],
       'optimization_job',
-      'job-expired-refund',
+      jobId,
       profileId,
       '2026-07-02T00:00:00.000Z',
     ))
 
-    const refundedAt = '2026-07-04T00:00:00.000Z'
-    await withTransaction((client) => refundReservedItemsInTransaction(client, 'optimization_job', 'job-expired-refund', refundedAt))
+    for (let i = 0; i < 2; i++) await withTransaction((client) => refundReservedItemsInTransaction(client, 'optimization_job', jobId, refundedAt))
 
     expect(await getItemBalance(userId, 'priority_compute_coupon', new Date(refundedAt))).toBe(0)
     const consumption = await query<{ refunded_grant_id: string | null }>(
-      "select refunded_grant_id from reward_consumptions where reference_id = 'job-expired-refund'",
+      'select refunded_grant_id from reward_consumptions where reference_id = $1', [jobId],
     )
     expect(consumption.rows[0]?.refunded_grant_id).toBeNull()
     const ledger = await query<{ metadata_json: { restored: boolean; original_expires_at: string } }>(
-      "select metadata_json from inventory_ledger where reference_id = 'job-expired-refund' and event_type = 'refund'",
+      "select metadata_json from inventory_ledger where reference_id = $1 and event_type = 'refund'", [jobId],
     )
+    expect(ledger.rows).toHaveLength(1)
     expect(ledger.rows[0]?.metadata_json).toMatchObject({
       restored: false,
       original_expires_at: '2026-07-03T00:00:00.000Z',
