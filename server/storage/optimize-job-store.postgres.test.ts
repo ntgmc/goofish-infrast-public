@@ -7,6 +7,7 @@ import {
   createPostgresOptimizeJobStore,
   createMemoryOptimizeJobStore,
   getAdminOptimizationQueueSnapshot,
+  replayOptimizationDeadLetter,
   OptimizeJobAdmissionError,
 } from './optimize-job-store'
 import { emptyWorkspace, getWorkspace, saveWorkspace, updateProfileWorkspaceAtomically, updateProfileWorkspaceInTransaction } from './user-store'
@@ -27,7 +28,7 @@ import { adjustBalance, getBalanceSummary, reverseQualificationCredit } from './
 import { issueMeteredScheduleQuote } from './metered-billing-store'
 import { recordOperatorFingerprintInTransaction } from './cdk-store'
 import { SettingsConflictError } from './settings-conflict'
-import { getItemBalance, grantItem } from './inventory-store'
+import { getItemBalance, grantItem, reserveItemsInTransaction, refundReservedItemsInTransaction } from './inventory-store'
 import { saveUserSession } from './user-store'
 import { buildOptimizeJobAccepted, getOptimizationJob, submitOptimizationJob } from '../optimization/jobs/job-status'
 import userResultsHandler from '../handlers/user-results'
@@ -2167,6 +2168,45 @@ describe('PostgreSQL optimization job admission', () => {
     expect(await store.cancelAttempt(...attempt)).toBe(false)
     expect((await query("select id from inventory_ledger where reference_id=$1 and event_type='refund'", [claimed!.id])).rows).toHaveLength(1)
     expect((await query('select status from reward_consumptions where optimization_job_id = $1', [claimed!.id])).rows[0].status).toBe('refunded')
+  })
+
+  it.each(['coupon', 'expired', 'version', 'billing', 'active', 'ready'])('checks complimentary replay before enqueueing: %s', async mode => {
+    const profileId = await seedSklandBoundProfile()
+    const userId = (await query('select user_id from user_game_accounts where id=$1', [profileId])).rows[0].user_id
+    const store = createPostgresOptimizeJobStore()
+    await query(`update user_game_accounts set record_json=record_json||jsonb_build_object('kind',kind,'permission',permission,'status',status) where id=$1`, [profileId])
+    const payload = { ...formalSchedulePayload(profileId), isPreviewProfile: true, configPermission: 'free_preview' }
+    const params = input({ owner_key: `profile:${profileId}`, profile_id: profileId, source: 'free_preview', permission: 'free_preview', priority: 0, payload_json: payload })
+    const job = await store.createJob(params)
+    if (mode === 'coupon') {
+      await grantItem({ userId, itemCode: 'training_diagnosis_coupon', quantity: 1, expiry: { mode: 'never' }, sourceType: 'test', sourceId: job.id, recipientRole: 'user' })
+      await withTransaction(async client => {
+        await reserveItemsInTransaction(client, userId, ['training_diagnosis_coupon'], 'optimization_job', job.id, profileId)
+        await refundReservedItemsInTransaction(client, 'optimization_job', job.id)
+      })
+    }
+    await query(`update optimize_jobs set status='dead_lettered',finished_at=now() where id=$1`, [job.id])
+    const letter = randomUUID()
+    await query(`insert into optimization_dead_letters(id,job_id,owner_key,profile_id,source,failure_kind,public_error_code,internal_error_message,diagnostic_json,attempt_count,status,created_at,updated_at)
+      values($1,$2,$3,$4,'free_preview','worker_crash','execution_retries_exhausted','test','{}',2,'pending_review',now(),now())`, [letter, job.id, job.owner_key, profileId])
+    if (mode === 'expired') await query(`update user_game_accounts set record_json=record_json||'{"expires_at":"2000-01-01T00:00:00Z"}' where id=$1`, [profileId])
+    if (mode === 'version') await query(`update optimize_jobs set payload_json='{"version":999}' where id=$1`, [job.id])
+    if (mode === 'billing') await query(`update optimize_jobs set billing_json='{"status":"released"}' where id=$1`, [job.id])
+    const other = mode === 'active' ? await store.createJob({ ...params, id: randomUUID() }) : null
+    const replay = () => replayOptimizationDeadLetter(letter, { actorUsername: 'root', reason: 'test', requestId: randomUUID() })
+    if (mode === 'ready') {
+      const results = await Promise.all([replay(), replay()])
+      expect(results.filter(Boolean)).toHaveLength(1)
+      const created = results.find(Boolean)!
+      expect(created).toMatchObject({ status: 'queued', priority: 0, payload_json: { cdkUsageRef: null } })
+      await store.requestCancel(created.id)
+    } else {
+      await expect(replay()).rejects.toMatchObject({ code: mode === 'active' ? 'active_job_exists' : 'replay_unavailable', status: 409 })
+      expect((await query('select status from optimization_dead_letters where id=$1', [letter])).rows[0].status).toBe('pending_review')
+      if (other) await store.requestCancel(other.id)
+    }
+    expect((await query(`select event_type from inventory_ledger where user_id=$1 and event_type in ('reserve','consume','refund') order by event_type`, [userId])).rows)
+      .toEqual(mode === 'coupon' ? [{ event_type: 'refund' }, { event_type: 'reserve' }] : [])
   })
 
   it('commits and rolls back workspace and operator fingerprint updates together', async () => {

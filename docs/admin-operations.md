@@ -188,6 +188,10 @@ request ID; resending that ID replays its existing state. Trial output stays
 separate from saved user explanations. Details and data retention are in
 [AI prompt debugging](ai-schedule-explanation.md#提示词调试与发布).
 
+## Optimization dead letters
+
+An operator with `optimization_manage` and a recent login can request one complimentary replay of a pending job. The server checks the original payload, current profile authorization, other work on the profile and queue capacity. A successful request returns the new job ID for follow-up. It does not consume another quota or grant compensation. Jobs involving points or items require separate reconciliation. Check the original transaction or voucher expiry before asking the user to resubmit. A conflict leaves the letter pending unless another operator already handled it.
+
 ## Optimization submission rate exemption
 
 The `security_admin` role includes `optimization_rate_limit_bypass`. Log in to

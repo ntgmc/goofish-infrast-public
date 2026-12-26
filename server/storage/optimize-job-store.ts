@@ -22,7 +22,7 @@ import type { OptimizationBillingSnapshot } from '../../src/lib/optimization-con
 import type { AdminOptimizationDeadLetter, AdminOptimizationQueueJob, AdminOptimizationQueueSnapshot as QueueSnapshot } from '../../src/lib/admin-optimization-contracts'
 import { getMeteredBillingPolicy, getMeteredScheduleQuote } from '../../src/lib/metered-billing'
 import { BalanceError, releaseScheduleBalanceInTransaction, reserveScheduleBalanceInTransaction, settleScheduleBalanceInTransaction } from './balance-store'
-import { emptyWorkspace, updateProfileWorkspaceInTransaction } from './user-store'
+import { emptyWorkspace, updateProfileWorkspaceInTransaction, type UserGameAccountRecord } from './user-store'
 import { hasTrainingDiagnosisEntitlement, limitPreviewOptimizeResult, sameConfig } from '../optimization/jobs/entitlements'
 import { normalizePersistedOptimizationJobPayload, UnsupportedOptimizationJobPayloadError, type OptimizationJobPayload, type OptimizeJobPayload } from '../optimization/jobs/shared'
 import { parseOptimizationJobResult } from '../optimization/jobs/runtime-contracts'
@@ -31,7 +31,9 @@ import { insertProfileOptimizationResultInTransaction } from './optimization-res
 import { scheduleOperatorDigest } from '../../shared/crypto'
 import { CdkScenarioQuotaExceededError, releaseCdkScenarioQuotaInTransaction, releaseCdkScheduleQuotaInTransaction, reserveCdkScenarioQuotaInTransaction, settleCdkScenarioQuotaInTransaction } from './cdk-store'
 import { enqueueQqBotScheduleNotificationInTransaction } from './qqbot-store'
-import { productPolicies } from '../../src/lib/product-catalog'
+import { productPolicies, hasCapability, isProfileExpired, resolveRuntimePermission } from '../../src/lib/product-catalog'
+import { resolveProfileAuthorization } from '../profile-authorization'
+import { isFreePreviewTrialActive } from '../free-preview-trial'
 
 export type OptimizeJobStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled' | 'dead_lettered'
 export type OptimizeJobPriority = 'priority_coupon' | 'paid' | 'analysis' | 'standard'
@@ -156,7 +158,7 @@ function submissionRateError(free: boolean, acceptedAt: number) {
 
 export class OptimizeJobAdmissionError extends Error {
   constructor(
-    readonly code: 'idempotency_conflict' | 'idempotency_in_progress' | 'active_job_exists' | 'queue_capacity_exceeded' | 'commercial_queue_capacity_exceeded' | 'global_queue_capacity_exceeded' | 'queue_wait_capacity_exceeded' | 'submission_rate_exceeded' | 'commercial_submission_rate_exceeded' | 'priority_coupon_unavailable' | 'item_unavailable' | 'insufficient_balance' | 'pricing_changed' | 'quote_already_used' | 'profile_not_found' | 'not_metered_profile' | 'profile_archived' | 'profile_merged' | 'commercial_not_eligible' | 'commercial_suspended' | 'debt_outstanding' | 'subscription_scenario_quota_exceeded' | MeteredBillingQuoteError['code'],
+    readonly code: 'replay_unavailable' | 'idempotency_conflict' | 'idempotency_in_progress' | 'active_job_exists' | 'queue_capacity_exceeded' | 'commercial_queue_capacity_exceeded' | 'global_queue_capacity_exceeded' | 'queue_wait_capacity_exceeded' | 'submission_rate_exceeded' | 'commercial_submission_rate_exceeded' | 'priority_coupon_unavailable' | 'item_unavailable' | 'insufficient_balance' | 'pricing_changed' | 'quote_already_used' | 'profile_not_found' | 'not_metered_profile' | 'profile_archived' | 'profile_merged' | 'commercial_not_eligible' | 'commercial_suspended' | 'debt_outstanding' | 'subscription_scenario_quota_exceeded' | MeteredBillingQuoteError['code'],
     readonly status: 404 | 409 | 429,
     message: string,
     readonly retryAt?: string,
@@ -2412,6 +2414,52 @@ export async function getOptimizationDeadLetterDetail(id: string): Promise<Optim
   return { ...fromDeadLetterRow(letter), payload_json }
 }
 
+async function checkedReplayPayload(client: QueryClient, original: OptimizeJobRecord) {
+  function reject(message: string): never { throw new OptimizeJobAdmissionError('replay_unavailable', 409, message) }
+  if (original.billing_json) reject('积分任务不能无偿重放，请先核对原交易。')
+  if (original.priority >= 20 || (await client.query(`select 1 from reward_consumptions
+    where reference_type='optimization_job' and reference_id=$1 limit 1`, [original.id])).rowCount) {
+    reject('原任务使用了道具，不能无偿重放。请核对原券的退回记录和有效期，再由用户重新提交。')
+  }
+  let payload: OptimizationJobPayload
+  try { payload = normalizePersistedOptimizationJobPayload(original.payload_json) } catch (error) {
+    if (error instanceof UnsupportedOptimizationJobPayloadError) reject('原任务版本或数据不再适用，请由用户重新提交。')
+    throw error
+  }
+  if (!original.profile_id || original.profile_id !== payload.activeProfileId || original.owner_key !== `profile:${original.profile_id}`) {
+    reject('原档案信息不完整，请核对后由用户重新提交。')
+  }
+  await client.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [original.owner_key])
+  await client.query("select pg_advisory_xact_lock(hashtextextended('optimize:global-admission', 0))")
+  const profile = (await client.query<{ record_json: UserGameAccountRecord }>(`select p.record_json from user_game_accounts p
+    join user_accounts u on u.id=p.user_id where p.id=$1 and p.status='active' and u.status='active'
+    and p.archived_at is null and nullif(p.record_json->>'merged_into_profile_id','') is null for share of p,u`, [original.profile_id])).rows[0]?.record_json
+  if (!profile) reject('原账号或档案已不可用，请先核对档案状态。')
+  const authorization = await resolveProfileAuthorization(profile, client)
+  if (!authorization.ok || isProfileExpired(authorization.subject)
+    || ('kind' in payload ? !hasCapability(authorization.subject, 'run_scenario_comparison')
+      : payload.isPreviewProfile !== (authorization.subject.kind === 'free_preview') || (payload.isPreviewTrial && !isFreePreviewTrialActive(profile))
+        || (payload.isPreviewProfile && !profile.skland_binding))
+    || (original.permission !== 'free_preview' && resolveRuntimePermission(original.permission) !== authorization.permission)
+    || (payload.cdkUsageRef && payload.cdkUsageRef.code_hash !== authorization.cdkRecord?.code_hash)) {
+    reject('原档案授权已变化或失效，请由用户按当前权益重新提交。')
+  }
+  if (original.source === 'scenario_comparison') {
+    const analysis = await client.query(`select count(*)::int as n from optimize_jobs where status='queued' and source='scenario_comparison'`)
+    if (analysis.rows[0].n >= analysisQueueLimit()) reject('场景分析队列已满，请稍后再重放。')
+  }
+  const active = (await client.query<QueueCapacityRow>(QUEUE_WITH_CAPACITY)).rows
+  if (active.some(job => job.owner_key === original.owner_key)) {
+    throw new OptimizeJobAdmissionError('active_job_exists', 409, '该档案已有任务，请等任务结束后再重放。')
+  }
+  const queued = active.filter(job => job.status === 'queued')
+  if (queued.length >= getOptimizeGlobalQueueLimit()) reject('当前排队任务已满，请稍后再重放。')
+  assertOptimizeQueueWaitCapacity(active, original.owner_key, Number(active[0]?.registered_concurrency ?? 0),
+    Number(active[0]?.manual_concurrency ?? 0), requiresManualSimulation(payload))
+  // Completion effects must not count the complimentary replay as a new CDK use.
+  return { ...payload, cdkUsageRef: null }
+}
+
 export async function replayOptimizationDeadLetter(
   id: string,
   resolution: OptimizationDeadLetterResolution,
@@ -2426,11 +2474,10 @@ export async function replayOptimizationDeadLetter(
     const originalResult = await client.query<OptimizeJobRow>('select * from optimize_jobs where id = $1 for update', [letter.job_id])
     const original = originalResult.rows[0] ? fromRow(originalResult.rows[0]) : null
     if (!original || original.status !== 'dead_lettered') return null
-    if (original.billing_json) return null
-    if (isLegacyStandaloneSuggestionJob(original.source, original.payload_json)) return null
+    if (isLegacyStandaloneSuggestionJob(original.source, original.payload_json) || isRemovedReorderCheckPayload(original.payload_json)) return null
+    const payload = await checkedReplayPayload(client, original)
     const now = new Date().toISOString()
     const replayedId = randomUUID()
-    if (isRemovedReorderCheckPayload(original.payload_json)) return null
     const inserted = await client.query<OptimizeJobRow>(
       `insert into optimize_jobs
         (id, status, priority, owner_key, profile_id, permission, source, payload_json,
@@ -2441,7 +2488,7 @@ export async function replayOptimizationDeadLetter(
          null, null, null, null, 0, 0, null, null, null, null, $8, $9, null, $8, null, null, $8)
        returning *`,
       [replayedId, original.priority, original.owner_key, original.profile_id, original.permission, original.source,
-        JSON.stringify(original.payload_json), now, queueExpiresAt(now)],
+        JSON.stringify(payload), now, queueExpiresAt(now)],
     )
     await client.query(
       `update optimization_dead_letters set status = 'replayed', replay_count = replay_count + 1,

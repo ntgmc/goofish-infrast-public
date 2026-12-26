@@ -52,7 +52,7 @@ export default function DeadLetterPanel({ active = true, pendingOnly = false }: 
     const reason = await requestAdminOperationReason({
       title: action === 'replay' ? '确认重放死信任务' : '确认丢弃死信任务',
       description: action === 'replay'
-        ? `死信 ${id} 将以管理员无偿方式重放，不扣用户额度。请输入本次重放原因。`
+        ? `确认免费重放死信 ${id}？不扣用户额度，不补发权益。使用积分或道具的任务不能重放，请先核对原交易或退券记录。请输入重放原因。`
         : `死信 ${id} 将被标记为丢弃且不能再次处理。请输入丢弃原因。`,
       confirmLabel: action === 'replay' ? '确认重放' : '确认丢弃',
     })
@@ -60,8 +60,8 @@ export default function DeadLetterPanel({ active = true, pendingOnly = false }: 
     setBusyAction(`dead-letter:${id}`)
     setNotice(null)
     try {
-      await apiJson('/api/admin/optimization', { method: 'POST', json: { action, id, reason }, fallbackMessage: action === 'replay' ? '重放失败' : '丢弃失败' })
-      await load(`死信 ${id} ${action === 'replay' ? '已提交重放' : '已丢弃'}。`)
+      const response = await apiJson<{ replayed_job_id?: string }>('/api/admin/optimization', { method: 'POST', json: { action, id, reason }, fallbackMessage: action === 'replay' ? '重放失败' : '丢弃失败' })
+      await load(action === 'replay' ? `已受理重放，请在任务队列核对结果。任务 ID ${response.replayed_job_id}` : `死信 ${id} 已丢弃。`)
     } catch (caught) {
       setError((caught as Error).message)
     } finally {
