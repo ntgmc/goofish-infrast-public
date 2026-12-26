@@ -211,6 +211,8 @@ it('recovers bounded batches with AI disabled and fences late results even befor
     select 'crash-'||i, 'crash-'||i, 'pending', 1, now()-interval '4 minutes' from generate_series(1,100) i`)
   expired.config.enabled = false
   expect(await recoverInterruptedAiRequests()).toBe(true)
+  expect((await query(`select count(*)::int as n from ai_schedule_usage
+    where id like 'crash-%' and status='failed' and error_code='interrupted'`)).rows[0].n).toBe(100)
   expect((await getBalanceSummary(expired.userId)).reserved).toBe('1.00')
   await Promise.all([recoverInterruptedAiRequests(), recoverInterruptedAiRequests(), settleScheduleExplanation(expired, a.attemptId!, accounted('迟到', 700))])
   expect(await getAiUsage(a.attemptId!)).toMatchObject({ item: { status: 'failed', error_code: 'interrupted', cost_micro_cny: config.reservation } })

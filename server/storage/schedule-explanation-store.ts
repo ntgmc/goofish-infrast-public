@@ -177,13 +177,15 @@ export async function recoverInterruptedAiRequests(): Promise<boolean> {
 }
 
 async function releaseInterruptedRequests(client: QueryClient, userId: string | null = null, attemptId: string | null = null) {
+  // A nested-loop rescan of a locking subquery can otherwise exceed the batch limit.
   const interrupted = await client.query<{ id: string; user_id: string | null; credit_service: AiCreditService; points_amount: string }>(
-    `update ai_schedule_usage set status = 'failed', settled_at = clock_timestamp(), error_code = 'interrupted'
-     where status = 'pending' and id in (
+    `with candidates as materialized (
        select id from ai_schedule_usage where status = 'pending' and created_at <= statement_timestamp() - interval '2 minutes'
          and ($1::text is null or user_id = $1) and ($2::text is null or id = $2)
        order by created_at, id limit $3 for update skip locked
-     ) returning id, user_id, credit_service, points_amount::text`, [userId, attemptId, RECOVERY_BATCH_SIZE])
+     ) update ai_schedule_usage set status = 'failed', settled_at = clock_timestamp(), error_code = 'interrupted'
+     where status = 'pending' and id in (select id from candidates)
+     returning id, user_id, credit_service, points_amount::text`, [userId, attemptId, RECOVERY_BATCH_SIZE])
   for (const attempt of interrupted.rows) {
     await settleAiCredits(client, { attemptId: attempt.id, userId: attempt.user_id, service: attempt.credit_service,
       amount: attempt.points_amount, succeeded: false })
