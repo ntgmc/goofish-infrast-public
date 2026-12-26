@@ -63,6 +63,52 @@ async function status() { return getAttendanceStatus(user.id, profile.id) }
 function advance(milliseconds: number) { currentTime = new Date(currentTime.getTime() + milliseconds); vi.setSystemTime(currentTime) }
 
 describe('attendance real storage and execution', () => {
+  it.each(['manual', 'disabled', 'endfield', 'fourth'] as const)('recovers interrupted %s under concurrent scans without sending a write', async kind => {
+    if (kind !== 'manual') await configureAttendance(user.id, profile.id, true, false, '23:59')
+    if (kind === 'disabled') await configureAttendance(user.id, profile.id, false)
+    const game = kind === 'endfield' ? 'endfield' : 'arknights'
+    const attempts = kind === 'fourth' ? 4 : kind === 'disabled' ? 1 : 0
+    await query(`insert into skland_attendance_days(user_id,uid,day,game,state,auto_attempts,attempted_at)
+      values($1,$2,$3,$4,'running',$5,$6)`, [user.id, profile.skland_binding!.uid, attendanceDay(), game, attempts, currentTime])
+    advance(119999)
+    await runAttendanceMaintenance()
+    const today = async () => game === 'endfield' ? (await status()).endfield.today : (await status()).today
+    expect((await today())?.state).toBe('running')
+    advance(1)
+    await Promise.all([runAttendanceMaintenance(), runAttendanceMaintenance()])
+    expect(await today()).toMatchObject({ state: 'unknown', auto_attempts: attempts })
+    expect(getStatus).not.toHaveBeenCalled()
+    expect(endfieldRoles).not.toHaveBeenCalled()
+    getStatus.mockResolvedValue({ records: [{ ts: currentTime.getTime() / 1000 }] })
+    endfieldRoles.mockResolvedValue([endfieldRole])
+    endfieldStatus.mockResolvedValue({ hasToday: true })
+    await executeAttendance(user.id, profile.id, 'manual')
+    expect(await today()).toMatchObject({ state: 'already', auto_attempts: attempts })
+    expect(sign).not.toHaveBeenCalled()
+    expect(endfieldSign).not.toHaveBeenCalled()
+  })
+
+  it('leaves a slow locked submission alone and recovers old-day rows across batches without marking them missed', async () => {
+    const started = Promise.withResolvers<void>()
+    const response = Promise.withResolvers<unknown>()
+    sign.mockImplementationOnce(async () => { started.resolve(); return response.promise })
+    const active = executeAttendance(user.id, profile.id, 'manual')
+    await started.promise
+    await query(`insert into skland_attendance_days(user_id,uid,day,state,attempted_at,auto_attempts)
+      select $1,'other-' || n,$2,'running',$3,4 from generate_series(1,1000) n`, [user.id, attendanceDay(), currentTime])
+    advance(24 * 3600_000)
+    try {
+      await runAttendanceMaintenance()
+      expect((await query('select state,count(*)::int as count from skland_attendance_days group by state order by state')).rows)
+        .toEqual([{ state: 'running', count: 1 }, { state: 'unknown', count: 1000 }])
+    } finally {
+      response.resolve({ awards: [] })
+      await active
+    }
+    expect(sign).toHaveBeenCalledOnce()
+    expect(endfieldRoles).not.toHaveBeenCalled()
+  })
+
   it('checks both games without posting or consuming automatic attempts, then permits manual signing', async () => {
     endfieldRoles.mockResolvedValue([endfieldRole])
     await executeAttendance(user.id, profile.id, 'check')
