@@ -32,6 +32,7 @@ import { saveUserSession } from './user-store'
 import { buildOptimizeJobAccepted, getOptimizationJob, submitOptimizationJob } from '../optimization/jobs/job-status'
 import userResultsHandler from '../handlers/user-results'
 import { processPendingOptimizationJobEffects } from '../optimization/jobs/job-effects'
+import * as entitlements from '../optimization/jobs/entitlements'
 import {
   getLatestProfileOptimizationResult,
   getProfileOptimizationResult,
@@ -1648,6 +1649,43 @@ describe('PostgreSQL optimization job admission', () => {
     ])
 
     await expect(getWorkspace(profileId)).resolves.toMatchObject({ elite_overrides: { alpha: 1, beta: 2 } })
+  })
+
+  it('moves past 25 failing effects, resumes an expired claim and preserves review evidence', async () => {
+    const profileId = await seedProfile()
+    const ids = Array.from({ length: 26 }, () => randomUUID())
+    const good = ids[25]!
+    const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      await query(`insert into optimize_jobs (id,status,priority,owner_key,source,payload_json,created_at,updated_at,finished_at)
+        select id,'failed',1,id,'account_profile',case when id=$2 then $3::jsonb else '{}' end,now(),now(),now()
+        from unnest($1::text[]) id`, [ids, good, JSON.stringify(formalSchedulePayload(profileId))])
+      await query(`insert into optimization_job_effects (job_id,effect_type,metadata_json,applied_at)
+        select id,'execution_usage',case when id=$2 then '{"claim":"lost","retry_at":"2000-01-01"}'::jsonb
+          when id=$3 then '{"attempts":7}'::jsonb else '{}'::jsonb end,
+          now() - interval '10 years' + ordinal * interval '1 second' from unnest($1::text[]) with ordinality as t(id,ordinal)`, [ids, good, ids[0]])
+      await processPendingOptimizationJobEffects()
+      const state = async () => (await query(`select metadata_json->>'status' as status,count(*)::int as count from optimization_job_effects
+        where job_id=any($1) group by 1 order by 1`, [ids])).rows
+      expect(await state()).toEqual([{ status: 'needs_review', count: 1 }, { status: 'pending', count: 24 }, { status: null, count: 1 }])
+      await Promise.all([processPendingOptimizationJobEffects(), processPendingOptimizationJobEffects(good)])
+      expect(await state()).toEqual([{ status: 'applied', count: 1 }, { status: 'needs_review', count: 1 }, { status: 'pending', count: 24 }])
+      await query(`update optimization_job_effects set metadata_json='{"status":"pending","claim":"active","retry_at":"2099-01-01"}' where job_id=$1`, [good])
+      expect(await processPendingOptimizationJobEffects(good)).toBe(0)
+      await query(`update optimization_job_effects set metadata_json='{}' where job_id=$1`, [good])
+      const late = vi.spyOn(entitlements, 'applyScheduleGenerateEffects').mockImplementationOnce(async () => {
+        await query(`update optimization_job_effects set metadata_json=metadata_json || '{"status":"applied"}' where job_id=$1`, [good])
+        throw new Error('late failure')
+      })
+      try {
+        expect(await processPendingOptimizationJobEffects(good)).toBe(0)
+        expect(late).toHaveBeenCalledOnce()
+        expect((await state())[0]).toEqual({ status: 'applied', count: 1 })
+      } finally { late.mockRestore() }
+    } finally {
+      warnings.mockRestore()
+      await query('delete from optimize_jobs where id=any($1)', [ids])
+    }
   })
 
   it.each(['succeeded', 'dead_lettered', 'failed'])('only reports schedule usage after retry ends in %s', async outcome => {

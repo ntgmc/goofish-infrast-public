@@ -28,6 +28,7 @@ import { processPendingOptimizationJobEffects } from './job-effects'
 
 beforeEach(() => {
   vi.clearAllMocks()
+  mocks.query.mockResolvedValue({ rowCount: 1 })
   mocks.applyScheduleGenerateEffects.mockResolvedValue(undefined)
   mocks.recordGeneratedBehaviorEvent.mockResolvedValue(true)
   mocks.getTrackedGenerationEvent.mockResolvedValue(null)
@@ -37,7 +38,7 @@ describe('optimization completion effect outbox', () => {
   it('retries preview fulfillment with the same job key and original completion time', async () => {
     const row = pendingEffect()
     row.payload_json.isPreviewProfile = true
-    mocks.query.mockResolvedValue({ rows: [row] })
+    mocks.query.mockResolvedValue({ rows: [row], rowCount: 1 })
     mocks.recordGeneratedBehaviorEvent.mockResolvedValueOnce(false)
     vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     await expect(processPendingOptimizationJobEffects()).resolves.toBe(0)
