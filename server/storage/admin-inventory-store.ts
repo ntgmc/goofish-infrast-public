@@ -654,10 +654,12 @@ async function revokeGrantFamily(client: QueryClient, grantId: string, now: stri
   if (revoked) {
     await client.query('update reward_grants set revoked_quantity=revoked_quantity+remaining_quantity, remaining_quantity=0 where id=any($1::text[]) and remaining_quantity>0', [ids])
     const campaign = 'campaign_id' in metadata ? metadata.campaign_id : null
+    // Legacy withdrawals could already have a receipt for the root alone.
+    const referenceType = campaign ? 'campaign_reverse' : root.revoked_quantity > 0 ? 'admin_revoke_refunds' : 'admin_revoke'
     await client.query(`insert into inventory_ledger
       (id,user_id,item_code,event_type,quantity,grant_id,reference_type,reference_id,metadata_json,created_at)
       values ($1,$2,$3,'revoke',$4,$5,$6,$7,$8::jsonb,$9)`,
-    [randomUUID(), root.user_id, root.reward_type, revoked, grantId, campaign ? 'campaign_reverse' : 'admin_revoke', campaign ?? grantId,
+    [randomUUID(), root.user_id, root.reward_type, revoked, grantId, referenceType, campaign ?? grantId,
       JSON.stringify({ ...metadata, grants: grants.filter(g => g.remaining_quantity).map(g => ({ id: g.id, quantity: g.remaining_quantity })) }), now])
   }
   return { grants, revoked }

@@ -333,6 +333,25 @@ describe('PostgreSQL unified inventory', () => {
     expect((await query("select quantity from inventory_ledger where user_id=$1 and event_type='revoke'", [userId])).rows).toEqual([{ quantity: 2 }])
   })
 
+  it('keeps the old revoke receipt when an administrator withdraws a previously missed refund', async () => {
+    const { userId, profileId } = await seedUserProfile()
+    const itemCode = 'priority_compute_coupon'
+    const root = (await adminGrantItem('root', { userId, itemCode, quantity: 2, validityDays: 7, reason: 'original' }))!
+    const job = randomUUID()
+    await withTransaction(async client => {
+      await reserveItemsInTransaction(client, userId, [itemCode], 'test', job, profileId)
+      await refundReservedItemsInTransaction(client, 'test', job)
+      await client.query('update reward_grants set remaining_quantity=0, revoked_quantity=1 where id=$1', [root])
+      await client.query(`insert into inventory_ledger (id,user_id,item_code,event_type,quantity,grant_id,reference_type,reference_id,created_at)
+        values ($1,$2,$3,'revoke',1,$4,'admin_revoke',$4,now())`, [randomUUID(), userId, itemCode, root])
+    })
+    await expect(revokeGrant('root', root, 'withdraw remainder')).resolves.toMatchObject({ revoked_quantity: 1 })
+    await expect(revokeGrant('root', root, 'repeat')).rejects.toMatchObject({ code: 'grant_consumed' })
+    expect(await getItemBalance(userId, itemCode)).toBe(0)
+    expect((await query(`select reference_type,quantity from inventory_ledger where grant_id=$1 and event_type='revoke' order by reference_type`, [root])).rows)
+      .toEqual([{ reference_type: 'admin_revoke', quantity: 1 }, { reference_type: 'admin_revoke_refunds', quantity: 1 }])
+  })
+
   it('follows repeated refunds while protecting a separate grant and settled consumption', async () => {
     const { userId, profileId } = await seedUserProfile()
     const itemCode = 'priority_compute_coupon'

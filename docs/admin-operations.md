@@ -161,7 +161,7 @@ Review the current binding before revoking a code. A profile is disabled only if
 
 ## Item distribution from selected users
 
-Revocation follows the original grant through subsequent refunds, including repeated reservations and releases. A single grant with an outstanding reservation must be retried later. Campaigns skip these recipients and check them again automatically. One ledger entry per recipient records the total and contributing grant IDs. Completed consumption, opened packs, active entitlements and unrelated grants remain unchanged. Already completed reversals are not rerun.
+Revocation follows the original grant through subsequent refunds, including repeated reservations and releases. A single grant with an outstanding reservation must be retried later. Campaigns skip these recipients and check them again automatically. One ledger entry per recipient records the total and contributing grant IDs. Completed consumption, opened packs, active entitlements and unrelated grants remain unchanged. Completed campaigns are not rerun. If an earlier withdrawal missed a refund, an administrator can explicitly withdraw the remaining balance using the original grant ID. The new receipt preserves the earlier withdrawal record.
 
 Limited profile vouchers require a future expiry. Set 1–3650 days for direct grants, campaigns, gift contents, tasks, invitations and QQ group rewards. Explicit calendar deadlines on voucher codes remain valid. For older vouchers without an expiry, verify the original grant and arrange manual replacement. No permanent permission is inferred.
 
