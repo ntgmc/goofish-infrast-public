@@ -34,7 +34,7 @@ export async function reserveScheduleExplanation(input: ExplanationInput) {
   return withTransaction(async (client) => {
     await client.query("select pg_advisory_xact_lock(hashtext('schedule-explanation-budget'))")
     // Keep supplier expenses after a crash, but return unused credits.
-    await releaseInterruptedRequests(client)
+    await releaseInterruptedRequests(client, input.userId)
     const state = await readState(client, input)
     if (input.trial) {
       const previous = await client.query<{ request_hash: string }>('select request_hash from ai_prompt_trials where user_id = $1 and request_id = $2::uuid',
@@ -89,11 +89,16 @@ export async function settleScheduleExplanation(input: ExplanationInput, attempt
       'select 1 from optimization_result_history where profile_id = $1 and id = $2 for key share', [input.profileId, input.resultId],
     )).rowCount)
     await client.query("select pg_advisory_xact_lock(hashtext('schedule-explanation-budget'))")
-    const attempt = (await client.query<{ user_id: string | null; profile_id: string | null; result_id: string | null; credit_service: AiCreditService; points_amount: string }>(
-      `select user_id, profile_id, result_id, credit_service, points_amount::text from ai_schedule_usage
+    const attempt = (await client.query<{ user_id: string | null; profile_id: string | null; result_id: string | null; credit_service: AiCreditService; points_amount: string; expired: boolean }>(
+      `select user_id, profile_id, result_id, credit_service, points_amount::text,
+         created_at <= clock_timestamp() - interval '2 minutes' as expired from ai_schedule_usage
        where id = $1 and status = 'pending' and cache_key = $2 for update`, [attemptId, input.cacheKey],
     )).rows[0]
     if (!attempt) return false
+    if (attempt.expired) {
+      await releaseInterruptedRequests(client, null, attemptId)
+      return false
+    }
     let saved = false
     if (target && attempt.user_id === input.userId && attempt.profile_id === input.profileId && attempt.result_id === input.resultId) {
       if (input.trial && text) {
@@ -133,8 +138,8 @@ async function readState(client: QueryClient, input: ExplanationInput): Promise<
     daily_cost: string; monthly_cost: string
   }>(`select
     count(*) filter (where user_id = $1 and created_at >= date_trunc('day', now() at time zone 'Asia/Shanghai') at time zone 'Asia/Shanghai')::int as daily_attempts,
-    coalesce(bool_or(cache_key = $2 and status = 'pending' and created_at > now() - interval '2 minutes'), false) as pending,
-    count(*) filter (where user_id = $1 and status = 'pending' and created_at > now() - interval '2 minutes')::int as running,
+    coalesce(bool_or(cache_key = $2 and status = 'pending'), false) as pending,
+    count(*) filter (where user_id = $1 and status = 'pending')::int as running,
     coalesce(sum(cost_micro_cny) filter (where created_at >= date_trunc('day', now() at time zone 'Asia/Shanghai') at time zone 'Asia/Shanghai'), 0)::text as daily_cost,
     coalesce(sum(cost_micro_cny) filter (where created_at >= date_trunc('month', now() at time zone 'Asia/Shanghai') at time zone 'Asia/Shanghai'), 0)::text as monthly_cost
     from ai_schedule_usage
@@ -143,8 +148,7 @@ async function readState(client: QueryClient, input: ExplanationInput): Promise<
   const row = stats.rows[0]
   const explanation = cached.rows[0] ? { text: cached.rows[0].explanation, created_at: cached.rows[0].created_at.toISOString() } : null
   const balance = await client.query<{ available: string; debt: string }>(
-    `select (available - reserved + coalesce((select sum(points_amount) from ai_schedule_usage
-       where user_id = $1 and status = 'pending' and created_at <= now() - interval '2 minutes'), 0))::text as available,
+    `select (available - reserved)::text as available,
        debt::text from user_balance_accounts where user_id = $1`, [input.userId])
   const available = config.creditsAccessAllowed === false ? '0.00' : normalizeStoredPoints(balance.rows[0]?.available ?? '0')
   const price = config.creditsEnabled ? config.creditPrices[input.service ?? 'schedule_explanation'] : null
@@ -163,13 +167,26 @@ async function readState(client: QueryClient, input: ExplanationInput): Promise<
   }
 }
 
-async function releaseInterruptedRequests(client: QueryClient) {
+const RECOVERY_BATCH_SIZE = 100
+
+export async function recoverInterruptedAiRequests(): Promise<boolean> {
+  return withTransaction(async client => {
+    await client.query("select pg_advisory_xact_lock(hashtext('schedule-explanation-budget'))")
+    return releaseInterruptedRequests(client)
+  })
+}
+
+async function releaseInterruptedRequests(client: QueryClient, userId: string | null = null, attemptId: string | null = null) {
   const interrupted = await client.query<{ id: string; user_id: string | null; credit_service: AiCreditService; points_amount: string }>(
-    `update ai_schedule_usage set status = 'failed', settled_at = now(), error_code = 'interrupted'
-     where status = 'pending' and created_at <= now() - interval '2 minutes'
-     returning id, user_id, credit_service, points_amount::text`)
+    `update ai_schedule_usage set status = 'failed', settled_at = clock_timestamp(), error_code = 'interrupted'
+     where status = 'pending' and id in (
+       select id from ai_schedule_usage where status = 'pending' and created_at <= statement_timestamp() - interval '2 minutes'
+         and ($1::text is null or user_id = $1) and ($2::text is null or id = $2)
+       order by created_at, id limit $3 for update skip locked
+     ) returning id, user_id, credit_service, points_amount::text`, [userId, attemptId, RECOVERY_BATCH_SIZE])
   for (const attempt of interrupted.rows) {
     await settleAiCredits(client, { attemptId: attempt.id, userId: attempt.user_id, service: attempt.credit_service,
       amount: attempt.points_amount, succeeded: false })
   }
+  return interrupted.rows.length === RECOVERY_BATCH_SIZE
 }

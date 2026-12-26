@@ -17,8 +17,7 @@ export async function readAiPromptTrial(userId: string, requestId: string): Prom
   if (!trial) return null
   const usage = await getAiUsage(trial.attempt_id)
   if (!usage) return null
-  const interrupted = usage.item.status === 'pending' && Date.parse(usage.item.created_at) <= Date.now() - 120000
   return { request_id: requestId, task: trial.task, profile_id: trial.profile_id, result_id: trial.result_id,
     text: trial.response_json?.text ?? null, reply: trial.response_json?.reply ?? null,
-    item: interrupted ? { ...usage.item, status: 'failed', error_code: 'interrupted' } : usage.item }
+    item: usage.item }
 }

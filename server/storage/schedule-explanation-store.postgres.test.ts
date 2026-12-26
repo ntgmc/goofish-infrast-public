@@ -10,7 +10,8 @@ import { getAiUsage, listAiUsage } from './ai-usage-store'
 import { closePool, query, withTransaction } from './postgres'
 import { insertProfileOptimizationResultInTransaction } from './optimization-result-store'
 import { migrateDatabaseSchema } from './schema'
-import { readScheduleExplanation, reserveScheduleExplanation, settleScheduleExplanation, AiPromptTrialConflictError } from './schedule-explanation-store'
+import { initializeBusinessMaintenance, stopBusinessMaintenance } from '../business-maintenance'
+import { readScheduleExplanation, recoverInterruptedAiRequests, reserveScheduleExplanation, settleScheduleExplanation, AiPromptTrialConflictError } from './schedule-explanation-store'
 import { readAiPromptTrial } from './ai-prompt-trial-store'
 import { readWorkspaceAssistantRequest } from './workspace-assistant-store'
 import { AiWorkspaceRequestConflictError } from './schedule-explanation-store'
@@ -91,7 +92,11 @@ it('recovers an interrupted formal request without rerunning or charging a late 
   const input = await workspaceFixture()
   const attempt = await reserveScheduleExplanation(input)
   await query("update ai_schedule_usage set created_at = now() - interval '3 minutes' where id = $1", [attempt.attemptId])
+  expect(await readWorkspaceAssistantRequest(input.userId, input.profileId, 'comparison')).toMatchObject({ status: 'pending' })
+  await initializeBusinessMaintenance()
+  await stopBusinessMaintenance()
   expect(await readWorkspaceAssistantRequest(input.userId, input.profileId, 'comparison')).toMatchObject({ status: 'failed', error_code: 'interrupted' })
+  expect(await getBalanceSummary(input.userId)).toMatchObject({ available: '20.00', reserved: '0.00' })
   expect(await reserveScheduleExplanation(input)).toMatchObject({ attemptId: null })
   await settleScheduleExplanation(input, attempt.attemptId!, { ...accounted('迟到的答案', 700), workspaceReply: { status: 'clarify', reason: '迟到' } })
   expect((await getBalanceSummary(input.userId)).available).toBe('20.00')
@@ -182,7 +187,7 @@ it('returns points after failure and interruption, and rejects a late success af
   expect(await getBalanceSummary(input.userId)).toMatchObject({ available: '1.00', reserved: '0.00' })
   const crashed = await reserveScheduleExplanation(input)
   await query("update ai_schedule_usage set created_at = now() - interval '3 minutes' where id = $1", [crashed.attemptId])
-  expect(await readScheduleExplanation(input)).toMatchObject({ available: true })
+  expect(await readScheduleExplanation(input)).toMatchObject({ available: false, pending: true, credits: { available: '0.00' } })
   const retry = await reserveScheduleExplanation(input)
   expect(retry.attemptId).not.toBeNull()
   await settleScheduleExplanation(input, crashed.attemptId!, accounted('迟到的成功', 600))
@@ -190,6 +195,29 @@ it('returns points after failure and interruption, and rejects a late success af
   expect((await getPublicBalancePage(input.userId)).transactions.filter((row) => row.kind === 'ai_debit')).toHaveLength(0)
   await settleScheduleExplanation(input, retry.attemptId!, accounted('完成', 600))
   expect(await getBalanceSummary(input.userId)).toMatchObject({ available: '0.00', reserved: '0.00' })
+})
+
+it('recovers bounded batches with AI disabled and fences late results even before the next scan', async () => {
+  const expired = await fixture('1.00')
+  const live = await fixture('1.00')
+  const late = await fixture('1.00')
+  const a = await reserveScheduleExplanation(expired)
+  const b = await reserveScheduleExplanation(live)
+  const c = await reserveScheduleExplanation(late)
+  await query(`update ai_schedule_usage set created_at=now()-interval '3 minutes' where id=any($1)`, [[a.attemptId, c.attemptId]])
+  expect(await settleScheduleExplanation(late, c.attemptId!, accounted('迟到', 700))).toBe(false)
+  expect(await getBalanceSummary(late.userId)).toMatchObject({ available: '1.00', reserved: '0.00' })
+  await query(`insert into ai_schedule_usage(id, cache_key, status, cost_micro_cny, created_at)
+    select 'crash-'||i, 'crash-'||i, 'pending', 1, now()-interval '4 minutes' from generate_series(1,100) i`)
+  expired.config.enabled = false
+  expect(await recoverInterruptedAiRequests()).toBe(true)
+  expect((await getBalanceSummary(expired.userId)).reserved).toBe('1.00')
+  await Promise.all([recoverInterruptedAiRequests(), recoverInterruptedAiRequests(), settleScheduleExplanation(expired, a.attemptId!, accounted('迟到', 700))])
+  expect(await getAiUsage(a.attemptId!)).toMatchObject({ item: { status: 'failed', error_code: 'interrupted', cost_micro_cny: config.reservation } })
+  expect(await readScheduleExplanation(expired)).toMatchObject({ reason: 'disabled', pending: false, credits: { available: '1.00' } })
+  expect(await getBalanceSummary(expired.userId)).toMatchObject({ available: '1.00', reserved: '0.00' })
+  expect((await getBalanceSummary(live.userId)).reserved).toBe('1.00')
+  expect(await settleScheduleExplanation(live, b.attemptId!, accounted('正常', 700))).toBe(true)
 })
 
 it('prevents two concurrent requests from spending the same points and blocks debt without spending', async () => {
