@@ -831,7 +831,7 @@ const ROUTE_POLICIES = new Map<string, RoutePolicy>([
     POST: json('admin', requestSchemas.adminRegistrationInvitationCreate),
     PATCH: json('admin', requestSchemas.adminRegistrationInvitationPatch),
   }, ['page', 'page_size', 'status'])],
-  ['/api/admin/invitation-settlements', route({ POST: json('admin', requestSchemas.adminInvitationSettlement) })],
+  ['/api/admin/invitation-settlements', route({ GET: none(), POST: json('admin', requestSchemas.adminInvitationSettlement) }, ['after', 'id'])],
   ['/api/admin/optimization', route({ GET: none(), POST: json('admin', requestSchemas.adminOptimization) }, ['view', 'status', 'limit', 'id', 'related', 'after', 'order'])],
   ['/api/admin/service-machines', route({ GET: none(), POST: json('admin', requestSchemas.adminServiceMachines) })],
   ['/api/admin/service-status', route({

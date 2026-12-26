@@ -21,6 +21,7 @@ import type {
 } from '../../../lib/types'
 import { AdminToast } from '../shared/AdminToast'
 import { SectionLoader } from '../../../components/SessionLoader'
+import InvitationSettlements from './InvitationSettlements'
 import { AdminTabs } from '../shared/AdminTabs'
 
 const DEFAULT_SETTINGS: InvitationSettings = {
@@ -40,6 +41,7 @@ const DEFAULT_SETTINGS: InvitationSettings = {
 }
 
 export default function InvitationSettingsSection({ active = true }: { active?: boolean }) {
+  const [showFailures, setShowFailures] = useState(false)
   const [view, setView] = useState<'rules' | 'stats'>('rules')
   const [settings, setSettings] = useState<InvitationSettings>(DEFAULT_SETTINGS)
   const [savedSettings, setSavedSettings] = useState<InvitationSettings>(DEFAULT_SETTINGS)
@@ -131,7 +133,7 @@ export default function InvitationSettingsSection({ active = true }: { active?: 
   const cannotSave = saving || !dirty || invalidRewards.length > 0 || (settings.enabled && settings.rewards.length === 0)
 
   return (
-    <form onSubmit={submit} className="admin-settings space-y-5" noValidate>
+    <><form onSubmit={submit} className="admin-settings space-y-5" noValidate>
       <AdminTabs label="邀请管理任务" items={[{ id: 'rules', label: '奖励规则' }, { id: 'stats', label: '邀请统计' }]} value={view} onChange={(next) => { setView(next); setAddingFor(null) }} />
       {view === 'stats' && !stats && <p className="tool-panel p-5 text-sm text-ink-muted">邀请统计暂不可用，请重新载入。</p>}
       {error && <div className="tool-alert tool-alert--error" role="alert">{error}</div>}
@@ -160,6 +162,7 @@ export default function InvitationSettingsSection({ active = true }: { active?: 
               </div>
             ))}
           </dl>
+          <button type="button" className="tool-secondary-action mt-4" aria-expanded={showFailures} onClick={() => setShowFailures(!showFailures)}>{showFailures ? '收起发奖记录' : '查看失败和重试记录'}</button>
           <p className="mt-4 text-xs text-ink-muted">统计更新时间：{new Date(stats.as_of).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}；点击下方“重新载入”刷新。</p>
         </section>
       )}
@@ -230,6 +233,7 @@ export default function InvitationSettingsSection({ active = true }: { active?: 
         onSelect={(item) => addingFor && addReward(addingFor, item)}
       />
     </form>
+    {active && view === 'stats' && showFailures && <InvitationSettlements />}</>
   )
 }
 

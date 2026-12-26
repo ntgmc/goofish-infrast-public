@@ -22,6 +22,7 @@ import {
   manageInvitationCode,
   processInvitationSettlementBatch,
   replayInvitationSettlement,
+  listInvitationSettlements,
   saveInvitationSettings,
   type InvitationSettingsPatch,
   validateInvitationCode,
@@ -933,16 +934,24 @@ describe('PostgreSQL optimization job admission', () => {
       'select status, attempt_count, dead_lettered_at::text from invitations where id = $1', [poisonId],
     )).rows[0]).toMatchObject({ status: 'dead_letter', attempt_count: 5, dead_lettered_at: expect.any(String) })
     expect((await getPriorityCouponBalances(invitees[1]!))[0].available).toBe(1)
-
+    const failed = (await listInvitationSettlements('', '')).settlements.find(row => row.id === poisonId)
+    expect(failed).toMatchObject({ status: 'dead_letter', attempt_count: 5, replayable: true, reason: expect.any(String) })
+    expect(failed).not.toHaveProperty('last_error')
+    expect(failed).not.toHaveProperty('invitee_user_id')
+    await query(`update invitations set legacy_snapshot_unavailable=true where id=$1`, [poisonId])
+    expect((await listInvitationSettlements('', poisonId)).settlements[0]).toMatchObject({ replayable: false })
+    expect(await replayInvitationSettlement('root', poisonId, 'legacy')).toBe(false)
     await query(
       `update invitations poison
-          set settings_snapshot = healthy.settings_snapshot
+          set settings_snapshot = healthy.settings_snapshot, legacy_snapshot_unavailable=false
          from invitations healthy
         where poison.id = $1 and healthy.id = $2`,
       [poisonId, healthyId],
     )
     await expect(replayInvitationSettlement('root', poisonId, 'snapshot repaired')).resolves.toBe(true)
+    expect((await listInvitationSettlements('', poisonId)).settlements[0]).toMatchObject({ status: 'activated', replayable: false, granted: null })
     await expect(processInvitationSettlementBatch(1)).resolves.toBe(1)
+    expect((await listInvitationSettlements('', poisonId)).settlements[0]).toMatchObject({ status: 'settled', granted: true })
     expect((await query<{ status: string }>('select status from invitations where id = $1', [poisonId])).rows[0]?.status).toBe('settled')
     expect((await query<{ count: string }>(
       `select count(*)::text as count from admin_registration_invitation_audit

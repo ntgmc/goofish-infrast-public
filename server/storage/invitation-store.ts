@@ -639,6 +639,21 @@ export async function processInvitationSettlementBatch(limit = 100, accepting = 
   return processed
 }
 
+export async function listInvitationSettlements(after: string, id: string) {
+  await ensureSchema()
+  const { rows } = await query<{ id: string }>(`select id, status, attempt_count, updated_at, next_retry_at,
+      status in ('failed','dead_letter') and not legacy_snapshot_unavailable as replayable,
+      case when legacy_snapshot_unavailable then '原奖励记录缺失，请转人工核对。'
+           when last_error like '%snapshot%' then '原奖励配置异常，请先核对奖励规则。'
+           when last_error like '%lease expired%' then '上次发奖超时。'
+           when status in ('failed','dead_letter') then '奖励未能发放，请核对发奖记录。' end as reason,
+      case when status='settled' then inviter_rewarded_at is not null
+        or coalesce(settlement_json #>> '{rewards,invitee,status}'='granted',false) end as granted
+    from invitations where ($2<>'' and id=$2) or ($2='' and status in ('failed','dead_letter') and id>$1)
+    order by id limit 51`, [after, id])
+  return { settlements: rows.slice(0, 50), next_cursor: rows.length > 50 ? rows[49].id : null }
+}
+
 export async function replayInvitationSettlement(
   adminUsername: string,
   invitationId: string,
