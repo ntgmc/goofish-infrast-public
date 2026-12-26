@@ -655,8 +655,8 @@ describe('attendance real storage and execution', () => {
     expect((await exportAttendance(user.id)).days).toHaveLength(12)
     expect((await query('select 1 from skland_attendance_days where day < $1::date-9', [attendanceDay()])).rowCount).toBe(0)
   })
-  it('keeps an unverified channel closed', async () => {
-    profile.skland_binding!.channel_name = 'B服'
+  it.each(['B服', '渠道待核实', '新渠道', ''])('keeps disabled or unverified channel %s closed', async channel => {
+    profile.skland_binding!.channel_name = channel
     await save(profile)
     await expect(executeAttendance(user.id, profile.id, 'manual')).rejects.toThrow('渠道')
     expect(sign).not.toHaveBeenCalled()

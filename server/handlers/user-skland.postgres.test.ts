@@ -197,6 +197,18 @@ it.each([{ code: 500, message: 'Service temporarily unavailable' }, { code: 0, m
   expect((await request('/import/refresh', { profile_id: target.id })).body.code).toBe('skland_credential_invalid')
 })
 
+it.each([undefined, ' ', '新渠道', 'B服', '官服'])('stores the current channel %s only after verifying the binding list', async channelName => {
+  const target = await profile()
+  await saveUserProfile({ ...target, skland_binding: { uid, nickname, channel_name: '官方', region: 'local', bound_at: target.created_at,
+    last_imported_at: null, encrypted_cred: encryptSklandCredential('fixture'), credential_status: 'available' } })
+  const upstream = globalThis.fetch
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => url.endsWith('/player/binding')
+    ? Response.json({ code: 0, message: 'OK', data: { list: [{ appCode: 'arknights', bindingList: [{ uid, nickName: nickname, channelName }] }] } })
+    : upstream(url, init))
+  expect((await request('/import/refresh', { profile_id: target.id })).status).toBe(200)
+  expect((await getProfileById(target.id))?.skland_binding?.channel_name).toBe(channelName?.trim() || '渠道待核实')
+})
+
 it.each(['uid', 'region', 'frozen', 'credential'])('ignores a late rejection after a change to %s', async (change) => {
   const target = await profile()
   const binding = { uid, nickname, channel_name: '官服', region: 'local' as const, bound_at: target.created_at,

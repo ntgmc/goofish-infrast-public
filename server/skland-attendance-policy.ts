@@ -30,7 +30,8 @@ export async function attendanceAvailability(profile: UserGameAccountRecord): Pr
   if (!computeFeatureAccess(settings, profile.user_id).v2) return { available: false, reason: '该功能当前未向此账号开放。' }
   if (!features.skland_attendance) return { available: false, reason: settings.pause_notices?.skland_attendance ?? '签到服务暂未开放，请稍后查看。' }
   const channel = sklandAttendanceChannelFeature(profile.skland_binding?.channel_name)
-  const allowed = channel ? features[channel] : false
+  if (!channel) return { available: false, reason: '尚未核实游戏渠道，请重新授权森空岛后再试。' }
+  const allowed = features[channel]
   return { available: allowed, reason: allowed ? null : '该渠道签到尚未开放，请稍后查看。' }
 }
 export function attendanceScheduledAt(userId: string, uid: string, day: string, scheduledTime?: string | null): number {

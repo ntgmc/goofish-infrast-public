@@ -377,7 +377,7 @@ async function readPublicSklandData(key: string, load: () => Promise<unknown>, r
   if (publicData.size >= 600) publicData.delete(publicData.keys().next().value!)
   const entry: PublicDataEntry = { expiresAt: Date.now() + 24 * 3600_000, retry, promise: load() }
   publicData.set(key, entry)
-  void entry.promise.then(value => { entry.value = value },  () => { if (publicData.get(key) === entry) publicData.delete(key) })
+  void entry.promise.then(value => { entry.value = value }, () => { if (publicData.get(key) === entry) publicData.delete(key) })
   return entry.promise
 }
 
@@ -412,12 +412,12 @@ export class SklandClient {
         const uid = bindingUid || (bindings.length === 1 ? defaultUid : '')
         if (!uid || seenUids.has(uid)) continue
         const nickname = stringValue(binding.nickName ?? binding.nickname ?? uid) || uid
-        const channel = stringValue(binding.channelName ?? binding.channel ?? '官方')
+        const channel = stringValue(binding.channelName).trim() || stringValue(binding.channel).trim()
         seenUids.add(uid)
         accounts.push({
           uid,
           nickname,
-          channel_name: channel || '官方',
+          channel_name: channel || '渠道待核实',
           is_default: uid === defaultUid,
         })
       }

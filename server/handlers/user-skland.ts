@@ -765,13 +765,14 @@ async function persistPreparedSklandImportInTransaction(
   })
 
   const existingBinding = profile.skland_binding
+  const channel = prepared.expectedCredential && existingBinding ? existingBinding.channel_name : prepared.binding.channel_name
   const nextProfile: UserGameAccountRecord = {
     ...profile,
     skland_binding: {
       region: prepared.region,
       uid: prepared.binding.uid,
       nickname: prepared.binding.nickname,
-      channel_name: prepared.binding.channel_name,
+      channel_name: channel,
       bound_at: existingBinding?.bound_at ?? prepared.importedAt,
       last_imported_at: prepared.importedAt,
       encrypted_cred: existingBinding?.region === prepared.region && shouldReuseEncryptedCred(existingBinding, cred)
@@ -791,6 +792,7 @@ async function persistPreparedSklandImportInTransaction(
   return {
     status: 'imported',
     ...prepared.binding,
+    channel_name: channel,
     operator_count: prepared.operators.length,
     imported_at: prepared.importedAt,
     ...(prepared.intermediateInventory && { intermediate_inventory: prepared.intermediateInventory }),
@@ -907,7 +909,8 @@ async function confirmProfileSklandBinding(input: {
   let operationResponse: SklandConfirmationOperationResponse
   if (pending.purpose === 'reauthorize') {
     const accounts = await listSklandArknightsBindingsByCred(decryptSklandCredential(pending.encrypted_cred), pending.region)
-    if (!accounts.some((account) => account.uid === pending.uid)) {
+    const verified = accounts.find(account => account.uid === pending.uid)
+    if (!verified) {
       throw new SklandHttpError('skland_credential_invalid', '当前账号不在森空岛授权列表中，请重新授权。', 400, 'rebind')
     }
     operationResponse = await withTransaction(async (client) => {
@@ -923,7 +926,7 @@ async function confirmProfileSklandBinding(input: {
       assertCurrentConfirmation(current.skland_pending_binding, input.confirmationId)
       if (current.archived_at || current.status !== 'active') throw new SklandHttpError('profile_unavailable', '当前档案不可用。', 409)
       if (current.skland_binding?.uid !== pending.uid) throw new SklandHttpError('skland_account_mismatch', '森空岛账号与当前绑定账号不一致，请重新授权。', 409, 'rebind')
-      await saveProfileInTransaction(client, buildAuthorizedSklandProfile(current, current.skland_pending_binding, now))
+      await saveProfileInTransaction(client, buildAuthorizedSklandProfile(current, { ...current.skland_pending_binding, channel_name: verified.channel_name }, now))
       const response = { profile_id: current.id }
       await completeSklandConfirmationOperation(client, operationId, response, now)
       return response

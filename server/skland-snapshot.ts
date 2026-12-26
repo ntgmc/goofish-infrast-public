@@ -66,11 +66,14 @@ function usable(snapshot: StoredSklandSnapshot | null, resources: SklandResource
 async function fetchSnapshot(profile: UserGameAccountRecord, previous: StoredSklandSnapshot | null): Promise<RefreshedSklandSnapshot> {
   const binding = profile.skland_binding!
   const startedAt = new Date().toISOString()
+  let verifiedChannel: string | undefined
   let results: PromiseSettledResult<unknown>[]
   try {
     const client = new SklandClient(decryptSklandCredential(binding.encrypted_cred), await resolveSklandBindingRegion(binding.region))
     const accounts = await client.getArknightsBindings()
-    if (!accounts.some((account) => account.uid === binding.uid)) throw new SklandClientError('credential_invalid', '绑定账号已不在森空岛授权列表中，请重新授权。')
+    const account = accounts.find(candidate => candidate.uid === binding.uid)
+    if (!account) throw new SklandClientError('credential_invalid', '绑定账号已不在森空岛授权列表中，请重新授权。')
+    verifiedChannel = account.channel_name
     results = await Promise.allSettled([client.getGamePlayerInfo(binding.uid).then((data) => {
       convertSklandCharactersToOperators(data)
       return data
@@ -107,7 +110,15 @@ async function fetchSnapshot(profile: UserGameAccountRecord, previous: StoredSkl
   const retryAfterMs = Math.max(Object.keys(next.errors).length ? 60_000 : 30_000,
     ...results.map((result) => result.status === 'rejected' && result.reason instanceof SklandClientError ? result.reason.retryAfterMs ?? 0 : 0))
   next.retryAt = new Date(Date.now() + retryAfterMs).toISOString()
-  const saved = await withTransaction((client) => saveSklandSnapshot(client, profile, next))
+  const saved = await withTransaction(async client => {
+    const row = await saveSklandSnapshot(client, profile, next)
+    // The snapshot write has locked and rechecked this profile and credential.
+    if (row && verifiedChannel && verifiedChannel !== binding.channel_name) {
+      await client.query(`update user_game_accounts set record_json = jsonb_set(record_json, '{skland_binding,channel_name}', to_jsonb($2::text))
+        where id = $1 and record_json #>> '{skland_binding,channel_name}' is not distinct from $3`, [profile.id, verifiedChannel, binding.channel_name])
+    }
+    return row
+  })
   if (!saved) throw new SklandSnapshotError('森空岛授权已变更，请重新读取当前账号。', 409, 'skland_binding_changed')
   return { ...saved, ...(!next.errors.game && { credentialVerification: { profileId: profile.id, verifiedAt: next.game!.fetchedAt } }) }
 }
