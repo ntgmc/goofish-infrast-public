@@ -74,7 +74,8 @@ export function createApiProcess(
   const isStarting = () => getServiceLifecycleState() === 'starting'
   function start(): Promise<void> {
     if (!isStarting()) return Promise.resolve()
-    return startup ??= initialize()
+    startup ??= initialize()
+    return startup
   }
 
   async function initialize(): Promise<void> {
@@ -99,7 +100,8 @@ export function createApiProcess(
   }
 
   function handleStartupFailure(error: unknown): Promise<void> {
-    return shutdownPromise ??= cleanupFailedStartup(error)
+    shutdownPromise ??= cleanupFailedStartup(error)
+    return shutdownPromise
   }
 
   async function cleanupFailedStartup(error: unknown): Promise<void> {
