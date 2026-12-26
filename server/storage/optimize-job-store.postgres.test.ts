@@ -1729,12 +1729,12 @@ describe('PostgreSQL optimization job admission', () => {
     const admitted = await store.admitJob(input({ priority: 2_100_000_000, owner_key: `profile:${profileId}`, profile_id: profileId,
       payload_json: { ...payload, request: { ...payload.request, manual_schedule: formalScheduleResult('retry-baseline') } },
     }))
-    const first = (await store.claimNextJob('metrics-worker', 'metrics-lock', new Date(Date.now() + 60_000).toISOString(), 2, 100))!
+    const first = (await store.claimNextJob('metrics-worker', 'metrics-lock', new Date(Date.now() + 60_000).toISOString(), 2, 100, 0, true))!
     expect(first.id).toBe(admitted.job.id)
     await store.retryFailedAttempt(first.id, first.attempt_count, 'metrics-worker', 'metrics-lock', 'worker_crash', 'fixture', 2)
     expect((await query('select * from usage_events where key = $1', [`events/tool-job/${first.id}`])).rows).toHaveLength(0)
     await query("update optimize_jobs set next_attempt_at = now() - interval '1 second' where id = $1", [first.id])
-    const second = (await store.claimNextJob('metrics-worker', 'metrics-lock-2', new Date(Date.now() + 60_000).toISOString(), 2, 100))!
+    const second = (await store.claimNextJob('metrics-worker', 'metrics-lock-2', new Date(Date.now() + 60_000).toISOString(), 2, 100, 0, true))!
     await store.retryFailedAttempt(second.id, second.attempt_count, 'metrics-worker', 'metrics-lock-2', 'worker_crash', 'fixture', 2)
     const records = await query<{ record_json: Record<string, unknown> }>('select record_json from usage_events where key = $1', [`events/tool-job/${first.id}`])
     expect(records.rows).toHaveLength(1)
@@ -1759,7 +1759,7 @@ describe('PostgreSQL optimization job admission', () => {
       owner_key: `profile:${profileId}`, profile_id: profileId, source: 'account_profile',
       payload_json: { ...payload, request: { ...payload.request, manual_schedule: formalScheduleResult('baseline') } },
     }))
-    const claimed = await store.claimNextJob('manual-worker', 'manual-lock', new Date(Date.now() + 60_000).toISOString(), 2, 100)
+    const claimed = await store.claimNextJob('manual-worker', 'manual-lock', new Date(Date.now() + 60_000).toISOString(), 2, 100, 0, true)
     expect(claimed?.id).toBe(admitted.job.id)
     const result = {
       ...formalScheduleResult('manual-result'),
@@ -1807,7 +1807,7 @@ describe('PostgreSQL optimization job admission', () => {
       priority: 2_100_000_000, owner_key: `profile:${profileId}`, profile_id: profileId, source: 'account_profile',
       payload_json: { ...payload, request: { ...payload.request, manual_schedule: formalScheduleResult('comparison'), manual_schedule_purpose: 'comparison' } },
     }))
-    const claimed = await store.claimNextJob('comparison-worker', 'comparison-lock', new Date(Date.now() + 60_000).toISOString(), 2, 100)
+    const claimed = await store.claimNextJob('comparison-worker', 'comparison-lock', new Date(Date.now() + 60_000).toISOString(), 2, 100, 0, true)
     expect(claimed?.id).toBe(admitted.job.id)
     await expect(store.completeAttempt(claimed!.id, claimed!.attempt_count, 'comparison-worker', 'comparison-lock', formalScheduleResult('comparison-result'))).resolves.toBe(true)
     await expect(store.getJob(admitted.job.id)).resolves.toMatchObject({ status: 'succeeded', result_json: { title: 'comparison-result', schedule_source: 'manual' } })
@@ -2479,6 +2479,21 @@ describe('worker claim priority (postgres)', () => {
     await store.failAttempt(paid.id, high!.job.attempt_count, workerId, lockToken, 'cleanup')
     await store.requestCancel(free.id)
     await resetPriorityWorkers()
+  })
+
+  it('leaves manual work untouched on ordinary and replacement claims without capability', async () => {
+    const store = createPostgresOptimizeJobStore()
+    const lockExpiresAt = new Date(Date.now() + 60_000).toISOString()
+    const manual = await store.createJob(input({ priority: 20, payload_json: { request: { manual_schedule: {} } } }))
+    const regular = await store.createJob(input({ priority: 0, source: 'free_preview' }))
+    await query(`update optimize_jobs set created_at=now()-interval '1 minute', next_attempt_at=null where id=$1`, [manual.id])
+    expect((await store.claimNextJob('legacy', 'lock', lockExpiresAt, 2))?.id).toBe(regular.id)
+    const replace = { workerId: 'legacy', lockToken: 'other', lockExpiresAt, candidateJobIds: [regular.id], maxFailures: 2, maxGlobalRunning: 1, claimPriority: 0, graceMs: 15000 }
+    expect(await store.preemptFreeJobForPaid(replace)).toBeNull()
+    expect(await store.getJob(manual.id)).toMatchObject({ status: 'queued', attempt_count: 0, failure_count: 0 })
+    expect((await store.claimNextJob('supported', 'new', lockExpiresAt, 2, 3, 0, true))?.id).toBe(manual.id)
+    await store.failAttempt(manual.id, 1, 'supported', 'new', 'cleanup')
+    await store.failAttempt(regular.id, 1, 'legacy', 'lock', 'cleanup')
   })
 
   it('prefers a live higher-priority worker over the resident fallback', async () => {

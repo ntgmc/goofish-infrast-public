@@ -1,6 +1,7 @@
 import { hostname } from 'node:os'
 import { createBackgroundWorker } from './background-worker-runtime'
 import { getOptimizeJobProcessingState } from './optimize-job-runner'
+import { getRegisteredOptimizerPort } from './optimization/jobs/optimizer-port'
 import { getOptimizeWorkerClaimPriority, getOptimizeWorkerRuntimeConcurrency } from './optimize-job-config'
 import { describeServerError } from './security/error-reporting'
 import { query } from './storage/postgres'
@@ -99,5 +100,6 @@ function workerCapabilities(): string[] {
     runtimeKind,
     `billing:${billingRole}`,
     `worker-claim-priority:${priority}`,
+    ...(getRegisteredOptimizerPort()?.supportsManualScheduleSimulation ? ['manual_schedule_simulation'] : []),
   ]
 }

@@ -4,7 +4,7 @@ import type { OptimizeCalculationStage, OptimizeResult, WorkspaceResultHistoryIt
 import { formatOptimizeJobHardTimeout, getOptimizeGlobalWorkerConcurrency, getOptimizeJobHardTimeoutMs, OPTIMIZE_JOB_HISTORY_RETENTION_MS } from '../optimize-job-config'
 import {
   COMMERCIAL_RUNNING_LIMIT, DISPATCH_ORDER_SQL, OPTIMIZE_QUEUE_CAPACITY_SELECT, QUEUE_SCHEDULE_FIELDS, compareQueuedJobs,
-  nextPriorityStreak, prioritizeAnalysis, simulateQueue, toQueueCapacityJob, type OptimizeQueueCapacityJob,
+  nextPriorityStreak, prioritizeAnalysis, requiresManualSimulation, simulateQueue, toQueueCapacityJob, type OptimizeQueueCapacityJob,
 } from './optimize-queue-schedule'
 import { query, withTransaction } from './postgres'
 import { recordOptimizationToolRunInTransaction } from './tool-usage-store'
@@ -136,6 +136,7 @@ interface PreemptFreeJobForPaidInput {
   maxFailures: number
   maxGlobalRunning: number
   claimPriority: number
+  supportsManual?: boolean
   graceMs: number
 }
 
@@ -175,7 +176,7 @@ export interface OptimizeJobStore {
   findActiveByOwnerKey: (ownerKey: string) => Promise<OptimizeJobRecord | null>
   getQueuePosition: (id: string) => Promise<number | null>
   getQueueEstimate?: (id: string) => Promise<OptimizeJobQueueEstimate>
-  claimNextJob: (workerId: string, lockToken: string, lockExpiresAt: string, maxFailures: number, maxGlobalRunning?: number, claimPriority?: number) => Promise<OptimizeJobRecord | null>
+  claimNextJob: (workerId: string, lockToken: string, lockExpiresAt: string, maxFailures: number, maxGlobalRunning?: number, claimPriority?: number, supportsManual?: boolean) => Promise<OptimizeJobRecord | null>
   preemptFreeJobForPaid: (input: PreemptFreeJobForPaidInput) => Promise<OptimizeJobPreemption | null>
   heartbeatAttempt: (id: string, attemptNo: number, workerId: string, lockToken: string, lockExpiresAt: string) => Promise<boolean>
   ownsAttempt: (id: string, attemptNo: number, workerId: string, lockToken: string) => Promise<boolean>
@@ -249,8 +250,11 @@ const LIVE_WORKERS_SQL = `from (
   ) live
 ) worker`
 const CLAIM_CAPACITY_SQL = 'coalesce(sum(worker.concurrency) filter (where worker.claim_priority = worker.top_priority), 0)'
-const QUEUE_WITH_CAPACITY = `select active.*, (select ${CLAIM_CAPACITY_SQL} ${LIVE_WORKERS_SQL}) as registered_concurrency
-  from (${OPTIMIZE_QUEUE_CAPACITY_SELECT}) active`
+const MANUAL_CAPACITY_SQL = `coalesce(sum(worker.concurrency) filter (where worker.claim_priority = worker.top_priority
+  and 'manual_schedule_simulation'=any(worker.capabilities)), 0)`
+type QueueCapacityRow = OptimizeQueueCapacityJob & { registered_concurrency: string; manual_concurrency: string }
+const QUEUE_WITH_CAPACITY = `select active.*, capacity.* from (${OPTIMIZE_QUEUE_CAPACITY_SELECT}) active
+  cross join (select ${CLAIM_CAPACITY_SQL} as registered_concurrency, ${MANUAL_CAPACITY_SQL} as manual_concurrency ${LIVE_WORKERS_SQL}) capacity`
 
 type QueueEstimateLookup = (jobId: string) => OptimizeJobQueueEstimate
 let queueEstimateCache: { lookup: QueueEstimateLookup; expiresAt: number } | null = null
@@ -261,11 +265,11 @@ async function getPostgresQueueEstimates(): Promise<QueueEstimateLookup> {
   if (queueEstimateCache && Date.now() < queueEstimateCache.expiresAt) return queueEstimateCache.lookup
   queueEstimateInFlight = (async () => {
     await ensureSchema()
-    const result = await query<OptimizeQueueCapacityJob & { registered_concurrency: string }>(
+    const result = await query<QueueCapacityRow>(
       QUEUE_WITH_CAPACITY,
     )
     const registeredConcurrency = Number(result.rows[0]?.registered_concurrency ?? 0)
-    const { estimates } = simulateQueue(result.rows, Date.now(), { registeredConcurrency })
+    const { estimates } = simulateQueue(result.rows, Date.now(), { registeredConcurrency, manualConcurrency: Number(result.rows[0]?.manual_concurrency ?? 0) })
     // A newly submitted job can be absent from a cached snapshot even when capacity is known.
     const unavailable = result.rows.length > 0 && registeredConcurrency === 0
     const lookup: QueueEstimateLookup = (id) => {
@@ -457,8 +461,9 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
             throw new OptimizeJobAdmissionError('global_queue_capacity_exceeded', 429, '场景分析队列已满，请稍后重试。')
           }
         }
-        const activeQueue = await client.query<OptimizeQueueCapacityJob & { registered_concurrency: string }>(QUEUE_WITH_CAPACITY)
-        assertOptimizeQueueWaitCapacity(activeQueue.rows, input.owner_key, Number(activeQueue.rows[0]?.registered_concurrency ?? 0))
+        const activeQueue = await client.query<QueueCapacityRow>(QUEUE_WITH_CAPACITY)
+        assertOptimizeQueueWaitCapacity(activeQueue.rows, input.owner_key, Number(activeQueue.rows[0]?.registered_concurrency ?? 0),
+          Number(activeQueue.rows[0]?.manual_concurrency ?? 0), requiresManualSimulation(input.payload_json))
         if (input.source === 'free_preview' && running + queued > 0) {
           throw new OptimizeJobAdmissionError('active_job_exists', 429, '当前已有一个免费优化任务正在排队或执行。')
         }
@@ -642,7 +647,7 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
     },
     getQueuePosition: async (id) => (await getPostgresQueueEstimates())(id).queuePosition,
     getQueueEstimate: async (id) => (await getPostgresQueueEstimates())(id),
-    claimNextJob: async (workerId, lockToken, lockExpiresAt, maxFailures, maxGlobalRunning = Number.MAX_SAFE_INTEGER, claimPriority = 0) => {
+    claimNextJob: async (workerId, lockToken, lockExpiresAt, maxFailures, maxGlobalRunning = Number.MAX_SAFE_INTEGER, claimPriority = 0, supportsManual = false) => {
       const ttl = Date.parse(lockExpiresAt) - Date.now()
       await ensureSchema()
       return withTransaction(async (client) => {
@@ -676,6 +681,7 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
         'with next_job as (',
         '  select id from optimize_jobs',
         '  where status = $6 and cancel_requested_at is null and failure_count < $4 and (next_attempt_at is null or next_attempt_at <= $5)',
+        `  and ($9 or jsonb_typeof(payload_json #> '{request,manual_schedule}') is distinct from 'object')`,
         `  and ${queueDeadlineSql()} > statement_timestamp()`,
         `  and (started_at is null or started_at > statement_timestamp() - interval '${getOptimizeJobHardTimeoutMs()} milliseconds')`,
         "  and not exists (select 1 from optimize_jobs running where running.owner_key = optimize_jobs.owner_key and running.status = 'running')",
@@ -702,7 +708,7 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
         'from next_job',
         'where job.id = next_job.id',
         'returning job.*',
-      ].join(' '), [workerId, lockToken, new Date(Date.parse(now) + ttl).toISOString(), maxFailures, now, 'queued', 'running', prioritizeAnalysis(streak)])
+      ].join(' '), [workerId, lockToken, new Date(Date.parse(now) + ttl).toISOString(), maxFailures, now, 'queued', 'running', prioritizeAnalysis(streak), supportsManual])
       const claimed = result.rows[0] ? fromRow(result.rows[0]) : null
       if (claimed) {
         await client.query(
@@ -765,6 +771,7 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
           `select candidate.* from optimize_jobs candidate
            where candidate.status = 'queued'
              and candidate.priority > 0
+             and ($4 or jsonb_typeof(candidate.payload_json #> '{request,manual_schedule}') is distinct from 'object')
              and (candidate.started_at is null or candidate.started_at > statement_timestamp() - interval '${getOptimizeJobHardTimeoutMs()} milliseconds')
              and candidate.cancel_requested_at is null
              and candidate.failure_count < $1
@@ -781,7 +788,7 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
                      and account_running.status = 'running') < ${COMMERCIAL_RUNNING_LIMIT})
            order by candidate.priority desc, candidate.created_at asc, candidate.id asc
            limit 1 for update skip locked`,
-          [input.maxFailures, paidReadyBefore, now],
+          [input.maxFailures, paidReadyBefore, now, input.supportsManual === true],
         )
         const paidRow = paid.rows[0]
         if (!paidRow) return null
@@ -1373,6 +1380,7 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
 export type MemoryWorkerRegistryEntry = {
   priority: number
   concurrency?: number
+  supportsManual?: boolean
   draining?: boolean
   stale?: boolean
 }
@@ -1385,11 +1393,11 @@ export function createMemoryOptimizeJobStore(
   const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T
   const activeStatuses = new Set<OptimizeJobStatus>(['queued', 'running'])
   let streak = 0
-  const capacity = () => {
+  const capacity = (manual = false) => {
     if (!workerRegistry.size) return undefined
     const live = [...workerRegistry.values()].filter(entry => !entry.draining && !entry.stale)
     const top = Math.max(...live.map(entry => entry.priority))
-    return live.reduce((sum, entry) => sum + (entry.priority === top ? entry.concurrency ?? 1 : 0), 0)
+    return live.reduce((sum, entry) => sum + (entry.priority === top && (!manual || entry.supportsManual) ? entry.concurrency ?? 1 : 0), 0)
   }
   const activeQueue = () => [...records.values()].filter((job) => activeStatuses.has(job.status))
     .map((job) => toQueueCapacityJob(job, streak))
@@ -1451,7 +1459,7 @@ export function createMemoryOptimizeJobStore(
         || (input.source === 'scenario_comparison' && globallyQueued.filter((job) => job.source === 'scenario_comparison').length >= analysisQueueLimit())) {
         throw new OptimizeJobAdmissionError('global_queue_capacity_exceeded', 429, '优化服务全局队列已满，请稍后重试。')
       }
-      assertOptimizeQueueWaitCapacity(activeQueue(), input.owner_key, capacity())
+      assertOptimizeQueueWaitCapacity(activeQueue(), input.owner_key, capacity(), capacity(true), requiresManualSimulation(input.payload_json))
       if (free && active.length) throw new OptimizeJobAdmissionError('active_job_exists', 429, '当前已有一个免费优化任务正在排队或执行。')
       if (!free && (active.filter((job) => job.status === 'running').length >= 1 || active.filter((job) => job.status === 'queued').length >= 3)) {
         throw new OptimizeJobAdmissionError('queue_capacity_exceeded', 429, '当前账号的优化队列已满，请稍后重试。')
@@ -1521,7 +1529,7 @@ export function createMemoryOptimizeJobStore(
         permission: job.permission, result_json: job.status === 'succeeded' ? job.result_json : null }) : null
     },
     listJobsByProfile: async (profileId, limit = 50, before = null) => {
-      const { estimates: queueEstimates } = simulateQueue(activeQueue(), Date.now(), { registeredConcurrency: capacity() })
+      const { estimates: queueEstimates } = simulateQueue(activeQueue(), Date.now(), { registeredConcurrency: capacity(), manualConcurrency: capacity(true) })
       return [...records.values()]
         .filter((job) => job.profile_id === profileId && job.source !== 'reorder_check'
           && (activeStatuses.has(job.status) || Date.parse(job.finished_at ?? job.updated_at) >= Date.now() - OPTIMIZE_JOB_HISTORY_RETENTION_MS)
@@ -1535,18 +1543,19 @@ export function createMemoryOptimizeJobStore(
           resultAvailable: job.result_json != null,
           queuePosition: queueEstimates.get(job.id)?.queuePosition ?? null,
           queueWaitMs: queueEstimates.get(job.id)?.estimatedWaitMs ?? null,
+          serviceUnavailable: queueEstimates.get(job.id)?.serviceUnavailable,
         }))
     },
     findActiveByOwnerKey: async (ownerKey) => [...records.values()]
       .filter((job) => job.owner_key === ownerKey && activeStatuses.has(job.status))
       .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0] ?? null,
-    getQueuePosition: async (id) => simulateQueue(activeQueue(), Date.now()).estimates.get(id)?.queuePosition ?? null,
+    getQueuePosition: async (id) => simulateQueue(activeQueue(), Date.now(), { registeredConcurrency: capacity(), manualConcurrency: capacity(true) }).estimates.get(id)?.queuePosition ?? null,
     getQueueEstimate: async (id) => {
       const registeredConcurrency = capacity()
-      const estimate = simulateQueue(activeQueue(), Date.now(), { registeredConcurrency }).estimates.get(id)
+      const estimate = simulateQueue(activeQueue(), Date.now(), { registeredConcurrency, manualConcurrency: capacity(true) }).estimates.get(id)
       return { ...(estimate ?? { queuePosition: null, estimatedWaitMs: null }), ...(registeredConcurrency === 0 && { serviceUnavailable: true }) }
     },
-    claimNextJob: async (workerId, lockToken, lockExpiresAt, maxFailures, maxGlobalRunning = Number.MAX_SAFE_INTEGER, claimPriority = 0) => {
+    claimNextJob: async (workerId, lockToken, lockExpiresAt, maxFailures, maxGlobalRunning = Number.MAX_SAFE_INTEGER, claimPriority = 0, supportsManual = false) => {
       const nowMs = Date.now()
       const hasHigherPriorityWorker = [...workerRegistry.entries()].some(
         ([candidateId, entry]) =>
@@ -1563,6 +1572,7 @@ export function createMemoryOptimizeJobStore(
       if (runningOwners.size >= maxGlobalRunning) return null
       const next = [...records.values()]
         .filter((job) => job.status === 'queued' && !job.cancel_requested_at && job.failure_count < maxFailures
+          && (supportsManual || !requiresManualSimulation(job.payload_json))
           && !isOptimizeJobExecutionTimedOut(job, nowMs)
           && Date.parse(job.expires_at ?? queueExpiresAt(job.created_at)) > nowMs
           && !runningOwners.has(job.owner_key)
@@ -1607,6 +1617,7 @@ export function createMemoryOptimizeJobStore(
       }
       const paid = [...records.values()]
         .filter((job) => job.status === 'queued' && job.priority > 0 && !job.cancel_requested_at
+          && (input.supportsManual || !requiresManualSimulation(job.payload_json))
           && !isOptimizeJobExecutionTimedOut(job, nowMs)
           && job.failure_count < input.maxFailures
           && Date.parse(job.expires_at ?? queueExpiresAt(job.created_at)) > nowMs
@@ -2057,11 +2068,13 @@ function assertOptimizeQueueWaitCapacity(
   activeJobs: OptimizeQueueCapacityJob[],
   ownerKey: string,
   registeredConcurrency?: number,
+  manualConcurrency?: number,
+  newManual?: boolean,
 ): void {
   const maximumAgeMs = queueMaxAgeMs()
   const admissionHeadroomMs = Math.min(60_000, Math.floor(maximumAgeMs / 20))
   const maximumWaitMs = maximumAgeMs - admissionHeadroomMs
-  const { waitMs: estimatedWaitMs } = simulateQueue(activeJobs, Date.now(), { newOwner: ownerKey, registeredConcurrency })
+  const { waitMs: estimatedWaitMs } = simulateQueue(activeJobs, Date.now(), { newOwner: ownerKey, registeredConcurrency, manualConcurrency, newManual })
   if (estimatedWaitMs >= maximumWaitMs) {
     throw new OptimizeJobAdmissionError(
       'queue_wait_capacity_exceeded',
@@ -2178,12 +2191,13 @@ export async function getAdminOptimizationQueueSnapshot(
     const snapshotResult = await client.query<{ snapshot_at: string | Date }>('select transaction_timestamp() as snapshot_at')
     const workerCapacity = (await client.query<{
       worker_concurrency: string
+      manual_concurrency: string
       worker_instances: string
       billable_worker_instances: string
       heartbeat_interval_ms: string | null
       stale_after_ms: string | null
     }>(
-      `select ${CLAIM_CAPACITY_SQL}::text as worker_concurrency,
+      `select ${CLAIM_CAPACITY_SQL}::text as worker_concurrency, ${MANUAL_CAPACITY_SQL}::text as manual_concurrency,
               count(*)::text as worker_instances,
               count(*) filter (
                 where worker.capabilities @> array['billing:burst']::text[]
@@ -2209,7 +2223,7 @@ export async function getAdminOptimizationQueueSnapshot(
 
     const snapshotAt = normalizeTimestamp(snapshotResult.rows[0]?.snapshot_at ?? null) ?? new Date().toISOString()
     const registeredConcurrency = Math.min(getOptimizeGlobalWorkerConcurrency(), Number(workerCapacity?.worker_concurrency ?? 0))
-    const { estimates } = simulateQueue(active.rows, Date.parse(snapshotAt), { registeredConcurrency })
+    const { estimates } = simulateQueue(active.rows, Date.parse(snapshotAt), { registeredConcurrency, manualConcurrency: Number(workerCapacity?.manual_concurrency ?? 0) })
     const queuedRows = new Map(active.rows.filter((row) => row.status === 'queued').map((row) => [row.id, row]))
     const queuedJobs = Array.from(estimates, ([id, estimate]) => toAdminOptimizationQueueJob(queuedRows.get(id)!, estimate.queuePosition))
     const runningJobs = active.rows.filter((row) => row.status === 'running').map((row) => toAdminOptimizationQueueJob(row, null))

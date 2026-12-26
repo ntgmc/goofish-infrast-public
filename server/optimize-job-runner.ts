@@ -220,6 +220,7 @@ async function preemptLocalFreeAttemptForPaid(store: OptimizeJobStore): Promise<
     maxFailures: getOptimizeJobMaxAttempts(),
     maxGlobalRunning: getOptimizeGlobalWorkerConcurrency(),
     claimPriority: getOptimizeWorkerClaimPriority(),
+    supportsManual: requireRegisteredOptimizerPort().supportsManualScheduleSimulation === true,
     graceMs: getOptimizePaidPreemptGraceMs(),
   })
   if (!preemption) return false
@@ -640,7 +641,8 @@ async function waitUntil(promise: Promise<unknown>, deadlineAt: number): Promise
 
 function claimNext(store: OptimizeJobStore, lockToken: string): Promise<OptimizeJobRecord | null> {
   const expiresAt = lockExpiresAt()
-  return store.claimNextJob(processWorkerId, lockToken, expiresAt, getOptimizeJobMaxAttempts(), getOptimizeGlobalWorkerConcurrency(), getOptimizeWorkerClaimPriority())
+  return store.claimNextJob(processWorkerId, lockToken, expiresAt, getOptimizeJobMaxAttempts(), getOptimizeGlobalWorkerConcurrency(), getOptimizeWorkerClaimPriority(),
+    requireRegisteredOptimizerPort().supportsManualScheduleSimulation === true)
 }
 
 function heartbeatAttempt(store: OptimizeJobStore, attempt: ActiveAttempt, expiresAt: string): Promise<boolean> {

@@ -469,6 +469,20 @@ function past(): string {
 }
 
 describe('worker claim priority', () => {
+  it('only predicts manual work on a capable worker in the active tier', async () => {
+    const registry = new Map<string, MemoryWorkerRegistryEntry>([
+      ['legacy', { priority: 10 }], ['standby', { priority: 0, supportsManual: true }],
+    ])
+    const store = createMemoryOptimizeJobStore(registry)
+    const payload_json = { request: { manual_schedule: {} } }
+    const first = await store.createJob({ ...input(), priority: 20, payload_json })
+    const next = await store.createJob({ ...input(), priority: 10, owner_key: 'other', payload_json })
+    expect(await store.getQueueEstimate!(first.id)).toMatchObject({ estimatedWaitMs: null, serviceUnavailable: true })
+    registry.set('new', { priority: 10, supportsManual: true })
+    expect((await store.getQueueEstimate!(first.id)).estimatedWaitMs).toBe(0)
+    expect((await store.getQueueEstimate!(next.id)).estimatedWaitMs).toBe(60_000)
+  })
+
   it('keeps a lower-priority worker from claiming while a live higher-priority worker exists', async () => {
     const registry = new Map<string, MemoryWorkerRegistryEntry>([
       ['hangzhou', { priority: 10 }],

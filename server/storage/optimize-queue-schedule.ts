@@ -25,7 +25,12 @@ export function compareQueuedJobs(left: Candidate, right: Candidate, streak = 0)
     || left.id.localeCompare(right.id)
 }
 
+export function requiresManualSimulation(payload: unknown) {
+  return Boolean((payload as { request?: { manual_schedule?: unknown } } | null)?.request?.manual_schedule)
+}
+
 export const QUEUE_SCHEDULE_FIELDS = `job.owner_key,
+  jsonb_typeof(job.payload_json #> '{request,manual_schedule}') = 'object' as requires_manual,
   job.payload_json #> '{estimate,estimated_duration_ms}' as estimated_duration_ms,
   case when job.billing_json->>'billing_kind' = 'metered_commercial' then job.billing_user_id end as commercial_user,
   (select prioritized_streak from optimize_dispatch_state where id = true) as prioritized_streak`
@@ -34,6 +39,7 @@ export const OPTIMIZE_QUEUE_CAPACITY_SELECT = `select id, status, priority, crea
   ${QUEUE_SCHEDULE_FIELDS} from optimize_jobs job where status in ('queued', 'running')`
 
 export type OptimizeQueueCapacityJob = Candidate & Pick<OptimizeJobRecord, 'status' | 'owner_key'> & {
+  requires_manual?: boolean
   estimated_duration_ms: unknown
   started_at: string | Date | null
   next_attempt_at: string | Date | null
@@ -46,6 +52,7 @@ export function toQueueCapacityJob(job: OptimizeJobRecord, streak: number): Opti
   return {
     id: job.id, status: job.status, priority: job.priority, owner_key: job.owner_key,
     created_at: job.created_at, started_at: job.started_at, next_attempt_at: job.next_attempt_at,
+    requires_manual: requiresManualSimulation(payload),
     estimated_duration_ms: payload?.estimate?.estimated_duration_ms, prioritized_streak: streak,
     commercial_user: job.billing_json?.billing_kind === 'metered_commercial' ? job.billing_user_id : null,
   }
@@ -57,12 +64,13 @@ function duration(job: OptimizeQueueCapacityJob): number {
 }
 
 // Advance to the next eligible start before applying the same priority rule as a normal claim.
-export function simulateQueue(active: OptimizeQueueCapacityJob[], nowMs: number, options: { newOwner?: string; registeredConcurrency?: number } = {}) {
+export function simulateQueue(active: OptimizeQueueCapacityJob[], nowMs: number, options: { newOwner?: string; registeredConcurrency?: number; manualConcurrency?: number; newManual?: boolean } = {}) {
   const { newOwner, registeredConcurrency } = options
   const estimates = new Map<string, OptimizeJobQueueEstimate>()
   const limit = getOptimizeGlobalWorkerConcurrency()
   // With no live capacity we can still order the queue, but cannot predict start times.
   const workers = Array<number>(registeredConcurrency ? Math.min(limit, registeredConcurrency) : limit).fill(0)
+  const manual = Array<number>(Math.min(workers.length, options.manualConcurrency ?? workers.length)).fill(0)
   const owners = new Map<string, number>()
   const commercial = new Map<string, number[]>()
   const queued = active.filter((job) => job.status === 'queued')
@@ -70,6 +78,7 @@ export function simulateQueue(active: OptimizeQueueCapacityJob[], nowMs: number,
 
   function occupy(job: OptimizeQueueCapacityJob, end: number) {
     workers[workers.indexOf(Math.min(...workers))] = end
+    if (job.requires_manual && manual.length) manual[manual.indexOf(Math.min(...manual))] = end
     owners.set(job.owner_key, end)
     if (job.commercial_user) {
       const slots = commercial.get(job.commercial_user) ?? Array<number>(COMMERCIAL_RUNNING_LIMIT).fill(0)
@@ -87,6 +96,8 @@ export function simulateQueue(active: OptimizeQueueCapacityJob[], nowMs: number,
     if (elapsed >= ms) uncertainFrom = Math.min(uncertainFrom, end)
     occupy(job, end)
   }
+  const blocked = manual.length ? [] : queued.filter(job => job.requires_manual)
+  if (blocked.length) queued.splice(0, queued.length, ...queued.filter(job => !job.requires_manual))
   let time = 0
   while (queued.length) {
     const freeAt = Math.max(time, Math.min(...workers))
@@ -94,7 +105,7 @@ export function simulateQueue(active: OptimizeQueueCapacityJob[], nowMs: number,
     let index = 0
     for (const [i, job] of queued.entries()) {
       const slots = job.commercial_user && commercial.get(job.commercial_user)
-      const ready = Math.max(freeAt, owners.get(job.owner_key) ?? 0, slots ? Math.min(...slots) : 0,
+      const ready = Math.max(freeAt, job.requires_manual ? Math.min(...manual) : 0, owners.get(job.owner_key) ?? 0, slots ? Math.min(...slots) : 0,
         job.next_attempt_at ? new Date(job.next_attempt_at).getTime() - nowMs : 0)
       if (ready < start || (ready === start && compareQueuedJobs(job, queued[index], streak) < 0)) {
         index = i
@@ -107,6 +118,7 @@ export function simulateQueue(active: OptimizeQueueCapacityJob[], nowMs: number,
     streak = nextPriorityStreak(streak, job.priority)
     time = start
   }
+  for (const job of blocked) estimates.set(job.id, { queuePosition: estimates.size + 1, estimatedWaitMs: null, serviceUnavailable: true })
   // Admission reserves room behind all existing work, even for a new priority job.
-  return { estimates, waitMs: Math.max(time, Math.min(...workers), newOwner ? owners.get(newOwner) ?? 0 : 0) }
+  return { estimates, waitMs: Math.max(time, Math.min(...workers), options.newManual && manual.length ? Math.min(...manual) : 0, newOwner ? owners.get(newOwner) ?? 0 : 0) }
 }
