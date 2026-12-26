@@ -44,11 +44,10 @@ import { processPendingOptimizationJobEffects } from './optimization/jobs/job-ef
 import { describeServerError } from './security/error-reporting'
 import { logPerformanceEvent, recordPerformanceDuration, withPerformanceContext } from './performance-observation'
 import { observeOptimizationClaim } from './optimization/jobs/execution-observation'
+import { resolveWorkerShutdownGraceMs, WORKER_RELEASE_BUDGET_MS } from './process-shutdown-deadline'
 
 const DEFAULT_LOCK_TTL_MS = 60_000
 const DEFAULT_HEARTBEAT_MS = 15_000
-const DEFAULT_SHUTDOWN_GRACE_MS = 60_000
-const FORCED_RELEASE_DEADLINE_MS = 5_000
 
 type WorkerResultMessage =
   | { type: 'succeeded'; result: unknown }
@@ -125,10 +124,10 @@ function handleOptimizeJobCancellationRequest(jobId: string): void {
   if (attempt) void stopAndCancel(attempt)
 }
 
-export async function shutdownOptimizeJobProcessing(graceMs = shutdownGraceMs()): Promise<void> {
+export async function shutdownOptimizeJobProcessing(graceMs = resolveWorkerShutdownGraceMs()): Promise<void> {
   const boundedGraceMs = Math.max(0, graceMs)
   const gracefulDrainDeadlineAt = Date.now() + boundedGraceMs
-  const deadlineAt = gracefulDrainDeadlineAt + FORCED_RELEASE_DEADLINE_MS
+  const deadlineAt = gracefulDrainDeadlineAt + WORKER_RELEASE_BUDGET_MS
   accepting = false
   stopDispatcherTimer()
   if (pumpPromise) await waitUntil(pumpPromise.catch(() => undefined), gracefulDrainDeadlineAt)
@@ -581,10 +580,6 @@ function heartbeatMs(): number {
     positiveInteger(process.env.OPTIMIZE_JOB_HEARTBEAT_MS, DEFAULT_HEARTBEAT_MS, 1_000),
     Math.max(1_000, Math.floor(lockTtlMs() / 3)),
   )
-}
-
-function shutdownGraceMs(): number {
-  return positiveInteger(process.env.OPTIMIZE_SHUTDOWN_GRACE_MS, DEFAULT_SHUTDOWN_GRACE_MS, 1_000)
 }
 
 function progressFlushTimeoutMs(): number {

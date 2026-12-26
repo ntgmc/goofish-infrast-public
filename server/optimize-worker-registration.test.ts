@@ -54,6 +54,19 @@ describe('optimize worker runtime registration', () => {
     )
   })
 
+  it('waits for the last heartbeat before publishing draining exactly once', async () => {
+    const heartbeat = Promise.withResolvers<{ rows: never[]; rowCount: number }>()
+    query.mockReturnValueOnce(heartbeat.promise)
+    const starting = initializeOptimizeWorkerRegistration()
+    stopOptimizeWorkerRegistration()
+    const draining = waitForOptimizeWorkerRegistrationIdle()
+    expect(query).toHaveBeenCalledOnce()
+    heartbeat.resolve({ rows: [], rowCount: 1 })
+    await Promise.all([starting, draining])
+    expect(query).toHaveBeenCalledTimes(2)
+    expect(query).toHaveBeenLastCalledWith(expect.stringContaining('set draining = true'), ['worker-runtime-1'])
+  })
+
   it('marks a dedicated baseline worker as resident instead of burst', async () => {
     process.env.APP_ROLE = 'worker'
 

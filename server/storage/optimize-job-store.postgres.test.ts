@@ -2392,6 +2392,11 @@ describe('worker claim priority (postgres)', () => {
     await expect(
       store.claimNextJob(highWorker, randomUUID(), new Date(Date.now() + 60_000).toISOString(), 2, 10, 10),
     ).resolves.toMatchObject({ id: admitted.job.id })
+    const next = await store.admitJob(input({ priority: 2_000_000_000 }))
+    await query('update optimize_worker_registry set draining=true where worker_id=$1', [highWorker])
+    await expect(store.claimNextJob(lowWorker, randomUUID(), new Date(Date.now() + 60_000).toISOString(), 2, 10, 0))
+      .resolves.toMatchObject({ id: next.job.id })
+    expect(await store.getJob(admitted.job.id)).toMatchObject({ status: 'running', failure_count: 0 })
   })
 
   it('lets the resident fallback claim when the higher-priority worker is stale or draining', async () => {

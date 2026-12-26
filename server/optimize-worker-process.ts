@@ -27,7 +27,7 @@ import {
   waitForOptimizeWorkerRegistrationIdle,
 } from './optimize-worker-registration'
 import {
-  resolveProcessShutdownDeadlineMs,
+  resolveWorkerShutdownGraceMs,
   scheduleProcessHardExit,
 } from './process-shutdown-deadline'
 
@@ -58,7 +58,7 @@ export function runOptimizeWorkerProcess(optimizerPort: OptimizerPort): void {
       throw new Error('The production optimize worker requires APP_ROLE=worker')
     }
     validateHealthBoundary(healthHost)
-    resolveProcessShutdownDeadlineMs()
+    resolveWorkerShutdownGraceMs()
   } catch (error) {
     releaseOptimizerPort()
     throw error
@@ -81,8 +81,7 @@ export function runOptimizeWorkerProcess(optimizerPort: OptimizerPort): void {
     try {
       stopOptimizeWorkerRegistration()
       shutdownMaintenance()
-      await shutdownOptimizeJobProcessing(0).catch(() => undefined)
-      await waitForOptimizeWorkerRegistrationIdle()
+      await Promise.all([shutdownOptimizeJobProcessing(0).catch(() => undefined), waitForOptimizeWorkerRegistrationIdle()])
       await waitForWorkerLifecycleStagesIdle()
       await closeServer(healthServer).catch(() => undefined)
       await closePool().catch(() => undefined)
@@ -139,11 +138,12 @@ export function runOptimizeWorkerProcess(optimizerPort: OptimizerPort): void {
     console.log(`received ${signal}; draining optimization workers`)
     stopOptimizeWorkerRegistration()
     shutdownMaintenance()
+    const draining = waitForOptimizeWorkerRegistrationIdle()
     try {
       await shutdownOptimizeJobProcessing()
     } finally {
       try {
-        await waitForOptimizeWorkerRegistrationIdle()
+        await draining
         await waitForWorkerLifecycleStagesIdle()
         healthServer.closeAllConnections?.()
         await closeServer(healthServer)

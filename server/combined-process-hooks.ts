@@ -1,4 +1,5 @@
 import type { ApiProcessHooks } from './api-process'
+import { resolveWorkerShutdownGraceMs } from './process-shutdown-deadline'
 import { initializeBusinessMaintenance, stopBusinessMaintenance } from './business-maintenance'
 import { valueClockMaintenance } from './value-clock-maintenance'
 import { initializeAttendanceMaintenance, shutdownAttendanceMaintenance } from './skland-attendance-maintenance'
@@ -29,6 +30,7 @@ import {
 } from './optimize-worker-registration'
 
 export function createCombinedProcessHooks(optimizerPort: OptimizerPort): ApiProcessHooks {
+  resolveWorkerShutdownGraceMs()
   let unregisterOptimizerPort: (() => void) | null = null
 
   const releaseOptimizerPort = () => {
@@ -38,6 +40,7 @@ export function createCombinedProcessHooks(optimizerPort: OptimizerPort): ApiPro
 
   const stop = async (graceMs?: number) => {
     stopOptimizeWorkerRegistration()
+    const draining = waitForOptimizeWorkerRegistrationIdle()
     stopWorkerLifecycleStages()
     shutdownServiceStatusHistory()
     valueClockMaintenance.stop()
@@ -48,7 +51,7 @@ export function createCombinedProcessHooks(optimizerPort: OptimizerPort): ApiPro
       else await shutdownOptimizeJobProcessing(graceMs)
     } finally {
       try {
-        await waitForOptimizeWorkerRegistrationIdle()
+        await draining
         await waitForWorkerLifecycleStagesIdle()
         await businessStopped
         await authStopped

@@ -159,7 +159,13 @@ describe('API process hook compositions', () => {
     const combinedProcessHooks = createCombinedProcessHooks(optimizerPort)
     await combinedProcessHooks.initialize()
     vi.clearAllMocks()
-    await combinedProcessHooks.drain()
+    const active = Promise.withResolvers<undefined>()
+    shutdownJobProcessing.mockReturnValueOnce(active.promise)
+    const draining = combinedProcessHooks.drain()
+    expect(waitWorkerRegistration).toHaveBeenCalledOnce()
+    expect(stopWorkerRegistration.mock.invocationCallOrder[0]).toBeLessThan(waitWorkerRegistration.mock.invocationCallOrder[0]!)
+    active.resolve(undefined)
+    await draining
 
     expect(shutdownJobProcessing).toHaveBeenCalledWith()
     expect(shutdownQueueMaintenance).toHaveBeenCalledOnce()
