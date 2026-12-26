@@ -134,6 +134,18 @@ describe('API process hook compositions', () => {
     expect(shutdownJobProcessing).not.toHaveBeenCalled()
   })
 
+  it.each(['api', 'combined'])('does not restart maintenance after %s drain begins during queue startup', async role => {
+    const hooks = role === 'api' ? apiOnlyProcessHooks : createCombinedProcessHooks(optimizerPort)
+    let starting = true
+    initializeQueueMaintenance.mockImplementationOnce(async () => { starting = false })
+    await hooks.initialize(() => starting)
+    await hooks.drain()
+    expect(initializeAuthMaintenance).not.toHaveBeenCalled()
+    expect(initializeStatusHistory).not.toHaveBeenCalled()
+    expect(initializeInvitationWorker).not.toHaveBeenCalled()
+    expect(initializeJobProcessing).not.toHaveBeenCalled()
+  })
+
   it('initializes maintenance before processing in the combined lifecycle', async () => {
     const combinedProcessHooks = createCombinedProcessHooks(optimizerPort)
     initializeQueueMaintenance.mockImplementationOnce(async () => {

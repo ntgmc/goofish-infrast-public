@@ -66,18 +66,24 @@ export function createCombinedProcessHooks(optimizerPort: OptimizerPort): ApiPro
   }
 
   return {
-    initialize: async () => {
+    initialize: async (shouldContinue = () => true) => {
       if (unregisterOptimizerPort) return
       unregisterOptimizerPort = registerOptimizerPort(optimizerPort)
       try {
         await initializeWorkerLifecycleStages()
+        if (!shouldContinue()) return
         await initializeAuthDataMaintenance()
+        if (!shouldContinue()) return
         await initializeServiceStatusHistory()
+        if (!shouldContinue()) return
         await valueClockMaintenance.initialize()
+        if (!shouldContinue()) return
         initializeInboxMaintenance()
         initializeAttendanceMaintenance()
         await initializeBusinessMaintenance()
+        if (!shouldContinue()) return
         await initializeOptimizeWorkerRegistration()
+        if (!shouldContinue()) return
         await initializeOptimizeJobProcessing()
       } catch (error) {
         await stop(0).catch(() => undefined)

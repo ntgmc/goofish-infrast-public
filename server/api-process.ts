@@ -24,7 +24,7 @@ import {
 } from './process-shutdown-deadline'
 
 export type ApiProcessHooks = {
-  initialize: () => Promise<void>
+  initialize: (shouldContinue?: () => boolean) => Promise<void>
   drain: () => Promise<void>
   forceDrain: () => void | Promise<void>
 }
@@ -70,11 +70,20 @@ export function createApiProcess(
   let cancelHardExit: (() => void) | null = null
   let stopObservation: (() => void) | null = null
 
-  async function start(): Promise<void> {
+  let startup: Promise<void> | null = null
+  const isStarting = () => getServiceLifecycleState() === 'starting'
+  function start(): Promise<void> {
+    if (!isStarting()) return Promise.resolve()
+    return startup ??= initialize()
+  }
+
+  async function initialize(): Promise<void> {
     stopObservation = startPerformanceObservation(getPostgresPoolSnapshot)
     await ensureDatabase()
+    if (!isStarting()) return
     await initializeSklandServiceConfiguration()
-    await hooks.initialize()
+    if (!isStarting()) return
+    await hooks.initialize(isStarting)
     if (getServiceLifecycleState() !== 'starting') return
     accountDeletionWorker = startAccountDeletion()
     if (getServiceLifecycleState() !== 'starting') {
@@ -89,7 +98,11 @@ export function createApiProcess(
     console.log(`goofish-infrast-v1 API listening on http://${host}:${port}`)
   }
 
-  async function handleStartupFailure(error: unknown): Promise<void> {
+  function handleStartupFailure(error: unknown): Promise<void> {
+    return shutdownPromise ??= cleanupFailedStartup(error)
+  }
+
+  async function cleanupFailedStartup(error: unknown): Promise<void> {
     cancelHardExit = scheduleProcessHardExit(false)
     logServerError('server startup failed', error)
     beginServiceDrain()
@@ -139,6 +152,7 @@ export function createApiProcess(
 
   async function shutdown(signal: NodeJS.Signals): Promise<void> {
     console.log(`received ${signal}; draining API process`)
+    await startup?.catch(error => logServerError('startup interrupted during drain', error))
     sklandMachineProbes.stop()
     accountDeletionWorker?.stop()
     const httpClosed = closeServer(server)

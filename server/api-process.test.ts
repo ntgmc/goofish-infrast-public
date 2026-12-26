@@ -105,6 +105,34 @@ describe('API process lifecycle', () => {
     expect(getServiceLifecycleState()).toBe('stopped')
   })
 
+  it.each(['schema', 'hooks', 'failed hooks'])('quiesces a pending %s before closing the pool', async stage => {
+    const hooks = createHooks()
+    const dependencies = createDependencies()
+    const paused = Promise.withResolvers<void>()
+    const resume = Promise.withResolvers<void>()
+    const pause = async () => {
+      paused.resolve()
+      await resume.promise
+      if (stage === 'failed hooks') throw new Error('interrupted')
+    }
+    if (stage === 'schema') dependencies.ensureDatabase.mockImplementationOnce(pause)
+    else hooks.initialize.mockImplementationOnce(pause)
+    const controller = createApiProcess(hooks, dependencies.values)
+    const starting = controller.start().catch(controller.handleStartupFailure)
+    await paused.promise
+    const shutdown = controller.startShutdown('SIGTERM')
+    expect(dependencies.closeDatabase).not.toHaveBeenCalled()
+    expect(hooks.drain).not.toHaveBeenCalled()
+    resume.resolve()
+    await Promise.all([starting, shutdown])
+    if (stage === 'schema') expect(hooks.initialize).not.toHaveBeenCalled()
+    expect(dependencies.startAccountDeletion).not.toHaveBeenCalled()
+    expect(controller.server.listening).toBe(false)
+    expect(hooks.drain).toHaveBeenCalledOnce()
+    expect(dependencies.closeDatabase).toHaveBeenCalledOnce()
+    expect(getServiceLifecycleState()).toBe('stopped')
+  })
+
   it('lets a request finish before stopping its dependencies on the first signal', async () => {
     const hooks = createHooks()
     const dependencies = createDependencies()

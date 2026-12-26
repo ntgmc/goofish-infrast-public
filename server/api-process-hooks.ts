@@ -17,11 +17,15 @@ import {
 } from './service-status-history'
 
 export const apiOnlyProcessHooks: ApiProcessHooks = {
-  initialize: async () => {
+  initialize: async (shouldContinue = () => true) => {
     await initializeOptimizeQueueMaintenance()
+    if (!shouldContinue()) return
     await initializeAuthDataMaintenance()
+    if (!shouldContinue()) return
     await initializeServiceStatusHistory()
+    if (!shouldContinue()) return
     await valueClockMaintenance.initialize()
+    if (!shouldContinue()) return
     initializeCultivationMaintenance()
     initializeInboxMaintenance()
     initializeAttendanceMaintenance()
