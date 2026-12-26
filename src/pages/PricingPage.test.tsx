@@ -15,7 +15,9 @@ vi.mock('../lib/site-feature-context', () => ({
 let content = cloneDefaultPublicContentSettings()
 beforeEach(() => {
   content = cloneDefaultPublicContentSettings()
-  vi.spyOn(publicContentContext, 'usePublicContent').mockImplementation(() => ({ content, status: 'ready', isFallback: false, refresh: async () => undefined }))
+  const ready = () => ({ content, status: 'ready' as const, isFallback: false, refresh: async () => undefined })
+  vi.spyOn(publicContentContext, 'usePublicContent').mockImplementation(ready)
+  vi.spyOn(publicContentContext, 'usePurchaseContent').mockImplementation(ready)
 })
 afterEach(() => { cleanup(); vi.restoreAllMocks(); featureState.status = 'ready'; featureState.meteredBilling = true; featureState.attendance = true; featureState.official = true; featureState.bilibili = false })
 
