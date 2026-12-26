@@ -5,6 +5,8 @@ umask 077
 
 APP_DIR="${APP_DIR:-/opt/goofish-infrast-v1}"
 BACKUP_S3_REMOTE="${BACKUP_S3_REMOTE:?BACKUP_S3_REMOTE is required}"
+BACKUP_VERIFY_REMOTE="${BACKUP_VERIFY_REMOTE:?BACKUP_VERIFY_REMOTE is required}"
+BACKUP_MANIFEST_ALLOWED_SIGNERS="${BACKUP_MANIFEST_ALLOWED_SIGNERS:?BACKUP_MANIFEST_ALLOWED_SIGNERS is required}"
 BACKUP_AGE_RECIPIENT="${BACKUP_AGE_RECIPIENT:?BACKUP_AGE_RECIPIENT is required}"
 BACKUP_HEALTHCHECK_URL="${BACKUP_HEALTHCHECK_URL:?BACKUP_HEALTHCHECK_URL is required}"
 BACKUP_ENVIRONMENT="${BACKUP_ENVIRONMENT:?BACKUP_ENVIRONMENT is required}"
@@ -26,9 +28,11 @@ require_command() {
 
 [[ -n "$BACKUP_DATABASE_URL" ]] || fail "BACKUP_DATABASE_URL or DATABASE_URL is required"
 [[ -r "$BACKUP_MANIFEST_SIGNING_KEY" ]] || fail "BACKUP_MANIFEST_SIGNING_KEY is not readable"
-export BACKUP_DATABASE_URL
+[[ -r "$BACKUP_MANIFEST_ALLOWED_SIGNERS" ]] || fail 'backup allowed signers file is not readable'
+[[ "${BACKUP_VERIFY_REMOTE%%:*}" != "${BACKUP_S3_REMOTE%%:*}" ]] || fail 'use a distinct read-only verification remote'
+export BACKUP_DATABASE_URL BACKUP_TMPDIR
 
-for command in age curl find findmnt node pg_dump pg_restore psql rclone realpath sha256sum ssh-keygen stat tar; do
+for command in age cmp curl find findmnt node pg_dump pg_restore psql rclone realpath sha256sum ssh-keygen stat tar; do
   require_command "$command"
 done
 
@@ -107,43 +111,17 @@ publish_set() {
     --config-object "$config_object" --config-sha256 "$config_sha256" --config-size "$config_size"
   ssh-keygen -Y sign -q -f "$BACKUP_MANIFEST_SIGNING_KEY" -n goofish-backup "$manifest_path"
 
-  rclone copyto "$encrypted_dump_path" "$remote_root/$database_object"
-  rclone copyto "$encrypted_config_path" "$remote_root/$config_object"
-  rclone copyto "$manifest_path" "$remote_root/$manifest_object"
-  rclone copyto "$manifest_path.sig" "$remote_root/$manifest_object.sig"
-  verify_remote_object "$encrypted_dump_path" "$remote_root/$database_object"
-  verify_remote_object "$encrypted_config_path" "$remote_root/$config_object"
-  verify_remote_object "$manifest_path" "$remote_root/$manifest_object"
-  verify_remote_object "$manifest_path.sig" "$remote_root/$manifest_object.sig"
-}
-
-verify_remote_object() {
-  local local_path="$1" remote_object="$2" local_hash remote_hash local_size remote_size
-  local_hash="$(sha256sum "$local_path" | awk '{print tolower($1)}')"
-  remote_hash="$(rclone hashsum SHA-256 "$remote_object" | awk 'NR == 1 {print tolower($1)}')"
-  [[ "$remote_hash" == "$local_hash" ]] || fail "remote SHA-256 verification failed: $remote_object"
-  local_size="$(stat -c %s "$local_path")"
-  remote_size="$(rclone size --json "$remote_object" | node -e "let value=''; process.stdin.setEncoding('utf8'); process.stdin.on('data', chunk => value += chunk); process.stdin.on('end', () => process.stdout.write(String(JSON.parse(value).bytes)))")"
-  [[ "$remote_size" == "$local_size" ]] || fail "remote size verification failed: $remote_object"
-}
-
-prune_sets() {
-  local prefix="$1" keep="$2" manifest_name backup_id suffix
-  while IFS= read -r manifest_name; do
-    [[ -n "$manifest_name" ]] || continue
-    backup_id="${manifest_name%.manifest.json}"
-    [[ "$backup_id" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{6}Z$ ]] || fail "refusing to prune an invalid backup set name"
-    for suffix in dump.age config.tar.age manifest.json manifest.json.sig; do
-      rclone deletefile "$remote_root/$prefix/$backup_id.$suffix"
-    done
-  done < <(rclone lsf --files-only "$remote_root/$prefix" | grep -E '\.manifest\.json$' | sort -r | tail -n +"$((keep + 1))")
+  rclone copyto "$encrypted_dump_path" "$remote_root/$database_object" --no-check-dest
+  rclone copyto "$encrypted_config_path" "$remote_root/$config_object" --no-check-dest
+  rclone copyto "$manifest_path" "$remote_root/$manifest_object" --no-check-dest
+  rclone copyto "$manifest_path.sig" "$remote_root/$manifest_object.sig" --no-check-dest
+  bash "$SCRIPT_DIR/verify-backup-set.sh" "$prefix/$set_id" "$manifest_path" \
+    || fail "uploaded but verification failed: $prefix/$set_id"
+  printf '[backup] verified %s/%s\n' "$prefix" "$set_id"
 }
 
 publish_set daily "$timestamp"
 if [[ "$(date -u +%d)" == "01" ]]; then publish_set monthly "$timestamp"; fi
-
-prune_sets daily 35
-prune_sets monthly 12
 
 curl --fail --silent --show-error --retry 3 --max-time 30 "$BACKUP_HEALTHCHECK_URL" >/dev/null
 printf '[backup] completed successfully at %s\n' "$timestamp"

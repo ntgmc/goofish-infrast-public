@@ -61,6 +61,7 @@ export const BUILD_RELEVANT_SCRIPTS = Object.freeze([
   'scripts/release-artifact-config.mjs',
   'scripts/release-artifact.mjs',
   'scripts/restore-postgres.sh',
+  'scripts/verify-backup-set.sh',
   'scripts/stage-release-artifact.mjs',
   'scripts/verify-migrated-data.mjs',
   'scripts/write-pg-service.mjs',

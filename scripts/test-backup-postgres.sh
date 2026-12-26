@@ -42,17 +42,18 @@ cat > "$fake_bin/rclone" <<'EOF'
 set -Eeuo pipefail
 case "$1" in
   copyto) mkdir -p "$(dirname "$3")"; cp "$2" "$3" ;;
-  hashsum) sha256sum "$3" ;;
-  size) printf '{"bytes":%s}\n' "$(stat -c %s "$3")" ;;
-  lsf) test ! -d "$3" || find "$3" -maxdepth 1 -type f -printf '%f\n' ;;
-  deletefile) rm -f "$2" ;;
+  cat)
+    [[ "$2" == "$BACKUP_VERIFY_REMOTE/"* ]]
+    if [[ "${MISSING_SIGNATURE:-}" == 1 && "$2" == *.sig ]]; then exit 1; fi
+    if [[ "${CORRUPT_OBJECT:-}" == 1 && "$2" == *.dump.age ]]; then printf 'oops'; exit 0; fi
+    cat "$2" ;;
   *) exit 1 ;;
 esac
 EOF
 cat > "$fake_bin/ssh-keygen" <<'EOF'
 #!/usr/bin/env bash
 set -Eeuo pipefail
-if [[ "$2" == verify ]]; then cat >/dev/null; exit 0; fi
+if [[ "$2" == verify ]]; then cat >/dev/null; [[ "${BAD_SIGNATURE:-}" != 1 ]]; exit 0; fi
 input="${!#}"
 printf 'fixture signature' > "$input.sig"
 EOF
@@ -70,6 +71,9 @@ printf 'DATABASE_URL=postgresql://example\n' > "$workdir/backend.env"
 printf 'fixture signing key\n' > "$workdir/signing-key"
 export PATH="$fake_bin:$PATH"
 export BACKUP_S3_REMOTE="$workdir/remote"
+export BACKUP_VERIFY_REMOTE="$workdir/readonly"
+ln -s "$BACKUP_S3_REMOTE" "$BACKUP_VERIFY_REMOTE"
+export BACKUP_MANIFEST_ALLOWED_SIGNERS="$workdir/signing-key"
 export BACKUP_AGE_RECIPIENT='age1testrecipient'
 export BACKUP_HEALTHCHECK_URL='https://healthcheck.invalid/test'
 export BACKUP_ENVIRONMENT='test'
@@ -108,6 +112,11 @@ bash "$repo_root/scripts/restore-postgres.sh" --manifest-object "daily/$manifest
 cmp "$workdir/backend.env" "$RESTORE_CONFIG_OUTPUT_DIR/$workdir/backend.env"
 
 rm -f "$workdir/heartbeat"
+for fault in MISSING_SIGNATURE CORRUPT_OBJECT BAD_SIGNATURE; do
+  if env "$fault=1" bash "$repo_root/scripts/backup-postgres.sh"; then exit 1; fi
+  test ! -e "$workdir/heartbeat"
+done
+if BACKUP_VERIFY_REMOTE="$BACKUP_S3_REMOTE" bash "$repo_root/scripts/backup-postgres.sh"; then exit 1; fi
 mkdir "$workdir/conf"
 ln -s "$workdir/backend.env" "$workdir/conf/enabled"
 ln -s "$workdir/conf" "$workdir/linked-directory"

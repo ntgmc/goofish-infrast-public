@@ -67,7 +67,7 @@ rclone copyto "$remote_root/$manifest_object" "$manifest_path"
 rclone copyto "$remote_root/$manifest_object.sig" "$manifest_path.sig"
 ssh-keygen -Y verify -f "$RESTORE_MANIFEST_ALLOWED_SIGNERS" -I "goofish-backup:$environment" \
   -n goofish-backup -s "$manifest_path.sig" < "$manifest_path"
-node "$SCRIPT_DIR/backup-manifest.mjs" verify --path "$manifest_path" --environment "$environment" >/dev/null
+node "$SCRIPT_DIR/backup-manifest.mjs" verify --path "$manifest_path" --environment "$environment" --manifest-object "$manifest_object" >/dev/null
 
 manifest_field() {
   node "$SCRIPT_DIR/backup-manifest.mjs" get --path "$manifest_path" --field "$1"

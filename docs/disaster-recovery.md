@@ -8,9 +8,9 @@
 
 ## 配置备份
 
-安装 `age`、`rclone`、PostgreSQL 客户端工具、GNU tar、OpenSSH 签名工具、Node.js 及脚本所需的常规 Linux 工具。使用同版本的 [backup-postgres.sh](../scripts/backup-postgres.sh)、[restore-postgres.sh](../scripts/restore-postgres.sh)、[配置归档检查](../scripts/check-config-archive.sh)及配套 Node 工具。公开运行工件不包含这些 shell 脚本，须另外部署；仓库也没有 `goofish-backup.*` 单元或 `backup.env.example`，由运维创建服务、每日定时任务和权限为 `0600` 的 `/etc/goofish-infrast-v1/backup.env`。
+安装 `age`、`rclone`、与源库和演练目标同主版本的 PostgreSQL 客户端工具、GNU tar、OpenSSH 签名工具、Node.js 及脚本所需的常规 Linux 工具。使用同版本的 [backup-postgres.sh](../scripts/backup-postgres.sh)、[restore-postgres.sh](../scripts/restore-postgres.sh)、[配置归档检查](../scripts/check-config-archive.sh)及配套 Node 工具。公开运行工件不包含这些 shell 脚本，须另外部署；仓库也没有 `goofish-backup.*` 单元或 `backup.env.example`，由运维创建服务、每日定时任务和权限为 `0600` 的 `/etc/goofish-infrast-v1/backup.env`。
 
-在独立账号或项目建立 S3 兼容备份存储，启用版本保留，目标为 35 份每日备份和 12 份月备份。权限目标是追加写入、仅列举本桶，备份身份不授予对象读取权限，恢复身份独立管理。**当前脚本还会用 `rclone hashsum SHA-256` 校验远端并删除超期对象，与纯追加写入权限存在冲突。** 部署前需核实目标存储的远端哈希能力及删除／保留策略；解决前不能认为这套权限可直接运行，也不能直接放宽权限来跳过审查。
+在独立账号或项目建立 S3 兼容备份存储，启用版本保留，目标为 35 份每日备份和 12 份月备份。上传身份只追加写入，校验身份只读同一前缀的密文与清单，恢复身份独立管理。上传和校验均不执行删除。上线前确认两个 rclone 目标使用不同身份和权限且指向同一套对象，脚本只能检查目标名称不同。存储端应拒绝覆盖。
 
 配置文件通过服务管理器注入环境，脚本不自动读取它。主要变量为：
 
@@ -20,6 +20,8 @@
 | `APP_DIR`、`BACKUP_GIT_SHA` | 对应部署目录及完整发布 SHA；非 Git 发布目录必须提供 SHA |
 | `BACKUP_ENVIRONMENT` | 环境名称，与 manifest 签名身份一致 |
 | `BACKUP_S3_REMOTE` | 已配置的 rclone 目标，例如 `s3-encrypted:goofish-production-backup` |
+| `BACKUP_VERIFY_REMOTE` | 独立只读 rclone 目标，使用不同的配置名。校验会读回密文，需预估流量、耗时和费用。 |
+| `BACKUP_MANIFEST_ALLOWED_SIGNERS` | 校验端从受控渠道取得的 OpenSSH allowed-signers 文件 |
 | `BACKUP_AGE_RECIPIENT` | age 公钥，匹配私钥不得放在生产机或桶中 |
 | `BACKUP_MANIFEST_SIGNING_KEY` | 独立 Ed25519 manifest 签名私钥文件 |
 | `BACKUP_EXPECTED_DATABASE_FINGERPRINT` | 经复核的数据库指纹，生成方式见下文 |
@@ -37,7 +39,7 @@
 
 备份服务设置实际工作目录、受保护的 EnvironmentFile 和 `bash /实际路径/scripts/backup-postgres.sh`，服务账号需能读取待备份配置并写入 tmpfs。定时任务每日执行；先手动运行并核对四个远端对象，再启用定时任务。
 
-每套备份包含加密数据库 dump、加密运行配置、签名 JSON manifest 和签名文件。manifest 绑定环境、Git SHA、数据库指纹、schema 版本、对象路径、大小和 SHA-256。四个对象与本地大小及摘要一致后才发送心跳。心跳预期周期为 24 小时，26 小时无心跳告警；服务失败、签名无效、心跳缺失或备份超过 24 小时均按 P0 处理，直到产生新的已验证备份。
+每套备份包含加密数据库 dump、加密运行配置、签名 JSON manifest 和签名文件。manifest 绑定环境、Git SHA、数据库指纹、schema 版本、对象路径、大小和 SHA-256。[校验脚本](../scripts/verify-backup-set.sh)通过只读身份读回四个对象，核对上传的清单和签名字节、签名身份、路径与源库指纹，流式验证密文长度和 SHA-256，无需后端提供摘要。缺件或读回失败时保留原集并报错，不能发送成功心跳。按 `verified daily/` 日志中的 UTC 备份时间监测最近验证集年龄，接近 24 小时提前告警，另设 26 小时无心跳告警。服务失败、签名无效、心跳缺失或备份超过 24 小时均按 P0 处理，直到产生新的已验证备份。
 
 <a id="restore-drill"></a>
 
