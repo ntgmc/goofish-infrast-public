@@ -110,6 +110,16 @@ const migrations = [
     CREATE INDEX IF NOT EXISTS idx_risk_review_evidence_expiry ON behavior_risk_review_audit(evidence_expires_at)
       WHERE evidence_expires_at IS NOT NULL;`,
   },
+  {
+    version: '2026-12-27.1', minimum: '2.0.0',
+    sql: `CREATE TABLE IF NOT EXISTS optimize_autoscaler_state (
+      instance_id text primary key,
+      idle_since timestamptz,
+      operation text check (operation in ('start', 'stop')),
+      requested_at timestamptz,
+      attempts integer not null default 0 check (attempts >= 0)
+    );`,
+  },
 ]
 const plan = migrations.map((entry, index) => {
   const sql = migrations.slice(0, index + 1).map((step) => step.sql).join('\n')
@@ -127,6 +137,7 @@ const CREATE_SCHEMA_SQL = migrations.map((step) => step.sql).join('\n')
 
 const TABLE_CONSTRAINT_KEYWORDS = new Set(['and', 'check', 'constraint', 'foreign', 'or', 'primary', 'unique'])
 const API_ONLY_RUNTIME_TABLES = new Set([
+  'optimize_autoscaler_state',
   'value_clock_series', 'value_clock_pending', 'value_clock_intervals', 'value_clock_days', 'value_clock_daily_totals',
   'feature_settings',
   'public_content_settings',
