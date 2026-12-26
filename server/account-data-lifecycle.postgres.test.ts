@@ -328,6 +328,30 @@ describe('account deletion PostgreSQL lifecycle', () => {
     }
   })
 
+  it('leases each receipt at claim time even when a batch started over two minutes ago', async () => {
+    const batch = new Date(Date.now() - 180000)
+    for (const email of ['first@example.test', 'second@example.test']) {
+      const user = await seedUser(email, batch)
+      await requestAccountDeletion(user, batch)
+      await seedEmail(user.id, email, batch, 'receipt')
+    }
+    const sending = Promise.withResolvers<void>()
+    const finish = Promise.withResolvers<void>()
+    mocks.sendAccountDeletionReceiptEmail.mockResolvedValueOnce(undefined).mockImplementationOnce(async () => {
+      sending.resolve()
+      await finish.promise
+    })
+    const first = processAccountDeletionEmailOutbox(batch)
+    await sending.promise
+    try {
+      expect((await query(`select attempts, lease_expires_at > clock_timestamp() + interval '110 seconds' as fresh
+        from account_deletion_email_outbox where status='processing'`)).rows).toEqual([{ attempts: 1, fresh: true }])
+      expect(await processAccountDeletionEmailOutbox()).toBe(0)
+    } finally { finish.resolve() }
+    expect(await first).toBe(2)
+    expect(mocks.sendAccountDeletionReceiptEmail).toHaveBeenCalledTimes(2)
+  })
+
   it('persists email failures and removes short-lived recipient data after a retry succeeds', async () => {
     const now = new Date('2026-07-31T04:00:00.000Z')
     const user = await seedUser('outbox-retry@example.test', now)
@@ -345,7 +369,10 @@ describe('account deletion PostgreSQL lifecycle', () => {
     expect(failed.rows[0]).toMatchObject({ status: 'pending', attempts: 1 })
     expect(failed.rows[0]?.last_error).toContain('temporary provider failure')
 
-    const retryAt = new Date(dueAt.getTime() + 61_000)
+    const retry = (await query<{ due: Date; delayed: boolean }>(`select next_attempt_at as due,
+      next_attempt_at > clock_timestamp() + interval '50 seconds' as delayed from account_deletion_email_outbox where kind='receipt'`)).rows[0]!
+    expect(retry.delayed).toBe(true)
+    const retryAt = new Date(+retry.due + 1)
     expect(await processAccountDeletionEmailOutbox(retryAt)).toBe(1)
     expect(await countRows('account_deletion_email_outbox', 'kind', 'receipt')).toBe(0)
     expect(mocks.sendAccountDeletionReceiptEmail).toHaveBeenCalledTimes(2)
