@@ -1,5 +1,11 @@
 # Management-console mutations
 
+## Mail delivery
+
+Registration settings accept an ordered list of one or two distinct providers. Selecting one pauses the other for new reservations. Restore either two-provider order to resume. Required verification needs a configured verification template when switching to one provider. Check each purpose in the mail capacity tab before saving. The tab reports UTC-day counts for accepted, failed, uncertain and pending sends. Local configuration cannot confirm provider credentials or recipient delivery.
+
+Only an unconfigured purpose or insufficient Brevo quota can select another provider before sending. Existing reservations keep their provider. SES uses one SDK attempt and a ten-second application deadline. A timeout leaves delivery uncertain and never causes a cross-provider resend. Restore a two-provider order before rolling back to a build that requires both entries.
+
 Management-console profile mutations use optimistic concurrency. The client
 sends `expected_updated_at`, the handler checks it against the current profile,
 and the storage transaction checks it again while holding the profile row lock.

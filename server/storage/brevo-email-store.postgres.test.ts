@@ -119,8 +119,15 @@ describe('Brevo email quota PostgreSQL store', () => {
 
   it('tracks SES delivery status without consuming the Brevo quota', async () => {
     const now = new Date('2026-07-21T04:00:00.000Z')
+    await markEmailDeliveryUncertain(await reserveSesEmail('password_reset', now))
+    await markEmailDeliveryFailed(await reserveSesEmail('account_deletion_receipt', now))
     const reservation = await reserveSesEmail('email_verification', now)
     await markEmailDeliverySent(reservation)
+    expect((await getBrevoEmailStats(now)).deliveries).toEqual(expect.arrayContaining([
+      expect.objectContaining({ provider: 'ses', purpose: 'email_verification', sent: 1 }),
+      expect.objectContaining({ provider: 'ses', purpose: 'password_reset', uncertain: 1, failed: 0 }),
+      expect.objectContaining({ provider: 'ses', purpose: 'account_deletion_receipt', failed: 1, uncertain: 0 }),
+    ]))
 
     await expect(query<{ provider: string; status: string }>(
       'select provider, status from brevo_email_deliveries where id = $1',

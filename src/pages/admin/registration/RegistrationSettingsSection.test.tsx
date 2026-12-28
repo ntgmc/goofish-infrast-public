@@ -108,6 +108,16 @@ describe('RegistrationSettingsSection', () => {
     })))
   })
 
+  it('saves only the remaining provider when Brevo is paused', async () => {
+    const user = userEvent.setup()
+    render(<RegistrationSettingsSection />)
+    await user.click(await screen.findByRole('radio', { name: /仅用 Amazon SES/ }))
+    await user.click(screen.getByRole('button', { name: '保存注册设置' }))
+    await waitFor(() => expect(adminApiJson).toHaveBeenLastCalledWith('/api/admin/registration-settings', expect.objectContaining({
+      json: expect.objectContaining({ email_provider_priority: ['ses'] }),
+    })))
+  })
+
   it('saves Amazon SES as the first email provider', async () => {
     const user = userEvent.setup()
     render(<RegistrationSettingsSection />)

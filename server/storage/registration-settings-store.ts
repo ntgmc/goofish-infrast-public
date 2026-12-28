@@ -91,7 +91,7 @@ export function validateRegistrationSettingsPatch(value: unknown): RegistrationS
     issues.push({ path: 'bot_registration_enabled', message: 'Bot 注册设置必须是布尔值。' })
   }
   if (!isEmailProviderPriority(source.email_provider_priority)) {
-    issues.push({ path: 'email_provider_priority', message: '邮件服务优先级必须包含 Brevo 和 Amazon SES，且不能重复。' })
+    issues.push({ path: 'email_provider_priority', message: '邮件服务优先级至少保留一家，且不能重复选择。' })
   }
   if (!isBrevoQuotaAction(source.brevo_quota_action)) {
     issues.push({ path: 'brevo_quota_action', message: 'Brevo 配额处理方式无效。' })
@@ -167,9 +167,8 @@ function isBrevoQuotaAction(value: unknown): value is BrevoQuotaAction {
 
 function isEmailProviderPriority(value: unknown): value is EmailProviderPriority {
   return Array.isArray(value)
-    && value.length === 2
-    && value.includes('brevo')
-    && value.includes('ses')
+    && (value.length === 1 || value.length === 2 && value[0] !== value[1])
+    && value.every(provider => provider === 'brevo' || provider === 'ses')
 }
 
 function integerInRange(value: unknown, min: number, max: number, fallback: number): number {

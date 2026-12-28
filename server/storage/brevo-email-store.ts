@@ -4,6 +4,7 @@ import type {
   BrevoEmailPurpose,
   BrevoEmailStats,
   BrevoOfficialQuotaStatus,
+  EmailDeliveryCounts,
   EmailProvider,
 } from '../../src/lib/types'
 import { withTransaction, query, type QueryClient } from './postgres'
@@ -251,7 +252,7 @@ export async function getBrevoEmailStats(now = new Date(), days = 7): Promise<Br
   const safeDays = Math.max(1, Math.min(31, Math.trunc(days)))
   const today = getUtcDate(now)
   const dates = buildDateRange(today, safeDays)
-  const [result, officialSnapshot] = await Promise.all([
+  const [result, officialSnapshot, deliveries] = await Promise.all([
     query<BrevoEmailStatsRow>(
       `select quota_date::text,
               count(*) filter (where status = 'sent')::text as sent_count,
@@ -271,6 +272,12 @@ export async function getBrevoEmailStats(now = new Date(), days = 7): Promise<Br
       [dates[0], dates[dates.length - 1]],
     ),
     getBrevoOfficialQuotaSnapshot(now),
+    query<EmailDeliveryCounts>(`select provider, purpose,
+      count(*) filter (where status = 'sent')::int as sent,
+      count(*) filter (where status = 'failed')::int as failed,
+      count(*) filter (where status = 'uncertain')::int as uncertain,
+      count(*) filter (where status = 'reserved')::int as reserved
+      from brevo_email_deliveries where quota_date = $1::date group by provider, purpose`, [today]),
   ])
   const rowsByDate = new Map(result.rows.map((row) => [row.quota_date, row]))
   const dailyStats = dates.map((date) => toDailyStat(date, rowsByDate.get(date)))
@@ -288,6 +295,9 @@ export async function getBrevoEmailStats(now = new Date(), days = 7): Promise<Br
   }
 
   return {
+    deliveries: (['brevo', 'ses'] as const).flatMap(provider => PURPOSES.map(purpose =>
+      deliveries.rows.find(row => row.provider === provider && row.purpose === purpose)
+        ?? { provider, purpose, sent: 0, failed: 0, uncertain: 0, reserved: 0 })),
     timezone: BREVO_QUOTA_TIMEZONE,
     daily_limit: BREVO_DAILY_EMAIL_LIMIT,
     official_quota: toOfficialQuotaStatus(officialSnapshot),

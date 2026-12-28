@@ -996,7 +996,7 @@ export interface InvitationSettings {
 export type BrevoQuotaAction = 'pause_registration' | 'allow_unverified_registration';
 
 export type EmailProvider = 'brevo' | 'ses';
-export type EmailProviderPriority = [EmailProvider, EmailProvider];
+export type EmailProviderPriority = [EmailProvider] | [EmailProvider, EmailProvider];
 
 export type BrevoEmailPurpose =
   | 'email_verification'
@@ -1027,7 +1027,17 @@ export interface BrevoOfficialQuotaStatus {
   last_attempt_at: string | null;
 }
 
+export interface EmailDeliveryCounts {
+  provider: EmailProvider;
+  purpose: BrevoEmailPurpose;
+  sent: number;
+  failed: number;
+  uncertain: number;
+  reserved: number;
+}
+
 export interface BrevoEmailStats {
+  deliveries?: (EmailDeliveryCounts & { configured?: boolean })[];
   timezone: 'UTC';
   daily_limit: number;
   official_quota: BrevoOfficialQuotaStatus;

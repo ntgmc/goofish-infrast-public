@@ -189,7 +189,7 @@ async function sendWithSes(
   await markEmailDeliverySent(reservation)
 }
 
-function isBrevoEmailConfigured(purpose: BrevoEmailPurpose): boolean {
+export function isBrevoEmailConfigured(purpose: BrevoEmailPurpose): boolean {
   const templateId = Number(process.env[brevoTemplateEnvironmentName(purpose)])
   return Boolean(process.env.BREVO_API_KEY?.trim())
     && Boolean(process.env.BREVO_SENDER_EMAIL?.trim())

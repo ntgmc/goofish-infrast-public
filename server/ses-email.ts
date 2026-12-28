@@ -28,9 +28,11 @@ export async function sendSesTemplateEmail(input: {
   const configuration = resolveSesEmailConfiguration(input.purpose)
   if (!configuration) throw new SesEmailConfigurationError(input.purpose)
 
-  const client = new SESv2Client({ region: configuration.region })
+  const client = new SESv2Client({ region: configuration.region, maxAttempts: 1 })
+  const controller = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | undefined
   try {
-    await client.send(new SendEmailCommand({
+    const send = client.send(new SendEmailCommand({
       FromEmailAddress: formatFromAddress(configuration.senderEmail, configuration.senderName),
       Destination: { ToAddresses: [input.email] },
       Content: {
@@ -41,8 +43,17 @@ export async function sendSesTemplateEmail(input: {
       },
       ConfigurationSetName: configuration.configurationSetName,
       EmailTags: [{ Name: 'purpose', Value: input.purpose }],
-    }))
+    }), { abortSignal: controller.signal })
+    // SDK credential resolution may still be pending before HTTP observes cancellation.
+    await Promise.race([send, new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        const error = new DOMException('SES send timed out', 'TimeoutError')
+        reject(error)
+        controller.abort(error)
+      }, 10_000)
+    })])
   } finally {
+    clearTimeout(timer)
     client.destroy()
   }
 }

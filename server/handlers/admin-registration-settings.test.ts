@@ -40,6 +40,17 @@ describe('admin registration settings handler', () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined)
   })
 
+  it('rejects an empty list and a sole provider without verification templates', async () => {
+    vi.stubEnv('BREVO_VERIFY_EMAIL_TEMPLATE_ID', '')
+    try {
+      for (const priority of [[], ['brevo']]) {
+        const response = await handler(jsonRequest({ ...settings, email_provider_priority: priority as typeof settings.email_provider_priority }))
+        expect(response.status).toBe(400)
+      }
+      expect(settingsStore.saveRegistrationSettings).not.toHaveBeenCalled()
+    } finally { vi.unstubAllEnvs() }
+  })
+
   it('returns stable cross-field validation issues', async () => {
     const response = await handler(jsonRequest({
       ...settings,
