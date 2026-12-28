@@ -4,7 +4,7 @@ import { isVariableShiftScheduleEnabled, normalizeConfig, parseShiftHours } from
 import { canonicalJson } from '../../../lib/crypto'
 import { describeConfigDiff } from '../../../lib/workspace-history'
 import type { LicenseConfig } from '../../../lib/types'
-import type { ScenarioComparisonPoint, ScenarioComparisonResult } from '../../../lib/scenario-comparison'
+import { comparableScenarios, type ScenarioComparisonPoint, type ScenarioComparisonResult } from '../../../lib/scenario-comparison'
 import type { ComparisonGoal } from '../../../lib/workspace-assistant'
 import ScenarioParetoChart from '../../tool/optimize/scenario-lab/ScenarioParetoChart'
 import { Facts, Notice, SectionTitle } from '../components/WorkspaceUI'
@@ -32,15 +32,11 @@ export default function ComparisonResults({ result, goal: requestedGoal, current
   onApply: (config: LicenseConfig) => void
 }) {
   const goal = result.goal ?? requestedGoal
-  const candidates = result.points.filter(point => point.status === 'succeeded' && (point.screening || point.verified))
-  const allVerified = candidates.length > 0 && candidates.every(point => point.verified)
-  const points = result.points.map(point => ({ ...point, verified: allVerified ? point.verified : undefined,
-    isFrontier: candidates.length >= 2 && allVerified && point.status === 'succeeded' && point.isFrontier }))
+  const { points, available, allVerified } = comparableScenarios(result.points)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [baselineId, setBaselineId] = useState<string | null>(null)
   const [production, setProduction] = useState(Boolean(goal?.metrics.some((metric) => metric === 'lmd' || metric === 'experience' || metric === 'orundum')))
   const [sort, setSort] = useState<{ key: MetricKey; ascending: boolean } | null>(null)
-  const available = points.filter((point) => point.status === 'succeeded' && (point.verified ?? point.screening))
   const selected = points.find((point) => point.id === selectedId)
     ?? available.find((point) => point.isFrontier) ?? available[0] ?? points[0]
   const baseline = available.length < 2 ? undefined : available.find((point) => point.id === baselineId) ?? available.find((point) => point.id === 'current-baseline') ?? available[0]

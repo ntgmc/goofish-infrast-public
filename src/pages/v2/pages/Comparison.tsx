@@ -97,6 +97,7 @@ function ComparisonWorkspace({ workflow: w, onConfig }: { workflow: V2Workflow; 
     {w.queries.scenarioCouponRequired && !useCoupon && <Notice>{copy.inventory.scenario_coupon_required}</Notice>}
     <div className="v2-experiment-run" aria-label={assistant.confirmComparison}>
       <div aria-live="polite" aria-atomic="true">{expansion.value ? <strong>{ui.scenarioCount(expansion.value.scenarios.length)}</strong> : <Notice error>{expansion.error}</Notice>}
+        {(checkOnSubmit || w.queries.scenarioQuoteRequired || remaining !== null) && <p className="v2-muted">{ui.delivery}</p>}
         {w.queries.profile.kind === 'cdk' && w.queries.profile.expires_at && !w.queries.scenarioCouponRequired && <p className="v2-muted">{ui.rollover}</p>}
         {!checkOnSubmit && !w.queries.scenarioQuoteRequired && <p className="v2-muted">{ui.remainingRuns}：{allowanceUnknown ? '—' : remaining === null ? <span aria-label={ui.unlimitedRuns}>∞</span> : remaining}</p>}
         {w.queries.scenarioBillingQuote ? <p>{copy.metered.quote.summary(w.queries.scenarioBillingQuote.charge, w.queries.scenarioBillingQuote.available, w.queries.scenarioBillingQuote.tier, w.queries.scenarioBillingQuote.sufficient)}</p>

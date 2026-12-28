@@ -128,6 +128,16 @@ export interface ScenarioComparisonPoint extends ScenarioDefinition {
   error?: string;
 }
 
+// Compare on one basis. A verified-only point cannot join a screening comparison.
+export function comparableScenarios(input: ScenarioComparisonPoint[]) {
+  const candidates = input.filter(point => point.status === 'succeeded' && (point.screening || point.verified))
+  const allVerified = candidates.length > 0 && candidates.every(point => point.verified)
+  const points = input.map(point => ({ ...point, verified: allVerified ? point.verified : undefined,
+    isFrontier: candidates.length >= 2 && allVerified && point.status === 'succeeded' && point.isFrontier }))
+  const available = points.filter(point => point.status === 'succeeded' && (point.verified ?? point.screening))
+  return { points, available, allVerified }
+}
+
 export interface ScenarioComparisonResult {
   input?: { config: LicenseConfig; factors: ScenarioComparisonFactors };
   goal?: ComparisonGoal;

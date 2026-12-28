@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { scenarioResult } from '../../test-fixtures/scenario-comparison'
+import { scenarioComparisonResultSchema } from '../../../src/lib/scenario-comparison-validation'
 import { CONFIG_PRESETS } from '../../../src/lib/config'
 import { getFacilityIds } from '../../../src/lib/facility-layout'
 import type { OptimizeResult, UpgradeTrainingCost } from '../../../src/lib/types'
@@ -201,6 +203,13 @@ describe('optimization job dispatcher', () => {
 
     expect(port.executeSchedule).toHaveBeenCalledWith({ ...payload, operators: [{ ...payload.operators[0], rarity: 5 }] }, { ...context, reportStage: expect.any(Function) })
     expect(port.executeScenarioComparison).not.toHaveBeenCalled()
+  })
+
+  it.each(['', 'ff', 's', 'sf', 'vs'])('rejects a new comparison without two results on the same basis (%s)', async states => {
+    const result = scenarioResult(states)
+    expect(scenarioComparisonResultSchema.safeParse(result).success).toBe(true)
+    await expect(executeOptimizationJobWithPort(job(scenarioPayload()), context, fakePort({ executeScenarioComparison: async () => result })))
+      .rejects.toMatchObject({ failure: { code: 'invalid_optimizer_result', retryable: false, publicMessage: expect.stringContaining('不足两个') } })
   })
 
   it('dispatches scenario comparison payloads explicitly', async () => {
@@ -449,13 +458,4 @@ function scenarioPayload() {
 
 function scheduleResult() {
   return { author: 'test', title: 'result', description: 'result', buildingType: 253, planTimes: '8h', plans: [], raw_results: [] }
-}
-
-function scenarioResult() {
-  return {
-    kind: 'scenario_comparison', scenarioCount: 0, screeningCount: 0, verifiedCount: 0, failedCount: 0,
-    rawCombinationCount: 0, skipped: [], points: [], frontierScenarioIds: [],
-    frontierBasis: 'fast_top_3_per_actual_operation_cost_then_layout_aware_verification', warnings: [],
-    buildMeta: { frontend_version: '1', backend_version: '1', data_version: '1', generated_at: '2026-07-31T00:00:00.000Z', source_summary: 'test' },
-  }
 }

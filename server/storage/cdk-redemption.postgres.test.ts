@@ -3,6 +3,7 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { closePool, query, withTransaction } from './postgres'
 import { ensureDatabaseSchema } from './schema'
+import { comparisonPayload, scenarioResult } from '../test-fixtures/scenario-comparison'
 import { CdkAlreadyRedeemedError, createRequestHash, redeemCdkAtomically, saveProfileInTransaction, saveWorkspaceInTransaction } from './cdk-redemption'
 import {
   CdkScenarioQuotaExceededError,
@@ -278,7 +279,7 @@ describe('CDK redemption PostgreSQL concurrency', () => {
     const store = createPostgresOptimizeJobStore()
     const submit = (request = randomUUID()) => store.admitJob({
       id: randomUUID(), owner_key: key, permission: couponUserId ? 'growth' : 'advanced', source: 'scenario_comparison', priority: 10,
-      payload_json: { cdkUsageRef: { code_hash: key.slice('cdk/'.length, -'.json'.length) } },
+      payload_json: comparisonPayload(key.slice('cdk/'.length, -'.json'.length)),
       idempotency_key: request, request_hash: request,
       reward_item_codes: couponUserId ? ['scenario_simulation_coupon'] : [], reward_user_id: couponUserId,
     })
@@ -308,7 +309,7 @@ describe('CDK redemption PostgreSQL concurrency', () => {
     const lock = randomUUID()
     const claimed = await store.claimNextJob('scenario', lock, new Date(Date.now() + 60_000).toISOString(), 2)
     expect(claimed?.owner_key).toBe(key)
-    expect(await store.completeAttempt(claimed!.id, 1, 'scenario', lock, { ok: true })).toBe(true)
+    expect(await store.completeAttempt(claimed!.id, 1, 'scenario', lock, scenarioResult())).toBe(true)
     expect(await usage()).toMatchObject({ scenario_comparison_reserved_count: 0, scenario_comparison_count: limit })
   })
 
@@ -344,9 +345,35 @@ describe('CDK redemption PostgreSQL concurrency', () => {
     const lock = randomUUID()
     const claimed = await store.claimNextJob('scenario', lock, new Date(Date.now() + 60_000).toISOString(), 2)
     expect(claimed?.id).toBe(job.id)
-    expect(await store.completeAttempt(job.id, 1, 'scenario', lock, { ok: true })).toBe(true)
+    expect(await store.completeAttempt(job.id, 1, 'scenario', lock, scenarioResult())).toBe(true)
     expect(await getItemBalance(userId, 'scenario_simulation_coupon')).toBe(coupon ? 0 : 1)
   })
+
+  it.each([['', false], ['ff', false], ['s', false], ['fsf', false], ['vs', false], ['ss', true], ['fvv', true], ['sssf', true]] as const)(
+    'settles only delivered comparisons (%s) for either quota or a coupon', async (states, delivered) => {
+      for (const coupon of [false, true]) {
+        const userId = await seedUser()
+        const key = await seedUsedCdk({ permission: coupon ? 'growth' : 'advanced', profile_duration: 'month' })
+        await grantItem({ userId, itemCode: 'scenario_simulation_coupon', quantity: 1, expiry: { mode: 'never' },
+          sourceType: 'regression', sourceId: randomUUID(), recipientRole: 'user' })
+        const { store, submit, usage } = scenarioAdmission(key, coupon ? userId : undefined)
+        const { job } = await submit()
+        const lock = randomUUID()
+        expect((await store.claimNextJob('scenario', lock, new Date(Date.now() + 60_000).toISOString(), 2))?.id).toBe(job.id)
+        const complete = (token: string, result: unknown) => store.completeAttempt(job.id, 1, 'scenario', token, result)
+        expect(await complete('stale', scenarioResult())).toBe(false)
+        expect(await complete(lock, scenarioResult(states))).toBe(delivered)
+        expect(await complete(lock, scenarioResult())).toBe(false)
+        const saved = await store.getJob(job.id)
+        expect(saved?.status).toBe(delivered ? 'succeeded' : 'failed')
+        if (delivered) expect(saved?.result_json).toMatchObject({ scenarioCount: states.length })
+        else expect(saved?.error_message).toContain('不足两个')
+        const record = await usage()
+        expect(record.scenario_comparison_count ?? 0).toBe(!coupon && delivered ? 1 : 0)
+        expect(record.scenario_comparison_reserved_count ?? 0).toBe(0)
+        expect(await getItemBalance(userId, 'scenario_simulation_coupon')).toBe(coupon && delivered ? 0 : 1)
+      }
+    })
 
   it('reserves, settles, releases, and enforces periodic CDK scenario quotas atomically', async () => {
     const key = await seedUsedCdk({ permission: 'advanced', profile_duration: 'half_year' })

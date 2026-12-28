@@ -25,7 +25,7 @@ import { BalanceError, releaseScheduleBalanceInTransaction, reserveScheduleBalan
 import { emptyWorkspace, updateProfileWorkspaceInTransaction, type UserGameAccountRecord } from './user-store'
 import { hasTrainingDiagnosisEntitlement, limitPreviewOptimizeResult, sameConfig } from '../optimization/jobs/entitlements'
 import { normalizePersistedOptimizationJobPayload, UnsupportedOptimizationJobPayloadError, type OptimizationJobPayload, type OptimizeJobPayload } from '../optimization/jobs/shared'
-import { parseOptimizationJobResult } from '../optimization/jobs/runtime-contracts'
+import { invalidResultMessage, parseOptimizationJobResult, parseScenarioDelivery } from '../optimization/jobs/runtime-contracts'
 import { confirmMeteredQuoteInTransaction, MeteredBillingQuoteError } from './metered-billing-store'
 import { insertProfileOptimizationResultInTransaction } from './optimization-result-store'
 import { scheduleOperatorDigest } from '../../shared/crypto'
@@ -905,7 +905,8 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
         let formalPayload: OptimizationJobPayload | null = null
         try {
           formalPayload = normalizeFormalOptimizationJobPayload(selectedJob.payload_json)
-          if (formalPayload) resultJson = parseOptimizationJobResult(formalPayload, resultJson)
+          if (selectedJob.source === 'scenario_comparison') resultJson = parseScenarioDelivery(resultJson)
+          else if (formalPayload) resultJson = parseOptimizationJobResult(formalPayload, resultJson)
         } catch (error) {
           await failInvalidCompletionInTransaction(client, selectedJob, attemptNo, workerId, lockToken, error, now)
           return false
@@ -1706,11 +1707,12 @@ export function createMemoryOptimizeJobStore(
       let formalPayload: OptimizationJobPayload | null = null
       try {
         formalPayload = normalizeFormalOptimizationJobPayload(job.payload_json)
-        if (formalPayload) resultJson = parseOptimizationJobResult(formalPayload, resultJson)
-      } catch {
+        if (job.source === 'scenario_comparison') resultJson = parseScenarioDelivery(resultJson)
+        else if (formalPayload) resultJson = parseOptimizationJobResult(formalPayload, resultJson)
+      } catch (error) {
         job.status = 'failed'
         job.failure_count += 1
-        job.error_message = '优化器返回了无效结果，请联系支持并提供任务编号。'
+        job.error_message = invalidResultMessage(error)
         job.failure_kind = 'validation_error'
         job.public_error_code = 'invalid_optimizer_result'
         job.worker_id = null
@@ -2789,12 +2791,12 @@ async function failInvalidCompletionInTransaction(
   await client.query(
     `update optimize_jobs
      set status = 'failed', failure_count = failure_count + 1,
-         error_message = '优化器返回了无效结果，请联系支持并提供任务编号。',
+         error_message = $6,
          failure_kind = 'validation_error', public_error_code = 'invalid_optimizer_result',
          worker_id = null, heartbeat_at = null, lock_token = null, lock_expires_at = null,
          next_attempt_at = null, finished_at = $5, updated_at = $5
      where id = $1 and attempt_count = $2 and worker_id = $3 and lock_token = $4 and status = 'running'`,
-    [job.id, attemptNo, workerId, lockToken, nowIso],
+    [job.id, attemptNo, workerId, lockToken, nowIso, invalidResultMessage(error)],
   )
   await client.query(
     `update optimize_job_attempts

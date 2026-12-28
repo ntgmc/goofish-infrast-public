@@ -7,6 +7,7 @@ import { resolveProfileAuthorization } from './handlers/profile-authorization'
 import { redeemCdkForExistingProfile } from './handlers/user-auth'
 import { createPostgresCdkRecordStore } from './storage/cdk-store'
 import { getProfileCapacityLimits, listInventory } from './storage/inventory-store'
+import { comparisonPayload, scenarioResult } from './test-fixtures/scenario-comparison'
 import { createPostgresOptimizeJobStore } from './storage/optimize-job-store'
 import { closePool, query } from './storage/postgres'
 import { ensureDatabaseSchema } from './storage/schema'
@@ -74,7 +75,7 @@ async function remaining(at = new Date()) {
 it.each(['complete', 'cancel'])('moves a pending reservation through two early renewals and settles once on %s', async action => {
   const jobs = createPostgresOptimizeJobStore()
   const submit = (hash: string) => jobs.admitJob({ id: randomUUID(), owner_key: profile.id, source: 'scenario_comparison', permission: 'advanced',
-    priority: 10, payload_json: { cdkUsageRef: { code_hash: hash } }, idempotency_key: randomUUID(), request_hash: randomUUID() })
+    priority: 10, payload_json: comparisonPayload(hash, profile.id), idempotency_key: randomUUID(), request_hash: randomUUID() })
   const { job } = await submit(profile.cdk_code_hash!)
   expect(await remaining()).toBe(0)
   const year = await cdk({ profile_duration: 'year' })
@@ -88,7 +89,7 @@ it.each(['complete', 'cancel'])('moves a pending reservation through two early r
     const token = randomUUID()
     const claimed = await jobs.claimNextJob('scenario', token, new Date(Date.now() + 60_000).toISOString(), 2)
     expect(claimed?.id).toBe(job.id)
-    const complete = () => jobs.completeAttempt(job.id, 1, 'scenario', token, { ok: true })
+    const complete = () => jobs.completeAttempt(job.id, 1, 'scenario', token, scenarioResult())
     expect(await complete()).toBe(true)
     expect(await complete()).toBe(false)
     expect(await jobs.getJob(job.id)).toMatchObject({ status: 'succeeded' })

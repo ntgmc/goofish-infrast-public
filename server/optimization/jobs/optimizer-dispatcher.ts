@@ -16,7 +16,7 @@ import {
   normalizePersistedOptimizationJobPayload,
   type OptimizationJobPayload,
 } from './shared'
-import { parseOptimizationJobResult } from './runtime-contracts'
+import { invalidResultMessage, parseOptimizationJobResult } from './runtime-contracts'
 import { observeOptimizationExecution } from './execution-observation'
 
 export type OptimizationJobExecutionResult = OptimizeResult | ScenarioComparisonResult
@@ -59,7 +59,7 @@ function validateOptimizerResult(payload: OptimizationJobPayload, result: unknow
       code: 'invalid_optimizer_result',
       kind: 'validation',
       retryable: false,
-      publicMessage: '优化器返回了无效结果，请联系支持并提供任务编号。',
+      publicMessage: invalidResultMessage(error),
       internalMessage: error instanceof Error ? error.message : String(error),
     })
   }
