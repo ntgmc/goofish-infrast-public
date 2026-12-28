@@ -35,6 +35,30 @@ afterEach(() => {
 })
 
 describe('SettingsSection privacy controls', () => {
+  it('retries a failed personal download without sending a deletion or credential request', async () => {
+    const user = userEvent.setup()
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json({ error: '请联系管理员分批处理。' }, { status: 413 }))
+      .mockResolvedValueOnce(Response.json({ version: 4, profiles: [] }))
+    vi.stubGlobal('fetch', fetch)
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    vi.stubGlobal('URL', class extends URL { static createObjectURL() { return 'blob:fixture' }; static revokeObjectURL() {} })
+    render(<SettingsSection profiles={[]} onPayload={vi.fn()} />)
+    await user.click(screen.getByRole('button', { name: copy.dashboard.settings.data }))
+    const button = screen.getByRole('button', { name: '下载个人数据' })
+    await user.click(button)
+    await screen.findByText(/分批处理/)
+    expect(click).not.toHaveBeenCalled()
+    await user.click(button)
+    await screen.findByText(/已请求下载/)
+    expect(click).toHaveBeenCalledOnce()
+    expect(fetch.mock.calls.map(([path]) => path)).toEqual(['/api/user/data/export', '/api/user/data/export'])
+  })
+
+  it('keeps the safety-only page limited to safety actions', () => {
+    render(<SettingsSection safetyOnly profiles={[]} onPayload={vi.fn()} />)
+    expect(screen.queryByRole('button', { name: '下载个人数据' })).toBeNull()
+  })
+
   it('collapses inactive diagnostics and keeps active diagnostics and feedback expanded', async () => {
     disableDebugMode()
     const user = userEvent.setup()
