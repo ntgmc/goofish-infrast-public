@@ -651,6 +651,10 @@ export const requestSchemas = {
     cdk: shortString(256),
     idempotency_key: shortString(200),
   }),
+  adminBillingReconciliation: strict({
+    id: z.string().uuid(), expected_last_seen_at: z.string().datetime({ offset: true }),
+    reason: adminOperationReasonSchema, root_password: shortString(128),
+  }),
   adminBalanceAdjust: strict({
     user_id: shortString(128),
     operation: z.enum(['credit', 'debit', 'reverse_credit']),
@@ -849,6 +853,7 @@ const ROUTE_POLICIES = new Map<string, RoutePolicy>([
   }, ['view'])],
   ['/api/admin/session', route({ GET: none(), POST: json('auth', requestSchemas.adminSession), DELETE: none() })],
   ['/api/admin/users', route({ GET: none(), POST: json('admin', requestSchemas.adminUserCreate), PATCH: json('admin', requestSchemas.adminUserPatch), DELETE: json('admin', requestSchemas.adminUserDelete) }, ['user_id', 'profile_id', 'include', 'page', 'page_size', 'profile_page', 'profile_page_size', 'search', 'status', 'permission', 'profile_kind', 'email_verified', 'activity', 'registered_from', 'registered_to', 'last_seen_from', 'last_seen_to', 'sort', 'cohort', 'from', 'to', 'observed_at', 'reason'])],
+  ['/api/admin/billing-reconciliation', route({ GET: none(), POST: json('admin', requestSchemas.adminBillingReconciliation) }, ['id'])],
   ['/api/admin/balance', route({ GET: none(), POST: json('admin', requestSchemas.adminBalanceAdjust) }, ['user_id', 'cursor', 'limit'])],
   ['/api/admin/commercial', route({ GET: none(), POST: json('admin', requestSchemas.adminCommercial) }, ['user_id', 'summary'])],
   ['/api/auth/register', route({ POST: json('auth', requestSchemas.authRegister) })],

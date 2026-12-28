@@ -39,7 +39,7 @@ V2.5 用深蓝侧栏、青色选中态和金色主操作。浅色主题用浅蓝
 | `depot` | 森空岛或 JSON 仓库分析；`pages/Depot.tsx` |
 | `profiles`、`add-account` | 选择档案、编辑名称备注、免费绑定、CDK 兑换与原档案升级；`pages/Accounts.tsx`、`pages/AddAccount.tsx` |
 | `inventory` | 道具、使用确认、任务与记录；`pages/Inventory.tsx` |
-| `commercial`、`balance` | 按次档案管理、积分兑换与流水；`pages/Billing.tsx`，受各自服务开关控制 |
+| `commercial`、`balance` | 个人和商用按次排班已退役，旧配置无法恢复报价或提交。`pages/Billing.tsx` 的积分兑换与流水受 AI 积分服务开关控制。历史异常见[对账说明](admin-operations.md#historical-billing-reconciliation) |
 | `announcements` | 公告索引、阅读、未读筛选与标记；`pages/Announcements.tsx` |
 | `messages` | 登录账号的站内信与接收偏好；[站内信](inbox.md) |
 | `benchmarks` | 公开三站排班对比，也可访问 `/v2/benchmarks`；[横评说明](site-benchmark.md) |

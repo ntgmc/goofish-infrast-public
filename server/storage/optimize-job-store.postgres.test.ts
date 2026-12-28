@@ -1,4 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
+import adminBillingReconciliation from '../handlers/admin-billing-reconciliation'
+import * as adminAuth from '../handlers/admin-auth'
 import { PostgreSqlContainer } from '@testcontainers/postgresql'
 import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { closePool, getPool, query, withTransaction } from './postgres'
@@ -1639,6 +1641,26 @@ describe('PostgreSQL optimization job admission', () => {
       "select status from billing_reconciliation_cases where kind = 'reservation_job_mismatch' and job_id = $1",
       [admitted.job.id],
     )).rows[0]?.status).toBe('pending_review')
+    const auth = vi.spyOn(adminAuth, 'authenticateAdminRequest').mockResolvedValue({ ok: true, username: 'operator', role: 'security_admin', capabilities: [], authenticated_at: new Date().toISOString() })
+    const root = vi.spyOn(adminAuth, 'requireRootAdminPassword').mockResolvedValue({ ok: true, username: 'root' })
+    onTestFinished(() => { auth.mockRestore(); root.mockRestore() })
+    const url = 'http://localhost/api/admin/billing-reconciliation'
+    const { cases } = await (await adminBillingReconciliation(new Request(url))).json()
+    const entry = cases.find((row: { job_id: string }) => row.job_id === admitted.job.id)
+    expect(entry).toMatchObject({ job_status: 'failed', reservation_status: 'consumed', amount: '1000.00' })
+    expect(auth).toHaveBeenCalledWith(expect.any(Request), 'sensitive_data_view')
+    const close = (at = entry.last_seen_at) => adminBillingReconciliation(new Request(url, { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ id: entry.id, expected_last_seen_at: at, reason: '已核对原订单与人工处理记录', root_password: 'fixture' }) }))
+    root.mockResolvedValueOnce({ ok: false, response: new Response(null, { status: 403 }) })
+    expect((await close()).status).toBe(403)
+    expect(auth).toHaveBeenCalledWith(expect.any(Request), { capability: 'user_manage', requireRecentLogin: true })
+    expect((await close('2020-01-01T00:00:00Z')).status).toBe(409)
+    expect((await close()).status).toBe(200)
+    expect((await close()).status).toBe(409)
+    await store.reconcileBilling?.()
+    const checked = await (await adminBillingReconciliation(new Request(`${url}?id=${entry.id}`))).json()
+    expect(checked.cases).toMatchObject([{ status: 'resolved' }])
+    expect((await query("select 1 from admin_operation_audit where target_id=$1 and action='billing.case.resolve'", [entry.id])).rowCount).toBe(1)
     expect((await query<{ status: string }>(
       'select status from user_balance_reservations where job_id = $1',
       [admitted.job.id],

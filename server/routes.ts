@@ -19,6 +19,7 @@ import adminSessionHandler from './handlers/admin-session'
 import adminUsersHandler from './handlers/admin-users'
 import adminItemsHandler from './handlers/admin-items'
 import adminBalanceHandler from './handlers/admin-balance'
+import adminBillingReconciliation from './handlers/admin-billing-reconciliation'
 import adminCommercialHandler from './handlers/admin-commercial'
 import announcementHandler from './handlers/announcement'
 import websiteEventsHandler from './handlers/website-events'
@@ -108,6 +109,7 @@ export const API_ROUTES: ReadonlyArray<readonly [path: string, handler: ApiHandl
   ['/api/admin/items', adminItemsHandler],
   ['/api/admin/inventory', adminItemsHandler],
   ['/api/admin/balance', adminBalanceHandler],
+  ['/api/admin/billing-reconciliation', adminBillingReconciliation],
   ['/api/admin/commercial', adminCommercialHandler],
   ['/api/auth/register', authHandler],
   ['/api/auth/registration-settings', authHandler],

@@ -161,6 +161,14 @@ the draft and requires explicit reload before another save. Other failures keep
 all input for retry. Switching admin sections keeps unsaved drafts in memory;
 reloading the browser requires a warning and loses unsaved input.
 
+## Historical billing reconciliation
+
+Personal and commercial metered scheduling are retired. Keep quotes and commercial administration closed. The reconciliation job still checks historical reservations and includes pending AI usage in the reserved balance. Check the operational API independently of AI credit availability.
+
+1. With `sensitive_data_view`, use `GET /api/admin/billing-reconciliation` for the oldest 50 pending cases. Use `?id=<case UUID>` to verify a specific case, including a previous resolution. Compare the job, reservation and amount with the original ledger and support evidence.
+2. Leave disputes, incomplete work, missing records and uncertain amounts pending. After independent review, a recently authenticated `user_manage` operator with Root approval can close a terminal mismatch through `POST /api/admin/billing-reconciliation`. Send `id`, the exact returned `last_seen_at` as `expected_last_seen_at`, a `reason` referencing the evidence, and `root_password` through the authenticated session. Keep credentials out of logs and evidence.
+3. A successful closure records `billing.case.resolve` in the same transaction. It changes only the case and audit record. No credit, debit, refund or reversal follows. On 409 or a lost response, read the case again before acting. The same mismatch will not open another case.
+
 ## CDK issuance and lost responses
 
 The [profile plan mapping](../shared/profile-plans.ts) associates each existing duration code with its [catalog SKU](../product/catalog.json). Issuance, redemption, renewal and pricing share the term, included comparisons and archive allowance. Missing legacy duration codes retain the lifetime default. Absolute expiries still apply. An unrecognized explicit code blocks redemption and authorization.

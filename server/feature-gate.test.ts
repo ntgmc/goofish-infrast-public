@@ -33,7 +33,10 @@ describe('feature gate', () => {
   })
 
   it('rejects retired metered admissions even with a stored enabled switch', async () => {
-    getSiteFeatureSettings.mockResolvedValue(settingsWith({ metered_billing: false }))
+    getSiteFeatureSettings.mockResolvedValue(settingsWith({ metered_billing: false, ai_credits: false }))
+    for (const method of ['GET', 'POST']) {
+      await expect(enforceFeatureGate(new Request('http://localhost/api/admin/billing-reconciliation', { method }))).resolves.toBeNull()
+    }
 
     const personal = await requireMeteredBillingFeature('metered_personal')
     await expect(personal?.json()).resolves.toMatchObject({
