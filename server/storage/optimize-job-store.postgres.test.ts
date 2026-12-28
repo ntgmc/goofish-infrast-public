@@ -9,6 +9,7 @@ import {
   createPostgresOptimizeJobStore,
   createMemoryOptimizeJobStore,
   getAdminOptimizationQueueSnapshot,
+  getOptimizationQueueStatus,
   replayOptimizationDeadLetter,
   listOptimizationDeadLetters,
   discardOptimizationDeadLetter,
@@ -490,6 +491,11 @@ describe('PostgreSQL optimization job admission', () => {
       }))
       expect(snapshot.counts.ready_queued).toBe(snapshot.counts.queued - 1)
       expect(snapshot.counts.oldest_ready_wait_ms).toBeGreaterThan(60_000)
+      const status = await getOptimizationQueueStatus()
+      expect(snapshot.capacity).toMatchObject(status.capacity)
+      expect(snapshot.counts).toMatchObject({ ...status.counts, oldest_ready_wait_ms: expect.any(Number) })
+      expect(Date.parse(status.snapshot_at) - status.counts.oldest_ready_wait_ms!).toBe(Date.parse(snapshot.snapshot_at) - snapshot.counts.oldest_ready_wait_ms!)
+      expect(status).not.toHaveProperty('queued_jobs')
       expect(snapshot.counts.retry_waiting).toBeGreaterThanOrEqual(1)
       expect(JSON.stringify(snapshot)).not.toContain('secret')
       expect(JSON.stringify(snapshot)).not.toContain('internal exception detail')
@@ -530,6 +536,24 @@ describe('PostgreSQL optimization job admission', () => {
     },
   )
 
+  it('starts public wait at retry eligibility even without registered workers', async () => {
+    const id = randomUUID()
+    const initial = await getOptimizationQueueStatus()
+    const due = new Date('2020-01-01T00:00:00.123Z')
+    try {
+      await query(`insert into optimize_jobs(id,status,priority,owner_key,source,payload_json,created_at,updated_at,next_attempt_at)
+        values ($1,'queued',0,$1,'account_profile','{}','2019-01-01',now(),now()+interval '1 day')`, [id])
+      const waiting = await getOptimizationQueueStatus()
+      expect(waiting.counts.queued).toBe(initial.counts.queued + 1)
+      expect(waiting.counts.ready_queued).toBe(initial.counts.ready_queued)
+      expect(waiting.capacity.worker_instances).toBe(0)
+      await query('update optimize_jobs set next_attempt_at=$2 where id=$1', [id, due])
+      const ready = await getOptimizationQueueStatus()
+      expect(ready.counts.ready_queued).toBe(initial.counts.ready_queued + 1)
+      expect(ready.counts.oldest_ready_wait_ms).toBe(Date.parse(ready.snapshot_at) - due.getTime())
+    } finally { await query('delete from optimize_jobs where id=$1', [id]) }
+  })
+
   it('counts only burst workers for variable costs while retaining all live capacity', async () => {
     const prefix = `billing-${randomUUID()}`
     const workers = [
@@ -558,6 +582,7 @@ describe('PostgreSQL optimization job admission', () => {
       expect((await getAdminOptimizationQueueSnapshot()).capacity).toMatchObject({
         worker_instances: 4, worker_concurrency: 2, billable_worker_instances: 1,
       })
+      expect((await getOptimizationQueueStatus()).capacity).toMatchObject({ worker_instances: 4, worker_concurrency: 2, billable_worker_instances: 1 })
       await query('update service_machine_registry set enabled = true where machine_id = $1', [`${prefix}-burst`])
       expect((await getAdminOptimizationQueueSnapshot()).capacity).toMatchObject({
         worker_instances: 5, worker_concurrency: 2, billable_worker_instances: 2,

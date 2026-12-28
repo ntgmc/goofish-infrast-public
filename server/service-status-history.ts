@@ -1,7 +1,7 @@
 import { createBackgroundWorker } from './background-worker-runtime'
 import { isServiceReady } from './lifecycle'
 import { getOptimizeStatusQueuePickupGraceMs, getOptimizeWorkerAutoscalingConfiguration } from './optimize-job-config'
-import { getAdminOptimizationQueueSnapshot } from './storage/optimize-job-store'
+import { getOptimizationQueueStatus } from './storage/optimize-job-store'
 import {
   recordServiceStatusSample,
   pruneServiceStatusHistory,
@@ -47,7 +47,7 @@ export async function runServiceStatusSampling(): Promise<boolean> {
 
   try {
     const result = await withPostgresAdvisoryLock(SERVICE_STATUS_ADVISORY_LOCK, async () => {
-      const snapshot = await getAdminOptimizationQueueSnapshot(undefined, 1)
+      const snapshot = await getOptimizationQueueStatus()
       const sampledAt = snapshot.snapshot_at
       const autoscaling = getOptimizeWorkerAutoscalingConfiguration()
       const statusInput = {

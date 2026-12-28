@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('./lifecycle', () => ({ isServiceReady: mocks.ready }))
 vi.mock('./storage/postgres', () => ({ hasDatabaseUrl: mocks.hasDatabaseUrl, withPostgresAdvisoryLock: mocks.advisoryLock }))
-vi.mock('./storage/optimize-job-store', () => ({ getAdminOptimizationQueueSnapshot: mocks.snapshot }))
+vi.mock('./storage/optimize-job-store', () => ({ getOptimizationQueueStatus: mocks.snapshot }))
 vi.mock('./storage/service-status-store', () => ({ recordServiceStatusSample: mocks.record, pruneServiceStatusHistory: mocks.prune }))
 vi.mock('./optimize-job-config', () => ({
   getOptimizeStatusQueuePickupGraceMs: () => 5_000,

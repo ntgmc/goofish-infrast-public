@@ -12,7 +12,7 @@ import { isServiceReady } from '../lifecycle'
 import { getOptimizeStatusQueuePickupGraceMs, getOptimizeWorkerAutoscalingConfiguration } from '../optimize-job-config'
 import { ensureSklandServiceConfiguration } from '../skland-config'
 import { isSklandConnectorReady } from '../skland-transport'
-import { getAdminOptimizationQueueSnapshot } from '../storage/optimize-job-store'
+import { getOptimizationQueueStatus } from '../storage/optimize-job-store'
 import { getServiceStatusHistory, listPublicServiceStatusIncidents } from '../storage/service-status-store'
 import { jsonResponse } from './user-auth'
 
@@ -22,7 +22,7 @@ export default async function serviceStatusHandler(req: Request): Promise<Respon
   if ([...url.searchParams.keys()].length > 0) return jsonResponse({ error: '不支持的查询参数。' }, 400)
 
   try {
-    const snapshot = await getAdminOptimizationQueueSnapshot(undefined, 1)
+    const snapshot = await getOptimizationQueueStatus()
     const autoscaling = getOptimizeWorkerAutoscalingConfiguration()
     const serviceReady = isServiceReady()
     const status = resolveOptimizationServiceStatus({

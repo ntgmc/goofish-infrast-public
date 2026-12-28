@@ -258,6 +258,12 @@ const LIVE_WORKERS_SQL = `from (
 const CLAIM_CAPACITY_SQL = 'coalesce(sum(worker.concurrency) filter (where worker.claim_priority = worker.top_priority), 0)'
 const MANUAL_CAPACITY_SQL = `coalesce(sum(worker.concurrency) filter (where worker.claim_priority = worker.top_priority
   and 'manual_schedule_simulation'=any(worker.capabilities)), 0)`
+const WORKER_STATUS_SQL = `${CLAIM_CAPACITY_SQL}::text as worker_concurrency,
+  count(*)::text as worker_instances,
+  count(*) filter (
+    where worker.capabilities @> array['billing:burst']::text[]
+       or not worker.capabilities && array['billing:resident', 'runtime:local_fallback', 'worker-claim-priority:0']::text[]
+  )::text as billable_worker_instances`
 type QueueCapacityRow = OptimizeQueueCapacityJob & { registered_concurrency: string; manual_concurrency: string }
 const QUEUE_WITH_CAPACITY = `select active.*, capacity.* from (${OPTIMIZE_QUEUE_CAPACITY_SELECT}) active
   cross join (select ${CLAIM_CAPACITY_SQL} as registered_concurrency, ${MANUAL_CAPACITY_SQL} as manual_concurrency ${LIVE_WORKERS_SQL}) capacity`
@@ -2189,6 +2195,35 @@ function buildDeadLetterDiagnostic(job: OptimizeJobRecord): Record<string, unkno
   }
 }
 
+export async function getOptimizationQueueStatus() {
+  await ensureSchema()
+  // Match the admin snapshot's millisecond precision, including a retry in the current millisecond.
+  const { rows: [row] } = await query<{
+    snapshot_at: Date; queued: number; running: number; ready_queued: number; oldest_ready: Date | null
+    worker_concurrency: string; worker_instances: string; billable_worker_instances: string
+  }>(`select statement_timestamp() as snapshot_at, jobs.*, capacity.*
+    from (select count(*) filter (where status='queued')::int as queued,
+                 count(*) filter (where status='running')::int as running,
+                 count(*) filter (where ready)::int as ready_queued,
+                 min(greatest(created_at, next_attempt_at)) filter (where ready) as oldest_ready
+          from (select status, created_at, next_attempt_at, status='queued' and (next_attempt_at is null or
+                  next_attempt_at < date_trunc('milliseconds', statement_timestamp()) + interval '1 millisecond') as ready
+                from optimize_jobs where status in ('queued','running')) active) jobs
+    cross join (select ${WORKER_STATUS_SQL} ${LIVE_WORKERS_SQL}) capacity`)
+  return {
+    snapshot_at: row.snapshot_at.toISOString(),
+    counts: {
+      queued: row.queued, running: row.running, ready_queued: row.ready_queued,
+      oldest_ready_wait_ms: row.oldest_ready ? Math.max(0, row.snapshot_at.getTime() - row.oldest_ready.getTime()) : null,
+    },
+    capacity: {
+      queue_limit: getOptimizeGlobalQueueLimit(),
+      worker_concurrency: Math.min(getOptimizeGlobalWorkerConcurrency(), Number(row.worker_concurrency)),
+      worker_instances: Number(row.worker_instances), billable_worker_instances: Number(row.billable_worker_instances),
+    },
+  }
+}
+
 export async function getAdminOptimizationQueueSnapshot(
   configuredFallbackConcurrency?: number,
   recentLimit = 20,
@@ -2206,12 +2241,7 @@ export async function getAdminOptimizationQueueSnapshot(
       heartbeat_interval_ms: string | null
       stale_after_ms: string | null
     }>(
-      `select ${CLAIM_CAPACITY_SQL}::text as worker_concurrency, ${MANUAL_CAPACITY_SQL}::text as manual_concurrency,
-              count(*)::text as worker_instances,
-              count(*) filter (
-                where worker.capabilities @> array['billing:burst']::text[]
-                   or not worker.capabilities && array['billing:resident', 'runtime:local_fallback', 'worker-claim-priority:0']::text[]
-              )::text as billable_worker_instances,
+      `select ${WORKER_STATUS_SQL}, ${MANUAL_CAPACITY_SQL}::text as manual_concurrency,
               max(worker.heartbeat_interval_ms)::text as heartbeat_interval_ms,
               max(worker.stale_after_ms)::text as stale_after_ms
          ${LIVE_WORKERS_SQL}`,

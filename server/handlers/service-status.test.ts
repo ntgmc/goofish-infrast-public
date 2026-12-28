@@ -10,7 +10,7 @@ const { getQueueSnapshot, isServiceReady, getHistory, listIncidents, autoscaling
   connectorReady: vi.fn(),
 }))
 
-vi.mock('../storage/optimize-job-store', () => ({ getAdminOptimizationQueueSnapshot: getQueueSnapshot }))
+vi.mock('../storage/optimize-job-store', () => ({ getOptimizationQueueStatus: getQueueSnapshot }))
 vi.mock('../storage/service-status-store', () => ({ getServiceStatusHistory: getHistory, listPublicServiceStatusIncidents: listIncidents }))
 const gate = vi.hoisted(() => vi.fn().mockResolvedValue(null))
 vi.mock('../feature-gate', () => ({ requireGlobalSiteFeatures: gate }))
@@ -41,7 +41,7 @@ describe('service status handler', () => {
 
     expect(response.status).toBe(200)
     expect(response.headers.get('Cache-Control')).toBe('no-store')
-    expect(getQueueSnapshot).toHaveBeenCalledWith(undefined, 1)
+    expect(getQueueSnapshot).toHaveBeenCalledWith()
     await expect(response.json()).resolves.toEqual(expect.objectContaining({
       status: 'available',
       queue: expect.objectContaining({ queued: 0, running: 1, worker_concurrency: 3 }),
