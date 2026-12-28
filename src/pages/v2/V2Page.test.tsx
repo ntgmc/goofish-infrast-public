@@ -17,7 +17,7 @@ import type { OptimizeResult, UserGameAccount, WorkspaceResultHistorySummary } f
 import type { V2Session } from './OptionsDrawer'
 import { SAMPLE_CONFIG, SAMPLE_OPERATORS, SAMPLE_RESULT } from './test-fixtures/sample-252'
 import { SAMPLE_CONFIG as DEMO_CONFIG, SAMPLE_OPERATORS as DEMO_OPERATORS } from './sample-result'
-import { sectionLabels } from './navigation'
+import { sectionLabels, toolSections, v2Path, v2SectionFeature } from './navigation'
 import { SANITY_PER_LMD, SANITY_PER_PURE_GOLD } from '../../lib/orundum-economy'
 import { ApiError } from '../../lib/api-client'
 import { FIRST_SCHEDULE_INTENT_KEY } from '../../lib/first-schedule'
@@ -308,6 +308,26 @@ it('closes mobile navigation with Escape and restores the menu trigger', async (
   expect(opener).toHaveFocus()
   expect(screen.getByRole('main').closest('.v2-workspace')).not.toHaveAttribute('inert')
   expect(document.documentElement.style.overflow).not.toBe('hidden')
+})
+
+it.each(toolSections)('mounts the guest tool %s only when its audience permits it', async section => {
+  const key = v2SectionFeature(section)
+  if (key) {
+    mocks.features.mockReturnValue({ status: 'ready', features: DEFAULT_SITE_FEATURES, access: { [key]: false }, retry: vi.fn() })
+    const denied = mount(v2Path(section))
+    expect(await screen.findByText(copy.features.rollout.denied_body)).toBeVisible()
+    denied.unmount()
+  }
+  mocks.features.mockReturnValue({ status: 'ready', features: DEFAULT_SITE_FEATURES, access: { building_rating_radar: false }, retry: vi.fn() })
+  mount(v2Path(section))
+  await waitFor(() => {
+    const pages = document.querySelectorAll('.v2-feature-content .v2-section-body:not([hidden])')
+    expect(pages).toHaveLength(section === 'building-ratings' ? 1 : 2)
+    const destination = pages[pages.length - 1]!
+    expect(destination.querySelector('.v2-section-loading-region')).toBeNull()
+    expect(destination.textContent?.trim()).toBeTruthy()
+    expect(screen.queryByText(copy.features.rollout.denied_body)).toBeNull()
+  })
 })
 
 it('limits V3 jump links to available pages and changes tools from the detail header', async () => {

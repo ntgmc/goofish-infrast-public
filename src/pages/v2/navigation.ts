@@ -1,15 +1,21 @@
 import { routesCopy } from '../../copy/zh-CN/routes'
-import type { FeaturePauseNotices, PausableSiteFeature, SiteFeatureKey, SiteFeatures } from '../../lib/site-features'
-import { METERED_BILLING_AVAILABLE } from '../../lib/site-features'
+import type { FeaturePauseNotices, SiteFeatureKey, SiteFeatures } from '../../lib/site-features'
+import { isPausableSiteFeature, METERED_BILLING_AVAILABLE } from '../../lib/site-features'
 
-const V2_SECTIONS = ['overview', 'generation', 'plans', 'lab', 'tools', 'manual-tool', 'schedule-comparison', 'building-ratings', 'value-clock', 'cultivation', 'thanks-recruitment', 'cultivation-projects', 'training-ratio', 'material-demand', 'depot', 'skland', 'profiles', 'add-account', 'inventory', 'commercial', 'balance', 'announcements', 'messages', 'settings', 'help', 'updates', 'terms', 'privacy', 'disclaimer', 'support', 'status', 'pricing', 'purchase', 'benchmarks'] as const
+export const V2_SECTIONS = ['overview', 'generation', 'plans', 'lab', 'tools', 'manual-tool', 'schedule-comparison', 'building-ratings', 'value-clock', 'cultivation', 'thanks-recruitment', 'cultivation-projects', 'training-ratio', 'material-demand', 'depot', 'skland', 'profiles', 'add-account', 'inventory', 'commercial', 'balance', 'announcements', 'messages', 'settings', 'help', 'updates', 'terms', 'privacy', 'disclaimer', 'support', 'status', 'pricing', 'purchase', 'benchmarks'] as const
 export type V2Section = typeof V2_SECTIONS[number]
 
 export const V2_PUBLIC_SECTIONS: V2Section[] = ['announcements', 'help', 'updates', 'terms', 'privacy', 'disclaimer', 'support', 'status', 'pricing', 'purchase', 'benchmarks', 'building-ratings', 'value-clock']
-export const V2_GUEST_SECTIONS: V2Section[] = ['overview', 'generation', 'tools', 'depot', 'manual-tool', 'schedule-comparison', 'cultivation', 'thanks-recruitment', 'cultivation-projects', 'training-ratio', 'material-demand', 'settings', ...V2_PUBLIC_SECTIONS]
+export const toolGroups = {
+  base: ['manual-tool', 'schedule-comparison', 'building-ratings'],
+  cultivation: ['cultivation-projects', 'cultivation', 'training-ratio', 'thanks-recruitment'],
+  materials: ['material-demand', 'depot'],
+} as const satisfies Record<string, readonly V2Section[]>
+export type ToolSection = typeof toolGroups[keyof typeof toolGroups][number]
+export const toolSections: V2Section[] = Object.values(toolGroups).flat()
+export const V2_GUEST_SECTIONS: V2Section[] = ['overview', 'generation', 'tools', 'settings', ...toolSections.filter(id => !V2_PUBLIC_SECTIONS.includes(id)), ...V2_PUBLIC_SECTIONS]
 
 export const sectionLabels: Record<V2Section, string> = routesCopy.labels
-export const toolSections: V2Section[] = ['manual-tool', 'schedule-comparison', 'building-ratings', 'cultivation-projects', 'cultivation', 'training-ratio', 'thanks-recruitment', 'material-demand', 'depot']
 export const accountSections: V2Section[] = ['profiles', 'add-account', 'skland', 'inventory', 'messages', 'balance', 'commercial', 'settings']
 
 export function v2Section(params: URLSearchParams, hash = '', pathname = ''): V2Section {
@@ -28,34 +34,33 @@ export function v2Path(section: V2Section, profileId?: string | null): string {
   return `/v2${params.size ? `?${params}` : ''}`
 }
 
-const sectionFeatures: Partial<Record<V2Section, PausableSiteFeature>> = {
+const sectionFeatures: Record<V2Section, SiteFeatureKey | undefined> = {
   'manual-tool': 'manual_schedule', 'schedule-comparison': 'schedule_comparison', lab: 'scenario_comparison',
   cultivation: 'cultivation_plan', 'cultivation-projects': 'cultivation_projects', 'training-ratio': 'training_ratio',
   'thanks-recruitment': 'thanks_recruitment', 'material-demand': 'material_demand', depot: 'depot_value',
+  overview: 'schedule_generation', generation: 'schedule_generation', plans: 'schedule_generation',
+  tools: 'tools', profiles: 'profiles', 'add-account': 'profiles', skland: 'skland', inventory: 'inventory',
+  messages: 'notifications', balance: 'ai_credits', announcements: 'announcements', commercial: 'metered_billing',
+  status: 'service_status', support: 'support', pricing: 'pricing', purchase: 'pricing', help: 'faq', updates: 'changelog',
+  // The radar switch controls a chart inside the public ratings page.
+  'building-ratings': undefined, 'value-clock': 'base_value_dashboard',
+  settings: undefined, terms: undefined, privacy: undefined, disclaimer: undefined, benchmarks: undefined,
 }
 
 export function v2SectionFeature(section: V2Section): SiteFeatureKey | undefined {
-  const other: Partial<Record<V2Section, SiteFeatureKey>> = {
-    overview: 'schedule_generation', generation: 'schedule_generation', plans: 'schedule_generation',
-    tools: 'tools', profiles: 'profiles', 'add-account': 'profiles', skland: 'skland', inventory: 'inventory',
-    messages: 'notifications', balance: 'ai_credits', announcements: 'announcements', commercial: 'metered_billing',
-    status: 'service_status', support: 'support', pricing: 'pricing', purchase: 'pricing', help: 'faq', updates: 'changelog',
-    'building-ratings': 'building_rating_radar', 'value-clock': 'base_value_dashboard',
-  }
-  return sectionFeatures[section] ?? other[section]
+  return sectionFeatures[section]
 }
 
 export function v2SectionPauseNotice(section: V2Section, notices?: FeaturePauseNotices): string | undefined {
   const feature = sectionFeatures[section]
-  return feature ? notices?.[feature] : undefined
+  return feature && isPausableSiteFeature(feature) ? notices?.[feature] : undefined
 }
 
-export function v2SectionAvailable(section: V2Section, features: SiteFeatures): boolean {
+export function v2SectionAvailable(section: V2Section, features: SiteFeatures, access?: Partial<SiteFeatures>): boolean {
   const feature = sectionFeatures[section]
-  if (feature) return features[feature]
+  if (feature && access?.[feature] === false) return false
   switch (section) {
-    case 'value-clock': return features.base_value_dashboard
-    case 'tools': return features.tools
+    case 'overview': return true
     case 'profiles': return features.site && features.profiles
     case 'add-account': return features.site && features.profiles && (features.free_preview || features.cdk_redemption)
     case 'generation': case 'plans': return features.site && features.profiles
@@ -63,15 +68,8 @@ export function v2SectionAvailable(section: V2Section, features: SiteFeatures): 
     case 'inventory': return features.site && features.inventory
     case 'messages': return features.site && features.notifications
     case 'commercial': return features.site && METERED_BILLING_AVAILABLE && features.metered_billing
-    case 'balance': return features.ai_credits
-    case 'announcements': return features.announcements
     case 'settings': return features.site
-    case 'status': return features.service_status
-    case 'support': return features.support
-    case 'pricing': case 'purchase': return features.pricing
-    case 'help': return features.faq
-    case 'updates': return features.changelog
-    default: return true
+    default: return !feature || features[feature]
   }
 }
 

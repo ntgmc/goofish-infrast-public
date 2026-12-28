@@ -8,13 +8,14 @@ import { DialogSurfaceProvider } from '../../components/ui/dialog'
 import { adminPath } from '../../lib/app-routes'
 import { sectionLabels, type AdminCapability, type AdminSection } from './contracts'
 
-const groups: Array<{ label: string; sections: AdminSection[] }> = [
-  { label: '运营与客服', sections: ['overview', 'users', 'feedback'] },
-  { label: '权益与发放', sections: ['cdk', 'items', 'invitation'] },
-  { label: '消息与内容', sections: ['messages', 'announcement', 'content'] },
-  { label: '服务与安全', sections: ['queue', 'machines', 'attendance', 'risk', 'audit'] },
-  { label: '站点管理', sections: ['features', 'test-plans', 'ai', 'registration'] },
-]
+const groups = [
+  { label: '运营与客服', sections: { overview: 'usage_view', users: 'user_view', feedback: 'user_view' } },
+  { label: '权益与发放', sections: { cdk: 'admin_manage', items: 'admin_manage', invitation: 'admin_manage' } },
+  { label: '消息与内容', sections: { messages: 'admin_manage', announcement: 'admin_manage', content: 'admin_manage' } },
+  { label: '服务与安全', sections: { queue: 'optimization_view', machines: 'optimization_view', attendance: 'admin_manage', risk: 'risk_view', audit: 'sensitive_data_view' } },
+  { label: '站点管理', sections: { features: 'admin_manage', 'test-plans': 'admin_manage', ai: 'admin_manage', registration: 'admin_manage' } },
+] as const satisfies readonly { label: string; sections: Partial<Record<AdminSection, AdminCapability>> }[]
+const requirements = new Map(groups.flatMap(group => Object.entries(group.sections)))
 const icons = { overview: AdminOverviewIcon, users: AdminUsersIcon, cdk: RedemptionIcon, items: ItemManagementIcon, invitation: InvitationIcon, queue: QueueIcon, machines: QueueIcon,
   audit: ResultHistoryIcon, risk: RiskIcon, features: SiteFeaturesIcon, 'test-plans': SiteFeaturesIcon, ai: ContentManagementIcon, registration: RegistrationIcon, announcement: AnnouncementIcon, content: ContentManagementIcon, feedback: FeedbackIcon, messages: AnnouncementIcon, attendance: ResultHistoryIcon }
 
@@ -30,12 +31,8 @@ const descriptions: Record<AdminSection, string> = {
 }
 
 export function canAccessAdminSection(section: AdminSection, capabilities: AdminCapability[]): boolean {
-  if (section === 'overview') return capabilities.includes('usage_view')
-  if (section === 'risk') return capabilities.includes('risk_view')
-  if (section === 'audit') return capabilities.includes('sensitive_data_view')
-  if (section === 'users' || section === 'feedback') return capabilities.includes('user_view')
-  if (section === 'queue' || section === 'machines') return capabilities.includes('optimization_view')
-  return capabilities.includes('admin_manage')
+  const required = requirements.get(section)
+  return required !== undefined && capabilities.includes(required)
 }
 
 export default function AdminShell({ section, username, capabilities, syncStatus, onRefresh, refreshing, onLogout, children }: {
@@ -48,7 +45,7 @@ export default function AdminShell({ section, username, capabilities, syncStatus
   onLogout: () => void
   children: ReactNode
 }) {
-  const visibleGroups = groups.map((group) => ({ ...group, sections: group.sections.filter((item) => canAccessAdminSection(item, capabilities)) }))
+  const visibleGroups = groups.map(({ label, sections }) => ({ label, sections: (Object.keys(sections) as AdminSection[]).filter(item => canAccessAdminSection(item, capabilities)) }))
     .filter((group) => group.sections.length)
   const canManage = capabilities.includes('admin_manage')
   const navigate = useNavigate()

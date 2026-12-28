@@ -9,7 +9,7 @@ import GuestAccountLink from '../../../components/GuestAccountLink'
 import { useSiteFeatures } from '../../../lib/site-feature-context'
 import { useListReveal } from '../../../lib/use-list-reveal'
 import type { V2Session } from '../OptionsDrawer'
-import { v2Path, v2SectionAvailable, v2SectionFeature, v2SectionPauseNotice, type V2Section } from '../navigation'
+import { toolGroups, type ToolSection, v2Path, v2SectionAvailable, v2SectionFeature, v2SectionPauseNotice, type V2Section } from '../navigation'
 import Link from '../../../components/InternalLink'
 import ManualScheduleEditor from '../../../components/result-panel/ManualScheduleEditor'
 import ManualBlankScheduleSetup from '../../../components/ManualBlankScheduleSetup'
@@ -28,25 +28,25 @@ export default function Tools({ profileId }: { profileId?: string }) {
   const text = copy.tools.directory
   const [search, setSearch] = useState('')
   const version = useInterfaceVersion()
-  const available = [
-    { id: 'base', title: text.groups.base, tools: [
-      ...(profileId ? [{ section: 'lab' as const, icon: ComparisonIcon, title: copy.v2.lab, description: text.descriptions.scenarioComparison }] : []),
-      { section: 'manual-tool' as const, icon: CalendarClock, title: copy.tools.manualSchedule.title, description: text.descriptions.manualSchedule },
-      { section: 'schedule-comparison' as const, icon: ScheduleComparisonIcon, title: copy.tools.scheduleComparison.title, description: text.descriptions.scheduleComparison },
-      { section: 'building-ratings' as const, icon: OperatorsIcon, title: copy.buildingRatings.title, description: copy.buildingRatings.description },
-    ] },
-    { id: 'cultivation', title: text.groups.cultivation, tools: [
-      { section: 'cultivation-projects' as const, icon: ProjectsIcon, title: copy.cultivationProjects.title, description: text.descriptions.cultivationProjects },
-      { section: 'cultivation' as const, icon: CultivationIcon, title: copy.tools.cultivation.title, description: text.descriptions.cultivation },
-      { section: 'training-ratio' as const, icon: Calculator, title: copy.trainingRatio.title, description: text.descriptions.trainingRatio },
-      { section: 'thanks-recruitment' as const, icon: ThanksRecruitmentIcon, title: copy.tools.thanksRecruitment.title, description: text.descriptions.thanksRecruitment },
-    ] },
-    { id: 'materials', title: text.groups.materials, tools: [
-      { section: 'material-demand' as const, icon: MaterialDemandIcon, title: materialDemandCopy.title, description: text.descriptions.materialDemand },
-      { section: 'depot' as const, icon: Gem, title: copy.dashboard.pages_tool_dashboard_ToolsSection_001, description: text.descriptions.depot },
-    ] },
-  ].map((group) => ({ ...group, tools: group.tools.map((tool) => ({ ...tool, pause: v2SectionPauseNotice(tool.section, pauseNotices) }))
-    .filter((tool) => access?.[v2SectionFeature(tool.section)!] !== false && (tool.pause || v2SectionAvailable(tool.section, features))) })).filter((group) => group.tools.length)
+  const cards = {
+    lab: { icon: ComparisonIcon, title: copy.v2.lab, description: text.descriptions.scenarioComparison },
+    'manual-tool': { icon: CalendarClock, title: copy.tools.manualSchedule.title, description: text.descriptions.manualSchedule },
+    'schedule-comparison': { icon: ScheduleComparisonIcon, title: copy.tools.scheduleComparison.title, description: text.descriptions.scheduleComparison },
+    'building-ratings': { icon: OperatorsIcon, title: copy.buildingRatings.title, description: copy.buildingRatings.description },
+    'cultivation-projects': { icon: ProjectsIcon, title: copy.cultivationProjects.title, description: text.descriptions.cultivationProjects },
+    cultivation: { icon: CultivationIcon, title: copy.tools.cultivation.title, description: text.descriptions.cultivation },
+    'training-ratio': { icon: Calculator, title: copy.trainingRatio.title, description: text.descriptions.trainingRatio },
+    'thanks-recruitment': { icon: ThanksRecruitmentIcon, title: copy.tools.thanksRecruitment.title, description: text.descriptions.thanksRecruitment },
+    'material-demand': { icon: MaterialDemandIcon, title: materialDemandCopy.title, description: text.descriptions.materialDemand },
+    depot: { icon: Gem, title: copy.dashboard.pages_tool_dashboard_ToolsSection_001, description: text.descriptions.depot },
+  }
+  const available = (Object.keys(toolGroups) as (keyof typeof toolGroups)[]).map(id => {
+    const sections: (ToolSection | 'lab')[] = [...toolGroups[id]]
+    if (id === 'base' && profileId) sections.unshift('lab')
+    const tools = sections.map(section => ({ ...cards[section], section, pause: v2SectionPauseNotice(section, pauseNotices) }))
+      .filter(tool => access?.[v2SectionFeature(tool.section)!] !== false && (tool.pause || v2SectionAvailable(tool.section, features)))
+    return { id, title: text.groups[id], tools }
+  }).filter(group => group.tools.length)
   const groups = search.trim() ? available.map((group) => ({ ...group,
     tools: filterSearch(group.tools, search, (tool) => `${group.title} ${tool.title} ${tool.description}`),
   })).filter((group) => group.tools.length) : available

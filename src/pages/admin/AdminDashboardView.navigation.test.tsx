@@ -9,6 +9,8 @@ import { MotionPreferenceProvider } from '../../lib/motion-preference'
 import { DEFAULT_SITE_FEATURE_SETTINGS } from '../../lib/site-features'
 import { readFileSync } from 'node:fs'
 import AdminDashboardView from './AdminDashboardView'
+import { ADMIN_SECTIONS } from '../../lib/app-routes'
+import { canAccessAdminSection } from './AdminShell'
 import { createOperationsOverview } from '../../test/operations-overview-fixture'
 
 const css = readFileSync('src/index.css', 'utf8')
@@ -63,6 +65,18 @@ function deferred<T>() {
 }
 
 describe('admin page loading and navigation', () => {
+  it('requires the specific menu capability on every registered route', () => {
+    const expected = {
+      usage_view: ['overview'], user_view: ['users', 'feedback'], optimization_view: ['queue', 'machines'],
+      sensitive_data_view: ['audit'], risk_view: ['risk'],
+      admin_manage: ['cdk', 'items', 'invitation', 'messages', 'announcement', 'content', 'attendance', 'features', 'test-plans', 'ai', 'registration'],
+    }
+    expect(Object.values(expected).flat().sort()).toEqual([...ADMIN_SECTIONS].sort())
+    for (const capability of Object.keys(expected) as (keyof typeof expected)[]) {
+      expect(ADMIN_SECTIONS.filter(section => canAccessAdminSection(section, [capability])).sort()).toEqual(expected[capability].sort())
+    }
+    expect(ADMIN_SECTIONS.some(section => canAccessAdminSection(section, []))).toBe(false)
+  })
   it('filters authorized sections by task and restores navigation on Escape or selection', async () => {
     const user = userEvent.setup()
     const router = mount('/admin/overview', '3-alpha')
