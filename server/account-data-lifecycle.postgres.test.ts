@@ -390,6 +390,23 @@ describe('account deletion PostgreSQL lifecycle', () => {
     expect((await query('select * from account_deletion_records')).rows).toEqual([])
   })
 
+  it('defers a disputed account without burning retries or blocking subsequent deletions', async () => {
+    const now = new Date()
+    const user = await seedUser('held@example.test', now)
+    const profile = await seedProfile(user.id, now)
+    await query(`insert into inbox_profile_events(profile_id,user_id,transaction_id,after_json) values ($1,$2,txid_current(),'{}')`, [profile.id, user.id])
+    const hold = randomUUID()
+    await query(`insert into detail_retention_holds(id,event_id) select $1,id from inbox_profile_events where profile_id=$2 limit 1`, [hold, profile.id])
+    await requestAccountDeletion(user, now)
+    const other = await seedUser('unheld@example.test', now)
+    const due = new Date((await requestAccountDeletion(other, now)).scheduledFor)
+    expect(await processDueAccountDeletions(due)).toBe(1)
+    expect(await countRows('user_accounts', 'email', other.email)).toBe(0)
+    expect((await query('select attempts from account_deletion_requests where user_id=$1', [user.id])).rows[0].attempts).toBe(0)
+    await query('update detail_retention_holds set event_id=null,released_at=now() where id=$1', [hold])
+    expect(await processDueAccountDeletions(due)).toBe(1)
+  })
+
   it('keeps only the email digest and survey after deletion and blocks registration racing with deletion', async () => {
     const now = new Date()
     const user = await seedUser('deleted-registration@example.test', now)

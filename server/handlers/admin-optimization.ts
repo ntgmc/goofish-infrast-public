@@ -36,6 +36,7 @@ export default async function adminOptimizationHandler(req: Request): Promise<Re
         if (!id) return jsonResponse({ error: '缺少死信任务 ID。' }, 400)
         const deadLetter = await getOptimizationDeadLetterDetail(id)
         if (!deadLetter) return jsonResponse({ error: '死信任务不存在。' }, 404)
+        if (deadLetter.details_cleared_at) return noStore(jsonResponse({ error: '原始请求与结果明细已清理，仍可查看处置记录。' }, 410))
         await recordAdminOperationAudit({
           actorUsername: authentication.username,
           action: view === 'dead_letter_download'

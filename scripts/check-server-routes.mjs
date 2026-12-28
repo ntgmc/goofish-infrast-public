@@ -12,6 +12,7 @@ const expectedRoutes = [
   '/api/admin/announcement',
   '/api/admin/commercial',
   '/api/admin/billing-reconciliation',
+  '/api/admin/detail-retention',
   '/api/admin/usage-stats',
   '/api/announcement',
   '/api/changelog',

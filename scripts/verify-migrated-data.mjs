@@ -102,6 +102,7 @@ async function assertCriticalTablesAndPrimaryKeys() {
   const tables = [
     'admin_users', 'announcements', 'cdk_records', 'cdk_redemption_idempotency',
     'goofish_schema_migrations', 'usage_events', 'user_accounts', 'user_game_accounts',
+    'detail_retention_control', 'detail_retention_holds',
   ]
   const result = await query(
     `select required.name, to_regclass('public.' || required.name) is not null as exists,
@@ -149,6 +150,14 @@ async function readStoreRows(storeName, definition, expectedRows) {
 
 async function assertBusinessReferences() {
   const checks = {
+    retention_control: `select 1 where not exists (select 1 from detail_retention_control where singleton)`,
+    retained_events: `select 1 from inbox_profile_events e where details_cleared_at is not null and
+      (retention_managed is not true or processed_at is null or details_cleared_at < processed_at + interval '2160 hours'
+       or before_json is not null or after_json <> '{}' or exists (select 1 from detail_retention_holds where event_id=e.id))`,
+    retained_letters: `select 1 from optimization_dead_letters l left join optimize_jobs j on j.id=l.job_id
+      where l.details_cleared_at is not null and (j.retention_managed is not true or j.status <> 'dead_lettered'
+        or l.status not in ('resolved','discarded','replayed') or l.resolved_at is null or l.details_cleared_at < l.resolved_at + interval '720 hours'
+        or j.payload_json <> '{}' or j.result_json is not null or j.result_in_history or exists (select 1 from detail_retention_holds where letter_id=l.id))`,
     history_results: `select 1 from optimize_jobs j where j.result_in_history
       and jsonb_typeof(optimization_job_result(j)) is distinct from 'object'`,
     reservations: `with holds as (
@@ -200,6 +209,7 @@ async function assertIndexesAndConstraints() {
     'user_game_accounts_permission_check',
     'user_game_accounts_status_check',
     'user_game_accounts_kind_check',
+    'detail_retention_holds_quote_id_fkey', 'detail_retention_holds_event_id_fkey', 'detail_retention_holds_letter_id_fkey',
   ]
   const constraints = await query(
     `select item_constraint.conname, item_constraint.convalidated

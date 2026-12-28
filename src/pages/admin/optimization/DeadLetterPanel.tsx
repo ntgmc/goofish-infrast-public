@@ -32,7 +32,7 @@ export default function DeadLetterPanel({ active = true, pendingOnly = false }: 
   const canInspect = capabilities.includes('sensitive_data_view')
   const records = query.data?.dead_letters ?? []
   useEffect(() => {
-    if (query.data && expandedRecordId && !query.data.dead_letters?.some((record) => record.id === expandedRecordId)) setExpandedRecordId(null)
+    if (query.data && expandedRecordId && !query.data.dead_letters?.some((record) => record.id === expandedRecordId && !record.details_cleared_at)) setExpandedRecordId(null)
   }, [query.data, expandedRecordId])
   const loading = query.isFetching
   const loaded = Boolean(query.data || query.error) || !owner.enabled
@@ -44,7 +44,8 @@ export default function DeadLetterPanel({ active = true, pendingOnly = false }: 
     else if (success) setNotice(success)
   }
   const detailQueries = useQueries({ queries: records.map((record) => ({
-    queryKey: [...owner.key, 'dead-letter-detail', record.id], enabled: owner.enabled && expandedRecordId === record.id, gcTime: 0,
+    queryKey: [...owner.key, 'dead-letter-detail', record.id, record.details_cleared_at],
+    enabled: owner.enabled && !record.details_cleared_at && expandedRecordId === record.id, gcTime: 0,
     queryFn: async ({ signal }: { signal: AbortSignal }) => {
       const response = await apiJson<{ dead_letter?: AdminOptimizationDeadLetterDetail }>(`/api/admin/optimization?view=dead_letter&id=${encodeURIComponent(record.id)}`, { signal, fallbackMessage: '加载死信完整数据失败' })
       if (!response.dead_letter) throw new Error('接口未返回死信完整数据。')
@@ -155,7 +156,7 @@ export default function DeadLetterPanel({ active = true, pendingOnly = false }: 
         <div className="mt-4 space-y-3">
           {records.map((record, index) => {
             const busy = busyAction === `dead-letter:${record.id}`
-            const expanded = expandedRecordId === record.id
+            const expanded = !record.details_cleared_at && expandedRecordId === record.id
             const loadingDetail = detailQueries[index].isFetching
             const detail = detailQueries[index].data
             const detailError = detailQueries[index].error?.message
@@ -171,7 +172,8 @@ export default function DeadLetterPanel({ active = true, pendingOnly = false }: 
                     {record.resolved_by && <p className="text-ink-muted">处置人 {record.resolved_by} · 原因：{record.resolution_reason ?? '未记录'}</p>}
                     <p className="break-words text-danger">{record.internal_error_message}</p>
                     <details className="text-xs text-ink-muted"><summary className="cursor-pointer">安全诊断摘要</summary><pre className="mt-2 overflow-auto whitespace-pre-wrap break-all">{JSON.stringify(record.diagnostic_json, null, 2)}</pre></details>
-                    {canInspect && <div className="mt-2 flex flex-wrap items-center gap-2">
+                    {record.details_cleared_at && <p className="text-ink-muted">原始请求与结果明细已清理，仍可查看处置记录。</p>}
+                    {canInspect && !record.details_cleared_at && <div className="mt-2 flex flex-wrap items-center gap-2">
                       <button
                         type="button"
                         onClick={() => void downloadPayload(record.id)}

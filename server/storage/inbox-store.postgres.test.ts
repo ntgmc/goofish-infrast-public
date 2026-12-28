@@ -5,6 +5,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest'
 import { audienceSchema, type MessageContent } from '../../src/lib/inbox-contracts'
 import { runInboxMaintenance } from '../inbox-maintenance'
 import { closePool, query, withTransaction } from './postgres'
+import { cleanupRetainedDetails } from './detail-retention'
 import { ensureDatabaseSchema } from './schema'
 import { DEFAULT_SITE_FEATURE_SETTINGS, saveSiteFeatureSettings } from './feature-settings-store'
 import { deleteUserAccount, insertUserAccountForRegistration, type UserGameAccountRecord } from './user-store'
@@ -188,6 +189,10 @@ it('merges changes in one transaction and ignores saves with no actual entitleme
   await withTransaction(async (client) => { await saveProfileInTransaction(client, next); await saveProfileInTransaction(client, { ...next, permission: 'growth' }) })
   await runInboxMaintenance()
   expect((await query("select id from user_notifications where profile_id=$1 and payload_json->>'event'='rights_change'", [profile.id])).rowCount).toBe(1)
+  await query(`update inbox_profile_events set processed_at=now()-interval '90 days' where profile_id=$1 and processed_at is not null`, [profile.id])
+  await cleanupRetainedDetails()
+  expect((await query('select kind,before_json,after_json from inbox_profile_events where profile_id=$1 and details_cleared_at is not null', [profile.id])).rows)
+    .toContainEqual({ kind: 'rights_change', before_json: null, after_json: {} })
   await withTransaction((client) => saveProfileInTransaction(client, { ...next, permission: 'growth', note: 'metadata only' }))
   await runInboxMaintenance()
   expect((await query("select id from user_notifications where profile_id=$1 and payload_json->>'event'='rights_change'", [profile.id])).rowCount).toBe(1)

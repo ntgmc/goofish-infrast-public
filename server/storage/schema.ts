@@ -154,6 +154,44 @@ const migrations = [
     sql: `ALTER TABLE behavior_risk_health ADD COLUMN IF NOT EXISTS last_purge_at timestamptz;
       ALTER TABLE behavior_risk_health ADD COLUMN IF NOT EXISTS peak_purged_events integer CHECK (peak_purged_events >= 0);`,
   },
+  {
+    version: '2026-12-28.3', minimum: '2.0.0',
+    // SET DEFAULT separately so existing rows (including still-open work) stay unmarked.
+    sql: `ALTER TABLE metered_billing_quotes ADD COLUMN IF NOT EXISTS retention_managed boolean;
+    ALTER TABLE metered_billing_quotes ALTER COLUMN retention_managed SET DEFAULT true;
+    ALTER TABLE inbox_profile_events ADD COLUMN IF NOT EXISTS retention_managed boolean;
+    ALTER TABLE inbox_profile_events ALTER COLUMN retention_managed SET DEFAULT true;
+    ALTER TABLE inbox_profile_events ADD COLUMN IF NOT EXISTS details_cleared_at timestamptz;
+    ALTER TABLE optimize_jobs ADD COLUMN IF NOT EXISTS retention_managed boolean;
+    ALTER TABLE optimize_jobs ALTER COLUMN retention_managed SET DEFAULT true;
+    ALTER TABLE optimization_dead_letters ADD COLUMN IF NOT EXISTS details_cleared_at timestamptz;
+    CREATE INDEX IF NOT EXISTS idx_retention_quotes ON metered_billing_quotes(expires_at,id)
+      WHERE retention_managed AND admitted_job_id IS NULL AND confirmed_at IS NULL;
+    CREATE INDEX IF NOT EXISTS idx_retention_events ON inbox_profile_events(processed_at,id)
+      WHERE retention_managed AND processed_at IS NOT NULL AND details_cleared_at IS NULL;
+    CREATE INDEX IF NOT EXISTS idx_retention_letters ON optimization_dead_letters(resolved_at,id)
+      WHERE resolved_at IS NOT NULL AND details_cleared_at IS NULL;
+    CREATE INDEX IF NOT EXISTS idx_retention_replay ON optimization_dead_letters(replayed_job_id)
+      WHERE replayed_job_id IS NOT NULL AND details_cleared_at IS NULL;
+    CREATE TABLE IF NOT EXISTS detail_retention_control (
+      singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
+      enabled boolean NOT NULL DEFAULT true,
+      revision integer NOT NULL DEFAULT 1
+    );
+    INSERT INTO detail_retention_control DEFAULT VALUES ON CONFLICT DO NOTHING;
+    CREATE TABLE IF NOT EXISTS detail_retention_holds (
+      id uuid PRIMARY KEY,
+      quote_id text REFERENCES metered_billing_quotes(id) ON DELETE RESTRICT,
+      event_id bigint REFERENCES inbox_profile_events(id) ON DELETE RESTRICT,
+      letter_id text REFERENCES optimization_dead_letters(id) ON DELETE RESTRICT,
+      created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+      released_at timestamptz,
+      CHECK (num_nonnulls(quote_id,event_id,letter_id) = (released_at IS NULL)::int)
+    );
+    CREATE INDEX IF NOT EXISTS idx_hold_quote ON detail_retention_holds(quote_id) WHERE quote_id IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS idx_hold_event ON detail_retention_holds(event_id) WHERE event_id IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS idx_hold_letter ON detail_retention_holds(letter_id) WHERE letter_id IS NOT NULL;`,
+  },
 ]
 const plan = migrations.map((entry, index) => {
   const sql = migrations.slice(0, index + 1).map((step) => step.sql).join('\n')
@@ -544,7 +582,8 @@ async function validateCriticalSchemaMetadata(role: AppRole): Promise<void> {
 
   const requiredConstraints = role === 'worker'
     ? ['optimize_jobs_pkey']
-    : ['optimize_jobs_pkey', 'user_accounts_pkey', 'personal_use_declaration_versions_pkey']
+    : ['optimize_jobs_pkey', 'user_accounts_pkey', 'personal_use_declaration_versions_pkey',
+      'detail_retention_holds_quote_id_fkey', 'detail_retention_holds_event_id_fkey', 'detail_retention_holds_letter_id_fkey']
   const missingConstraints = await query<{ name: string }>(
     `select required.name
        from unnest($1::text[]) required(name)

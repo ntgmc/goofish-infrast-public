@@ -40,7 +40,7 @@ TanStack Query v5 管理普通页面读取：库存、新手任务、优化任�
 | 更新记录分页与定位 | `['public', 'changelog', page, ...未缓存的版本ID]` |
 | 后台栏目读取（反馈、设置、道具、行为风控、服务历史、死信） | `['admin', adminUsername, 'panels', capabilities, name, ...条件]` |
 | 后台用户、CDK、干员和积分详情 | `['admin', adminUsername, 'details', capabilities, name, ...目标与分页]` |
-| 后台死信载荷详情 | `['admin', adminUsername, 'panels', capabilities, 'dead-letter-detail', id]` |
+| 后台死信载荷详情 | `['admin', adminUsername, 'panels', capabilities, 'dead-letter-detail', id, details_cleared_at]` |
 | 管理账号列表 | `['admin', adminUsername, 'setup-users', capabilities]` |
 | 后台用户分页 | `['admin', adminUsername, 'users', capabilities, operationsSearch, page, pageSize, search, filters]` |
 | 后台 CDK 分页 | `['admin', adminUsername, 'cdks', capabilities, 'list', page, pageSize, search, filters]` |
@@ -112,7 +112,7 @@ V2 分页按用户或公开身份、页码与未读筛选隔离。直达尚未�
 
 后台设置通过 `useAdminPanelQuery` 保存线上快照；需要编辑的页面通过 `useAdminDraftQuery` 初始化草稿。同一管理员、权限和目标下，自动读取只初始化一次，保留输入；明确重载才重新应用快照，原有丢弃确认继续生效。保存后先取消旧 GET，再写入已有缓存，保留原 revision、操作原因和 Root 二次认证。服务历史的事件正文与成本配置同样保留独立草稿。
 
-行为风控保留分页修正、证据校验和复核状态；死信每 15 秒查询，离开时暂停，载荷按需读取并在记录移除后释放。后台详情用查询键隔离目标和权限，干员数据仍按需展开或下载。后台积分流水在 AI 积分功能开放时才读取，沿用游标并按交易 ID 去重；调整成功与刷新失败分别处理，不因读取失败再次调整积分。
+行为风控保留分页修正、证据校验和复核状态；死信首页每 15 秒查询，离开时暂停。载荷按需读取，列表刷新发现记录已移除或明细已清理时，收起详情并释放对应缓存。后台详情用查询键隔离目标和权限，干员数据仍按需展开或下载。后台积分流水在 AI 积分功能开放时才读取，沿用游标并按交易 ID 去重；调整成功与刷新失败分别处理，不因读取失败再次调整积分。
 
 ## 工作区与历史的衔接
 

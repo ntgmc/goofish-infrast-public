@@ -82,25 +82,41 @@
 
 ### 短期报价、权益事件和死信的留存核对
 
-报价失效仅终止确认资格。权益事件已处理表示通知流程已处理，死信已解决表示复核操作已完成。三者都没有单独获批的历史删除期限。核量时保留现有账号注销规则、原始载荷和审计关联。不得根据以下分组直接清理。先由账务及客服确认各类起算点、保留期限、争议冻结与恢复要求，再单独审批历史处置。未确认状态异常、未完成效果、未结预留、待复核和重放引用均需保留。
+`2026-12-28.3` 起，新增报价、权益事件和排班任务写入 `retention_managed=true`。旧记录保持空值，即使以后才处理、结案或产生死信，也不进入这轮清理。原有按次报价入口仍关闭。
+
+| 对象 | 最早处理时间 | 处理内容 |
+| --- | --- | --- |
+| 从未确认且未关联任务的报价 | `expires_at` 后满 7×24 小时 | 删除报价。`confirmed_at` 或 `admitted_job_id` 任一有值即保留。 |
+| 已处理的权益通知事件 | `processed_at` 后满 90×24 小时 | 清空变更前后的档案副本，保留事件、事务去重键和站内信。 |
+| 已解决、已丢弃或已重放的异常任务 | `resolved_at` 后满 30×24 小时 | 普通任务保留期也已满时，清空任务原始请求、结果及其历史引用。独立历史、处置记录、诊断摘要、审计和账务不受此操作影响。 |
+
+仍有争议、待复核账务、未结预留、未完成效果或重放结果不明时继续保留。重放链从末端逐轮处理，冻结上游也保护下游。按[管理操作说明](admin-operations.md#detail-retention-and-disputes)逐案冻结或解除。最后一项冻结解除后沿用原截止时间，已到期且无其他依赖的记录从下一轮开始可处理。原有注销与商用档案删除流程仍适用，冻结期间不得通过这些路径移除争议明细。
+
+队列维护进程每分钟竞争一次主锁，常规任务维护后执行一批，每类最多 100 条。跳过冻结和被锁记录，同批失败全部回滚。开关默认开启，停用仅暂停上述三类处置，不暂停结算、普通任务清理或消息投递。查看 `[detail-retention] cleared` 中各类实际条数及队列维护失败日志。停机、依赖或积压会推迟处理。
 
 在隔离恢复库运行下列只读查询。它按类别统计行数和对应字段存储大小，不输出账号和原始内容。超时后回滚事务，改在低负荷窗口核对。字节数不含索引，不能当作可释放空间。
 
 ```sql
 BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
 SET LOCAL statement_timeout = '30s';
+SELECT enabled, revision FROM detail_retention_control;
+SELECT count(quote_id) AS quote_holds, count(event_id) AS event_holds, count(letter_id) AS letter_holds
+  FROM detail_retention_holds WHERE released_at IS NULL;
 WITH inventory AS (
-  SELECT CASE WHEN admitted_job_id IS NOT NULL OR confirmed_at IS NOT NULL THEN 'quote_linked_or_confirmed'
+  SELECT retention_managed IS TRUE AS managed, CASE WHEN admitted_job_id IS NOT NULL OR confirmed_at IS NOT NULL THEN 'quote_linked_or_confirmed'
               WHEN expires_at <= now() THEN 'quote_expired_unconfirmed' ELSE 'quote_live' END AS category,
          pg_column_size(q) AS bytes FROM metered_billing_quotes q
   UNION ALL
-  SELECT CASE WHEN processed_at IS NULL THEN 'event_pending' ELSE 'event_processed' END,
+  SELECT retention_managed IS TRUE, CASE WHEN processed_at IS NULL THEN 'event_pending'
+         WHEN details_cleared_at IS NOT NULL THEN 'event_cleared' ELSE 'event_processed' END,
          coalesce(pg_column_size(before_json), 0) + pg_column_size(after_json) FROM inbox_profile_events
   UNION ALL
-  SELECT 'letter_' || d.status, pg_column_size(j.payload_json) + pg_column_size(d.diagnostic_json)
+  SELECT j.retention_managed IS TRUE, CASE WHEN d.details_cleared_at IS NOT NULL THEN 'letter_cleared' ELSE 'letter_' || d.status END,
+         pg_column_size(j.payload_json) + coalesce(pg_column_size(j.result_json), 0) + pg_column_size(d.diagnostic_json)
     FROM optimization_dead_letters d JOIN optimize_jobs j ON j.id = d.job_id
 )
-SELECT category, count(*) AS records, sum(bytes) AS stored_bytes FROM inventory GROUP BY category ORDER BY category;
+SELECT managed, category, count(*) AS records, sum(bytes) AS stored_bytes
+  FROM inventory GROUP BY managed, category ORDER BY managed, category;
 ROLLBACK;
 ```
 

@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import adminBillingReconciliation from '../handlers/admin-billing-reconciliation'
+import { cleanupRetainedDetails } from './detail-retention'
 import * as adminAuth from '../handlers/admin-auth'
 import { PostgreSqlContainer } from '@testcontainers/postgresql'
 import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest'
@@ -1527,13 +1528,13 @@ describe('PostgreSQL optimization job admission', () => {
       reason: 'used quote test',
     })
     const usedBilling = await meteredBillingConfirmation(used.userId, used.profileId)
-    await store.admitJob(input({
+    await Promise.all([cleanupRetainedDetails(), store.admitJob(input({
       priority: 500_006,
       owner_key: `profile:${used.profileId}`,
       profile_id: used.profileId,
       permission: 'metered_advanced',
       billing: usedBilling,
-    }))
+    }))])
     await expect(store.admitJob(input({
       priority: 500_007,
       owner_key: `profile:${used.profileId}`,
@@ -2318,11 +2319,18 @@ describe('PostgreSQL optimization job admission', () => {
     const other = mode === 'active' ? await store.createJob({ ...params, id: randomUUID() }) : null
     const replay = () => replayOptimizationDeadLetter(letter, { actorUsername: 'root', reason: 'test', requestId: randomUUID() })
     if (mode === 'ready') {
-      const results = await Promise.all([replay(), replay()])
+      const [results] = await Promise.all([Promise.all([replay(), replay()]), cleanupRetainedDetails()])
       expect(results.filter(Boolean)).toHaveLength(1)
       const created = results.find(Boolean)!
       expect(created).toMatchObject({ status: 'queued', priority: 0, payload_json: { cdkUsageRef: null } })
+      await query(`update optimize_jobs set finished_at=now()-interval '40 days' where id=$1`, [job.id])
+      await query(`update optimization_dead_letters set resolved_at=now()-interval '31 days' where id=$1`, [letter])
+      await cleanupRetainedDetails()
+      expect((await store.getJob(job.id))?.payload_json).toMatchObject(payload)
       await store.requestCancel(created.id)
+      await cleanupRetainedDetails()
+      expect((await store.getJob(job.id))?.payload_json).toEqual({})
+      expect((await query('select replayed_job_id,resolution_reason from optimization_dead_letters where id=$1', [letter])).rows[0]).toEqual({ replayed_job_id: created.id, resolution_reason: 'test' })
     } else {
       await expect(replay()).rejects.toMatchObject({ code: mode === 'active' ? 'active_job_exists' : 'replay_unavailable', status: 409 })
       expect((await query('select status from optimization_dead_letters where id=$1', [letter])).rows[0].status).toBe('pending_review')

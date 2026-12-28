@@ -1,4 +1,5 @@
 import type { QueryClient } from './postgres'
+import { cleanupRetainedDetails, SETTLED_JOB_SQL } from './detail-retention'
 import { randomUUID } from 'node:crypto'
 import type { OptimizeCalculationStage, OptimizeResult, WorkspaceResultHistoryItem } from '../../src/lib/types'
 import { formatOptimizeJobHardTimeout, getOptimizeGlobalWorkerConcurrency, getOptimizeJobHardTimeoutMs, OPTIMIZE_JOB_HISTORY_RETENTION_MS } from '../optimize-job-config'
@@ -1238,16 +1239,8 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
              select job.id from optimize_jobs job
              where job.status = any($2) and coalesce(job.finished_at, job.updated_at) < $1
                and not exists (select 1 from optimization_dead_letters where job_id = job.id)
-               and not exists (select 1 from billing_reconciliation_cases where job_id = job.id and status = 'pending_review')
-               and not exists (select 1 from user_balance_reservations where job_id = job.id
-                 and status <> case when job.status = 'succeeded' then 'consumed' else 'released' end)
-               and not exists (select 1 from reward_consumptions where status = 'reserved'
-                 and (optimization_job_id = job.id or (reference_type = 'optimization_job' and reference_id = job.id)))
-               and not exists (select 1 from entitlement_ledger where status = 'reserved'
-                 and reference_type = 'optimization_job' and reference_id = job.id)
-               and not exists (select 1 from optimization_job_effects where job_id = job.id
-                 and coalesce(metadata_json->>'status', case when effect_type in ('workspace_schedule_result', 'cdk_schedule_generate')
-                   then 'applied' else 'pending' end) not in ('applied', 'released'))
+               and not exists (select 1 from optimization_dead_letters where replayed_job_id = job.id and details_cleared_at is null)
+               and ${SETTLED_JOB_SQL}
              order by coalesce(job.finished_at, job.updated_at), job.id limit 100 for update skip locked
            ), removed as (
              delete from optimize_jobs where id in (select id from expired) returning id
@@ -1256,6 +1249,8 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
           [beforeIso, ['succeeded', 'failed', 'cancelled', 'dead_lettered']],
         )
       })
+      const cleared = await cleanupRetainedDetails()
+      if (cleared && (cleared.quotes || cleared.events || cleared.letters)) console.info('[detail-retention] cleared', cleared)
     },
     reconcileBilling: async () => {
       await ensureSchema()
@@ -2536,7 +2531,7 @@ export async function replayOptimizationDeadLetter(
     await client.query(
       `update optimization_dead_letters set status = 'replayed', replay_count = replay_count + 1,
          replayed_job_id = $2, replayed_by = $3, replayed_at = $4,
-         resolution_reason = $5, resolved_by = $3, resolved_at = $4, updated_at = $4
+         resolution_reason = $5, resolved_by = $3, resolved_at = clock_timestamp(), updated_at = $4
        where id = $1`,
       [id, replayedId, resolution.actorUsername, now, resolution.reason],
     )
@@ -2590,7 +2585,7 @@ export async function discardOptimizationDeadLetter(
     const result = await client.query(
       `update optimization_dead_letters
           set status = 'discarded', resolution_reason = $2, resolved_by = $3,
-              resolved_at = $4, updated_at = $4
+              resolved_at = clock_timestamp(), updated_at = $4
         where id = $1 and status = 'pending_review'`,
       [id, resolution.reason, resolution.actorUsername, now],
     )
@@ -2628,7 +2623,7 @@ export async function discardAllOptimizationDeadLetters(
     const result = await client.query(
       `update optimization_dead_letters
           set status = 'discarded', resolution_reason = $1, resolved_by = $2,
-              resolved_at = $3, updated_at = $3
+              resolved_at = clock_timestamp(), updated_at = $3
         where id = any($4::text[]) and status = 'pending_review'`,
       [resolution.reason, resolution.actorUsername, now, ids],
     )
@@ -2650,11 +2645,12 @@ export async function discardAllOptimizationDeadLetters(
 }
 
 type OptimizationDeadLetterRow = Omit<OptimizationDeadLetterRecord,
-  'attempt_count' | 'replay_count' | 'replayed_at' | 'resolved_at' | 'created_at' | 'updated_at'> & {
+  'attempt_count' | 'replay_count' | 'replayed_at' | 'resolved_at' | 'details_cleared_at' | 'created_at' | 'updated_at'> & {
   attempt_count: number | string
   replay_count: number | string
   replayed_at: string | Date | null
   resolved_at: string | Date | null
+  details_cleared_at: string | Date | null
   created_at: string | Date
   updated_at: string | Date
 }
@@ -2670,6 +2666,7 @@ function fromDeadLetterRow(row: OptimizationDeadLetterRow): OptimizationDeadLett
     replay_count: Number(row.replay_count),
     replayed_at: normalizeTimestamp(row.replayed_at),
     resolved_at: normalizeTimestamp(row.resolved_at),
+    details_cleared_at: normalizeTimestamp(row.details_cleared_at),
     created_at: normalizeTimestamp(row.created_at) ?? new Date().toISOString(),
     updated_at: normalizeTimestamp(row.updated_at) ?? new Date().toISOString(),
   }

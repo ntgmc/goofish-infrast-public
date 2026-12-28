@@ -96,6 +96,14 @@ describe('admin optimization handler', () => {
     })
   })
 
+  it.each(['dead_letter', 'dead_letter_download'])('reports cleared details instead of returning an empty %s', async view => {
+    getDeadLetterDetail.mockResolvedValue({ details_cleared_at: new Date().toISOString(), payload_json: {} })
+    const response = await adminOptimizationHandler(new Request(`http://localhost/api/admin/optimization?view=${view}&id=letter-1`))
+    expect(response.status).toBe(410)
+    expect(response.headers.get('cache-control')).toContain('no-store')
+    expect(recordAudit).not.toHaveBeenCalled()
+  })
+
   it('downloads the complete dead-letter payload as a no-store JSON attachment', async () => {
     const payload = {
       effectiveConfig: { controlCenterLevel: 5 },

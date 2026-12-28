@@ -60,7 +60,7 @@ async function processProfileEvents(now: string): Promise<void> {
         payload: { kind: 'inbox', event: row.kind, cycle: profileExpiry(profile), facts: profileFacts(profile), ctas: content.ctas, test: false }, transactional: true, now: row.created_at,
       })
     }
-    await client.query('update inbox_profile_events set processed_at=$2, next_attempt_at=null where id=$1', [event.id, now])
+    await client.query('update inbox_profile_events set processed_at=clock_timestamp(), next_attempt_at=null where id=$1', [event.id])
   }).catch(async error => {
     console.warn('[inbox] profile event deferred', error instanceof Error ? error.name : 'unknown')
     await query(`update inbox_profile_events set next_attempt_at=$2::timestamptz + interval '5 minutes'

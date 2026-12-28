@@ -651,6 +651,11 @@ export const requestSchemas = {
     cdk: shortString(256),
     idempotency_key: shortString(200),
   }),
+  adminDetailRetention: z.union([
+    strict({ action: z.enum(['hold', 'release']), kind: z.enum(['quote', 'event', 'letter']), id: shortString(128),
+      hold_id: z.string().uuid(), reason: adminOperationReasonSchema }),
+    strict({ action: z.literal('configure'), enabled: z.boolean(), expected_revision: z.number().int().positive(), reason: adminOperationReasonSchema }),
+  ]),
   adminBillingReconciliation: strict({
     id: z.string().uuid(), expected_last_seen_at: z.string().datetime({ offset: true }),
     reason: adminOperationReasonSchema, root_password: shortString(128),
@@ -853,6 +858,7 @@ const ROUTE_POLICIES = new Map<string, RoutePolicy>([
   }, ['view'])],
   ['/api/admin/session', route({ GET: none(), POST: json('auth', requestSchemas.adminSession), DELETE: none() })],
   ['/api/admin/users', route({ GET: none(), POST: json('admin', requestSchemas.adminUserCreate), PATCH: json('admin', requestSchemas.adminUserPatch), DELETE: json('admin', requestSchemas.adminUserDelete) }, ['user_id', 'profile_id', 'include', 'page', 'page_size', 'profile_page', 'profile_page_size', 'search', 'status', 'permission', 'profile_kind', 'email_verified', 'activity', 'registered_from', 'registered_to', 'last_seen_from', 'last_seen_to', 'sort', 'cohort', 'from', 'to', 'observed_at', 'reason'])],
+  ['/api/admin/detail-retention', route({ GET: none(), POST: json('admin', requestSchemas.adminDetailRetention) }, ['kind', 'id'])],
   ['/api/admin/billing-reconciliation', route({ GET: none(), POST: json('admin', requestSchemas.adminBillingReconciliation) }, ['id'])],
   ['/api/admin/balance', route({ GET: none(), POST: json('admin', requestSchemas.adminBalanceAdjust) }, ['user_id', 'cursor', 'limit'])],
   ['/api/admin/commercial', route({ GET: none(), POST: json('admin', requestSchemas.adminCommercial) }, ['user_id', 'summary'])],

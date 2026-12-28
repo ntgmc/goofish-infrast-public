@@ -381,6 +381,17 @@ async function claimDueAccountDeletion(now: Date): Promise<AccountDeletionReques
        select id
          from account_deletion_requests
         where attempts < $2
+          and not exists (
+            select 1 from detail_retention_holds h
+            left join metered_billing_quotes q on q.id=h.quote_id
+            left join inbox_profile_events e on e.id=h.event_id
+            left join optimization_dead_letters l on l.id=h.letter_id
+            left join optimize_jobs j on j.id=l.job_id
+            where h.released_at is null and (account_deletion_requests.user_id in (q.user_id,e.user_id,j.billing_user_id)
+              or exists (select 1 from user_game_accounts p where p.user_id=account_deletion_requests.user_id
+                and (p.id in (q.profile_id,e.profile_id,l.profile_id,j.profile_id)
+                  or l.owner_key in ('profile:'||p.id,'reorder-job:'||p.id))))
+          )
           and (
             (status = 'pending' and scheduled_for <= $1 and next_attempt_at <= $1)
             or (status = 'processing' and lease_expires_at <= $1)

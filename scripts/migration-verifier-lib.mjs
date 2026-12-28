@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 
 // Release output, checked against the migrated PostgreSQL fixture in the integration suite.
-export const TARGET_SCHEMA_CHECKSUM = '4b5314979efb588e666785f80144476986e1863103c4c1666361ad3a1cfb3d46'
+export const TARGET_SCHEMA_CHECKSUM = '9123c3db79a0a5c2f724aebfdcbc3e4842151e777f05da006eb3ce3b818d5f27'
 
 export function createStoreDigest() {
   const keys = createHash('sha256')
