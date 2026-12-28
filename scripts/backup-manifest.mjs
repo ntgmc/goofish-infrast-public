@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import databaseSchemaContract from '../server/database-schema-contract.json' with { type: 'json' }
+import { TARGET_SCHEMA_CHECKSUM } from './migration-verifier-lib.mjs'
 import { atomicWriteFile } from './atomic-write.mjs'
 
 const [command, ...rawArguments] = process.argv.slice(2)
@@ -78,6 +79,7 @@ if (command === 'create') {
   const fields = {
     database_schema_version: databaseSchemaContract.version,
     minimum_app_version: databaseSchemaContract.minimum_app_version,
+    checksum: TARGET_SCHEMA_CHECKSUM,
   }
   const field = requireValue(argumentsMap.field, 'field')
   if (!Object.hasOwn(fields, field)) throw new Error(`unsupported backup contract field: ${field}`)

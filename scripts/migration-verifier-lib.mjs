@@ -1,5 +1,24 @@
 import { createHash } from 'node:crypto'
 
+// Release output, checked against the migrated PostgreSQL fixture in the integration suite.
+export const TARGET_SCHEMA_CHECKSUM = '9f3296b85bcf448b5bc57a89f337fd0f686b51137195ab2a12a40f20efddbf71'
+
+export function createStoreDigest() {
+  const keys = createHash('sha256')
+  const content = createHash('sha256').update('[')
+  let count = 0
+  return {
+    add(row) {
+      if (count++) { keys.update('\n'); content.update(',') }
+      keys.update(row.primaryKey)
+      content.update(canonicalJson(row))
+    },
+    finish() {
+      return { count, keys: keys.digest('hex'), content: content.update(']').digest('hex') }
+    },
+  }
+}
+
 export const MIGRATION_STORES = Object.freeze({
   cdk_records: Object.freeze({ primaryKey: 'key', jsonColumn: 'record_json' }),
   announcements: Object.freeze({ primaryKey: 'key', jsonColumn: 'data_json' }),

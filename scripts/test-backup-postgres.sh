@@ -24,7 +24,7 @@ cat > "$fake_bin/pg_restore" <<'EOF'
 EOF
 cat > "$fake_bin/psql" <<'EOF'
 #!/usr/bin/env bash
-if [[ "$*" == *goofish_restore* ]]; then printf '0\n'; else printf 'completed:%064d\n' 0; fi
+if [[ "$*" == *goofish_restore* ]]; then printf '0\n'; else printf 'completed:%s\n' "$FIXTURE_CHECKSUM"; fi
 EOF
 cat > "$fake_bin/age" <<'EOF'
 #!/usr/bin/env bash
@@ -101,6 +101,9 @@ BACKUP_EXPECTED_DATABASE_FINGERPRINT="$(node "$repo_root/scripts/write-pg-servic
   --url-env BACKUP_DATABASE_URL --output "$workdir/expected.service" --service expected)"
 
 export FIXED_UTC='2026-08-03T120000Z'
+export FIXTURE_CHECKSUM
+FIXTURE_CHECKSUM="$(node "$repo_root/scripts/backup-manifest.mjs" contract --field checksum)"
+if FIXTURE_CHECKSUM="$(printf '%064d' 0)" bash "$repo_root/scripts/backup-postgres.sh"; then exit 1; fi
 bash "$repo_root/scripts/backup-postgres.sh"
 test -f "$workdir/heartbeat"
 test -f "$BACKUP_S3_REMOTE/monthly/$FIXED_UTC.manifest.json.sig"

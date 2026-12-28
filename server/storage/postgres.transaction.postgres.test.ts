@@ -70,6 +70,33 @@ describe('PostgreSQL transaction and migration safety', () => {
     }
   })
 
+  it('verifies paged usage and rejects a stale sequence, orphaned clock total or unbacked reservation', async () => {
+    const verify = (timeout = '30000') => spawnSync(process.execPath, ['scripts/verify-migrated-data.mjs'], {
+      env: { ...process.env, MIGRATION_VERIFY_OVERALL_TIMEOUT_MS: timeout }, encoding: 'utf8', timeout: 35_000,
+    })
+    await query(`insert into usage_events(key,event,date,created_at,record_json)
+      select '活动/'||i,'fixture',current_date,now(),'{}' from generate_series(1,513) i`)
+    try {
+      const valid = verify()
+      expect(valid.status, valid.stderr).toBe(0)
+      expect(JSON.parse(valid.stdout)).toMatchObject({ checksum_version: 2, comparison: 'internal_only', counts: { usage_events: 513 } })
+      expect(verify('1').status).not.toBe(0)
+      await query(`insert into value_clock_daily_totals select current_date,1,1,1,1,1,1,1,1,1,1,'production'`)
+      expect(verify().stderr).toContain('clock_totals')
+      await query('delete from value_clock_daily_totals where day=current_date')
+      await query(`insert into user_accounts(id,email,password_hash,salt,iterations,permission,status,record_json,created_at,updated_at)
+        values ('check','check@example.test','fixture','fixture',1,'user','active','{}',now(),now())`)
+      await query(`insert into skland_snapshots values ('check','fixture',1000,'{}',now())`)
+      expect(verify().stderr).toContain('skland_snapshot_version_seq')
+      await query(`insert into user_balance_accounts(user_id,available,reserved,updated_at) values ('check',10,10,now())`)
+      expect(verify().stderr).toContain('reservations')
+    } finally {
+      await query("delete from user_accounts where id='check'")
+      await query("delete from usage_events where event='fixture'")
+      await query('delete from value_clock_daily_totals where day=current_date')
+    }
+  })
+
   it('rejects lost CDK content and mismatched typed columns while accepting explicit legacy normalization', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'migration-content-regression-'))
     const key = 'cdk/migration-fixture.json'

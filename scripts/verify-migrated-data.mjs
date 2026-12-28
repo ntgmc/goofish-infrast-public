@@ -1,20 +1,21 @@
-import { readFile } from 'node:fs/promises'
+import { stat, readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import pg from 'pg'
 import databaseSchemaContract from '../server/database-schema-contract.json' with { type: 'json' }
 import {
   MIGRATION_STORES,
-  checksumKeys,
-  checksumRows,
+  createStoreDigest,
+  TARGET_SCHEMA_CHECKSUM,
   validateMigrationExport,
 } from './migration-verifier-lib.mjs'
 
-const { Pool } = pg
+const startedAt = Date.now()
 const databaseUrl = String(process.env.DATABASE_URL ?? '').trim()
 if (!databaseUrl) throw new Error('[verify-migrated-data] DATABASE_URL is required')
 
 const argumentsMap = parseArguments(process.argv.slice(2))
 const exportPath = argumentsMap.export || process.env.MIGRATION_EXPORT_PATH || ''
+if (exportPath && (await stat(resolve(exportPath))).size > 32 * 1024 * 1024) throw new Error('legacy migration export exceeds 32 MiB')
 const expected = exportPath
   ? validateMigrationExport(JSON.parse(await readFile(resolve(exportPath), 'utf8')))
   : null
@@ -22,19 +23,21 @@ const allowAdditionalRows = process.env.MIGRATION_ALLOW_ADDITIONAL_ROWS === 'tru
 const connectionTimeoutMs = readPositiveInteger('MIGRATION_VERIFY_CONNECTION_TIMEOUT_MS', 10_000)
 const statementTimeoutMs = readPositiveInteger('MIGRATION_VERIFY_STATEMENT_TIMEOUT_MS', 30_000)
 const overallTimeoutMs = readPositiveInteger('MIGRATION_VERIFY_OVERALL_TIMEOUT_MS', 120_000)
-const deadline = Date.now() + overallTimeoutMs
-const pool = new Pool({
+const deadline = startedAt + overallTimeoutMs
+const client = new pg.Client({
   connectionString: databaseUrl,
   application_name: 'goofish-infrast-v1-verify',
-  connectionTimeoutMillis: connectionTimeoutMs,
+  connectionTimeoutMillis: Math.min(connectionTimeoutMs, overallTimeoutMs),
   statement_timeout: statementTimeoutMs,
   query_timeout: statementTimeoutMs + 5_000,
-  max: 2,
+  idle_in_transaction_session_timeout: overallTimeoutMs,
 })
 
 const report = {
   ok: false,
   schema_version: databaseSchemaContract.version,
+  checksum_version: 2,
+  comparison: expected ? 'export' : 'internal_only',
   counts: {},
   key_sha256: {},
   content_sha256: {},
@@ -44,18 +47,17 @@ const report = {
 }
 
 try {
+  await client.connect()
+  await query('begin isolation level repeatable read read only')
+  const snapshotStart = Date.now()
   await assertSchemaIdentity()
   await assertCriticalTablesAndPrimaryKeys()
+  await assertBusinessReferences()
   for (const [storeName, definition] of Object.entries(MIGRATION_STORES)) {
-    const rows = await readStoreRows(storeName, definition, expected?.[storeName] ?? null)
-    report.counts[storeName] = rows.totalCount
-    report.key_sha256[storeName] = checksumKeys(rows.allKeys)
-    if (expected) assertExpectedKeys(storeName, rows.allKeys, expected[storeName].map((entry) => entry.primaryKey))
-    report.content_sha256[storeName] = checksumRows(rows.selectedRows)
-    if (expected) {
-      const expectedChecksum = checksumRows(expected[storeName])
-      if (report.content_sha256[storeName] !== expectedChecksum) throw new Error(`${storeName} content checksum does not match the migration export`)
-    }
+    const digest = await readStoreRows(storeName, definition, expected?.[storeName])
+    report.counts[storeName] = digest.count
+    report.key_sha256[storeName] = digest.keys
+    report.content_sha256[storeName] = digest.content
   }
   const inconsistentCdks = await query(
     `select count(*)::int as count from cdk_records
@@ -70,10 +72,13 @@ try {
   report.invalid_credential_formats = await countInvalidCredentialFormats()
   if (report.invalid_credential_formats > 0) throw new Error('stored Skland credentials contain an invalid encrypted format')
   report.sequences = await countSequences()
+  await query('commit')
+  report.elapsed_ms = Date.now() - startedAt
+  report.snapshot_ms = Date.now() - snapshotStart
   report.ok = true
   console.log(JSON.stringify({ type: 'migration_verification', ...report }))
 } finally {
-  await pool.end()
+  await client.end()
 }
 
 async function assertSchemaIdentity() {
@@ -84,7 +89,7 @@ async function assertSchemaIdentity() {
     [databaseSchemaContract.version],
   )
   const migration = result.rows[0]
-  if (!migration || migration.status !== 'completed' || !/^[0-9a-f]{64}$/.test(migration.checksum)
+  if (!migration || migration.status !== 'completed' || migration.checksum !== TARGET_SCHEMA_CHECKSUM
     || migration.minimum_app_version !== databaseSchemaContract.minimum_app_version) {
     throw new Error(`database schema ${databaseSchemaContract.version} is not fully applied`)
   }
@@ -113,29 +118,56 @@ async function readStoreRows(storeName, definition, expectedRows) {
   const primaryKey = quoteIdentifier(definition.primaryKey)
   const jsonColumn = quoteIdentifier(definition.jsonColumn)
   const table = quoteIdentifier(storeName)
-  const all = await query(`select ${primaryKey} as primary_key from ${table} order by ${primaryKey}`)
-  const allKeys = all.rows.map((row) => String(row.primary_key))
-  const selectedKeys = expectedRows?.map((row) => row.primaryKey) ?? allKeys
-  let selectedRows = []
-  if (selectedKeys.length > 0) {
-    const selected = await query(
-      `select ${primaryKey} as primary_key, ${jsonColumn} as value
-         from ${table}
-        where ${primaryKey} = any($1::text[])
-        order by ${primaryKey}`,
-      [selectedKeys],
-    )
-    selectedRows = selected.rows.map((row) => ({ primaryKey: String(row.primary_key), value: row.value }))
+  const all = createStoreDigest()
+  const unmatched = new Map(expectedRows?.map(row => [row.primaryKey, row]))
+  const exported = createStoreDigest()
+  const selected = createStoreDigest()
+  await query(`declare records no scroll cursor for select ${primaryKey} as "primaryKey", ${jsonColumn} as value
+    from ${table} order by ${primaryKey} collate "C"`)
+  for (;;) {
+    const page = await query('fetch forward 256 from records')
+    for (const row of page.rows) {
+      all.add(row)
+      if (unmatched.has(row.primaryKey)) {
+        exported.add(unmatched.get(row.primaryKey))
+        selected.add(row)
+        unmatched.delete(row.primaryKey)
+      }
+    }
+    if (page.rowCount < 256) break
   }
-  return { totalCount: allKeys.length, allKeys, selectedRows }
+  await query('close records')
+  const result = all.finish()
+  if (unmatched.size) throw new Error(`${storeName} is missing ${unmatched.size} exported primary keys`)
+  if (expectedRows && !allowAdditionalRows && result.count !== expectedRows.length) throw new Error(`${storeName} row count differs from export`)
+  if (expectedRows && exported.finish().content !== selected.finish().content) throw new Error(`${storeName} content checksum does not match the migration export`)
+  return result
 }
 
-function assertExpectedKeys(storeName, actualKeys, expectedKeys) {
-  const actual = new Set(actualKeys)
-  const missing = expectedKeys.filter((key) => !actual.has(key))
-  if (missing.length > 0) throw new Error(`${storeName} is missing exported primary keys: ${missing.join(', ')}`)
-  if (!allowAdditionalRows && actualKeys.length !== expectedKeys.length) {
-    throw new Error(`${storeName} row count ${actualKeys.length} does not equal exported count ${expectedKeys.length}`)
+async function assertBusinessReferences() {
+  const checks = {
+    reservations: `with holds as (
+      select user_id, amount from user_balance_reservations where status='reserved'
+      union all select user_id, points_amount from ai_schedule_usage where status='pending' and points_amount>0 and user_id is not null
+    ) select 1 from user_balance_accounts full join (select user_id,sum(amount) total from holds group by user_id) h using(user_id)
+      where coalesce(reserved,0) <> coalesce(total,0)`,
+    schedule_debits: `select 1 from user_balance_reservations r where status='consumed' and not exists (
+      select 1 from user_balance_transactions t where t.user_id=r.user_id and t.kind='schedule_debit'
+        and t.reference_type='optimization_job' and t.reference_id=r.job_id and t.amount=-r.amount)`,
+    ai_debits: `select 1 from ai_schedule_usage u where status='succeeded' and points_amount>0 and user_id is not null and not exists (
+      select 1 from user_balance_transactions t where t.user_id=u.user_id and t.kind='ai_debit'
+        and t.reference_type='ai_service' and t.reference_id=u.id and t.amount=-u.points_amount)`,
+  }
+  const metrics = ['lmd_net','lmd_spent','lmd_received','sanity','shards_consumed','shards_produced','gold_consumed','gold_produced','orundum','experience_points']
+  checks.clock_totals = `with sums as (select view,day,${metrics.map(key => `sum(${key}*extract(epoch from (ends_at-started_at))/86400) as ${key}`).join(',')}
+    from value_clock_days group by view, day) select 1 from sums s full join value_clock_daily_totals t using(view,day)
+    where ${metrics.map(key => `coalesce(s.${key},0)<>coalesce(t.${key},0)`).join(' or ')}`
+  for (const [table, column, sequence] of [
+    ['optimization_result_history','position','optimization_result_history_position_seq'], ['skland_snapshots','version','skland_snapshot_version_seq'],
+    ['website_notification_events','sequence','website_notification_events_sequence_seq'], ['inbox_profile_events','id','inbox_profile_events_id_seq'],
+  ]) checks[sequence] = `select 1 from ${sequence} where last_value + (not is_called)::int <= (select max(${column}) from ${table})`
+  for (const [key, sql] of Object.entries(checks)) {
+    if ((await query(`${sql} limit 1`)).rowCount) throw new Error(`migration consistency check failed: ${key}`)
   }
 }
 
@@ -205,7 +237,7 @@ async function query(text, values = []) {
   let timer
   try {
     return await Promise.race([
-      pool.query({ text, values, query_timeout: Math.min(statementTimeoutMs + 5_000, remaining) }),
+      client.query({ text, values, query_timeout: Math.min(statementTimeoutMs + 5_000, remaining) }),
       new Promise((_, reject) => {
         timer = setTimeout(() => reject(new Error('migration verification exceeded its overall deadline')), remaining)
         timer.unref?.()

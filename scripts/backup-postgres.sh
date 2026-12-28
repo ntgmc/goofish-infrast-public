@@ -59,7 +59,8 @@ database_schema_version="$(node "$SCRIPT_DIR/backup-manifest.mjs" contract --fie
 schema_identity="$(psql --no-psqlrc --tuples-only --no-align --dbname=service=goofish_backup \
   --command="select status || ':' || checksum from goofish_schema_migrations where version = '$database_schema_version'")"
 schema_identity="${schema_identity//[[:space:]]/}"
-[[ "$schema_identity" =~ ^completed:[0-9a-f]{64}$ ]] || fail "database schema ledger is not completed for $database_schema_version"
+expected_checksum="$(node "$SCRIPT_DIR/backup-manifest.mjs" contract --field checksum)"
+[[ "$schema_identity" == "completed:$expected_checksum" ]] || fail "database schema ledger mismatch for $database_schema_version"
 
 [[ "$BACKUP_CONFIG_PATHS" != *$'\n'* && "$BACKUP_CONFIG_PATHS" != *: ]] || fail 'invalid runtime configuration paths'
 IFS=':' read -r -a config_paths <<< "$BACKUP_CONFIG_PATHS"
