@@ -24,6 +24,7 @@ export interface LicenseConfig {
   manufacturing_stations_count: number;
   trading_station_levels?: number[];
   manufacturing_station_levels?: number[];
+  station_products?: { trading: string[]; manufacture: string[] };
   recycling_station_level?: number;
   facility_layout?: string[];
   product_requirements: {

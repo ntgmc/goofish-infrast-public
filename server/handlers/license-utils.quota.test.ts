@@ -72,6 +72,24 @@ describe('restricted profile presets', () => {
     expect(validateConfig({ ...config, facility_layout: Array(9).fill('trading_1') })).toMatchObject({ ok: false })
     expect(validateConfig({ ...config, facility_layout: [...config.facility_layout.slice(1), 'manufacture_6'] })).toMatchObject({ ok: false })
   })
+  it('checks the exact 252 template, room assignments and permissions even when counts match a preset', () => {
+    const station_products = { trading: ['LMD', 'LMD'], manufacture: ['Battle Record', 'Pure Gold', 'Battle Record', 'Battle Record', 'Pure Gold'] }
+    const config = { ...CONFIG_PRESETS['252-1'], station_products }
+    expect(validateConfig(config)).toMatchObject({ ok: true, config: { station_products } })
+    expect(resolveConfigForPermission('advanced', config)).toMatchObject({ ok: true, config: { station_products } })
+    expect(resolveConfigForPermission('recommended', config)).toMatchObject({ ok: false })
+    expect(resolveFreePreviewConfig(config)).toMatchObject({ ok: false })
+    for (const patch of [
+      { layout: '2-4-3' }, { trading_station_levels: [3, 3] }, { manufacturing_station_levels: [3, 3, 3, 2, 2] },
+      { manufacturing_stations_count: 4 }, { allow_product_rebalance: true }, { auto_balance_source: 'intermediate_inventory' },
+      { station_products: { ...station_products, power: ['LMD'] } },
+      { station_products: { ...station_products, trading: ['LMD', 'Orundum'] }, product_requirements: { ...config.product_requirements, trading_stations: { LMD: 1, Orundum: 1 } } },
+      ...[['LMD'], ['LMD', 'LMD', 'LMD'], ['Pure Gold', 'LMD'], ['Unknown', 'LMD'], ['Orundum', 'LMD']].map(trading => ({ station_products: { ...station_products, trading } })),
+      { product_requirements: { ...config.product_requirements, manufacturing_stations: { 'Pure Gold': 1, 'Battle Record': 4 } } },
+      { station_products: undefined, product_requirements: { ...config.product_requirements, manufacturing_stations: { 'LMD': 5 } } },
+    ]) expect(validateConfig({ ...config, ...patch }).ok).toBe(false)
+  })
+
   it('accepts full-blood 252 for restricted profiles and free preview', () => {
     const config = CONFIG_PRESETS['252-full']
     for (const result of [

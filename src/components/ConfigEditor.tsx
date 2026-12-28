@@ -5,7 +5,9 @@ import { useInterfaceVersion } from '../lib/theme'
 import {
   CONFIG_PRESETS,
   allowsInventoryProductRebalance,
+  get252Products,
   getRightFull252Variant,
+  set252Products,
   isFullBlood252Config,
   isFiammettaShiftHoursSupported,
   isValidShiftHours,
@@ -19,7 +21,7 @@ import {
   resolveConfigLayout,
   validateConfig,
 } from '../lib/config'
-import { hasConfirmedFacilityLayout, sklandFacilityConfigSchema } from '../lib/facility-layout'
+import { hasConfirmedFacilityLayout, MANUFACTURING_PRODUCTS, sklandFacilityConfigSchema, TRADING_PRODUCTS } from '../lib/facility-layout'
 import { apiJson } from '../lib/api-client'
 import SklandIcon from './SklandIcon'
 import { BASE_DAILY_SANITY_BUDGET, MONTHLY_CARD_DAILY_SANITY_BONUS, normalizeOrundumPlanning } from '../lib/orundum-economy'
@@ -33,8 +35,6 @@ import { Switch } from './ui/switch'
 import './ConfigEditor.css'
 
 const text = copy.v2.configEditor
-const TRADING_PRODUCTS = ['LMD', 'Orundum']
-const MANUFACTURING_PRODUCTS = ['Pure Gold', 'Battle Record', 'Originium Shard']
 const STATION_ICONS = { trading: Store, manufacturing: Factory }
 const PRODUCT_LABELS: Record<string, string> = {
   LMD: copy.common.components_ConfigEditor_001,
@@ -86,7 +86,7 @@ const PRESET_GROUPS = [
 function applyCounts(config: LicenseConfig): void {
   const variant = getRightFull252Variant(config)
   config.layout = resolveConfigLayout(config)
-  if (config.desc === copy.v2.configCustomPreset) return
+  if (config.station_products || config.desc === copy.v2.configCustomPreset) return
   config.desc = isFullBlood252Config(config)
     ? copy.common.components_ConfigEditor_108
     : variant
@@ -186,6 +186,7 @@ export default function ConfigEditor({
   const showOrundum = (config.product_requirements.trading_stations.Orundum ?? 0) > 0
     || (config.product_requirements.manufacturing_stations['Originium Shard'] ?? 0) > 0
   const presetId = config.desc === copy.v2.configCustomPreset ? '' : Object.keys(CONFIG_PRESETS).find((id) => presetMatches(config, CONFIG_PRESETS[id])) ?? ''
+  const presetLabel = config.station_products ? config.desc : presetId ? CONFIG_PRESETS[presetId].desc : copy.v2.configCustomPreset
   const activeSection = section === 'orundum' && !showOrundum ? 'common' : section
   const orundumKey = JSON.stringify([profileId, config.product_requirements])
   const rebalanceInventory = allowsInventoryProductRebalance(config, canEdit)
@@ -245,15 +246,19 @@ export default function ConfigEditor({
       if (!parsed.success) throw new Error(copy.common.facilityLayoutReadFailed)
       const imported = parsed.data
       if (!canEdit && !presetMatches(config, imported)) throw new Error(copy.skland.configPresetRequired)
-      const validation = validateConfig({ ...config, ...imported, trading_station_levels: imported.trading_station_levels,
-        manufacturing_station_levels: imported.manufacturing_station_levels, facility_layout: imported.facility_layout })
-      if (!validation.ok) throw new Error(validation.message)
-      update((next) => {
+      const applyImport = (next: LicenseConfig) => {
         delete next.trading_station_levels
         delete next.manufacturing_station_levels
         delete next.facility_layout
+        delete next.station_products
         Object.assign(next, imported)
-      })
+        if (imported.station_products) set252Products(next, imported.station_products)
+      }
+      const merged = { ...config }
+      applyImport(merged)
+      const validation = validateConfig(merged)
+      if (!validation.ok) throw new Error(validation.message)
+      update(applyImport)
       setImportFeedback({ kind: 'imported', previousDataTime: response.refresh_warning ? new Date(response.fetched_at).toLocaleString('zh-CN') : undefined })
       if (!guideSklandImport) showRooms()
     } catch (error) {
@@ -273,6 +278,10 @@ export default function ConfigEditor({
     setReviewedOrundumKey('')
     update((next) => {
       const stock = normalizeIntermediateInventory(next.intermediate_inventory)
+      if (next.station_products) {
+        delete next.allow_product_rebalance
+        delete next.auto_balance_source
+      }
       const autoBalanceEnabled = next.allow_product_rebalance !== undefined
         || next.auto_balance_source === 'intermediate_inventory' || next.auto_balance_source === 'limited_config'
       const droneStrategy = normalizeDroneAutoStrategy(next.drones?.auto_strategy)
@@ -281,6 +290,7 @@ export default function ConfigEditor({
       delete next.trading_station_levels
       delete next.manufacturing_station_levels
       delete next.facility_layout
+      delete next.station_products
       delete next.optimization_mode
       delete next.optimizer_search
       Object.assign(next, normalized)
@@ -304,7 +314,7 @@ export default function ConfigEditor({
   const updateInventory = (product: IntermediateProduct | 'LMD', value: number) => update((next) => {
     next.intermediate_inventory = { ...normalizeIntermediateInventory(next.intermediate_inventory), [product]: Number.isFinite(value) ? Math.max(0, value) : 0 }
     next.allow_product_rebalance = allowsInventoryProductRebalance(next, canEdit)
-    next.auto_balance_source = 'intermediate_inventory'
+    next.auto_balance_source = next.station_products ? 'limited_config' : 'intermediate_inventory'
     bindAutoDrones(next)
     applyCounts(next)
   })
@@ -385,7 +395,7 @@ export default function ConfigEditor({
                 <ArrowRight size={16} aria-hidden="true" />
               </button>
               <button type="button" aria-expanded={presetsOpen} onClick={() => setPresetsOpen(open => !open)}>
-                <span>{text.choosePreset}</span><strong>{presetId ? CONFIG_PRESETS[presetId].desc : copy.v2.configCustomPreset}</strong><ChevronDown size={16} aria-hidden="true" />
+                <span>{text.choosePreset}</span><strong>{presetLabel}</strong><ChevronDown size={16} aria-hidden="true" />
               </button>
             </div> : <h4>{copy.v2.configPreset}</h4>}
             {(version !== '3' || presetsOpen) && <div className="config-preset-groups">
@@ -403,14 +413,14 @@ export default function ConfigEditor({
                 <span>{text.customGroup}</span>
                 <div><button type="button" className="tool-secondary-action config-preset config-preset--balanced"
                   aria-pressed={!presetId} onClick={() => {
-                    update((next) => { next.desc = copy.v2.configCustomPreset })
+                    if (!config.station_products) update((next) => { next.desc = copy.v2.configCustomPreset })
                   }}>
                   <ConfigIcon size={20} aria-hidden="true" />{copy.v2.configCustomPreset}
                   {!presetId && <Check size={16} aria-hidden="true" />}
                 </button></div>
               </div>}
             </div>}
-            <p className={version === '3' ? 'sr-only' : 'config-help'} role="status">{text.currentPreset(presetId ? CONFIG_PRESETS[presetId].desc : copy.v2.configCustomPreset)}</p>
+            <p className={version === '3' ? 'sr-only' : 'config-help'} role="status">{text.currentPreset(presetLabel)}</p>
           </section>}
           <div className="config-execution-settings">
             <section aria-labelledby="config-calculation-heading" className="config-field">
@@ -465,6 +475,11 @@ export default function ConfigEditor({
           <FacilityLayoutEditor confirmRef={confirmLayoutRef} showLayoutPreview={guideSklandImport} key={JSON.stringify([profileId, config.trading_stations_count, config.manufacturing_stations_count, config.trading_station_levels, config.manufacturing_station_levels])}
             config={config} readOnly={readOnly} onUpdate={update} />
           <div className={guideSklandImport ? 'config-room-options' : 'contents'}>
+          {supported252 && <StationProducts config={config} canEdit={canEdit && !readOnly} onChange={(type, index, product) => update(next => {
+            const products = get252Products(next)
+            products[type][index] = product
+            set252Products(next, products)
+          })} />}
           <details className="config-room-settings">
             <summary>
               {guideSklandImport && <FacilitiesIcon className="config-room-summary-icon" aria-hidden="true" />}
@@ -532,7 +547,7 @@ export default function ConfigEditor({
           <section aria-labelledby="config-rebalance-label" className={guideSklandImport ? 'config-editor-card config-rebalance-card' : undefined}>
             <label className="config-switch-row">
               <span id="config-rebalance-label">{copy.common.inventoryProductRebalanceLabel}</span>
-              <Switch checked={rebalanceInventory} disabled={!canUseIntermediateInventory || rotationMode} aria-describedby="config-rebalance-help"
+              <Switch checked={rebalanceInventory} disabled={!canUseIntermediateInventory || rotationMode || Boolean(config.station_products)} aria-describedby="config-rebalance-help"
                 onChange={(event) => {
                   const enabled = event.currentTarget.checked
                   update((next) => {
@@ -543,7 +558,7 @@ export default function ConfigEditor({
                   })
                 }} />
             </label>
-            <p id="config-rebalance-help" className="config-help">{rotationMode ? copy.common.inventoryProductRebalanceRotation : guideSklandImport
+            <p id="config-rebalance-help" className="config-help">{config.station_products ? text.fixedProducts : rotationMode ? copy.common.inventoryProductRebalanceRotation : guideSklandImport
               ? rebalanceInventory ? text.inventoryRebalanceOn : text.inventoryRebalanceOff
               : copy.common.inventoryProductRebalanceHelp}</p>
           </section>
@@ -679,6 +694,38 @@ export default function ConfigEditor({
       {!hideValidation && !validation.ok && <p className="tool-alert tool-alert--warning" role="alert">{validation.message}</p>}
     </Tabs.Root>
   )
+}
+
+function StationProducts({ config, canEdit, onChange }: {
+  config: LicenseConfig
+  canEdit: boolean
+  onChange: (type: 'trading' | 'manufacture', index: number, product: string) => void
+}) {
+  const products = get252Products(config)
+  return <section className="config-editor-card config-station-products" aria-label={text.stationProducts}>
+    <h3 className="config-section-title">{text.stationProducts}</h3>
+    <p className="config-help">{canEdit ? text.stationProductsHelp : text.stationProductsReadOnly}</p>
+    {(['trading', 'manufacture'] as const).map(type => {
+      const trading = type === 'trading'
+      const levels = trading ? config.trading_station_levels! : config.manufacturing_station_levels!
+      const name = trading ? copy.common.facilityLayoutTrading : copy.common.facilityLayoutManufacture
+      return levels.map((level, index) => {
+        const position = config.facility_layout?.indexOf(`${type}_${index + 1}`) ?? -1
+        const choices = trading ? level === 3 ? TRADING_PRODUCTS : ['LMD'] : MANUFACTURING_PRODUCTS
+        const product = products[type][index]
+        return <label key={`${type}_${index}`}>
+          <span>{name} {index + 1} · {level}{copy.common.facilityLayoutLevel}
+            {position >= 0 && <small>B{Math.floor(position / 3) + 1} · {copy.common.facilityLayoutColumns[position % 3]}</small>}
+          </span>
+          <ProductIcon product={product} size={24} />
+          <select className="tool-field" value={product} disabled={!canEdit || choices.length === 1}
+            onChange={event => onChange(type, index, event.currentTarget.value)}>
+            {choices.map(value => <option key={value} value={value}>{PRODUCT_LABELS[value]}</option>)}
+          </select>
+        </label>
+      })
+    })}
+  </section>
 }
 
 function fitProductCounts(current: Record<string, number>, products: string[], total: number, fallbackProduct: string): Record<string, number> {

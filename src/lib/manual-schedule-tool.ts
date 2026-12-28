@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { isFiammettaShiftHoursSupported, isValidShiftHours, normalizeConfig, validateScheduleConfig } from './config'
+import { get252Products, isFiammettaShiftHoursSupported, isValidShiftHours, normalizeConfig, validateScheduleConfig } from './config'
 import { FACILITY_IDS, facilityLayoutSchema, hasConfirmedFacilityLayout } from './facility-layout'
 import { createManualPlans, roomCapacity, validateManualPlans } from './manual-schedule'
 import { hasCapability } from './product-catalog'
@@ -75,8 +75,9 @@ export function createBlankManualSchedule(input: LicenseConfig): OptimizeResult 
   const validation = validateScheduleConfig(config)
   if (!validation.ok) throw new Error(validation.message)
   const shiftHours = requestedHours
+  const assigned = config.trading_stations_count === 2 && config.manufacturing_stations_count === 5 ? get252Products(config) : undefined
   const productionRooms = (type: 'trading' | 'manufacture') => {
-    const products = Object.entries(type === 'trading'
+    const products = assigned?.[type] ?? Object.entries(type === 'trading'
       ? config.product_requirements.trading_stations : config.product_requirements.manufacturing_stations)
       .flatMap(([product, count]) => Array<string>(count).fill(product))
     const levels = type === 'trading' ? config.trading_station_levels : config.manufacturing_station_levels
@@ -198,6 +199,7 @@ export function resolveManualScheduleConfig(source: OptimizeResult, input: Licen
   }
   return {
     ...input, layout: `${trading}-${manufacture}-${power}`,
+    station_products: undefined, // Manual simulations read the products from the supplied rooms.
     schedule_mode: source.schedule_mode ?? 'maa', dormitory_rule: source.dormitory_rule ?? 'fixed',
     variable_shift_schedule: undefined,
     shift_hours: shiftHours as number[], facility_layout: source.facility_layout,

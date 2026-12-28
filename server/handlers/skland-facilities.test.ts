@@ -29,6 +29,7 @@ describe('Skland facility positions', () => {
       trading_station_levels: [3, 1], manufacturing_station_levels: [2, 2, 3, 3, 2],
       product_requirements: { trading_stations: { LMD: 1, Orundum: 1 }, manufacturing_stations: { 'Pure Gold': 2, 'Battle Record': 1, 'Originium Shard': 2 } } })
     expect(config.facility_layout).toEqual(['trading_1', 'trading_2', 'manufacture_1', 'manufacture_2', 'manufacture_3', 'manufacture_4', 'manufacture_5', 'power_1', 'power_2'])
+    expect(config.station_products).toEqual({ trading: ['Orundum', 'LMD'], manufacture: ['Pure Gold', 'Originium Shard', 'Originium Shard', 'Battle Record', 'Pure Gold'] })
     expect(validateScheduleConfig(normalizeConfig(config))).toEqual({ ok: true })
   })
   it('imports and preserves a three-power map in game order', () => {
@@ -63,6 +64,7 @@ describe('Skland facility positions', () => {
       powers: rooms.filter((room) => room.type === 'power'),
     } } })
     expect(config.desc).toBe(preset.desc)
+    expect(config.station_products).toBeUndefined()
     expect(config.product_requirements).toEqual(preset.product_requirements)
     expect(config.facility_layout).not.toEqual(getFacilityIds(preset))
     expect(config.facility_layout?.map((facility) => facility.split('_')[0])).toEqual(facilityIds.map((facility) => facility.split('_')[0]))

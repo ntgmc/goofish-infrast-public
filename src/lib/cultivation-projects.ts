@@ -1,7 +1,7 @@
 import type { CultivationCurrent, CultivationData } from './cultivation-contract'
 import { allocateCultivationMaterials } from './cultivation-planner'
 import type { DailyProduction, LicenseConfig } from './types'
-import { normalizeConfig, validateScheduleConfig } from './config'
+import { normalizeConfig, set252Products, validateScheduleConfig } from './config'
 
 export type CultivationProject = {
   operatorId: string
@@ -33,9 +33,16 @@ export function prepareProjectProduction(config: LicenseConfig, focus: 'exp' | '
   const from = focus === 'exp' ? 'Pure Gold' : 'Battle Record'
   const to = focus === 'exp' ? 'Battle Record' : 'Pure Gold'
   if (!(factories[from] > 0) || !(next.product_requirements.trading_stations.LMD > 0)) return null
-  factories[from] -= 1
-  factories[to] = (factories[to] ?? 0) + 1
-  next.allow_product_rebalance = false
+  if (next.station_products) {
+    const index = next.station_products.manufacture.indexOf(from)
+    if (index < 0) return null
+    next.station_products.manufacture[index] = to
+    set252Products(next, next.station_products)
+  } else {
+    factories[from] -= 1
+    factories[to] = (factories[to] ?? 0) + 1
+    next.allow_product_rebalance = false
+  }
   return validateScheduleConfig(next).ok ? next : null
 }
 

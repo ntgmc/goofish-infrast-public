@@ -181,6 +181,18 @@ describe('standalone manual schedules', () => {
     expect(() => parseManualScheduleJson(JSON.stringify(source), config, operators)).toThrow(copy.common.facilityLayoutRequired)
   })
 
+  it('starts a 252 draft with fixed products and puts legacy Orundum orders in the level-three station', () => {
+    const preset = normalizeConfig(CONFIG_PRESETS['252'])
+    const base = { ...preset, facility_layout: getFacilityIds(preset), product_requirements: {
+      ...preset.product_requirements, trading_stations: { LMD: 1, Orundum: 1 },
+    } }
+    const trading = ['Orundum', 'LMD']
+    expect(createBlankManualSchedule(base).plans[0].rooms.trading.map(room => room.product)).toEqual(trading)
+    const manufacture = ['Battle Record', 'Pure Gold', 'Battle Record', 'Pure Gold', 'Battle Record']
+    const manual = createBlankManualSchedule({ ...base, station_products: { trading, manufacture } })
+    expect(manual.plans[0].rooms.manufacture.map(room => room.product)).toEqual(manufacture)
+  })
+
   it('preserves shift order, infers empty 252 facilities and requires products from the JSON', () => {
     const selected = { ...normalizeConfig(CONFIG_PRESETS['252']), facility_layout: [...FACILITY_IDS], shift_hours: [6, 12, 6] }
     const source = createBlankManualSchedule(selected)

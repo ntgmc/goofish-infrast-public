@@ -29,7 +29,7 @@ export function resolveSklandImportConfig(
 
   const candidates = [
     ...(existingConfig ? [existingConfig] : []),
-    DEFAULT_SKLAND_CONFIG,
+    ...(!existingConfig?.station_products ? [DEFAULT_SKLAND_CONFIG] : []),
   ]
   let lastMessage = ''
   for (const candidate of candidates) {
@@ -61,7 +61,7 @@ function applyIntermediateInventoryToConfig(config: LicenseConfig, inventory: In
     'Orirock Cube': normalizeInventoryCount(inventory['Orirock Cube']),
     LMD: normalizeInventoryCount(inventory.LMD),
   }
-  config.auto_balance_source = 'intermediate_inventory'
+  config.auto_balance_source = config.station_products ? 'limited_config' : 'intermediate_inventory'
   config.drones = {
     ...(config.drones ?? { order: 'pre', targets: [] }),
     enable: true,

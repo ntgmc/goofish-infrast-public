@@ -17,6 +17,7 @@ export function formatConfigPresetLabel(config: LicenseConfig): string {
     : rightFull252Variant
     ? CONFIG_PRESETS[rightFull252Variant].desc
     : compactLayout === '243' || compactLayout === '333' ? compactLayout : layout
+  if (config.station_products) return copy.domain.custom252(presetLayout)
   const trading = config.product_requirements?.trading_stations ?? {}
   const suffix = (trading.Orundum ?? 0) > 0 ? copy.optimize.pages_tool_optimize_workflow_utils_001 : copy.optimize.pages_tool_optimize_workflow_utils_002
   return `${presetLayout} ${suffix}`

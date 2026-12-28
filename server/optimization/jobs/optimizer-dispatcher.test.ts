@@ -133,6 +133,20 @@ describe('optimization job dispatcher', () => {
     expect(result).toMatchObject({ schedule_source: 'manual' })
     expect(port.executeSchedule).toHaveBeenCalledWith({ ...payload, operators: [{ ...payload.operators[0], rarity: 5 }] }, { ...context, reportStage: expect.any(Function) })
   })
+  it('rejects a worker that regrouped products while preserving the 252 counts', async () => {
+    const payload = schedulePayload()
+    const station_products = { trading: ['LMD', 'LMD'], manufacture: ['Battle Record', 'Pure Gold', 'Pure Gold', 'Battle Record', 'Battle Record'] }
+    payload.effectiveConfig = { ...CONFIG_PRESETS['252'], station_products }
+    const rooms = (products: string[]) => products.map(product => ({ product, operators: [] }))
+    const result = { ...scheduleResult(), plans: [{ name: 'Shift', rooms: {
+      trading: rooms(station_products.trading), manufacture: rooms(station_products.manufacture),
+    } }] }
+    const port = fakePort({ executeSchedule: async () => result })
+    await expect(executeOptimizationJobWithPort(job(payload), context, port)).resolves.toMatchObject(result)
+    result.plans[0].rooms.manufacture.reverse()
+    await expect(executeOptimizationJobWithPort(job(payload), context, port)).rejects.toMatchObject({ failure: { code: 'invalid_optimizer_result' } })
+  })
+
   it.each(['243', '333', '252', '252-1'])('includes %s positions and room levels in schedule result data', async (preset) => {
     const payload = schedulePayload()
     payload.effectiveConfig = structuredClone(CONFIG_PRESETS[preset])

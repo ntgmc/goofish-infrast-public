@@ -367,7 +367,8 @@ function isPresetConfigMatch(config: LicenseConfig, preset: LicenseConfig): bool
   const scheduleMode = normalizeScheduleMode(config.schedule_mode)
   const presetMode = normalizeScheduleMode(preset.schedule_mode)
   const scheduleMatches = scheduleMode === presetMode || (scheduleMode === 'rotation' && presetMode === 'maa')
-  return config.layout === preset.layout
+  return config.station_products === undefined
+    && config.layout === preset.layout
     && scheduleMatches
     && config.trading_stations_count === preset.trading_stations_count
     && config.manufacturing_stations_count === preset.manufacturing_stations_count

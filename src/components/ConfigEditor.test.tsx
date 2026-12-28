@@ -296,6 +296,32 @@ describe('ConfigEditor inventory and presets', () => {
     return () => latest
   }
 
+  it.each(['252', '252-1', '252-full'])('fixes products by room for %s and restores preset defaults', async id => {
+    const preset = CONFIG_PRESETS[id]
+    const latest = setup(normalizeConfig({ ...preset, allow_product_rebalance: true, facility_layout: getFacilityIds(preset).reverse() }))
+    await openSection(labels.rooms)
+    const rooms = within(screen.getByRole('region', { name: labels.stationProducts })).getAllByRole('combobox')
+    expect(rooms).toHaveLength(7)
+    expect(rooms[1]).toBeDisabled()
+    await userEvent.selectOptions(rooms[0], 'Orundum')
+    await userEvent.selectOptions(rooms[2], 'Originium Shard')
+    await userEvent.selectOptions(rooms[6], 'Pure Gold')
+    await userEvent.click(screen.getByRole('button', { name: copy.common.facilityLayoutEdit }))
+    await userEvent.click(screen.getByRole('button', { name: '确认布局' }))
+    await userEvent.click(screen.getByRole('button', { name: '确认并收起' }))
+    const saved = licenseConfigSchema.parse(JSON.parse(JSON.stringify(latest())))
+    expect(saved).toMatchObject({ facility_layout: getFacilityIds(preset).reverse(), allow_product_rebalance: false,
+      trading_station_levels: preset.trading_station_levels, manufacturing_station_levels: preset.manufacturing_station_levels,
+      station_products: { trading: ['Orundum', 'LMD'], manufacture: ['Originium Shard', 'Pure Gold', 'Battle Record', 'Battle Record', 'Pure Gold'] },
+      product_requirements: { trading_stations: { LMD: 1, Orundum: 1 }, manufacturing_stations: { 'Pure Gold': 2, 'Battle Record': 2, 'Originium Shard': 1 } } })
+    await openSection(labels.inventory)
+    expect(screen.getByRole('switch', { name: copy.common.inventoryProductRebalanceLabel })).toBeDisabled()
+    await selectPreset(id)
+    expect(latest().station_products).toBeUndefined()
+    expect(latest().product_requirements).toEqual({ trading_stations: { LMD: 2 }, manufacturing_stations: { 'Pure Gold': 2, 'Battle Record': 3 } })
+    expect(latest().desc).toBe(preset.desc)
+  })
+
   it('switches calculation mode without requiring advanced configuration permissions', async () => {
     const latest = setup(undefined, { canEdit: false })
     expect(screen.getByRole('button', { name: '完整计算' })).toHaveAttribute('aria-pressed', 'true')

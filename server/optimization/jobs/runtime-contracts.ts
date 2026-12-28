@@ -225,6 +225,18 @@ export function parseOptimizationJobResult(
   const result = parseStoredScheduleResult(payload, value)
   if (payload.request.manual_schedule) return result
   if (result.schedule_source === 'manual') throw new Error('Automatic schedule cannot be marked as manual')
+  const products = payload.effectiveConfig.station_products
+  if (products) {
+    if (!result.plans.length) throw new Error('Schedule is missing the submitted room assignments')
+    for (const plan of result.plans) {
+      for (const type of ['trading', 'manufacture'] as const) {
+        const rooms = plan.rooms[type]
+        if (rooms?.length !== products[type].length || rooms.some((room, index) => room.product !== products[type][index])) {
+          throw new Error('Schedule products differ from the submitted room assignments')
+        }
+      }
+    }
+  }
   if (hasScheduleValidationFailure(result)) throw new Error('Schedule failed mood, daily loop or binding validation')
   const suggestions = result.upgrade_suggestions?.length ?? 0
   const evaluated = result.upgrade_suggestions_evaluated_count

@@ -38,12 +38,21 @@ export function hasConfirmedFacilityLayout(config: Pick<LicenseConfig, 'trading_
   return parsed.success && getFacilityIds(config).every((id) => parsed.data.includes(id))
 }
 
+export const TRADING_PRODUCTS = ['LMD', 'Orundum'] as const
+export const MANUFACTURING_PRODUCTS = ['Pure Gold', 'Battle Record', 'Originium Shard'] as const
+
+export const stationProductsSchema: z.ZodType<NonNullable<LicenseConfig['station_products']>> = z.strictObject({
+  trading: z.array(z.enum(TRADING_PRODUCTS)).length(2),
+  manufacture: z.array(z.enum(MANUFACTURING_PRODUCTS)).length(5),
+})
+
 export const sklandFacilityConfigSchema = z.object({
   layout: z.string(), desc: z.string(), trading_stations_count: z.number().int().min(1).max(5),
   manufacturing_stations_count: z.number().int().min(1).max(5),
   trading_station_levels: z.array(z.number().int().min(1).max(3)).optional(),
   manufacturing_station_levels: z.array(z.number().int().min(1).max(3)).optional(),
   facility_layout: facilityLayoutSchema.optional(),
+  station_products: stationProductsSchema.optional(),
   intermediate_inventory: z.object({
     'Originium Shard': z.number().int().min(0).max(1e12), 'Pure Gold': z.number().int().min(0).max(1e12),
     'Orirock Cube': z.number().int().min(0).max(1e12), LMD: z.number().int().min(0).max(1e12),
