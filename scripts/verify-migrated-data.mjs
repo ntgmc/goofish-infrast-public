@@ -170,7 +170,7 @@ async function assertBusinessReferences() {
   for (const [table, column, sequence] of [
     ['optimization_result_history','position','optimization_result_history_position_seq'], ['skland_snapshots','version','skland_snapshot_version_seq'],
     ['website_notification_events','sequence','website_notification_events_sequence_seq'], ['inbox_profile_events','id','inbox_profile_events_id_seq'],
-  ]) checks[sequence] = `select 1 from ${sequence} where last_value + (not is_called)::int <= (select max(${column}) from ${table})`
+  ]) checks[sequence] = `select 1 from ${sequence} where last_value::numeric + is_called::int <= (select max(${column}) from ${table})`
   for (const [key, sql] of Object.entries(checks)) {
     if ((await query(`${sql} limit 1`)).rowCount) throw new Error(`migration consistency check failed: ${key}`)
   }
