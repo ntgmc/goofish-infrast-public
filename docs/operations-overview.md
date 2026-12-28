@@ -95,7 +95,7 @@ WITH inventory AS (
          pg_column_size(q) AS bytes FROM metered_billing_quotes q
   UNION ALL
   SELECT CASE WHEN processed_at IS NULL THEN 'event_pending' ELSE 'event_processed' END,
-         pg_column_size(before_json) + pg_column_size(after_json) FROM inbox_profile_events
+         coalesce(pg_column_size(before_json), 0) + pg_column_size(after_json) FROM inbox_profile_events
   UNION ALL
   SELECT 'letter_' || d.status, pg_column_size(j.payload_json) + pg_column_size(d.diagnostic_json)
     FROM optimization_dead_letters d JOIN optimize_jobs j ON j.id = d.job_id
