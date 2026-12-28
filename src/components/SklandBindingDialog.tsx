@@ -251,8 +251,8 @@ export default function SklandBindingDialog({
           )}
           {profile?.skland_binding && sklandLogin.status === 'confirm_required' && <p className="w-full text-sm leading-6 text-ink-secondary">{attendanceCopy.reauthorization}</p>}
           {sklandLogin.status === 'unconfirmed' && <>
-            <button type="button" disabled={busy} onClick={() => void confirmSklandLogin(true)} className="tool-primary-action">核实确认结果</button>
-            <button type="button" disabled={busy} onClick={() => void confirmSklandLogin()} className="tool-secondary-action">重试本次确认</button>
+            <button type="button" disabled={busy} onClick={() => void confirmSklandLogin(true)} className="tool-primary-action">{copy.skland.checkConfirmation}</button>
+            <button type="button" disabled={busy} onClick={() => void confirmSklandLogin()} className="tool-secondary-action">{copy.skland.retryConfirmation}</button>
           </>}
           {sklandLogin.status === 'confirm_required' && (
             <button type="button" onClick={() => void confirmSklandLogin()} aria-busy={busy} disabled={confirmDisabled} className="tool-primary-action">

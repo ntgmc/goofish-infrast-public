@@ -438,7 +438,7 @@ export function useSklandBinding({
     setSklandLogin((current) => ({
       ...current,
       status: 'importing',
-      message: receiptOnly ? '正在核实上次确认结果…' : purpose ? copy.skland.authorizing : isDepot ? copy.workspace.hooks_useSklandBinding_025 : copy.workspace.hooks_useSklandBinding_026,
+      message: receiptOnly ? copy.skland.checkingConfirmation : purpose ? copy.skland.authorizing : isDepot ? copy.workspace.hooks_useSklandBinding_025 : copy.workspace.hooks_useSklandBinding_026,
     }))
     try {
       const data = await apiJson<SklandPayload>(`${endpointPrefix}/login/confirm`, {
@@ -455,7 +455,7 @@ export function useSklandBinding({
       })
       if (!isCurrentFlow(flow.generation)) return
       if (data.status === 'unconfirmed') {
-        setSklandLogin(current => ({ ...current, status: 'unconfirmed', message: '暂未查到完成记录，原操作可能仍在处理。可稍后核实，或重试本次确认。' }))
+        setSklandLogin(current => ({ ...current, status: 'unconfirmed', message: copy.skland.confirmationPending }))
         return
       }
       if (!data.user) throw new Error(copy.workspace.hooks_useSklandBinding_028)
@@ -476,7 +476,7 @@ export function useSklandBinding({
       setSklandLogin((current) => ({
         ...current,
         status: rejected ? 'error' : 'unconfirmed',
-        message: !rejected ? '尚未确认操作结果。请先核实，或重试本次确认，无需重新扫码。' : errorWithRecovery(caught, purpose ? copy.skland.authorizationFailed : isDepot ? copy.workspace.hooks_useSklandBinding_029 : copy.workspace.hooks_useSklandBinding_030),
+        message: !rejected ? copy.skland.confirmationUnknown : errorWithRecovery(caught, purpose ? copy.skland.authorizationFailed : isDepot ? copy.workspace.hooks_useSklandBinding_029 : copy.workspace.hooks_useSklandBinding_030),
       }))
     } finally {
       if (isCurrentFlow(flow.generation)) setBusy(false)
