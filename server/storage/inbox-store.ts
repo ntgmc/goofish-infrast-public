@@ -10,11 +10,11 @@ import type { UserGameAccountRecord } from './user-store'
 export class InboxError extends Error {
   constructor(message: string, readonly status: 400 | 404 | 409 = 400) { super(message); this.name = 'InboxError' }
 }
-export async function getInboxState(userId: string): Promise<InboxState> {
+export async function getInboxState(userId: string, read = query): Promise<InboxState> {
   await ensureDatabaseSchema()
   const [preferences, reminders] = await Promise.all([
-    query<InboxPreferences>('select system, marketing, important_only from inbox_preferences where user_id = $1', [userId]),
-    query<InboxState['reminders'][number]>('select profile_id, cycle, seen, snoozed_until::text from inbox_reminders where user_id = $1', [userId]),
+    read<InboxPreferences>('select system, marketing, important_only from inbox_preferences where user_id = $1', [userId]),
+    read<InboxState['reminders'][number]>('select profile_id, cycle, seen, snoozed_until::text from inbox_reminders where user_id = $1', [userId]),
   ])
   return { preferences: preferences.rows[0] ?? defaultInboxPreferences, reminders: reminders.rows }
 }

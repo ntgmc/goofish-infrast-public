@@ -336,9 +336,9 @@ export async function getUserByEmail(email: string): Promise<UserAccountRecord |
   return result.rows[0]?.record_json ?? null
 }
 
-export async function getUserById(id: string): Promise<UserAccountRecord | null> {
+export async function getUserById(id: string, read = query): Promise<UserAccountRecord | null> {
   await ensureSchema()
-  const result = await query<{ record_json: UserAccountRecord }>(
+  const result = await read<{ record_json: UserAccountRecord }>(
     "select record_json || jsonb_build_object('last_seen_at', last_seen_at) as record_json from user_accounts where id = $1",
     [id],
   )
@@ -786,9 +786,9 @@ export async function listProfilesForUser(userId: string): Promise<UserGameAccou
   return (await listStoredProfilesForUser(userId)).filter((profile) => !profile.merged_into_profile_id)
 }
 
-export async function listStoredProfilesForUser(userId: string): Promise<UserGameAccountRecord[]> {
+export async function listStoredProfilesForUser(userId: string, read = query): Promise<UserGameAccountRecord[]> {
   await ensureSchema()
-  const result = await query<{ record_json: UserGameAccountRecord }>(
+  const result = await read<{ record_json: UserGameAccountRecord }>(
     'select record_json from user_game_accounts where user_id = $1 order by created_at asc',
     [userId],
   )
@@ -1176,10 +1176,10 @@ export async function getProfileWorkspace(profileId: string): Promise<UserWorksp
   return normalizeWorkspaceRecord(result.rows[0]?.record_json ?? null)
 }
 
-export async function listProfileWorkspaces(profileIds: string[]): Promise<Map<string, UserWorkspaceRecord>> {
+export async function listProfileWorkspaces(profileIds: string[], read = query): Promise<Map<string, UserWorkspaceRecord>> {
   if (profileIds.length === 0) return new Map()
   await ensureSchema()
-  const result = await query<{ profile_id: string; record_json: UserWorkspaceRecord }>(
+  const result = await read<{ profile_id: string; record_json: UserWorkspaceRecord }>(
     `select profile_id, record_json
      from user_profile_workspaces
      where profile_id = any($1::text[])`,

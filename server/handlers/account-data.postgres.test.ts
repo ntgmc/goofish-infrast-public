@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import accountDataHandler from './account-data'
+import { withPersonalDataSnapshot } from '../storage/personal-data-snapshot'
 import { mergeDuplicateSklandProfiles } from '../storage/profile-merge-store'
 import userProfilesHandler from './user-profiles'
 import { closePool, getPool, query } from '../storage/postgres'
@@ -38,6 +39,38 @@ afterAll(async () => {
 })
 
 describe('personal data export V4 PostgreSQL contract', () => {
+  it('rejects oversized attachments before reading export rows and releases the snapshot for retry', async () => {
+    const now = new Date()
+    const user = await seedUser('large@example.test', now)
+    const token = await seedSession(user.id, now)
+    await query(`insert into user_feedback(id,user_id,category,message,image_type,image_data)
+      select i::text,$1,'other','fixture','image/png',decode(repeat('01',1048576),'hex') from generate_series(1,12) i`, [user.id])
+    const read = vi.fn()
+    await expect(withPersonalDataSnapshot(user.id, new AbortController().signal, read)).rejects.toThrow()
+    expect(read).not.toHaveBeenCalled()
+    const large = await accountDataHandler(userRequest(token, 'data/export'))
+    expect(large.status).toBe(413)
+    expect(large.headers.get('cache-control')).toBe('no-store')
+    await query('delete from user_feedback where user_id=$1', [user.id])
+    expect((await accountDataHandler(userRequest(token, 'data/export'))).status).toBe(200)
+  })
+
+  it('keeps pages and later queries on one snapshot and stops on cancellation', async () => {
+    const user = await seedUser('snapshot@example.test', new Date())
+    const controller = new AbortController()
+    await expect(withPersonalDataSnapshot(user.id, controller.signal, async read => {
+      const sql = 'select id from user_feedback where user_id=$1'
+      expect((await read(sql, [user.id])).rowCount).toBe(0)
+      await query(`insert into user_feedback(id,user_id,category,message) select i::text,$1,'other','fixture' from generate_series(1,33) i`, [user.id])
+      expect((await read(sql, [user.id])).rowCount).toBe(0)
+      controller.abort()
+      await read(sql, [user.id])
+    })).rejects.toMatchObject({ name: 'AbortError' })
+    const token = await seedSession(user.id, new Date())
+    const body = await (await accountDataHandler(userRequest(token, 'data/export'))).json()
+    expect(new Set(body.feedback.map((entry: { id: string }) => entry.id)).size).toBe(33)
+  })
+
   it('hides expired user and profile events before cleanup and keeps earned task progress', async () => {
     const now = new Date()
     const user = await seedUser('retention@example.test', now)

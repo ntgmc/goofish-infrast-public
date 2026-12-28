@@ -176,9 +176,9 @@ export async function recordPersonalUseDeclarationUsageInTransaction(
   return event
 }
 
-export async function listPersonalUseDeclarationAcceptancesForUser(userId: string): Promise<PersonalUseDeclarationAcceptance[]> {
+export async function listPersonalUseDeclarationAcceptancesForUser(userId: string, read = query): Promise<PersonalUseDeclarationAcceptance[]> {
   await ensureDatabaseSchema()
-  const result = await query<PersonalUseDeclarationAcceptance>(
+  const result = await read<PersonalUseDeclarationAcceptance>(
     `select id, user_id, profile_id, declaration_id, declaration_version, content_hash, action, client_ip, accepted_at, account_deleted_at, retain_until
      from personal_use_declaration_acceptances
      where user_id = $1
@@ -188,9 +188,9 @@ export async function listPersonalUseDeclarationAcceptancesForUser(userId: strin
   return result.rows.map(normalizeAcceptanceTimestamps)
 }
 
-export async function listPersonalUseDeclarationUsageEventsForUser(userId: string): Promise<PersonalUseDeclarationUsageEvent[]> {
+export async function listPersonalUseDeclarationUsageEventsForUser(userId: string, read = query): Promise<PersonalUseDeclarationUsageEvent[]> {
   await ensureDatabaseSchema()
-  const result = await query<PersonalUseDeclarationUsageEvent>(
+  const result = await read<PersonalUseDeclarationUsageEvent>(
     `select id, acceptance_id, user_id, profile_id, declaration_id, declaration_version, content_hash,
             action, client_ip, acceptance_accepted_at, occurred_at, account_deleted_at, retain_until
        from personal_use_declaration_usage_events

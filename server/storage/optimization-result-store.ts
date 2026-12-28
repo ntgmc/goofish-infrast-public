@@ -184,11 +184,11 @@ export async function getWorkspaceOptimizationResultOverviewWithClient(
 }
 
 export async function listOptimizationResultsForProfiles(
-  profileIds: string[],
+  profileIds: string[], read = query,
 ): Promise<Map<string, WorkspaceResultHistoryExportItem[]>> {
   if (profileIds.length === 0) return new Map()
   await ensureSchema()
-  const result = await query<OptimizationResultRow>(
+  const result = await read<OptimizationResultRow>(
     `select profile_id, id, job_id, name, created_at, config_json, result_json,
             operator_count, source, archived_at, position
        from optimization_result_history

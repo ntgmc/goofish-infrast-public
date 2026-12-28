@@ -30,6 +30,10 @@ vi.mock('../storage/user-store', () => ({
 }))
 
 vi.mock('../storage/postgres', () => ({ query: mocks.query }))
+vi.mock('../storage/personal-data-snapshot', async importOriginal => ({
+  ...await importOriginal<typeof import('../storage/personal-data-snapshot')>(),
+  withPersonalDataSnapshot: (_user: string, _signal: AbortSignal, work: (read: typeof mocks.query) => unknown) => work(mocks.query),
+}))
 vi.mock('../storage/optimization-result-store', () => ({
   listOptimizationResultsForProfiles: mocks.listOptimizationResultsForProfiles,
 }))
@@ -223,9 +227,9 @@ describe('account data Skland controls', () => {
 
     expect(response.status).toBe(200)
     expect(mocks.listProfileWorkspaces).toHaveBeenCalledOnce()
-    expect(mocks.listProfileWorkspaces).toHaveBeenCalledWith(['profile-1', 'profile-2'])
+    expect(mocks.listProfileWorkspaces).toHaveBeenCalledWith(['profile-1', 'profile-2'], mocks.query)
     expect(mocks.listOptimizationResultsForProfiles).toHaveBeenCalledOnce()
-    expect(mocks.listOptimizationResultsForProfiles).toHaveBeenCalledWith(['profile-1', 'profile-2'])
+    expect(mocks.listOptimizationResultsForProfiles).toHaveBeenCalledWith(['profile-1', 'profile-2'], mocks.query)
     expect(body.workspaces.map((workspace: { profile_id: string }) => workspace.profile_id))
       .toEqual(['profile-1', 'profile-2'])
     expect(body.optimization_results).toEqual([optimizationResult])

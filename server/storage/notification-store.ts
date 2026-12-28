@@ -227,10 +227,10 @@ export async function markAllUserNotificationsRead(userId: string, now = new Dat
   return countUnread(userId)
 }
 
-export async function exportUserNotifications(userId: string): Promise<UserNotification[]> {
+export async function exportUserNotifications(userId: string, read = query): Promise<UserNotification[]> {
   await ensureSchema()
   const featureClause = notificationFeatureClause(await currentFeatureAccess(userId))
-  const result = await query<StoredNotification>(
+  const result = await read<StoredNotification>(
     `select id, type, title, body, action_kind, payload_json, read_at, created_at, updated_at,category,important,profile_id,archived_at,opened_at
        from user_notifications n where user_id = $1 ${featureClause} order by created_at asc, id asc`,
     [userId],
