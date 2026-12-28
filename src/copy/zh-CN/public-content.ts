@@ -1,4 +1,5 @@
 export const publicContentCopy = {
+  legacy_invitation_answer: '好友需在注册时填写你的邀请码，再通过森空岛绑定并激活有效档案，邀请才算完成。双方奖励按当前活动规则发放，你的奖励受每日名额限制。活动暂停时，已完成的邀请会在恢复后自动发奖；奖励发放后可在「背包」查看。',
   legacy_task_failure_answer: '查看失败提示，确认干员数据和配置，再按页面指引重试。主动取消后，正在运行的计算可能需要稍等才能停止。优先计算券在任务失败、取消或最终超时时自动返还。反复失败时，请通过网站反馈提交时间、报错和操作步骤。',
   legacy_unlimited_generation: '不限次数生成排班，优先处理',
   legacy_pricing_task_copy: {

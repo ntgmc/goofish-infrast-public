@@ -236,7 +236,7 @@ async function getAdminInvitationStats(): Promise<AdminInvitationStats> {
               = ($1::timestamptz at time zone 'Asia/Shanghai')::date)::text as today_activated,
             count(*) filter (where (inviter_rewarded_at is not null
               or settlement_json #>> '{rewards,invitee,status}' = 'granted')
-              and (settled_at at time zone 'Asia/Shanghai')::date
+              and (activated_at at time zone 'Asia/Shanghai')::date
               = ($1::timestamptz at time zone 'Asia/Shanghai')::date)::text as today_rewarded
        from invitations`,
     [asOf],
@@ -495,7 +495,7 @@ export async function getInvitationSummary(
                 count(*) filter (where activated_at is not null)::text as activated,
                 count(*) filter (where inviter_rewarded_at is not null)::text as rewarded,
                 count(*) filter (where inviter_rewarded_at is not null
-                  and (inviter_rewarded_at at time zone 'Asia/Shanghai')::date = ($2::timestamptz at time zone 'Asia/Shanghai')::date)::text as today_rewarded
+                  and (activated_at at time zone 'Asia/Shanghai')::date = ($2::timestamptz at time zone 'Asia/Shanghai')::date)::text as today_rewarded
            from invitations where inviter_user_id = $1`,
       [userId, nowIso],
     )
@@ -833,8 +833,8 @@ async function settleInvitationInTransaction(
         const daily = await client.query<{ count: string }>(
           `select count(*)::text as count from invitations
             where inviter_user_id = $1 and inviter_rewarded_at is not null
-              and (inviter_rewarded_at at time zone 'Asia/Shanghai')::date = ($2::timestamptz at time zone 'Asia/Shanghai')::date`,
-          [invitation.inviter_user_id, now],
+              and (activated_at at time zone 'Asia/Shanghai')::date = ($2::timestamptz at time zone 'Asia/Shanghai')::date`,
+          [invitation.inviter_user_id, invitation.activated_at],
         )
         if (Number(daily.rows[0]?.count ?? 0) >= snapshot.daily_inviter_reward_limit) inviterStatus = 'daily_limit_skipped'
       }

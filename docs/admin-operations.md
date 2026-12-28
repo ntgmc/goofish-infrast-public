@@ -175,6 +175,8 @@ Review the current binding before revoking a code. A profile is disabled only if
 
 ## Invitation settlement failures
 
+Invitation rewards count toward the inviter's limit on the original activation date in Asia/Shanghai. The daily statistics count invitations activated on that date that have since paid at least one recipient. The user's quota counts only grants to that inviter. Retries and replays keep the activation date and original rule snapshot, check current eligibility, and record actual grant time separately. Leave settled awards unchanged. Drain older settlement processes before switching the daily limit calculation.
+
 In invitation statistics, open the failed and retrying records. `admin_manage` permits paged inspection and exact invitation ID lookup. The list omits user identities and raw exceptions. Missing historical reward snapshots require manual reconciliation. A retry requires a recent login, Root confirmation and a reason. Acceptance returns the invitation to pending settlement. Refresh by ID to verify the actual outcome. A settled invitation can have no grant under the existing eligibility and daily limit rules.
 
 ## Distribution campaign follow-up

@@ -53,7 +53,7 @@ describe('InvitationSettingsSection', () => {
     for (const [label, value] of [
       ['累计邀请注册', 20], ['累计激活', 10], ['累计已发奖', 7],
       ['待发奖', 1], ['发奖重试中', 1], ['发奖失败', 1],
-      ['今日邀请注册', 4], ['今日激活', 3], ['今日已发奖', 2],
+      ['今日邀请注册', 4], ['今日激活', 3], ['今日激活且已发奖', 2],
     ] as const) {
       expect(within(stats.getByText(label).parentElement!).getByText(String(value))).toBeInTheDocument()
     }

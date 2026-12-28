@@ -86,7 +86,7 @@ describe('administrator invitation statistics', () => {
       failed_rewards: 1,
       today_registered: 3,
       today_activated: 4,
-      today_rewarded: 2,
+      today_rewarded: 1,
     })
   })
 })

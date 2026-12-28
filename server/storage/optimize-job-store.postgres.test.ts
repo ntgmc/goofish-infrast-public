@@ -823,6 +823,43 @@ describe('PostgreSQL optimization job admission', () => {
     )).rows[0]?.count).toBe('2')
   })
 
+  it('charges delayed, retried and replayed invitations to their original Shanghai activation day', async () => {
+    const userFor = async (profileId: string) => (await query('select user_id from user_game_accounts where id=$1', [profileId])).rows[0].user_id
+    const inviter = await userFor(await seedProfile())
+    const code = await ensureInvitationCode(inviter)
+    await saveTestInvitationSettings({ enabled: true, daily_inviter_reward_limit: 10, rewards: [
+      { recipient: 'inviter', item_code: 'priority_compute_coupon', quantity: 1, expiry: { mode: 'never' }, gift_pack_version_id: null },
+    ] })
+    const activate = async (stamp: string) => {
+      const invitee = await userFor(await seedSklandBoundProfile())
+      const id = randomUUID()
+      await query(`insert into invitations (id, inviter_user_id, invitee_user_id, invitation_code, status, registered_at, updated_at)
+        values ($1,$2,$3,$4,'registered',$5,$5)`, [id, inviter, invitee, code, stamp])
+      expect(await activateInvitationForUser(invitee)).toBe(true)
+      await query('update invitations set activated_at=$2 where id=$1', [id, stamp])
+      return id
+    }
+    const before = '2025-01-01T15:59:59.999999Z', after = '2025-01-01T16:00:00Z'
+    const ids = await Promise.all(Array.from({ length: 12 }, (_, i) => activate(i < 6 ? before : after)))
+    await query("update invitations set status='failed', next_retry_at=now()-interval '1 minute' where id=$1", [ids[0]])
+    await query("update invitations set status='dead_letter', dead_lettered_at=now() where id=$1", [ids[6]])
+    const replay = () => replayInvitationSettlement('root', ids[6], 'retry interrupted delivery')
+    expect((await Promise.all([replay(), replay()])).filter(Boolean)).toHaveLength(1)
+    const drain = () => Promise.all([processInvitationSettlementBatch(30), processInvitationSettlementBatch(30)])
+    await drain()
+    expect((await getPriorityCouponBalances(inviter))[0].available).toBe(12)
+    const extra = await Promise.all(Array.from({ length: 5 }, () => activate(before)))
+    await saveTestInvitationSettings({ daily_inviter_reward_limit: 1 })
+    await drain()
+    expect(await replay()).toBe(false)
+    expect((await getPriorityCouponBalances(inviter))[0].available).toBe(16)
+    const summary = await getInvitationSummary(inviter)
+    expect(summary.stats).toMatchObject({ activated: 17, rewarded_invitations: 16, today_rewarded: 0 })
+    expect(summary.daily_limit.used).toBe(0)
+    expect(summary.records.filter(row => row.inviter_reward_status === 'daily_limit_skipped' && extra.includes(row.id))).toHaveLength(1)
+    expect((await query(`select count(distinct source_id)::int as n from reward_grants where user_id=$1 and source_type='invitation'`, [inviter])).rows[0].n).toBe(16)
+  })
+
   it('keeps an activation snapshot while paused and lets the worker settle it after resume', async () => {
     const inviterProfileId = await seedProfile()
     const inviter = (await query<{ user_id: string }>('select user_id from user_game_accounts where id = $1', [inviterProfileId])).rows[0]!.user_id

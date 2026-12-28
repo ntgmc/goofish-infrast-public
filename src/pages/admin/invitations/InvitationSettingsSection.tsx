@@ -142,7 +142,7 @@ export default function InvitationSettingsSection({ active = true }: { active?: 
       {stats && (
         <section hidden={view !== 'stats'} role="tabpanel" className="tool-panel p-5 sm:p-6" aria-labelledby="admin-invitation-stats-title">
           <h2 id="admin-invitation-stats-title" className="text-lg font-semibold text-ink-primary">邀请统计</h2>
-          <p className="mt-2 text-sm leading-6 text-ink-secondary">统计全部邀请记录；今日数据按上海时间计算。至少一方收到奖励即计为已发奖，同一次邀请只计一次。</p>
+          <p className="mt-2 text-sm leading-6 text-ink-secondary">今日数据按上海时间计算。至少一方收到奖励即计为已发奖，同一次邀请只计一次。补发计入原激活日。</p>
           <dl className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {[
               ['累计邀请注册', stats.registered, '通过用户邀请码完成注册的用户数'],
@@ -153,7 +153,7 @@ export default function InvitationSettingsSection({ active = true }: { active?: 
               ['发奖失败', stats.failed_rewards, '自动重试已停止，需要管理员处理'],
               ['今日邀请注册', stats.today_registered, '今天通过用户邀请码完成注册'],
               ['今日激活', stats.today_activated, '今天完成激活，含之前注册的用户'],
-              ['今日已发奖', stats.today_rewarded, '今天完成奖励发放的邀请数'],
+              ['今日激活且已发奖', stats.today_rewarded, '今天激活且至少一方已获奖的邀请数'],
             ].map(([label, value, description]) => (
               <div key={label} className="tool-inset p-4">
                 <dt className="text-sm text-ink-secondary">{label}</dt>
@@ -172,7 +172,7 @@ export default function InvitationSettingsSection({ active = true }: { active?: 
           <div>
             <p className="tool-eyebrow">拉新活动</p>
             <h2 id="admin-invitation-title" className="mt-2 text-lg font-semibold text-ink-primary">邀请注册奖励</h2>
-            <p className="mt-2 max-w-3xl text-sm leading-6 text-ink-secondary">分别配置邀请人和新用户的道具组合；同一次成功邀请只占邀请人的一个每日名额。</p>
+            <p className="mt-2 max-w-3xl text-sm leading-6 text-ink-secondary">按好友激活当天的上海日期计算邀请人奖励上限。每次获奖邀请只占一个名额，跨日补发仍计入原激活日。</p>
           </div>
           <label className="tool-inset flex min-h-11 items-center gap-3 px-4 text-sm font-semibold text-ink-secondary">
             <input type="checkbox" checked={settings.enabled} onChange={(event) => { const enabled = event.currentTarget.checked; setSettings((current) => ({ ...current, enabled })) }} className="h-4 w-4 accent-brand-600" />
@@ -215,7 +215,7 @@ export default function InvitationSettingsSection({ active = true }: { active?: 
 
       </section>
         {dirty && <div className="admin-change-list" role="status">
-          <strong>{settings.enabled ? `保存后每位邀请人每日最多获得 ${settings.daily_inviter_reward_limit} 次奖励` : '保存后停止邀请奖励活动'}</strong>
+          <strong>{settings.enabled ? `保存后，每位邀请人每天激活的邀请中最多有 ${settings.daily_inviter_reward_limit} 次可获奖` : '保存后停止邀请奖励活动'}</strong>
           <p>邀请人奖励 {settings.rewards.filter(reward => reward.recipient === 'inviter').length} 项 · 新用户奖励 {settings.rewards.filter(reward => reward.recipient === 'invitee').length} 项。已激活的邀请沿用原配置。</p>
         </div>}
         <div className="admin-savebar">

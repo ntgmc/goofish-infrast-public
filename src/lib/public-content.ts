@@ -9,7 +9,7 @@ import { legacyAttendancePricingCopy } from '../copy/zh-CN/pricing-content'
 const copy = { public: publicCopy, publicContent: publicContentCopy }
 
 export const PUBLIC_CONTENT_VERSION = 1 as const
-export const PUBLIC_CONTENT_DEFAULTS_REVISION = 29 as const
+export const PUBLIC_CONTENT_DEFAULTS_REVISION = 30 as const
 export const ATTENDANCE_COMPARISON_ID = 'skland-attendance' as const
 export const PUBLIC_PRICING_PLAN_IDS = [
   'free_preview',
@@ -564,6 +564,12 @@ export function resolvePublicContentSettings(value: unknown): { content: PublicC
       if (presentation.story.exports[field] === previous.exports[field]) {
         presentation.story.exports[field] = DEFAULT_PUBLIC_CONTENT_DRAFT.pricing.presentation.story.exports[field]
       }
+    }
+  }
+  if (storedDefaultsRevision < 30) {
+    const item = migratedDraft.faq.items.find(entry => entry.id === 'invitation-rewards')
+    if (item?.answer === copy.publicContent.legacy_invitation_answer) {
+      item.answer = DEFAULT_PUBLIC_CONTENT_DRAFT.faq.items.find(entry => entry.id === item.id)!.answer
     }
   }
   if (storedDefaultsRevision < 29) {

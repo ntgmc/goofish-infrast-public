@@ -12,6 +12,16 @@ import {
 } from './public-content'
 
 describe('public content settings', () => {
+  it('updates only the previous invitation answer to explain the activation day', () => {
+    const stored = { ...cloneDefaultPublicContentSettings(), defaults_revision: 29 }
+    const item = stored.faq.items.find(entry => entry.id === 'invitation-rewards')!
+    const read = () => resolvePublicContentSettings(stored).content.faq.items.find(entry => entry.id === item.id)!
+    item.answer = copy.publicContent.legacy_invitation_answer
+    expect(read().answer).toContain('原激活日')
+    item.answer = '本期奖励请查阅公告。'
+    expect(read()).toEqual(item)
+  })
+
   it('updates only the previous default priority coupon refund answer', () => {
     const stored = { ...cloneDefaultPublicContentSettings(), defaults_revision: 28 }
     const item = stored.faq.items.find(entry => entry.id === 'task-failure')!
