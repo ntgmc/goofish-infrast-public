@@ -148,6 +148,7 @@ describe('database schema ownership', () => {
           { version: '2026-12-26.1', checksum: '6b630e388b265f5543ac786a76b526cbeddf83840e38dfb57c796bd0c15d84ae', minimum_app_version: '2.0.0', status: 'completed' },
           { version: '2026-12-27.1', checksum: '41430fdd1ff4fb9fc4c18028005dc7f87473a07ce2b1a0538699443308a19d69', minimum_app_version: '2.0.0', status: 'completed' },
           { version: '2026-12-27.2', checksum: '92f03574c005e50c9d07befbdaae169094d1ef7440cc1ae48a81572028e2b7f8', minimum_app_version: '2.0.0', status: 'completed' },
+          { version: '2026-12-27.3', checksum: '9f3296b85bcf448b5bc57a89f337fd0f686b51137195ab2a12a40f20efddbf71', minimum_app_version: '2.0.0', status: 'completed' },
           { version: DATABASE_SCHEMA_VERSION, checksum: DATABASE_SCHEMA_CHECKSUM, minimum_app_version: DATABASE_SCHEMA_MINIMUM_APP_VERSION, status: 'completed' },
         ] }
       }

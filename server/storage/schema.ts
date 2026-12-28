@@ -141,6 +141,14 @@ const migrations = [
       created_at timestamptz NOT NULL DEFAULT now()
     );`,
   },
+  {
+    version: '2026-12-28.1', minimum: '2.0.0',
+    // Position breaks ties between sources with the same creation time, including restored archives.
+    sql: `DROP TRIGGER IF EXISTS value_clock_queue_result ON optimization_result_history;
+    CREATE TRIGGER value_clock_queue_result AFTER INSERT OR DELETE OR UPDATE OF
+      profile_id, id, created_at, position, config_json, result_json, source ON optimization_result_history
+      FOR EACH ROW EXECUTE FUNCTION value_clock_queue_source();`,
+  },
 ]
 const plan = migrations.map((entry, index) => {
   const sql = migrations.slice(0, index + 1).map((step) => step.sql).join('\n')
