@@ -98,7 +98,7 @@ export async function runAttendanceMaintenance(): Promise<void> {
           })
           continue
         }
-        const resumed = entry.paused && await query('update skland_attendance_settings set service_paused_at=null where user_id=$1 and uid=$2 and service_paused_at is not null returning uid', [entry.user_id, entry.uid])
+        const resumed = entry.paused && (await query('update skland_attendance_settings set service_paused_at=null where user_id=$1 and uid=$2 and service_paused_at is not null returning uid', [entry.user_id, entry.uid])).rowCount
         // Completion only skips scheduling. Service and authorization notices still apply.
         if (!await reconcileAttendance(entry.user_id, entry.uid) || entry.completed) continue
         const current = await readAttendanceSettings(entry.user_id, entry.uid)
@@ -108,7 +108,7 @@ export async function runAttendanceMaintenance(): Promise<void> {
         if (!pending.length || pending.some((result) => result?.state === 'running')) continue
         const resume = current && attendanceDay(new Date(current.updated_at)) === day && (!current.last_request_at || Date.parse(current.updated_at) > Date.parse(current.last_request_at))
         const scheduled = Math.min(...pending.map((result) => result?.retry_at ? Date.parse(result.retry_at) : attendanceScheduledAt(entry.user_id, entry.uid, day, current?.scheduled_time)))
-        if (now.getTime() < scheduled && (current?.scheduled_time || !(resumed && resumed.rowCount) && !resume)) continue
+        if (now.getTime() < scheduled && (current?.scheduled_time || !resumed && !resume)) continue
         if (draining || attendanceDay() !== day) return
         await executeAttendance(entry.user_id, entry.profile_id, 'automatic', new Date(), true)
       } catch {
