@@ -1,6 +1,7 @@
 import { stat, readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import pg from 'pg'
+import { missingResultDependencies } from '../server/result-read-contract.mjs'
 import databaseSchemaContract from '../server/database-schema-contract.json' with { type: 'json' }
 import {
   MIGRATION_STORES,
@@ -52,6 +53,8 @@ try {
   const snapshotStart = Date.now()
   await assertSchemaIdentity()
   await assertCriticalTablesAndPrimaryKeys()
+  const dependencies = await query(missingResultDependencies)
+  if (dependencies.rows.length) throw new Error(`Missing result dependencies: ${dependencies.rows.map(row => row.name).join(', ')}`)
   await assertBusinessReferences()
   for (const [storeName, definition] of Object.entries(MIGRATION_STORES)) {
     const digest = await readStoreRows(storeName, definition, expected?.[storeName])
@@ -146,6 +149,8 @@ async function readStoreRows(storeName, definition, expectedRows) {
 
 async function assertBusinessReferences() {
   const checks = {
+    history_results: `select 1 from optimize_jobs j where j.result_in_history
+      and jsonb_typeof(optimization_job_result(j)) is distinct from 'object'`,
     reservations: `with holds as (
       select user_id, amount from user_balance_reservations where status='reserved'
       union all select user_id, points_amount from ai_schedule_usage where status='pending' and points_amount>0 and user_id is not null

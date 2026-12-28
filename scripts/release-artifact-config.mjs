@@ -17,6 +17,7 @@ export const ARTIFACT_KINDS = Object.freeze({
       'server/dist/sync-prts-planning.js',
       'server/dist/sync-prts-planning.js.map',
       'server/database-schema-contract.json',
+      'server/result-read-contract.mjs',
       'scripts/check-public-http-smoke.mjs',
       'scripts/check-release-runtime.mjs',
       'scripts/confirm-production-release.mjs',

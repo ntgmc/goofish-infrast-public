@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { closePool, query, withTransaction } from './postgres'
-import { migrateDatabaseSchema } from './schema'
+import { migrateDatabaseSchema, validateRuntimeDatabaseSchema } from './schema'
 
 let container: StartedPostgreSqlContainer
 beforeAll(async () => {
@@ -68,6 +68,27 @@ describe('PostgreSQL transaction and migration safety', () => {
     } finally {
       await rm(directory, { recursive: true, force: true })
     }
+  })
+
+  it('checks the real history reader, active preservation trigger and every referenced result', async () => {
+    const verify = () => spawnSync(process.execPath, ['scripts/verify-migrated-data.mjs'], { env: process.env, encoding: 'utf8', timeout: 30_000 })
+    await query('alter function optimization_job_result(optimize_jobs) rename to hidden_reader')
+    try {
+      await expect(validateRuntimeDatabaseSchema()).rejects.toThrow('optimization_job_result')
+      expect(verify().stderr).toContain('optimization_job_result')
+    } finally { await query('alter function hidden_reader(optimize_jobs) rename to optimization_job_result') }
+    await query('alter table optimization_result_history disable trigger preserve_job_result')
+    try {
+      await expect(validateRuntimeDatabaseSchema()).rejects.toThrow('preserve_job_result')
+      expect(verify().stderr).toContain('preserve_job_result')
+    } finally { await query('alter table optimization_result_history enable trigger preserve_job_result') }
+    await query(`insert into optimize_jobs(id,status,priority,owner_key,source,payload_json,created_at,updated_at,result_in_history)
+      values ('detached','succeeded',0,'fixture','web','{}',now(),now(),true)`)
+    try {
+      await validateRuntimeDatabaseSchema()
+      expect(verify().stderr).toContain('history_results')
+    } finally { await query("delete from optimize_jobs where id='detached'") }
+    expect(verify().status).toBe(0)
   })
 
   it('verifies paged usage and rejects a stale sequence, orphaned clock total or unbacked reservation', async () => {

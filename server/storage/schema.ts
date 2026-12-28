@@ -5,6 +5,7 @@ import { getPool, query } from './postgres'
 import { CURRENT_PERSONAL_USE_DECLARATION } from '../personal-use-declaration'
 import databaseSchemaContract from '../database-schema-contract.json'
 import { syncValueClockHistory } from './value-clock-sync'
+import { missingResultDependencies } from '../result-read-contract.mjs'
 import { BASELINE_SCHEMA_SQL } from './schema-baseline'
 
 const MIGRATION_PHASE_SEPARATOR = '-- goofish:migration-phase'
@@ -452,6 +453,8 @@ export async function validateRuntimeDatabaseSchema(): Promise<void> {
   }
 
   await validateCriticalSchemaMetadata(resolveAppRole())
+  const dependencies = await query<{ name: string }>(missingResultDependencies)
+  if (dependencies.rows.length) throw new Error(`Missing result dependencies: ${dependencies.rows.map(row => row.name).join(', ')}`)
   if (resolveAppRole() !== 'worker') await validateCurrentPersonalUseDeclarationVersion()
   runtimeSchemaStatus = {
     version: DATABASE_SCHEMA_VERSION,
