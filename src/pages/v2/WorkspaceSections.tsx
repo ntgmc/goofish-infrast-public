@@ -5,6 +5,7 @@ import { Link } from 'react-router'
 import GuestAccountLink from '../../components/GuestAccountLink'
 import { authPath } from '../../lib/auth-navigation'
 import { copy } from '../../copy'
+import { ToolActive } from '../../lib/tool-active'
 import { useSiteFeatures } from '../../lib/site-feature-context'
 import { usePublicContent } from '../../lib/public-content-context'
 import type { useOptimizeWorkflow } from '../tool/optimize/useOptimizeWorkflow'
@@ -165,6 +166,7 @@ export default function WorkspaceSections({ section, session, workflow, generati
       </Suspense>
     </div>
     {openedTools.map((tool) => <div key={tool} className="v2-section-body" hidden={section !== tool} inert={section !== tool}>
+      <ToolActive.Provider value={section === tool}>
       <Suspense fallback={<V2SectionLoading section={tool} />}>
         {tool === 'manual-tool' && v2SectionAvailable(tool, features) && <ManualTool session={session} workflow={workflow} onDirtyChange={onToolDirtyChange} onOpenProfile={onOpenProfile} onNavigate={onNavigate} />}
         {tool === 'schedule-comparison' && v2SectionAvailable(tool, features) && <ScheduleComparison session={session} onOpenProfile={onOpenProfile} />}
@@ -175,6 +177,7 @@ export default function WorkspaceSections({ section, session, workflow, generati
         {tool === 'material-demand' && v2SectionAvailable(tool, features) && <MaterialDemand />}
         {tool === 'depot' && v2SectionAvailable(tool, features) && <Depot session={session} />}
       </Suspense>
+      </ToolActive.Provider>
     </div>)}
   </section>
 }

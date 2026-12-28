@@ -9,6 +9,7 @@ import { ExpandIcon as ChevronDown, BreadcrumbIcon, MenuIcon as Menu, CloseIcon 
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import Link from '../../components/InternalLink'
 import { copy } from '../../copy'
+import { ToolActive } from '../../lib/tool-active'
 import { V2SectionLoading } from './WorkspaceLoading'
 import { motionTokens } from '../../components/MotionPrimitives'
 import { FIRST_SCHEDULE_INTENT_KEY } from '../../lib/first-schedule'
@@ -291,8 +292,10 @@ export default function V2Dashboard(props: DashboardProps) {
             {displayedSection === 'overview' && !sample && !workflow?.scheduleActivity && !busy && !loadingResult && !startDisabledReason
               && !workflow?.view.resultIsCurrent && <GenerationAvailability />}
             <Suspense fallback={<V2SectionLoading section="overview" />}>
+              <ToolActive.Provider value={displayedSection === 'overview'}>
               <V2Overview {...props} section={section} displayedSection={displayedSection} openPanel={openPanel} navigateSection={navigateSection}
                 openProfile={openProfile} owned={owned} setManualDirty={setManualDirty} returnTo={returnTo} />
+              </ToolActive.Provider>
             </Suspense>
           </div>}
           </>}</V2PageTransition>

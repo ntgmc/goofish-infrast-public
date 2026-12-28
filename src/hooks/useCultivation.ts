@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { ToolActive } from '../lib/tool-active'
 import { useSearchParams } from 'react-router'
 import { useTaskDraft } from '../lib/task-drafts'
 import { copy } from '../copy/index'
@@ -32,7 +33,8 @@ export function useCultivation(session: ReturnType<typeof useToolSession>) {
   const [limit, setLimit] = useTaskDraft(`${draftKey}:limit`, '5')
   const request = useRef<AbortController | null>(null)
   const generation = useRef(0)
-  const recommendations = useMemo(() => data && !snapshot.expired ? recommendCultivationTargets(data, appliedOptions) : null, [data, appliedOptions, snapshot.expired])
+  const active = useContext(ToolActive)
+  const recommendations = useMemo(() => active && data && !snapshot.expired ? recommendCultivationTargets(data, appliedOptions) : null, [active, data, appliedOptions, snapshot.expired])
 
   useEffect(() => {
     generation.current++
@@ -88,7 +90,7 @@ export function useCultivation(session: ReturnType<typeof useToolSession>) {
 
   useEffect(() => {
     const version = snapshot.data?.version
-    if (!version || busy || data?.snapshotVersion === version || calculatedVersion.current === `${profileId}:${version}`) return
+    if (!active || snapshot.busy || !version || busy || data?.snapshotVersion === version || calculatedVersion.current === `${profileId}:${version}`) return
     let cancelled = false
     // Wait for mount cleanup before marking this snapshot as requested.
     queueMicrotask(() => {
@@ -97,7 +99,7 @@ export function useCultivation(session: ReturnType<typeof useToolSession>) {
       void load(appliedOptions.recommendation ?? defaultCultivationQuery, true, false)
     })
     return () => { cancelled = true }
-  }, [snapshot.data?.version, busy, profileId]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [active, snapshot.busy, snapshot.data?.version, busy, profileId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const exclude = useCallback((id: string, remove: boolean) => {
     const update = (value: CultivationOptions) => ({ ...value, excluded: remove ? [...new Set([...value.excluded, id])] : value.excluded.filter((entry) => entry !== id) })

@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { ToolActive } from '../../lib/tool-active'
 import { copy } from '../../copy'
 import { apiJson } from '../../lib/api-client'
 import { useSklandSnapshot } from '../../hooks/useSklandSnapshot'
@@ -15,6 +16,7 @@ const text = copy.cultivationProjects
 
 export function useCultivationProjects(session: V2Session, profile: UserGameAccount) {
   const userId = session.user!.id
+  const active = useContext(ToolActive)
   const scope = { userId, profileId: profile.id }
   const [projects, setProjectState] = useState<CultivationProject[]>(() => {
     try { return readCultivationProjects(scope) } catch { return [] }
@@ -83,7 +85,7 @@ export function useCultivationProjects(session: V2Session, profile: UserGameAcco
   }, [userId, profile.id, validSettings, dailySanity, startDate, allOpen, normalId, temporaryId])
   const settings = { dailySanity: Number(dailySanity), startDate, days: 180, allOpen }
   const plans = useMemo(() => {
-    if (!data || snapshot.expired || !validSettings || productionInvalid) return null
+    if (!active || !data || snapshot.expired || !validSettings || productionInvalid) return null
     const baseline = buildProjectRoute(data, projects, settings, normalIncome)
     const alternative = temporaryIncome ? buildProjectRoute(data, projects, settings, normalIncome, temporaryIncome) : null
     const gain = alternative ? projectDaysEarlier(baseline.rows[0]?.estimatedDate ?? null, alternative.rows[0]?.estimatedDate ?? null) : null
@@ -99,8 +101,8 @@ export function useCultivationProjects(session: V2Session, profile: UserGameAcco
     return { baseline, alternative, gain, route, pauseGains, useTemporary }
     // Settings and income objects are small values; use their contents to avoid repeating simulations on unrelated renders.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, projects, validSettings, productionInvalid, dailySanity, startDate, allOpen, production, snapshot.expired])
-  const materials = useMemo(() => data && !snapshot.expired ? allocateProjectMaterials(data, projects) : [], [data, projects, snapshot.expired])
+  }, [active, data, projects, validSettings, productionInvalid, dailySanity, startDate, allOpen, production, snapshot.expired])
+  const materials = useMemo(() => active && data && !snapshot.expired ? allocateProjectMaterials(data, projects) : [], [active, data, projects, snapshot.expired])
   const pendingRefresh = materials.some((row) => !row.candidate)
 
   async function load(nextProjects = projectRef.current, refresh = true) {
@@ -127,6 +129,7 @@ export function useCultivationProjects(session: V2Session, profile: UserGameAcco
     }
   }
   useEffect(() => {
+    if (!active || snapshot.busy) return
     const version = snapshot.data?.version ?? data?.snapshotVersion ?? data?.importedAt
     const matching = projects.every((project) => data?.candidates.some((row) => row.operatorId === project.operatorId
       && row.target.elite === project.elite && row.target.level === project.level && row.target.skill === project.skill && row.target.skillLevel === project.skillLevel))
@@ -140,7 +143,7 @@ export function useCultivationProjects(session: V2Session, profile: UserGameAcco
       void load(projectRef.current, false)
     })
     return () => { cancelled = true }
-  }, [snapshot.data?.version, snapshot.available, snapshot.expired, busy, projects, data]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [active, snapshot.busy, snapshot.data?.version, snapshot.available, snapshot.expired, busy, projects, data]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return { projects, setProjects, data, busy: busy || snapshot.busy, phase: phase ?? (snapshot.busy ? 'syncing' : null), error: snapshot.error || error || null, load, storageError, dailySanity, setDailySanity, startDate, setStartDate, allOpen, setAllOpen,
     pages, history, normalId, setNormalId, temporaryId, setTemporaryId, production: currentProduction, productionInvalid, normalIncome, temporaryIncome,

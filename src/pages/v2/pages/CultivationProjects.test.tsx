@@ -3,6 +3,7 @@ import { StrictMode } from 'react'
 import { render as renderUi } from '@testing-library/react'
 import { act, cleanup, render, screen, waitFor, within } from '../../../test/query-render'
 import QueryProvider from '../../../lib/query-provider'
+import { ToolActive } from '../../../lib/tool-active'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -102,6 +103,25 @@ it.each([false, true])('finishes automatic calculation when entering with a cach
   expect(screen.queryByRole('status', { name: copy.v2.dataActivity.calculating })).not.toBeInTheDocument()
   expect(mocks.api.mock.calls[0][1].signal.aborted).toBe(false)
   expect(mocks.refresh).not.toHaveBeenCalled()
+})
+
+it('lets in-flight work finish while hidden and catches up to only the latest snapshot on return', async () => {
+  let finish!: (value: CultivationData) => void
+  mocks.api.mockImplementationOnce(() => new Promise(resolve => { finish = resolve })).mockResolvedValue({ ...data(), snapshotVersion: 'latest' })
+  const page = (active: boolean, version: string) => {
+    mocks.snapshot.mockReturnValue({ data: { version }, busy: false, error: '', available: true, expired: false })
+    return <MemoryRouter><ToolActive.Provider value={active}><CultivationProjects session={session()} onConfig={vi.fn()} /></ToolActive.Provider></MemoryRouter>
+  }
+  const view = render(page(true, 'first'))
+  await waitFor(() => expect(mocks.api).toHaveBeenCalledOnce())
+  view.rerender(page(false, 'second'))
+  expect(mocks.api.mock.calls[0][1].signal.aborted).toBe(false)
+  await act(async () => finish({ ...data(), snapshotVersion: 'first' }))
+  view.rerender(page(false, 'latest'))
+  await act(async () => {})
+  expect(mocks.api).toHaveBeenCalledOnce()
+  view.rerender(page(true, 'latest'))
+  await waitFor(() => expect(mocks.api).toHaveBeenCalledTimes(2))
 })
 
 it('resumes a cancelled snapshot calculation and ignores the old request while its replacement is loading', async () => {
