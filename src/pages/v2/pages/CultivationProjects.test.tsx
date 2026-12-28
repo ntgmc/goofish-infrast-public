@@ -15,10 +15,10 @@ import CultivationProjects from './CultivationProjects'
 import UpgradeSuggestions from '../../../components/UpgradeSuggestions'
 import type { UpgradeSuggestion } from '../../../lib/types'
 
-const mocks = vi.hoisted(() => ({ api: vi.fn(), result: vi.fn(), refresh: vi.fn(), snapshot: vi.fn() }))
+const mocks = vi.hoisted(() => ({ api: vi.fn(), result: vi.fn(), page: vi.fn(), refresh: vi.fn(), snapshot: vi.fn() }))
 vi.mock('../../../hooks/useSklandSnapshot', () => ({ useSklandSnapshot: mocks.snapshot }))
 vi.mock('../../../lib/api-client', async (original) => ({ ...await original<typeof import('../../../lib/api-client')>(), apiJson: mocks.api }))
-vi.mock('../../tool/optimize/optimization-api', () => ({ fetchResultHistoryDetail: mocks.result }))
+vi.mock('../../tool/optimize/optimization-api', () => ({ fetchResultHistoryDetail: mocks.result, fetchResultHistoryPage: mocks.page }))
 const text = { ...copy.cultivationProjects, import: copy.skland.refresh, refresh: copy.skland.refresh }
 const data = (projects: CultivationProject[] = []): CultivationData => ({
   candidates: projects.map((project) => ({ operatorId: project.operatorId, key: project.operatorId, name: '测试干员',
@@ -168,6 +168,47 @@ it('turns a selected goal into an income-linked route and changes configuration 
   await toggleGoal(user, text.resume)
   await openPlan(user)
   expect(await screen.findByRole('heading', { name: text.route })).toBeInTheDocument()
+})
+
+it.each([5, 20, 21, 50])('selects and restores production from %i saved schedules including later pages', async count => {
+  const user = userEvent.setup()
+  const current = session()
+  mocks.snapshot.mockReturnValue({ data: { version: 'cached' }, busy: false, refresh: mocks.refresh, available: true, expired: false })
+  const rows = Array.from({ length: count }, (_, index) => ({ ...current.workspace!.result_history[0], id: `r${index}`, name: `来源${index}` }))
+  Object.assign(current.workspace!, { result_history: rows.slice(0, 20), result_history_next_cursor: count > 20 ? '20' : null,
+    archived_results: [{ ...rows[0], id: 'manual', source: 'manual' }], archived_results_next_cursor: 'archive' })
+  mocks.page.mockImplementation(async (_profile, scope, cursor) => scope === 'archived'
+    ? { items: [{ ...rows[0], id: 'old', name: '旧排班', archived: true }], next_cursor: null }
+    : { items: [rows[0], ...rows.slice(+cursor, +cursor + 20)], next_cursor: +cursor + 20 < count ? '40' : null })
+  mocks.result.mockImplementation(async (_profile, id) => ({ id, name: id === 'old' ? '旧排班' : rows.find(row => row.id === id)?.name,
+    created_at: rows[0].created_at, result: { daily_production: { manufacturing: { 'Battle Record': 1 }, trading: { LMD: 300 } } } }))
+  const view = <MemoryRouter><CultivationProjects session={current} onConfig={vi.fn()} /></MemoryRouter>
+  const first = render(view)
+  await openPlan(user, true)
+  for (let page = 20; page < count; page += 20) await user.click(screen.getByRole('button', { name: text.moreHistory }))
+  await user.click(screen.getByRole('button', { name: text.moreArchived }))
+  const select = (name: string) => screen.getByRole('combobox', { name }) as HTMLSelectElement
+  expect(select(text.normal).options).toHaveLength(count + 2)
+  expect(screen.queryByRole('option', { name: /manual/ })).not.toBeInTheDocument()
+  await user.selectOptions(select(text.normal), `r${count - 1}`)
+  await user.selectOptions(select(text.temporary), 'old')
+  expect(mocks.result).toHaveBeenCalledWith('mine', `r${count - 1}`, expect.any(AbortSignal))
+  expect(mocks.result).toHaveBeenCalledWith('mine', 'old', expect.any(AbortSignal))
+  first.unmount()
+  render(view)
+  await openPlan(user, true)
+  await waitFor(() => expect(select(text.normal).selectedOptions[0]).toHaveTextContent(`来源${count - 1}`))
+  expect(select(text.temporary).selectedOptions[0]).toHaveTextContent('旧排班')
+  if (count === 21) {
+    cleanup()
+    mocks.result.mockRejectedValue(new Error('记录已删除'))
+    render(view)
+    await openPlan(user, true)
+    expect(await screen.findByText('记录已删除')).toBeInTheDocument()
+    expect(select(text.normal).selectedOptions[0]).toHaveTextContent(text.invalidSource)
+    expect(select(text.normal)).toHaveValue('r20')
+    expect(current.setConfigOverride).not.toHaveBeenCalled()
+  }
 })
 
 it('restores route conditions after remount and keeps them isolated by profile', async () => {

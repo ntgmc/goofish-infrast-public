@@ -7,6 +7,7 @@ import type { CultivationData } from '../../lib/cultivation-contract'
 import { allocateProjectMaterials, buildProjectRoute, projectDaysEarlier, readProjectIncome, validProjectDate, type CultivationProject } from '../../lib/cultivation-projects'
 import { readCultivationProjects, readProjectRouteSettings, saveCultivationProjects, saveProjectRouteSettings, subscribeCultivationProjects } from '../../lib/cultivation-project-import'
 import type { UserGameAccount } from '../../lib/types'
+import { useResultHistoryPagination } from '../tool/optimize/useResultHistoryPagination'
 import { useResultHistoryDetailQuery } from '../tool/optimize/result-history-query'
 import type { V2Session } from '../v2/OptionsDrawer'
 
@@ -50,13 +51,26 @@ export function useCultivationProjects(session: V2Session, profile: UserGameAcco
   useEffect(() => {
     if (snapshot.available === false) { request.current?.abort(); calculatedVersion.current = ''; setData(null); setPhase(null) }
   }, [snapshot.available])
-  const history = session.workspace?.profile_id === profile.id ? session.workspace.result_history.filter((row) => row.source !== 'manual') : []
-  const [normalId, setNormalId] = useState(savedSettings?.normalId ?? history[0]?.id ?? '')
+  const pages = useResultHistoryPagination(profile.id, session.workspace, userId)
+  const [normalId, setNormalId] = useState(savedSettings?.normalId ?? pages.resultHistory.find(row => row.source !== 'manual')?.id ?? '')
   const [temporaryId, setTemporaryId] = useState(savedSettings?.temporaryId ?? '')
   const normalQuery = useResultHistoryDetailQuery(userId, profile.id, normalId || undefined)
   const temporaryQuery = useResultHistoryDetailQuery(userId, profile.id, temporaryId || undefined)
-  const production = useMemo(() => normalQuery.isLoading || temporaryQuery.isLoading ? null : ({ normal: normalQuery.data ?? null, temporary: temporaryQuery.data ?? null,
-    error: (normalQuery.error ?? temporaryQuery.error)?.message }), [normalQuery.data, temporaryQuery.data, normalQuery.error, temporaryQuery.error, normalQuery.isLoading, temporaryQuery.isLoading])
+  const sources = new Map(pages.resultHistory.map(row => [row.id, row]))
+  for (const row of pages.archivedResults) if (!sources.has(row.id)) sources.set(row.id, row)
+  const normal = normalQuery.data, temporary = temporaryQuery.data
+  const history: { id: string; name: string; created_at: string; archived?: boolean }[] = [...sources.values()].filter(row => row.source !== 'manual')
+  for (const row of [normal, temporary]) {
+    if (row && row.source !== 'manual' && (row.id === normalId || row.id === temporaryId) && !history.some(item => item.id === row.id)) {
+      history.push(row)
+    }
+  }
+  const invalidSource = [normalId, temporaryId].some(id => id && sources.get(id)?.source === 'manual')
+    || Boolean(normal && (normal.id !== normalId || normal.source === 'manual') || temporary && (temporary.id !== temporaryId || temporary.source === 'manual'))
+  const failure = (normalQuery.error ?? temporaryQuery.error)?.message ?? (invalidSource ? text.invalidSource : undefined)
+  const loading = normalQuery.isLoading || temporaryQuery.isLoading
+  const production = useMemo(() => loading ? null : ({ normal: failure ? null : normal ?? null, temporary: failure ? null : temporary ?? null, error: failure }),
+    [normal, temporary, failure, loading])
   const currentProduction = production
   const normalIncome = readProjectIncome(currentProduction?.normal?.result.daily_production)
   const temporaryIncome = readProjectIncome(currentProduction?.temporary?.result.daily_production)
@@ -129,6 +143,6 @@ export function useCultivationProjects(session: V2Session, profile: UserGameAcco
   }, [snapshot.data?.version, snapshot.available, snapshot.expired, busy, projects, data]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return { projects, setProjects, data, busy: busy || snapshot.busy, phase: phase ?? (snapshot.busy ? 'syncing' : null), error: snapshot.error || error || null, load, storageError, dailySanity, setDailySanity, startDate, setStartDate, allOpen, setAllOpen,
-    history, normalId, setNormalId, temporaryId, setTemporaryId, production: currentProduction, productionInvalid, normalIncome, temporaryIncome,
+    pages, history, normalId, setNormalId, temporaryId, setTemporaryId, production: currentProduction, productionInvalid, normalIncome, temporaryIncome,
     retryProduction: () => { if (normalId) void normalQuery.refetch({ cancelRefetch: false }); if (temporaryId) void temporaryQuery.refetch({ cancelRefetch: false }) }, validSettings, materials, plans, pendingRefresh }
 }
