@@ -96,6 +96,7 @@ export function v2Href(href: string, profileId?: string | null): string {
   if (!section) return href
   const target = new URL(v2Path(section, source.searchParams.get('profile_id') ?? profileId), source.origin)
   for (const [key, value] of source.searchParams) if (key !== 'section' && key !== 'profile_id') target.searchParams.set(key, value)
+  if (pathname === '/tool/invitations') target.searchParams.set('view', 'invitations')
   if (pathname === '/tool/setup/operators') target.searchParams.set('panel', 'operators')
   if (pathname === '/tool/setup/config' || pathname === '/tool/optimize/config') target.searchParams.set('panel', 'config')
   return `${target.pathname}${target.search}${source.hash}`

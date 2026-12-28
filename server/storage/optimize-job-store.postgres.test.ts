@@ -754,7 +754,14 @@ describe('PostgreSQL optimization job admission', () => {
     )).rows[0]!.user_id
     const original = await ensureInvitationCode(userId)
     const base = Date.now() + 60_000
+    await saveTestInvitationSettings({ enabled: false })
+    expect(await getInvitationSummary(userId)).toMatchObject({ can_invite: false, share_url: null })
+    await expect(ensureInvitationCode(userId)).rejects.toMatchObject({ code: 'invitation_campaign_paused' })
     await manageInvitationCode(userId, 'pause', new Date(base))
+    await expect(manageInvitationCode(userId, 'resume')).rejects.toMatchObject({ code: 'invitation_campaign_paused' })
+    await saveTestInvitationSettings({ enabled: true })
+    await expect(ensureInvitationCode(userId)).rejects.toMatchObject({ code: 'invalid_invite_code' })
+    await expect(manageInvitationCode(userId, 'rotate')).rejects.toMatchObject({ code: 'invalid_invite_code' })
     await expect(validateInvitationCode(original)).rejects.toMatchObject({ code: 'invalid_invite_code' })
     await manageInvitationCode(userId, 'resume', new Date(base + 60_000))
     await expect(validateInvitationCode(original)).resolves.toMatchObject({ inviter_user_id: userId })

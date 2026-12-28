@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { useSearchParams } from 'react-router'
+import Invitations from './Invitations'
 import { NextIcon as ArrowRight, SelectedIcon as Check, SearchIcon as Search, AccountIcon as UserRound } from '../../../components/icons'
 import { copy } from '../../../copy'
 import { useInterfaceVersion } from '../../../lib/theme'
@@ -15,7 +17,10 @@ import { ProfileUpgradeEntry } from '../ProfileUpgrade'
 const text = copy.dashboard
 
 export default function Accounts({ session, onOpen, onUpgrade }: { session: V2Session; onOpen: (profile: UserGameAccount) => Promise<void>; onUpgrade: (profile: UserGameAccount) => Promise<void> }) {
-  const { features } = useSiteFeatures()
+  const { features, access } = useSiteFeatures()
+  const [params, setParams] = useSearchParams()
+  const showInvitations = features.invitations && access?.invitations !== false && Boolean(session.user)
+  const inviting = showInvitations && params.get('view') === 'invitations'
   const model = useProfiles({ profiles: session.cdkProfiles, onEdit: session.applyAuthPayload, meteredEnabled: features.metered_billing })
   const [chosen, setChosen] = useState(session.activeProfile?.id ?? '')
   const [search, setSearch] = useState('')
@@ -24,6 +29,11 @@ export default function Accounts({ session, onOpen, onUpgrade }: { session: V2Se
   const profiles = filterSearch(model.profiles, showIndex ? search : '', (profile) => `${profile.display_name} ${profile.note ?? ''}`)
   const selected = profiles.find((profile) => profile.id === chosen) ?? profiles[0]
   return <div className="v2-accounts">
+    {showInvitations && <nav className="v2-view-switch" aria-label={copy.v2.account}>
+      <button aria-pressed={!inviting} onClick={() => setParams(current => { current.delete('view'); return current })}>{copy.v2.profiles}</button>
+      <button aria-pressed={Boolean(inviting)} onClick={() => setParams(current => { current.set('view', 'invitations'); return current })}>{copy.v2.invitations.title}</button>
+    </nav>}
+    {inviting && session.user ? <Invitations key={session.user.id} userId={session.user.id} profileId={session.activeProfile?.id ?? null} /> : <>
     <Notice error>{model.meteredError}</Notice>
     {model.meteredEnabled && !model.profiles.some((profile) => profile.kind === 'metered_personal') && <button className="v2-button v2-button-secondary" disabled={model.meteredBusy} aria-busy={model.meteredBusy} onClick={() => model.createMetered()}>{copy.metered.personal_profiles.create}</button>}
     {model.profiles.length === 0 ? <EmptyState title={text.pages_tool_dashboard_ProfilesSection_001}>{copy.v2.accounts.empty}</EmptyState> : <div className="v2-selection-workspace">
@@ -51,6 +61,7 @@ export default function Accounts({ session, onOpen, onUpgrade }: { session: V2Se
       {selected && <AccountDetails key={selected.id} profile={selected} session={session} onOpen={() => void onOpen(selected)} onUpgrade={() => void onUpgrade(selected)} onConvert={() => model.createMetered(selected.id)} meteredEnabled={model.meteredEnabled} converting={model.meteredBusy} />}
     </div>}
     {model.declarationDialog}
+    </>}
   </div>
 }
 

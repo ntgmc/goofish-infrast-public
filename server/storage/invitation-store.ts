@@ -372,11 +372,12 @@ export async function saveInvitationInTransaction(client: QueryClient, inviteeUs
 
 export async function ensureInvitationCode(userId: string): Promise<string> {
   await ensureSchema()
-  if (!(await userCanInvite(userId))) throw new InvitationCodeError('invalid_invite_code', '请先兑换 CDK，或绑定森空岛并激活免费档案，再生成邀请链接。')
   return withTransaction(async (client) => {
-    const existing = await client.query<{ code: string }>('select code from invitation_codes where user_id = $1 for update', [userId])
-    if (existing.rows[0]) return existing.rows[0].code
+    await requireInvitationAccess(client, userId)
     for (let attempt = 0; attempt < 8; attempt += 1) {
+      const existing = await client.query<{ code: string; status: string }>('select code, status from invitation_codes where user_id = $1 for update', [userId])
+      if (existing.rows[0]?.status === 'paused') throw new InvitationCodeError('invalid_invite_code', '邀请码已暂停，请先恢复。')
+      if (existing.rows[0]) return existing.rows[0].code
       const code = createInviteCode()
       const now = new Date().toISOString()
       const inserted = await client.query<{ code: string }>(
@@ -388,8 +389,6 @@ export async function ensureInvitationCode(userId: string): Promise<string> {
         await insertInvitationCodeAudit(client, userId, 'create', null, code, now)
         return inserted.rows[0].code
       }
-      const concurrent = await client.query<{ code: string }>('select code from invitation_codes where user_id = $1 for update', [userId])
-      if (concurrent.rows[0]) return concurrent.rows[0].code
     }
     throw new Error('生成邀请码失败，请稍后重试。')
   })
@@ -401,10 +400,8 @@ export async function manageInvitationCode(
   now = new Date(),
 ): Promise<{ code: string; status: 'active' | 'paused' }> {
   await ensureSchema()
-  if (action !== 'pause' && !(await userCanInvite(userId))) {
-    throw new InvitationCodeError('invalid_invite_code', '请先兑换 CDK，或绑定森空岛并激活免费档案，再管理邀请码。')
-  }
   return withTransaction(async (client) => {
+    if (action !== 'pause') await requireInvitationAccess(client, userId)
     const currentResult = await client.query<{
       code: string
       status: 'active' | 'paused'
@@ -428,6 +425,7 @@ export async function manageInvitationCode(
       }
       return { code: current.code, status }
     }
+    if (current.status === 'paused') throw new InvitationCodeError('invalid_invite_code', '邀请码已暂停，请先恢复。')
     if (current.rotated_at && now.getTime() - Date.parse(current.rotated_at) < INVITE_CODE_ROTATION_COOLDOWN_MS) {
       throw new InvitationCodeError('rotation_cooldown', '每 24 小时只能更换一次邀请码，请稍后再试。')
     }
@@ -537,7 +535,7 @@ export async function getInvitationSummary(
       campaign_enabled: settings.enabled,
       code,
       code_status: codeRow?.status ?? null,
-      share_url: code && codeRow?.status === 'active' ? `/register?invite=${encodeURIComponent(code)}` : null,
+      share_url: settings.enabled && canInvite && code && codeRow?.status === 'active' ? `/register?invite=${encodeURIComponent(code)}` : null,
       reward_preview: {
         inviter: previews.filter((item) => item.recipient === 'inviter').map(({ recipient: _recipient, ...item }) => item),
         invitee: previews.filter((item) => item.recipient === 'invitee').map(({ recipient: _recipient, ...item }) => item),
@@ -1009,20 +1007,14 @@ const BOUND_INVITATION_PROFILE = `${AVAILABLE_INVITATION_PROFILE}
   and jsonb_typeof(profile.record_json->'skland_binding') = 'object'
   and nullif(btrim(profile.record_json#>>'{skland_binding,uid}'), '') is not null`
 
-async function userCanInvite(userId: string): Promise<boolean> {
-  await ensureSchema()
-  const result = await query<{ eligible: boolean }>(
-    `select exists (
-       select 1 from user_accounts account
-       where account.id = $1 and account.status = 'active'
-         and exists (
-           select 1 from user_game_accounts profile
-            where profile.user_id = account.id and ${AVAILABLE_INVITATION_PROFILE}
-         )
-     ) as eligible`,
-    [userId],
-  )
-  return result.rows[0]?.eligible === true
+async function requireInvitationAccess(client: QueryClient, userId: string) {
+  const settings = await client.query('select record_json from invitation_settings where key = $1 for share', [INVITATION_SETTINGS_KEY])
+  if (!normalizeInvitationSettings(settings.rows[0]?.record_json).enabled) {
+    throw new InvitationCodeError('invitation_campaign_paused', '邀请活动暂时暂停，请稍后再试。')
+  }
+  if (!(await userCanInviteInTransaction(client, userId))) {
+    throw new InvitationCodeError('invalid_invite_code', '请先激活有效档案，再管理邀请码。')
+  }
 }
 
 async function userCanInviteInTransaction(client: QueryClient, userId: string): Promise<boolean> {

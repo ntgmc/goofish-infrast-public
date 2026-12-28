@@ -326,6 +326,20 @@ export const v2Copy = {
   overwriteProfile: '确认覆盖我修改的字段',
   confirmOperatorOverwrite: (time: string) => `干员或精英化设置已在别处修改，工作区于 ${time} 更新。继续导入将替换最新干员并清空精英化设置。确定覆盖吗？`,
   reloadOperators: '重新读取当前档案',
+  invitations: {
+    title: '好友邀请', help: '好友用你的邀请码注册，并绑定森空岛、激活有效档案后，按激活时的活动规则结算。',
+    paused: '邀请活动已暂停。恢复后会继续处理待发奖励。', ineligible: '请先激活有效档案，再发起邀请。',
+    closed: '目前暂停注册，暂时无法邀请新用户。', adminOnly: '目前注册必须使用管理员邀请码，好友邀请码暂时无法使用。',
+    codePaused: '你的邀请码已暂停，恢复后原链接可继续使用。', code: '好友邀请码', link: '邀请链接', copy: '复制链接', copied: '邀请链接已复制', copyFailed: '请选中邀请链接手动复制。',
+    ensure: '生成邀请链接', pause: '暂停使用', resume: '恢复使用', rotate: '更换邀请码', confirm: '更换后原邀请码和链接立即失效，24 小时内不能再次更换。确定更换吗？',
+    readFailed: '邀请信息读取失败，请重新读取。', failed: '未确认操作结果，请核对最新邀请码。', refresh: '刷新邀请信息', more: '加载更多邀请',
+    mine: '你的奖励', friend: '好友奖励', none: '未设置奖励', unavailable: '暂不可用', days: (days: number) => `有效期 ${days} 天`,
+    registered: '已注册', activated: '已激活', granted: '你已获奖', daily: '今日已用名额', limit: '今日获奖名额已用完，仍可邀请好友。',
+    records: '邀请进度', empty: '还没有邀请记录。', statuses: {
+      pending_activation: '已注册，待激活', pending_campaign_resume: '待活动恢复', settlement_pending: '奖励处理中', settlement_retry: '系统将重试发放',
+      settlement_failed: '发放失败，请联系支持', granted: '已获奖励', daily_limit_skipped: '当日名额已满，未获奖励', inviter_ineligible: '结算时不符合奖励条件', not_configured: '本次未设置邀请人奖励',
+    },
+  },
   profileRenewal: {
     title: '续期当前高级版',
     description: '使用同等级维护卡续期，剩余时长自动累加；终身卡可改为长期有效。原档案的干员、绑定、配置和历史排班保留。',
