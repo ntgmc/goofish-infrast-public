@@ -11,6 +11,8 @@ import { resolveSklandBindingRegion, SklandConnectorError } from './skland-trans
 type RefreshedSklandSnapshot = StoredSklandSnapshot & {
   credentialVerification?: { profileId: string; verifiedAt: string }
 }
+// Each distinct refresh can hold a dedicated PostgreSQL session while waiting for Skland.
+const MAX_CONCURRENT_REFRESHES = 4
 const pending = new Map<string, { profileId: string; credential: string; retry: boolean; operation: Promise<RefreshedSklandSnapshot> }>()
 
 export class SklandSnapshotError extends Error {
@@ -140,6 +142,9 @@ async function refreshSnapshot(profile: UserGameAccountRecord, force: boolean, r
     if (retry || existing.retry || Date.now() >= deadline) throw new SklandSnapshotError('森空岛数据暂时无法更新，请稍后重试。', 503, 'skland_refresh_busy')
     return refreshSnapshot(profile, force, true, deadline)
   }
+  if (pending.size >= MAX_CONCURRENT_REFRESHES) {
+    throw new SklandSnapshotError('森空岛数据正在更新，请稍后重试。', 503, 'skland_refresh_busy')
+  }
   const operation = (async () => {
     const initial = await readSklandSnapshot(profile.user_id, uid)
     if (initial?.retryAt && Date.parse(initial.retryAt) > Date.now()) return initial
@@ -184,7 +189,10 @@ export async function getSklandSnapshot(profile: UserGameAccountRecord, resource
       return current!
     }
   }
-  const next = await refreshSnapshot(profile, Boolean(options.force))
+  const next = await refreshSnapshot(profile, Boolean(options.force)).catch((error: unknown) => {
+    if (!options.force && error instanceof SklandSnapshotError && error.code === 'skland_refresh_busy' && current && usable(current, freshnessResources)) return current
+    throw error
+  })
   // Recheck access after waiting on a refresh started by another profile/process.
   const authorized = await requireSklandProfile(profile.user_id, profile.id)
   if (authorized.skland_binding!.uid !== profile.skland_binding!.uid || authorized.skland_binding!.encrypted_cred !== profile.skland_binding!.encrypted_cred) {

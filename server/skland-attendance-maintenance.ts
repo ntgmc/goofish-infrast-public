@@ -6,15 +6,18 @@ import { query, withPostgresAdvisoryLock, withTransaction } from './storage/post
 import { ensureDatabaseSchema } from './storage/schema'
 
 let timer: ReturnType<typeof setInterval> | null = null
+let draining = false
 let running: Promise<void> | null = null
 let recovering: Promise<void> | null = null
 export function initializeAttendanceMaintenance(): void {
   if (timer) return
+  draining = false
   timer = setInterval(() => void runSafely(), 60_000)
   timer.unref?.()
   void runSafely()
 }
 export async function shutdownAttendanceMaintenance(): Promise<void> {
+  draining = true
   if (timer) clearInterval(timer)
   timer = null
   await Promise.all([running, recovering])
@@ -52,12 +55,17 @@ async function recoverInterruptedAttendance(): Promise<void> {
   }
 }
 
-async function* enabledAccounts() {
+async function* enabledAccounts(day: string) {
   let cursor: [string, string] | null = null
-  while (true) {
+  while (!draining) {
     const settings = await query<{ user_id: string; uid: string; profile_id: string | null }>(
-      `select user_id,uid,profile_id from skland_attendance_settings where enabled
-       and ($1::text is null or (user_id,uid)>($1,$2)) order by user_id,uid limit 200`, cursor ?? [null, null])
+      `select user_id,uid,profile_id from skland_attendance_settings s where enabled
+       and ($1::text is null or (user_id,uid)>($1,$2))
+       and (service_paused_at is not null or pause_reason is not null or requires_confirmation or
+         (select count(*) from skland_attendance_days d where (d.user_id,d.uid)=(s.user_id,s.uid)
+            and d.day=$3 and (d.game='arknights' or s.endfield_enabled)
+            and d.state in ('success','already','skipped')) < case when endfield_enabled then 2 else 1 end)
+       order by user_id,uid limit 200`, [...(cursor ?? [null, null]), day])
     const last = settings.rows.at(-1)
     if (!last) break
     cursor = [last.user_id, last.uid]
@@ -75,9 +83,9 @@ export async function runAttendanceMaintenance(): Promise<void> {
       cross join lateral (select 'arknights' as game,s.enabled_at as since union all select 'endfield',s.endfield_enabled_at where s.endfield_enabled) g
       cross join lateral generate_series(greatest((g.since at time zone 'Asia/Shanghai')::date,$1::date-9),$1::date-1,interval '1 day') d
       where s.enabled and s.enabled_at is not null on conflict do nothing`, [day])
-    for await (const entry of enabledAccounts()) {
+    for await (const entry of enabledAccounts(day)) {
       const now = new Date()
-      if (attendanceDay(now) !== day) return
+      if (draining || attendanceDay(now) !== day) return
       try {
         if (!entry.profile_id) continue
         const profile = await attendanceProfile(entry.user_id, entry.profile_id)
@@ -100,7 +108,8 @@ export async function runAttendanceMaintenance(): Promise<void> {
         const resume = current && attendanceDay(new Date(current.updated_at)) === day && (!current.last_request_at || Date.parse(current.updated_at) > Date.parse(current.last_request_at))
         const scheduled = Math.min(...pending.map((result) => result?.retry_at ? Date.parse(result.retry_at) : attendanceScheduledAt(entry.user_id, entry.uid, day, current?.scheduled_time)))
         if (now.getTime() < scheduled && (current?.scheduled_time || !resumed.rowCount && !resume)) continue
-        await executeAttendance(entry.user_id, entry.profile_id, 'automatic', now, true)
+        if (draining || attendanceDay() !== day) return
+        await executeAttendance(entry.user_id, entry.profile_id, 'automatic', new Date(), true)
       } catch {
         // One unavailable account must not prevent the remaining accounts from being checked.
         console.warn('[skland-attendance] account processing deferred')

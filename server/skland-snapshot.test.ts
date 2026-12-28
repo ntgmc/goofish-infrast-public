@@ -83,6 +83,27 @@ describe('shared Skland snapshots', () => {
     expect(mocks.inventory).not.toHaveBeenCalled()
   })
 
+  it('bounds different-account lock sessions but shares current work and keeps only usable cached data', async () => {
+    const profiles = Array.from({ length: 5 }, (_, index) => ({ ...profile, id: `p${index}`, user_id: `u${index}` }))
+    for (const row of profiles) mocks.profiles.set(row.id, row)
+    const gate = Promise.withResolvers<void>()
+    mocks.bindings.mockImplementation(async () => { await gate.promise; return [{ uid: 'uid' }] })
+    const active = profiles.slice(0, 4).map(row => getSklandSnapshot(row))
+    const duplicate = getSklandSnapshot(profiles[0]!)
+    const last = profiles[4]!
+    try {
+      await expect(getSklandSnapshot(last)).rejects.toMatchObject({ status: 503, code: 'skland_refresh_busy' })
+      mocks.rows.set('u4:uid', saved(SKLAND_FRESH_MS + 1))
+      expect((await getSklandSnapshot(last, ['inventory'], { wait: true })).version).toBe('previous')
+      await expect(getSklandSnapshot(last, ['inventory'], { force: true })).rejects.toMatchObject({ status: 503 })
+      mocks.rows.set('u4:uid', saved(SKLAND_MAX_AGE_MS + 1))
+      await expect(getSklandSnapshot(last)).rejects.toMatchObject({ status: 503 })
+      expect(mocks.lock).toHaveBeenCalledTimes(4)
+    } finally { gate.resolve(); await Promise.all([...active, duplicate]) }
+    await getSklandSnapshot(last)
+    expect(mocks.lock).toHaveBeenCalledTimes(5)
+  })
+
   it('shares concurrent refreshes across profiles bound to the same account', async () => {
     const second = { ...profile, id: 'second' }
     mocks.profiles.set(second.id, second)
