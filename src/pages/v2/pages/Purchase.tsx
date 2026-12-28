@@ -78,6 +78,7 @@ function PurchaseDetails({ offer, profileId, profile, dialog = false }: { offer:
         {plan && <p className="v2-purchase-price">{dialog && periodStart > 0 ? <>{price.slice(0, periodStart)}<span>{price.slice(periodStart)}</span></> : price}</p>}
         <p>{plan?.account_scope ?? (upgrade ? pricing.pricing_upgrade_description(content.pricing.lifetime_upgrade.service_fee) : text.description)}</p>
         <p>{copy.public.pricing_cards.submission_limit}</p>
+        {planId && planId !== 'single_account_lifetime' && <p>{copy.v2.comparison.rollover}</p>}
         {!dialog && giftNote}
         {upgradeDialog && <p>{pricing.pricing_upgrade_process}</p>}
         {confirmUpgrade && <Link to="/support" className="v2-button v2-button-primary v2-purchase-confirm">{pricing.pricing_upgrade_contact}</Link>}

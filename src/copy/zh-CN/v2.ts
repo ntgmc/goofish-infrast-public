@@ -68,6 +68,7 @@ export const v2Copy = {
     dronesInactive: '选择 MAA 换班方式后，可比较无人机用途。',
     run: '开始对比',
     remainingRuns: '剩余次数',
+    rollover: '同一档案在到期前续期，剩余方案对比次数与新卡次数合并，有效期延至续期后的到期日。已过期次数不补回。',
     checkOnSubmit: '提交时核对剩余次数。限次档案成功对比后使用 1 次额度。',
     unlimitedRuns: '不限次数',
     scenarioCount: (count: number) => `将对比 ${count} 个方案`,

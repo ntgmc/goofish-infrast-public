@@ -2499,7 +2499,7 @@ describe('V2 feature continuity', () => {
     const user = userEvent.setup()
     mount('/v2?profile_id=profile-1')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    const opener = screen.getByRole('button', { name: feature })
+    const opener = await screen.findByRole('button', { name: feature })
     await user.click(opener)
     const title = copy.dashboard.profile_expiry.feature_title(feature)
     expect(await screen.findByRole('dialog', { name: title })).toHaveTextContent('此功能需要「My Doctor」的付费权益')
@@ -2793,7 +2793,7 @@ describe('V2 feature continuity', () => {
   })
 
   it.each(['2099-01-01T00:00:00Z', '2020-01-01T00:00:00Z'])('renews the existing paid profile from pricing with expiry %s', async (expiresAt) => {
-    connect()
+    const workflow = connect()
     session.activeProfile!.expires_at = expiresAt
     const renewed = { ...session.activeProfile!, expires_at: '2099-02-01T00:00:00Z' }
     const payload = { user: session.user!, profiles: [renewed], active_profile: renewed, workspace: session.workspace }
@@ -2804,12 +2804,14 @@ describe('V2 feature continuity', () => {
     await user.click(await screen.findByRole('link', { name: copy.public.pricing_choice.renew_action }))
     const form = within(await screen.findByRole('form', { name: copy.v2.profileRenewal.title }))
     expect(form.getByText(/新卡时长从/)).toBeVisible()
+    expect(form.getByText(copy.v2.comparison.rollover)).toBeVisible()
     expect(screen.queryByRole('textbox', { name: 'CDK' })).not.toBeInTheDocument()
     await user.type(form.getByRole('textbox', { name: copy.v2.profileRenewal.cdkLabel }), 'MAA-RENEW')
     await user.click(form.getByRole('button', { name: copy.v2.profileRenewal.action }))
     await waitFor(() => expect(session.applyAuthPayload).toHaveBeenCalledWith(payload))
     expect(session.flushConfigSave).toHaveBeenCalledOnce()
     const request = fetch.mock.calls.find(([url]) => String(url) === '/api/user/cdk/redeem')!
+    expect(workflow.commands.refreshInventory).toHaveBeenCalledOnce()
     expect(JSON.parse(request[1]!.body as string)).toEqual({ profile_id: 'profile-1', cdk: 'MAA-RENEW', idempotency_key: expect.any(String) })
     await waitFor(() => expect(screen.getByTestId('route-location')).toHaveTextContent('section=profiles&profile_id=profile-1'))
   })

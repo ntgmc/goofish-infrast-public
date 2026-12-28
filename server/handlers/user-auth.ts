@@ -82,6 +82,7 @@ import {
   saveProfileInTransaction,
   saveWorkspaceInTransaction,
 } from '../storage/cdk-redemption'
+import { carryScenarioQuota } from '../storage/cdk-store'
 import {
   InvitationCodeError,
   saveInvitationInTransaction,
@@ -638,7 +639,7 @@ export async function redeemCdkForExistingProfile(
           throw new ProfileCdkRedemptionError(authCopy.api_free_profile_upgrade_only, 400)
         }
         const cdkOrderHash = cdkRecord.license_order_hash || createAccountOrderHash(codeHash, current.id)
-        const renewal = current.kind === 'cdk' ? await prepareProfileCdkRenewal(client, current, cdkRecord, now) : null
+        const renewal = current.kind === 'cdk' ? await prepareProfileCdkRenewal(client, current, cdkRecord, cdkKey) : null
         const redeemedCdk = renewal?.record ?? cdkRecord
         const profileExpiresAt = renewal ? renewal.expiresAt : resolveProfileCdkExpiresAt(cdkRecord, now)
         const metadata = current.kind === 'cdk' ? current : getUpgradedProfileMetadata(current)
@@ -1086,7 +1087,7 @@ async function prepareProfileCdkRenewal(
   client: import('../storage/postgres').QueryClient,
   profile: UserGameAccountRecord,
   cdk: LegacyProfileCdkRecord | ProfileCdkRecord,
-  now: string,
+  nextKey: string,
 ): Promise<{ expiresAt: string | null; record: LegacyProfileCdkRecord | ProfileCdkRecord }> {
   const selected = await client.query<{ record_json: CdkRecord }>(
     'select record_json from cdk_records where key = $1 for update', [profile.cdk_key],
@@ -1103,11 +1104,15 @@ async function prepareProfileCdkRenewal(
   if (getCdkProfileExpiresAt(cdk)) {
     throw new ProfileCdkRedemptionError(authCopy.api_profile_renewal_duration_required)
   }
-  const startsAt = new Date(Math.max(Date.parse(now), Date.parse(expiresAt))).toISOString()
+  const now = Date.now()
+  const startsAt = new Date(Math.max(now, Date.parse(expiresAt))).toISOString()
+  const carried = previous && profile.cdk_key && Date.parse(expiresAt) > now && getCdkProfileDuration(cdk) !== 'lifetime'
+    ? await carryScenarioQuota(client, profile.cdk_key, previous, nextKey) : {}
   return {
     expiresAt: addProfileCdkDuration(startsAt, getCdkProfileDuration(cdk)),
     record: {
       ...cdk,
+      ...carried,
       operator_count: previous?.operator_count ?? cdk.operator_count,
       config_desc: previous?.config_desc ?? cdk.config_desc,
       baseline_operator_fingerprint: previous?.baseline_operator_fingerprint,

@@ -44,6 +44,7 @@ it('generates a downloadable QR from the selected product link without mixing in
   expect(screen.getByRole('link', { name: text.qr_download })).toHaveAttribute('download', 'maatool-purchase.png')
   expect(screen.queryByRole('img', { name: text.share_image })).not.toBeInTheDocument()
   expect(screen.getByText(content.pricing.plans.single_account_monthly.account_scope)).toBeVisible()
+  expect(screen.getByText(/剩余方案对比次数与新卡次数合并/)).toBeVisible()
   const gift = content.pricing.presentation.attendance_gift
   expect(screen.getByText(gift.label)).toBeVisible()
   expect(screen.getByText(gift.purchase_notice).tagName).toBe('SMALL')

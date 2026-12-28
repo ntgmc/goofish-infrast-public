@@ -176,6 +176,7 @@ export default function V2Dashboard(props: DashboardProps) {
     }
     const next = keepCurrent ? { ...payload, active_profile: session.activeProfile, workspace: session.workspace } : payload
     session.applyAuthPayload(next)
+    if (payload.active_profile?.id === session.activeProfile?.id) void workflow?.commands.refreshInventory()
     setPanel(null)
     void navigate(v2Path(section === 'generation' ? 'generation' : 'profiles', next.active_profile?.id))
   }

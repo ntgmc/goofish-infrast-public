@@ -21,7 +21,9 @@ export interface OperatorFingerprint {
 export function getCdkScenarioQuotaLimit(record: CdkRecord): number | null {
   if (!isProfileCdkRecord(record)) return null
   const duration = getCdkProfileDuration(record)
-  return productPolicies.metered_billing.scenario_quotas[duration]
+  const base = productPolicies.metered_billing.scenario_quotas[duration]
+  if (base === null) return null
+  return record.scenario_quota_successor ? 0 : base + (record.scenario_quota_carried ?? 0)
 }
 
 export type OperatorBaselineSource = 'latest' | 'workspace' | 'next_import'
@@ -47,6 +49,8 @@ interface CdkRecordBase {
   config_desc: string | null;
   schedule_generate_count?: number;
   schedule_generate_reserved_count?: number;
+  scenario_quota_carried?: number;
+  scenario_quota_successor?: string;
   scenario_comparison_count?: number;
   scenario_comparison_reserved_count?: number;
   baseline_operator_fingerprint?: OperatorFingerprint;

@@ -8,6 +8,7 @@ import {
   getCdkItemCode,
   getCdkItemExpiresAt,
   getCdkScenarioQuotaLimit,
+  getCdkProfileExpiresAt,
   getCdkType,
   isProfileCdkRecord,
   type CdkRecord,
@@ -21,7 +22,7 @@ export class CdkScenarioQuotaExceededError extends Error {
   readonly code = 'subscription_scenario_quota_exceeded' as const
 
   constructor(readonly limit: number) {
-    super(`当前周期卡的场景对比额度已用完（${limit} 次），请升级方案。`)
+    super(limit ? `当前周期卡的场景对比额度已用完（${limit} 次），请升级方案。` : '维护卡已变更或到期，请刷新档案后重试。')
     this.name = 'CdkScenarioQuotaExceededError'
   }
 }
@@ -98,6 +99,30 @@ export async function releaseCdkScheduleQuotaInTransaction(
   return true
 }
 
+export async function carryScenarioQuota(client: QueryClient, oldKey: string, previous: CdkRecord, nextKey: string) {
+  const limit = getCdkScenarioQuotaLimit(previous)
+  if (limit === null) return {}
+  // Move outstanding reservations with the unused quota. Old effects keep their original key.
+  await updateStoredCdkRecordInTransaction(client, oldKey, {
+    ...previous, scenario_quota_successor: nextKey, scenario_comparison_reserved_count: 0,
+  })
+  return {
+    scenario_quota_carried: Math.max(0, limit - (previous.scenario_comparison_count ?? 0)),
+    scenario_comparison_reserved_count: previous.scenario_comparison_reserved_count ?? 0,
+  }
+}
+
+async function lockScenarioQuota(client: QueryClient, key: string) {
+  for (;;) {
+    const result = await client.query<{ record_json: CdkRecord }>(
+      'select record_json from cdk_records where key = $1 for update', [key],
+    )
+    const record = result.rows[0]?.record_json
+    if (!record?.scenario_quota_successor) return { key, record }
+    key = record.scenario_quota_successor
+  }
+}
+
 export async function reserveCdkScenarioQuotaInTransaction(
   client: QueryClient,
   input: { jobId: string; codeHash: string; now?: string },
@@ -110,6 +135,8 @@ export async function reserveCdkScenarioQuotaInTransaction(
   if (!record) throw new Error('CDK scenario quota record is missing.')
   const limit = getCdkScenarioQuotaLimit(record)
   if (limit === null) return false
+  const expiry = getCdkProfileExpiresAt(record)
+  if (expiry && Date.parse(expiry) <= Date.now()) throw new CdkScenarioQuotaExceededError(0)
   const completed = Math.max(0, Math.floor(record.scenario_comparison_count ?? 0))
   const reserved = Math.max(0, Math.floor(record.scenario_comparison_reserved_count ?? 0))
   if (completed + reserved >= limit) throw new CdkScenarioQuotaExceededError(limit)
@@ -139,12 +166,9 @@ export async function settleCdkScenarioQuotaInTransaction(
   )
   const metadata = effect.rows[0]?.metadata_json
   if (!metadata || typeof metadata.key !== 'string') return false
-  const selected = await client.query<{ record_json: CdkRecord }>(
-    'select record_json from cdk_records where key = $1 for update', [metadata.key],
-  )
-  const record = selected.rows[0]?.record_json
+  const { key, record } = await lockScenarioQuota(client, metadata.key)
   if (!record) throw new Error('CDK scenario quota record is missing.')
-  await updateStoredCdkRecordInTransaction(client, metadata.key, {
+  await updateStoredCdkRecordInTransaction(client, key, {
     ...record,
     scenario_comparison_reserved_count: Math.max(0, Math.floor(record.scenario_comparison_reserved_count ?? 0) - 1),
     scenario_comparison_count: Math.max(0, Math.floor(record.scenario_comparison_count ?? 0)) + 1,
@@ -170,12 +194,9 @@ export async function releaseCdkScenarioQuotaInTransaction(
   )
   const metadata = effect.rows[0]?.metadata_json
   if (!metadata || typeof metadata.key !== 'string') return false
-  const selected = await client.query<{ record_json: CdkRecord }>(
-    'select record_json from cdk_records where key = $1 for update', [metadata.key],
-  )
-  const record = selected.rows[0]?.record_json
+  const { key, record } = await lockScenarioQuota(client, metadata.key)
   if (record) {
-    await updateStoredCdkRecordInTransaction(client, metadata.key, {
+    await updateStoredCdkRecordInTransaction(client, key, {
       ...record,
       scenario_comparison_reserved_count: Math.max(0, Math.floor(record.scenario_comparison_reserved_count ?? 0) - 1),
     })

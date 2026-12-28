@@ -6,7 +6,8 @@ import { evaluateOperatorRisk, hashCdk, type ProfileCdkRecord } from './handlers
 import { resolveProfileAuthorization } from './handlers/profile-authorization'
 import { redeemCdkForExistingProfile } from './handlers/user-auth'
 import { createPostgresCdkRecordStore } from './storage/cdk-store'
-import { getProfileCapacityLimits } from './storage/inventory-store'
+import { getProfileCapacityLimits, listInventory } from './storage/inventory-store'
+import { createPostgresOptimizeJobStore } from './storage/optimize-job-store'
 import { closePool, query } from './storage/postgres'
 import { ensureDatabaseSchema } from './storage/schema'
 import { emptyWorkspace, getProfileById, getProfileWorkspace, insertUserAccountForRegistration, saveUserProfile, saveProfileWorkspace, type UserAccountRecord, type UserGameAccountRecord } from './storage/user-store'
@@ -66,6 +67,49 @@ it.each([['month', 30], ['half_year', 90], ['year', 365]] as const)('adds a %s C
   expect((await query('select 1 from user_game_accounts where user_id = $1', [user.id])).rowCount).toBe(1)
 })
 
+async function remaining(at = new Date()) {
+  return (await listInventory(user.id, at)).capacities.find(row => row.profile_id === profile.id)?.scenario_comparison_remaining
+}
+
+it.each(['complete', 'cancel'])('moves a pending reservation through two early renewals and settles once on %s', async action => {
+  const jobs = createPostgresOptimizeJobStore()
+  const submit = (hash: string) => jobs.admitJob({ id: randomUUID(), owner_key: profile.id, source: 'scenario_comparison', permission: 'advanced',
+    priority: 10, payload_json: { cdkUsageRef: { code_hash: hash } }, idempotency_key: randomUUID(), request_hash: randomUUID() })
+  const { job } = await submit(profile.cdk_code_hash!)
+  expect(await remaining()).toBe(0)
+  const year = await cdk({ profile_duration: 'year' })
+  const month = await cdk()
+  expect((await redeem(year.code)).ok).toBe(true)
+  expect(await remaining()).toBe(8)
+  expect((await redeem(month.code)).ok).toBe(true)
+  expect(await remaining(new Date('2099-02-01'))).toBe(9)
+  await expect(submit(profile.cdk_code_hash!)).rejects.toMatchObject({ code: 'subscription_scenario_quota_exceeded' })
+  if (action === 'complete') {
+    const token = randomUUID()
+    const claimed = await jobs.claimNextJob('scenario', token, new Date(Date.now() + 60_000).toISOString(), 2)
+    expect(claimed?.id).toBe(job.id)
+    const complete = () => jobs.completeAttempt(job.id, 1, 'scenario', token, { ok: true })
+    expect(await complete()).toBe(true)
+    expect(await complete()).toBe(false)
+    expect(await jobs.getJob(job.id)).toMatchObject({ status: 'succeeded' })
+  } else {
+    await jobs.requestCancel(job.id)
+    await jobs.requestCancel(job.id)
+  }
+  expect(await remaining()).toBe(action === 'complete' ? 9 : 10)
+  expect(await remaining(new Date('2101-01-01'))).toBe(0)
+  expect(await store.get(month.key)).toMatchObject({ scenario_comparison_reserved_count: 0 })
+  const next = await submit(month.record.code_hash)
+  expect(await remaining()).toBe(action === 'complete' ? 8 : 9)
+  await jobs.requestCancel(next.job.id)
+})
+
+it('carries only unspent annual uses to a month', async () => {
+  await store.mutate(profile.cdk_key!, record => ({ ...record, profile_duration: 'year', scenario_comparison_count: 3 }))
+  expect((await redeem((await cdk()).code)).ok).toBe(true)
+  expect(await remaining()).toBe(6)
+})
+
 it('renews a limited administrative authorization without requiring an original CDK', async () => {
   profile = { ...profile, cdk_key: null, cdk_code_hash: null, cdk_order_hash: null, authorization_source: 'admin_grant' }
   await saveUserProfile(profile)
@@ -79,6 +123,7 @@ it('starts an expired renewal at redemption time and restores advanced access', 
   const startedAt = Date.now()
   const result = await redeem(next.code)
   expect(result.ok).toBe(true)
+  expect(await remaining()).toBe(1)
   const renewed = (await getProfileById(profile.id))!
   expect(Date.parse(renewed.expires_at!) - 30 * 86_400_000).toBeGreaterThanOrEqual(startedAt)
   expect(Date.parse(renewed.expires_at!) - 30 * 86_400_000).toBeLessThanOrEqual(Date.now())
@@ -91,6 +136,7 @@ it('stacks distinct concurrent CDKs and replays retries without granting archive
   expect(results.every((result) => result.ok)).toBe(true)
   expect(results[0]).toEqual(results[1])
   expect(results[2]).toEqual(results[3])
+  expect(await remaining()).toBe(5)
   expect(await getProfileById(profile.id)).toMatchObject({ expires_at: new Date(Date.parse(initialExpiry) + 120 * 86_400_000).toISOString() })
   expect(await getProfileCapacityLimits(profile.id)).toMatchObject({ archive: 1 })
   expect((await query("select 1 from entitlement_ledger where profile_id = $1 and reference_type = 'cdk_redemption'", [profile.id])).rowCount).toBe(1)

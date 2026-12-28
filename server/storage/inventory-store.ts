@@ -25,7 +25,7 @@ import { FREE_PREVIEW_LIMITED_CDK_ACTIVITY, isFreePreviewLimitedCdkActivityActiv
 import { upsertItemGrantNotificationGroupInTransaction, upsertItemGrantNotificationInTransaction } from './notification-store'
 import { createLifetimeVoucherProfileAuthorizationInTransaction } from './cdk-redemption'
 import { listCdkRecordsByKeys } from './cdk-store'
-import { getCdkScenarioQuotaLimit } from '../cdk-record'
+import { getCdkProfileExpiresAt, getCdkScenarioQuotaLimit } from '../cdk-record'
 import { hasCapability } from '../../src/lib/product-catalog'
 
 const PROFILE_CAPACITY_LIMITS = Object.freeze({
@@ -305,7 +305,7 @@ export async function listInventory(userId: string, now = new Date()): Promise<I
         order by ledger.created_at desc limit 30`,
       [userId],
     ),
-    getProfileCapacities(userId),
+    getProfileCapacities(userId, now),
   ])
 
   const stacks: InventoryStack[] = rows.rows.map((row) => {
@@ -1061,7 +1061,7 @@ export async function claimWelcomeOnboardingTaskForRegistrationInTransaction(
   )
 }
 
-async function getProfileCapacities(userId: string): Promise<ProfileCapacitySummary[]> {
+async function getProfileCapacities(userId: string, now: Date): Promise<ProfileCapacitySummary[]> {
   const profiles = (await listProfilesForUser(userId)).filter(
     (profile) => profile.status === 'active' && !isDepotValueProfile(profile),
   )
@@ -1103,7 +1103,8 @@ async function getProfileCapacities(userId: string): Promise<ProfileCapacitySumm
     const usage = usageByProfile.get(profile.id)
     const units = byProfile.get(profile.id) ?? new Map<string, number>()
     const cdk = profile.cdk_key ? cdkRecords.get(profile.cdk_key) : undefined
-    const scenarioLimit = cdk ? getCdkScenarioQuotaLimit(cdk) : null
+    const expiry = cdk && (getCdkProfileExpiresAt(cdk) ?? profile.expires_at)
+    const scenarioLimit = expiry && Date.parse(expiry) <= now.getTime() ? 0 : cdk ? getCdkScenarioQuotaLimit(cdk) : null
     return {
       profile_id: profile.id,
       display_name: profile.display_name,
