@@ -149,6 +149,11 @@ const migrations = [
       profile_id, id, created_at, position, config_json, result_json, source ON optimization_result_history
       FOR EACH ROW EXECUTE FUNCTION value_clock_queue_source();`,
   },
+  {
+    version: '2026-12-28.2', minimum: '2.0.0',
+    sql: `ALTER TABLE behavior_risk_health ADD COLUMN IF NOT EXISTS last_purge_at timestamptz;
+      ALTER TABLE behavior_risk_health ADD COLUMN IF NOT EXISTS peak_purged_events integer CHECK (peak_purged_events >= 0);`,
+  },
 ]
 const plan = migrations.map((entry, index) => {
   const sql = migrations.slice(0, index + 1).map((step) => step.sql).join('\n')

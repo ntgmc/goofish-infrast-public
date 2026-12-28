@@ -87,6 +87,8 @@ const behaviorRiskHealthSchema = z.object({
   events_processed: z.number().int().nonnegative(),
   duration_ms: z.number().int().nonnegative(),
   purged_events: z.number().int().nonnegative(),
+  last_purge_at: z.string().nullish(),
+  peak_purged_events: z.number().int().nonnegative().nullish(),
 }).strict()
 
 export const behaviorRiskCasePageSchema = z.object({

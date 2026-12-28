@@ -86,6 +86,7 @@ beforeEach(() => {
       events_processed: 3,
       duration_ms: 12,
       purged_events: 0,
+      last_purge_at: '2026-07-25T01:45:00.000Z', peak_purged_events: 100,
     },
     capabilities: [
       'risk_view',
@@ -113,6 +114,7 @@ describe('BehaviorRiskPanel review form', () => {
 
     expect(await screen.findByText('采集与评估健康：正常')).toBeInTheDocument()
     expect(screen.getByText(/采集状态 success.*评估状态 success.*本次事件 3/)).toBeInTheDocument()
+    expect(screen.getByText(/最近成功清理.*本批 0 条事件.*历史单批最高 100 条/)).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 

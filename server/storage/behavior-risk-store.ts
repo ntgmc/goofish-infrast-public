@@ -458,14 +458,13 @@ async function writeBehaviorRiskHealth(
     failureStage?: string
     eventsProcessed: number
     durationMs: number
-    purgedEvents?: number
   },
 ): Promise<void> {
   await client.query(
     `insert into behavior_risk_health
       (key, last_evaluation_at, last_evaluation_status, last_failure_at, last_failure_stage,
-       events_processed, duration_ms, purged_events, updated_at)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $2)
+       events_processed, duration_ms, updated_at)
+     values ($1, $2, $3, $4, $5, $6, $7, $2)
      on conflict (key) do update set
        last_evaluation_at = excluded.last_evaluation_at,
        last_evaluation_status = excluded.last_evaluation_status,
@@ -473,7 +472,6 @@ async function writeBehaviorRiskHealth(
        last_failure_stage = case when excluded.last_evaluation_status = 'failed' then excluded.last_failure_stage else behavior_risk_health.last_failure_stage end,
        events_processed = excluded.events_processed,
        duration_ms = excluded.duration_ms,
-       purged_events = greatest(behavior_risk_health.purged_events, excluded.purged_events),
        updated_at = excluded.updated_at`,
     [
       HEALTH_KEY,
@@ -483,7 +481,6 @@ async function writeBehaviorRiskHealth(
       input.failureStage ?? null,
       Math.max(0, input.eventsProcessed),
       Math.max(0, input.durationMs),
-      Math.max(0, input.purgedEvents ?? 0),
     ],
   )
 }
@@ -515,7 +512,11 @@ export async function purgeExpiredBehaviorRiskData(
     const dirty = await client.query(`delete from behavior_risk_dirty_users where user_id in (
       select user_id from behavior_risk_dirty_users where last_event_at <= $1::timestamptz - interval '2160 hours'
       order by updated_at limit $2 for update skip locked)`, params)
-    await client.query('update behavior_risk_health set purged_events = $1 where key = $2', [purgedEvents.rowCount, HEALTH_KEY])
+    await client.query(`insert into behavior_risk_health (key, purged_events, peak_purged_events, last_purge_at, updated_at)
+      values ($1, $2, $2, $3, $3) on conflict (key) do update set
+        purged_events = excluded.purged_events, last_purge_at = excluded.last_purge_at, updated_at = excluded.updated_at,
+        peak_purged_events = greatest(behavior_risk_health.peak_purged_events, excluded.purged_events)`,
+    [HEALTH_KEY, purgedEvents.rowCount, now.toISOString()])
     return {
       status: 'success',
       purgedEvents: purgedEvents.rowCount ?? 0,
@@ -917,6 +918,8 @@ async function getBehaviorRiskHealth(): Promise<BehaviorRiskHealthDto> {
       events_processed: number
       duration_ms: number
       purged_events: number
+      last_purge_at: Date | string | null
+      peak_purged_events: number | null
     }>('select * from behavior_risk_health where key = $1', [HEALTH_KEY]),
     query<{ total: string }>('select count(*)::text as total from behavior_risk_dirty_users'),
   ])
@@ -937,6 +940,8 @@ async function getBehaviorRiskHealth(): Promise<BehaviorRiskHealthDto> {
     events_processed: Math.max(0, Number(row?.events_processed ?? 0)),
     duration_ms: Math.max(0, Number(row?.duration_ms ?? 0)),
     purged_events: Math.max(0, Number(row?.purged_events ?? 0)),
+    last_purge_at: row?.last_purge_at ? toIso(row.last_purge_at) : null,
+    peak_purged_events: row?.peak_purged_events ?? null,
   }
 }
 

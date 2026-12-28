@@ -20,8 +20,14 @@ export default async function adminBehaviorRiskHandler(req: Request): Promise<Re
       const page = parsePositiveInteger(url.searchParams.get('page'), 1)
       const pageSize = parsePositiveInteger(url.searchParams.get('page_size'), 25, 100)
       if (page === null || pageSize === null) return jsonResponse({ error: '分页参数必须是有效范围内的正整数。' }, 400)
+      const result = await listBehaviorRiskCases({ status, page, pageSize })
+      // The previous console rejects additional health fields.
+      if (url.searchParams.get('purge') !== '1') {
+        delete result.health.last_purge_at
+        delete result.health.peak_purged_events
+      }
       return jsonResponse({
-        ...await listBehaviorRiskCases({ status, page, pageSize }),
+        ...result,
         capabilities: authentication.capabilities,
       })
     }

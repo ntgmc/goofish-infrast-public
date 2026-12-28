@@ -161,6 +161,10 @@ the draft and requires explicit reload before another save. Other failures keep
 all input for retry. Switching admin sections keeps unsaved drafts in memory;
 reloading the browser requires a warning and loses unsaved input.
 
+## Risk cleanup history
+
+Migrate to `2026-12-28.2` and upgrade every maintenance process before relying on the new counters. The console requests `purge=1` after the API upgrade. Earlier readers retain the original response. The last successful batch includes zero deletions. The peak covers successful batches observed since the upgrade. A lock conflict or rollback leaves both values unchanged. Collection and evaluation have separate timestamps.
+
 ## Historical billing reconciliation
 
 Personal and commercial metered scheduling are retired. Keep quotes and commercial administration closed. The reconciliation job still checks historical reservations and includes pending AI usage in the reserved balance. Check the operational API independently of AI credit availability.

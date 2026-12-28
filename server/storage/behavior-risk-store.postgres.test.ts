@@ -29,6 +29,33 @@ afterAll(async () => {
 })
 
 describe('behavior risk PostgreSQL store', () => {
+  it('records the last successful purge independently of evaluation and the peak batch size', async () => {
+    const account = await seedAccount('purge-health')
+    const now = new Date()
+    const client = await getPool().connect()
+    try {
+      for (let i = 0; i < 100; i++) await insert(`health:${i}`, 'login', account, now, 1)
+      await query('delete from behavior_risk_health')
+      const cutoff = new Date(now.getTime() + 91 * 86400000)
+      await purgeExpiredBehaviorRiskData(cutoff)
+      expect((await listBehaviorRiskCases()).health).toMatchObject({ last_purge_at: cutoff.toISOString(), purged_events: 100, last_evaluation_at: null })
+      await runBehaviorRiskEvaluation(cutoff)
+      const next = new Date(cutoff.getTime() + 1000)
+      await client.query('begin')
+      await client.query('select pg_advisory_xact_lock(1743861292)')
+      expect((await purgeExpiredBehaviorRiskData(next)).status).toBe('lock_busy')
+      expect((await listBehaviorRiskCases()).health.purged_events).toBe(100)
+      await client.query('rollback')
+      await purgeExpiredBehaviorRiskData(next)
+      expect((await listBehaviorRiskCases()).health).toMatchObject({ last_purge_at: next.toISOString(), purged_events: 0,
+        peak_purged_events: 100, last_evaluation_at: cutoff.toISOString(), last_evaluation_status: 'success' })
+    } finally {
+      await client.query('rollback')
+      client.release()
+      await query('delete from user_accounts where id=$1', [account.userId])
+    }
+  })
+
   it('loads all pages with tied timestamps and retains both environment expansion hops', async () => {
     const first = await seedAccount('pagination-first')
     const bridge = await seedAccount('pagination-bridge')
