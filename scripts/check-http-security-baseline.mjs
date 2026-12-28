@@ -304,6 +304,10 @@ async function assertNoServerCorsHeaders() {
 async function assertDeploymentDocumentation() {
   const path = 'docs/nginx-deployment.md'
   const contents = await readFile(path, 'utf8')
+  const production = await readFile('deploy/nginx/goofish-api-production.conf', 'utf8')
+  const targets = [...production.matchAll(/proxy_pass\s+http:\/\/([^;]+);/g)].map(match => match[1])
+  assert.deepEqual([...new Set(targets)], ['goofish_backend'])
+  assert.match(contents, /upstream goofish_backend\s*\{\s*server 127\.0\.0\.1:3000;\s*\}/)
   assert(contents.includes('goofish-security-headers.conf'), `${path} should install the security header snippet`)
   assert(contents.includes('goofish-static-files.conf'), `${path} should install the static Nginx snippet`)
   assert(/HTTPS|TLS/i.test(contents), `${path} should limit the security snippet to TLS`)

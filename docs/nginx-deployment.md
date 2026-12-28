@@ -27,7 +27,14 @@ Nginx 的 `http` 块中加入一次：
 
 ```nginx
 include /etc/nginx/snippets/goofish-rate-limit-zones.conf;
+
+# 仅在生产站点尚未定义该上游时加入，端口与 API 的 PORT 一致。
+upstream goofish_backend {
+    server 127.0.0.1:3000;
+}
 ```
+
+生产片段中的 `proxy_pass` 使用 `goofish_backend`。已有同名蓝绿上游时沿用原定义，只切换其中的后端端口。切换前先从本机核对候选端口的 `/api/health/live` 和 `/api/health/ready`，通过配置检查后再切流。切换后通过站点复查两条健康路径、工作台深链和不存在的静态资源，异常时切回原端口并重复检查。独立开发站点直接代理至 3001，无需该上游。
 
 在已配置域名、证书与 HTTPS 监听的 `server` 块中加入：
 
