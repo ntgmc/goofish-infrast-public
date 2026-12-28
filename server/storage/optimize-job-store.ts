@@ -231,14 +231,18 @@ declare global {
 }
 
 // Hold the configuration lock through dispatch. Disabling waits for an earlier claim to commit.
-async function canClaimOnMachine(client: QueryClient, workerId: string): Promise<boolean> {
-  const result = await client.query<{ enabled: boolean }>(`select machine.enabled and not coalesce(worker.draining, false) as enabled
+async function canClaimOnMachine(client: QueryClient, workerId: string, checkQueue = false): Promise<boolean> {
+  const result = await client.query<{ enabled: boolean | null; candidate: boolean }>(`select (
+    select machine.enabled and not coalesce(worker.draining, false)
     from service_machine_registry machine
     left join optimize_worker_registry worker on worker.worker_id = $1
     where machine.machine_id = coalesce(worker.machine_id, $1) and machine.service_type = 'optimization_worker'
-    for share of machine`, [workerId])
+    for share of machine) as enabled,
+    (not $2::boolean or exists (select 1 from optimize_jobs where status='queued' and cancel_requested_at is null
+      and (next_attempt_at is null or next_attempt_at <= statement_timestamp()))) as candidate`, [workerId, checkQueue])
   // Legacy callers may predate registration. Managed processes must finish registration first.
-  return result.rows[0]?.enabled ?? !workerId.startsWith('runtime:')
+  const row = result.rows[0]!
+  return row.candidate && (row.enabled ?? !workerId.startsWith('runtime:'))
 }
 
 const LIVE_WORKERS_SQL = `from (
@@ -653,7 +657,8 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
       const ttl = Date.parse(lockExpiresAt) - Date.now()
       await ensureSchema()
       return withTransaction(async (client) => {
-        if (!await canClaimOnMachine(client, workerId)) return null
+        // A negative hint only defers new arrivals to the next poll. All claim checks still run under lock.
+        if (!await canClaimOnMachine(client, workerId, true)) return null
         const state = await client.query<{ prioritized_streak: number }>('select prioritized_streak from optimize_dispatch_state where id = true for update')
         const now = await databaseNow(client)
         const higherPriorityWorker = await client.query<{ has_higher_priority: boolean }>(

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { createPostgresOptimizeJobStore } from './optimize-job-store'
-import { closePool, query } from './postgres'
+import { closePool, getPool, query } from './postgres'
 import { ensureDatabaseSchema } from './schema'
 
 let container: StartedPostgreSqlContainer
@@ -16,6 +16,28 @@ beforeAll(async () => {
 afterAll(async () => {
   await closePool()
   if (container) await container.stop()
+})
+
+it('skips the locked dispatcher on idle polls and claims a newly due retry on the next poll', async () => {
+  const store = createPostgresOptimizeJobStore()
+  const claim = () => store.claimNextJob('idle-test', randomUUID(), new Date(Date.now() + 60_000).toISOString(), 3, 1)
+  const id = randomUUID()
+  const client = await getPool().connect()
+  try {
+    await client.query('begin')
+    await client.query('select 1 from optimize_dispatch_state where id for update')
+    expect(await claim()).toBeNull()
+    await query(`insert into optimize_jobs(id,status,priority,owner_key,source,payload_json,created_at,updated_at,next_attempt_at)
+      values ($1,'queued',0,$1,'web','{}',now(),now(),now()+interval '1 day')`, [id])
+    expect(await claim()).toBeNull()
+    await client.query('commit')
+    await query('update optimize_jobs set next_attempt_at=now() where id=$1', [id])
+    expect((await claim())?.id).toBe(id)
+  } finally {
+    await client.query('rollback')
+    client.release()
+    await query('delete from optimize_jobs where id=$1', [id])
+  }
 })
 
 it('retains every dead-letter reference while cleaning expired terminal jobs', async () => {
