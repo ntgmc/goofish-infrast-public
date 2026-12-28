@@ -1,3 +1,6 @@
+const rightFull252A = '右满252（A）'
+const rightFull252B = '右满252（B）'
+
 export const domainCopy = {
   supportRooms: {
     clue: "线索",
@@ -513,9 +516,9 @@ export const domainCopy = {
   // src/lib/config.ts
   lib_config_038: "纯自动填满",
   // src/lib/config.ts
-  lib_config_039: "右满252（经验多）",
-  // src/lib/config.ts
-  lib_config_040: "右满252（赤金多）",
+  lib_config_039: rightFull252B,
+  lib_config_040: rightFull252A,
+  presetLabel: (label: string) => label.replace('右满252（赤金多）', rightFull252A).replace('右满252（经验多）', rightFull252B),
   // src/lib/config.ts
   lib_config_041: "333 纯钱流",
   // src/lib/config.ts

@@ -1952,7 +1952,7 @@ describe('V2 results-first workspace', () => {
     const user = userEvent.setup()
     mount('/v2?panel=config')
     const dialog = within(await screen.findByRole('dialog'))
-    await user.click(await dialog.findByRole('button', { name: copy.common.components_ConfigEditor_103 }))
+    await user.click(await dialog.findByRole('button', { name: '右满252（B）' }))
     const done = dialog.getByRole('button', { name: copy.v2.configEditor.reviewLayout })
     expect(done).toHaveAccessibleDescription(copy.common.facilityLayoutRequired)
     done.focus()

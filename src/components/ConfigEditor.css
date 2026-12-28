@@ -251,7 +251,6 @@
 
 .config-preset--balanced { --preset-color: var(--primary); }
 .config-preset--gold { --preset-color: var(--station-manufacturing); }
-.config-preset--experience { --preset-color: var(--station-trading); }
 .config-preset--orundum { --preset-color: var(--product-orundum); }
 
 .config-execution-settings {

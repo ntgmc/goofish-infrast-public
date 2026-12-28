@@ -17,7 +17,7 @@ import {
 } from '../../src/lib/product-catalog'
 import { createPostgresCdkRecordStore } from '../storage/cdk-store'
 import { licenseConfigSchema, licenseOperatorsSchema } from '../../src/lib/workspace-validation'
-import { isFullBlood252Config, isRightFull252Config, normalizeDroneAutoStrategy, parseShiftHours } from '../../src/lib/config'
+import { CONFIG_PRESETS, isFullBlood252Config, isRightFull252Config, normalizeDroneAutoStrategy, parseShiftHours } from '../../src/lib/config'
 import {
   createPostgresRiskControlSettingsStore,
   DEFAULT_RISK_CONTROL_SETTINGS,
@@ -60,7 +60,7 @@ const PRESET_CONFIGS: LicenseConfig[] = [
   },
   {
     layout: '2-5-2',
-    desc: '右满252（经验多）',
+    desc: CONFIG_PRESETS['252'].desc,
     schedule_mode: 'maa',
     dormitory_rule: 'fixed',
     trading_stations_count: 2,
@@ -93,7 +93,7 @@ const PRESET_CONFIGS: LicenseConfig[] = [
 
   {
     layout: '2-5-2',
-    desc: '右满252（赤金多）',
+    desc: CONFIG_PRESETS['252-1'].desc,
     schedule_mode: 'maa',
     dormitory_rule: 'fixed',
     trading_stations_count: 2,

@@ -597,7 +597,7 @@ function ProfileDetailCard({
         <DetailItem label="工作区存在" value={profile.workspace.exists ? '是' : '否'} />
         <DetailItem label="工作区干员" value={String(profile.workspace.operator_count)} />
         <DetailItem label="拥有干员" value={String(profile.operator_count)} />
-        <DetailItem label="配置摘要" value={profile.workspace.config_desc || '-'} />
+        <DetailItem label="配置摘要" value={copy.domain.presetLabel(profile.workspace.config_desc || '-')} />
         <DetailItem label="最近结果" value={profile.workspace.has_last_result ? (profile.workspace.last_result_title || '有结果') : '无结果'} />
         {profile.workspace.has_last_result && <DetailItem label="结果来源" value={profile.workspace.last_result_source === 'manual' ? '手动排班' : '优化器排班'} />}
         <DetailItem label="结果更新时间" value={formatDate(profile.workspace.updated_at)} />

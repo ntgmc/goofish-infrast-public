@@ -250,7 +250,7 @@ function CdkDetailPanel({
             <DetailItem label="当前基线干员" value={formatNullableNumber(detail.baseline_operator_count)} />
             <DetailItem label="最近干员数" value={formatNullableNumber(detail.latest_operator_count)} />
             <DetailItem label="排班生成" value={formatNullableNumber(detail.schedule_generate_count)} />
-            <DetailItem label="配置摘要" value={detail.config_desc || '-'} />
+            <DetailItem label="配置摘要" value={copy.domain.presetLabel(detail.config_desc || '-')} />
             <DetailItem label="创建时间" value={formatDate(detail.created_at)} />
             <DetailItem label="使用时间" value={formatDate(detail.used_at)} />
             <DetailItem label="冻结时间" value={formatDate(detail.frozen_at ?? null)} />

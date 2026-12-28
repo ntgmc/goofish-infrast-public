@@ -32,7 +32,7 @@ export default function ComparisonResults({ result, goal: requestedGoal, current
   onApply: (config: LicenseConfig) => void
 }) {
   const goal = result.goal ?? requestedGoal
-  const { points, available, allVerified } = comparableScenarios(result.points)
+  const { points, available, allVerified } = comparableScenarios(result.points.map(point => ({ ...point, label: copy.domain.presetLabel(point.label) })))
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [baselineId, setBaselineId] = useState<string | null>(null)
   const [production, setProduction] = useState(Boolean(goal?.metrics.some((metric) => metric === 'lmd' || metric === 'experience' || metric === 'orundum')))

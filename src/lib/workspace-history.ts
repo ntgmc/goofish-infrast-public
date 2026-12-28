@@ -73,7 +73,7 @@ export function formatWorkspaceDate(value: string | null | undefined): string {
 
 export function formatPlanName(config: LicenseConfig | null | undefined, fallback = copy.common.lib_workspace_history_027): string {
   if (!config) return fallback
-  return config.desc || config.layout || fallback
+  return config.desc ? copy.domain.presetLabel(config.desc) : config.layout || fallback
 }
 
 export function formatResultHistorySummary(summary: WorkspaceResultHistorySummary): string {

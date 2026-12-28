@@ -663,10 +663,6 @@ export const optimizeCopy = {
   // src/pages/tool/optimize/workflow-utils.ts
   pages_tool_optimize_workflow_utils_006: "优化失败: ",
   // src/pages/tool/optimize/workflow-utils.ts
-  pages_tool_optimize_workflow_utils_007: "右满252（经验多）",
-  // src/pages/tool/optimize/workflow-utils.ts
-  pages_tool_optimize_workflow_utils_008: "右满252（赤金多）",
-  // src/pages/tool/optimize/workflow-utils.ts
   pages_tool_optimize_workflow_utils_009: "满血252",
   // src/pages/tool/optimize/optimization-job-events.ts
   pages_tool_optimize_optimization_job_events_001: "另一个页面正在提交同一账号的优化任务，请稍后重试。",

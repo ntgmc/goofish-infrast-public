@@ -77,8 +77,8 @@ const PRESET_GROUPS = [
     ['333', copy.common.components_ConfigEditor_032, 'orundum', ['Orundum']],
   ] },
   { label: copy.common.components_ConfigEditor_111, presets: [
-    ['252', copy.common.components_ConfigEditor_103, 'experience', ['Battle Record']],
-    ['252-1', copy.common.components_ConfigEditor_105, 'gold', ['Pure Gold']],
+    ['252-1', CONFIG_PRESETS['252-1'].desc, 'balanced', ['Pure Gold', 'Battle Record']],
+    ['252', CONFIG_PRESETS['252'].desc, 'balanced', ['Pure Gold', 'Battle Record']],
     ['252-full', copy.common.components_ConfigEditor_108, 'balanced', ['Pure Gold', 'Battle Record']],
   ] },
 ] as const

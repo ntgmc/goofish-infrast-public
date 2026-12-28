@@ -64,7 +64,7 @@ export default function Generation({ session, workflow: w, progress: progressCon
   const hasCoupons = (w.queries.priorityCouponBalance?.available ?? 0) > 0 || canUseTrainingCoupon
   const ownedCount = w.state.mergedOperators.filter(operator => operator.own).length
   const configLabel = <>{SCHEDULE_MODE_LABELS[normalizeScheduleMode(w.state.activeConfig.schedule_mode)]} · {w.queries.userCanEditConfig
-    ? <><span className="whitespace-nowrap">{w.state.activeConfig.layout}</span>{preparationStep === undefined && ` · ${w.state.activeConfig.desc}`}</>
+    ? <><span className="whitespace-nowrap">{w.state.activeConfig.layout}</span>{preparationStep === undefined && ` · ${copy.domain.presetLabel(w.state.activeConfig.desc)}`}</>
     : w.view.configPresetLabel} · {calculationModeLabel(w.state.activeConfig.calculation_mode)}</>
   if (preparationStep === 1 || preparationStep === 2) return <section className="v2-first-schedule-task">
     <SectionTitle title={preparationStep === 1 ? copy.v2.firstSchedule.import : session.importedFromFile ? copy.v2.firstSchedule.fileImported(ownedCount) : copy.v2.firstSchedule.configTitle}
