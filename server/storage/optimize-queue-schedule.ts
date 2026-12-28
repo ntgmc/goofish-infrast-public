@@ -98,6 +98,8 @@ export function simulateQueue(active: OptimizeQueueCapacityJob[], nowMs: number,
   }
   const blocked = manual.length ? [] : queued.filter(job => job.requires_manual)
   if (blocked.length) queued.splice(0, queued.length, ...queued.filter(job => !job.requires_manual))
+  // Once an eligible job can start at freeAt, only a preferred analysis job can outrank it.
+  queued.sort((a, b) => compareQueuedJobs(a, b))
   let time = 0
   while (queued.length) {
     const freeAt = Math.max(time, Math.min(...workers))
@@ -110,6 +112,7 @@ export function simulateQueue(active: OptimizeQueueCapacityJob[], nowMs: number,
       if (ready < start || (ready === start && compareQueuedJobs(job, queued[index], streak) < 0)) {
         index = i
         start = ready
+        if (ready === freeAt && (!prioritizeAnalysis(streak) || job.priority < PAID_PRIORITY)) break
       }
     }
     const [job] = queued.splice(index, 1)

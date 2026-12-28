@@ -19,6 +19,19 @@ it.each([1, 3])('keeps admission conservative without displaying a timeout as wa
   }
 })
 
+it('skips a blocked priority owner and applies the analysis turn only to ready work', () => {
+  const jobs = [
+    { ...queued, id: 'late', priority: 9, next_attempt_at: new Date(200_000) },
+    { ...queued, id: 'low', priority: 1, owner_key: 'low' },
+    { ...queued, id: 'blocked', priority: 20, owner_key: 'a' },
+    { ...queued, id: 'paid', priority: 10, owner_key: 'paid' },
+    { ...queued, id: 'high', priority: 5, owner_key: 'high' },
+  ]
+  const order = (streak: number) => [...simulateQueue([{ ...running[0], prioritized_streak: streak }, ...jobs], 0).estimates.keys()]
+  expect(order(0)).toEqual(['paid', 'high', 'blocked', 'low', 'late'])
+  expect(order(3)).toEqual(['high', 'paid', 'blocked', 'low', 'late'])
+})
+
 it('retains an independent free slot but hides waits behind an overdue owner', () => {
   const estimate = (owner_key: string) => simulateQueue([running[0], { ...queued, owner_key }], 60_000).estimates.get('next')
   expect(estimate('other')?.estimatedWaitMs).toBe(0)
