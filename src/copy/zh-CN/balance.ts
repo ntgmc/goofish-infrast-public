@@ -2,7 +2,7 @@ export const balanceCopy = {
   nav: '积分',
   eyebrow: '账号积分',
   title: '积分余额',
-  description: '积分长期有效，可用于 AI 排班解读、方案比较、培养顾问和变化摘要。按各项服务价格扣分；生成失败退回积分。积分不能提现或转赠。',
+  description: '积分长期有效，可用于 AI 排班解读、方案比较、培养顾问和变化摘要。生成成功后按服务价格扣分。生成失败时释放暂扣积分，优先抵扣待补扣金额，余额可继续使用。积分不能提现或转赠。',
   ai_prices: 'AI 服务积分价格',
   ai_price: (amount: string) => `${amount} 积分 / 次`,
   unpriced: '暂未开放积分消费',

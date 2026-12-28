@@ -3,7 +3,7 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { DEFAULT_AI_SETTINGS } from '../../src/lib/ai-settings'
 import { AI_CREDIT_SERVICES } from '../../src/lib/ai-credits'
-import { adjustBalance, getBalanceSummary, getPublicBalancePage } from './balance-store'
+import { adjustBalance, getBalanceSummary, getPublicBalancePage, reverseQualificationCredit } from './balance-store'
 import { createPostgresOptimizeJobStore } from './optimize-job-store'
 import type { AiGenerationResult } from '../../src/lib/ai-usage'
 import { getAiUsage, listAiUsage } from './ai-usage-store'
@@ -196,6 +196,59 @@ it('rejects a higher price without consent and settles the reserved price after 
   expect((await getBalanceSummary(input.userId)).available).toBe('19.00')
 })
 
+async function reservedBeforeReversal(price = '80.00', other = false) {
+  const input = await fixture('100.00')
+  input.config.concurrencyLimit = 2
+  input.config.creditPrices.schedule_explanation = input.acceptedPoints = price
+  const id = (await reserveScheduleExplanation(input)).attemptId!
+  expect(id).toBeTruthy()
+  if (other) {
+    const second = { ...input, cacheKey: randomUUID(), acceptedPoints: '50.00', config: { ...input.config,
+      creditPrices: { ...input.config.creditPrices, schedule_explanation: '50.00' } } }
+    expect((await reserveScheduleExplanation(second)).attemptId).toBeTruthy()
+  }
+  const userId = input.userId
+  const originalTransactionId = (await query("select id from user_balance_transactions where user_id=$1 and kind='admin_credit'", [userId])).rows[0].id
+  const reversal = await reverseQualificationCredit({ userId, originalTransactionId, amount: '60.00', reason: 'correction',
+    idempotencyKey: randomUUID(), adminUsername: 'operator', approvedBy: 'root' })
+  expect(reversal.balance).toMatchObject({ reserved: '80.00', available: '0.00', debt: '40.00' })
+  return { input, userId, id, repayments: async () => (await query(`select reference_type, reference_id, amount::text, balance_after::text
+    from user_balance_transactions where user_id=$1 and kind='debt_repayment'`, [userId])).rows }
+}
+
+it.each(['failure', 'lost target', 'recovery', 'late result', 'next reservation', 'success'])(
+  'repays debt once only from released AI credits on %s', async scenario => {
+    const { input, id, userId, repayments } = await reservedBeforeReversal()
+    if (scenario === 'lost target') await query('delete from optimization_result_history where profile_id=$1', [input.profileId])
+    if (['recovery', 'late result', 'next reservation'].includes(scenario)) {
+      await query("update ai_schedule_usage set created_at=now()-interval '3 minutes' where id=$1", [id])
+      if (scenario === 'recovery') await Promise.all([recoverInterruptedAiRequests(), recoverInterruptedAiRequests()])
+      if (scenario === 'next reservation') expect((await reserveScheduleExplanation(input)).state.reason).toBe('balance')
+    }
+    const settle = () => settleScheduleExplanation(input, id, accounted(scenario === 'failure' ? null : 'ok', 700))
+    const success = scenario === 'success'
+    expect((await Promise.all([settle(), settle()])).filter(Boolean)).toHaveLength(success ? 1 : 0)
+    expect(await getBalanceSummary(userId)).toMatchObject({ available: success ? '0.00' : '40.00', reserved: '0.00',
+      debt: success ? '40.00' : '0.00', qualification_reversed: '60.00', lifetime_credited: '40.00' })
+    expect(await repayments()).toEqual(success ? [] : [{ reference_type: 'ai_release', reference_id: id, amount: '-40.00', balance_after: '40.00' }])
+    expect((await query("select amount::text from user_balance_transactions where user_id=$1 and kind='admin_credit_reversal'", [userId])).rows).toEqual([{ amount: '-60.00' }])
+  })
+
+it('rolls back a failed repayment receipt and keeps other reservations and remaining debt intact', async () => {
+  const { input, id, userId, repayments } = await reservedBeforeReversal('30.00', true)
+  // Simulate pre-existing unreserved funds. Only the current release may be used.
+  await query('update user_balance_accounts set available=available+5 where user_id=$1', [userId])
+  const blocker = await adjustBalance({ userId, kind: 'admin_debit', amount: '1.00', referenceType: 'ai_release', referenceId: id })
+  const release = () => settleScheduleExplanation(input, id, accounted(null, 700))
+  await expect(release()).rejects.toMatchObject({ code: '23505' })
+  expect(await getBalanceSummary(userId)).toMatchObject({ available: '4.00', reserved: '80.00', debt: '40.00' })
+  expect((await query('select status from ai_schedule_usage where id=$1', [id])).rows[0].status).toBe('pending')
+  await query("update user_balance_transactions set reference_type='fixture' where id=$1", [blocker.transaction.id])
+  await Promise.all([release(), release()])
+  expect(await getBalanceSummary(userId)).toMatchObject({ available: '4.00', reserved: '50.00', debt: '10.00' })
+  expect(await repayments()).toEqual([{ reference_type: 'ai_release', reference_id: id, amount: '-30.00', balance_after: '54.00' }])
+})
+
 it('returns points after failure and interruption, and rejects a late success after interruption', async () => {
   const input = await fixture('1.00')
   const failed = await reserveScheduleExplanation(input)
@@ -208,7 +261,7 @@ it('returns points after failure and interruption, and rejects a late success af
   expect(retry.attemptId).not.toBeNull()
   await settleScheduleExplanation(input, crashed.attemptId!, accounted('迟到的成功', 600))
   expect(await getAiUsage(crashed.attemptId!)).toMatchObject({ item: { status: 'failed', error_code: 'interrupted' }, diagnostics: { ...input.diagnostics, output: null } })
-  expect((await getPublicBalancePage(input.userId)).transactions.filter((row) => row.kind === 'ai_debit')).toHaveLength(0)
+  expect((await getPublicBalancePage(input.userId)).transactions.map(row => row.kind)).toEqual(['admin_credit'])
   await settleScheduleExplanation(input, retry.attemptId!, accounted('完成', 600))
   expect(await getBalanceSummary(input.userId)).toMatchObject({ available: '0.00', reserved: '0.00' })
 })
