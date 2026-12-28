@@ -33,6 +33,7 @@ export function validateCatalog(value) {
   for (const [id, amount, durationDays, discountFold, originalDisplayPrice, displayPrice] of termSkus) {
     const sku = value.skus[id]
     if (!sku?.public || sku.runtime_permission !== 'advanced' || sku.price?.amount !== amount || sku.duration_days !== durationDays
+      || sku.archive_slots !== (durationDays === null ? 3 : 1)
       || sku.default_discount_fold !== discountFold || sku.original_display_price !== originalDisplayPrice || sku.display_price !== displayPrice) {
       throw new Error(`${id} 价格、有效期或权限映射无效。`)
     }

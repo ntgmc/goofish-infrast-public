@@ -1,6 +1,7 @@
 import type { ProductPermissionMode } from '../../src/lib/types'
 import { filterSearch } from '../../src/lib/search'
 import { z } from 'zod'
+import { profileDuration as normalizeProfileDuration, profilePlan } from '../../shared/profile-plans'
 import { createHash } from 'node:crypto'
 import { getCdkIssuanceBatch, voidUnusedBatchCodes } from '../storage/cdk-store'
 import { normalizePointsAmount } from '../../src/lib/balance-contracts'
@@ -8,13 +9,10 @@ import { getPermissionRank, normalizeRuntimePermission } from '../../src/lib/pro
 import { authenticateAdminRequest } from './admin-auth'
 import {
   CDK_PRODUCT_PERMISSIONS,
-  PROFILE_CDK_DURATION_DAYS,
   generateCdk,
   getCdkBalanceAmount,
   getCdkItemCode,
   getCdkItemExpiresAt,
-  getCdkProfileDuration,
-  getCdkProfileDurationDays,
   getCdkProfileExpiresAt,
   getCdkType,
   isProfileCdkRecord,
@@ -175,7 +173,7 @@ export default async (req: Request): Promise<Response> => {
       ...(operation && { operation_id: operation.id }),
       cdk_type: cdkType,
       ...(cdkPermission ? { permission: cdkPermission } : {}),
-      ...(profileDuration ? { profile_duration: profileDuration, profile_duration_days: profileDuration === 'lifetime' ? null : PROFILE_CDK_DURATION_DAYS[profileDuration] } : {}),
+      ...(profileDuration ? { profile_duration: profileDuration, profile_duration_days: profilePlan(profileDuration).days } : {}),
       ...(balanceAmount ? { amount: balanceAmount } : {}),
       ...(itemCode ? { item_code: itemCode, item_name: itemCdkName(itemCode), item_expires_at: itemExpiresAt } : {}),
       created_at: createdAt,
@@ -184,7 +182,7 @@ export default async (req: Request): Promise<Response> => {
         code,
         cdk_type: cdkType,
         ...(cdkPermission ? { permission: cdkPermission } : {}),
-        ...(profileDuration ? { profile_duration: profileDuration, profile_duration_days: profileDuration === 'lifetime' ? null : PROFILE_CDK_DURATION_DAYS[profileDuration] } : {}),
+        ...(profileDuration ? { profile_duration: profileDuration, profile_duration_days: profilePlan(profileDuration).days } : {}),
         ...(balanceAmount ? { amount: balanceAmount } : {}),
         ...(itemCode ? { item_code: itemCode, item_name: itemCdkName(itemCode), item_expires_at: itemExpiresAt } : {}),
         created_at: createdAt,
@@ -224,11 +222,6 @@ function normalizeCreateCount(value: unknown): number | null {
   if (typeof value !== 'number' || !Number.isInteger(value)) return null
   if (value < 1 || value > MAX_BATCH_CREATE_COUNT) return null
   return value
-}
-
-function normalizeProfileDuration(value: unknown): ProfileCdkDuration | null {
-  if (value === undefined || value === 'lifetime') return 'lifetime'
-  return value === 'month' || value === 'half_year' || value === 'year' ? value : null
 }
 
 function resolveItemCdkExpiresAt(input: {
@@ -321,9 +314,7 @@ async function createCdkBatch(
             permission: options.permission!,
             balance_amount: null,
             profile_duration: options.profileDuration ?? 'lifetime',
-            profile_duration_days: options.profileDuration && options.profileDuration !== 'lifetime'
-              ? PROFILE_CDK_DURATION_DAYS[options.profileDuration]
-              : null,
+            profile_duration_days: profilePlan(options.profileDuration ?? 'lifetime').days,
             profile_expires_at: null,
           }
     entries.push({ key: `cdk/${generated.codeHash}.json`, record })
@@ -676,13 +667,14 @@ function normalizeStatusFilter(headerValue: string | null, requestUrl: string): 
 }
 
 function toAdminCdkRecord(record: CdkRecord) {
+  const duration = isProfileCdkRecord(record) ? normalizeProfileDuration(record.profile_duration) : null
   return {
     code_hash: record.code_hash,
     cdk_id: record.code_hash.slice(0, 12),
     cdk_type: getCdkType(record),
     permission: record.permission,
-    profile_duration: isProfileCdkRecord(record) ? getCdkProfileDuration(record) : null,
-    profile_duration_days: isProfileCdkRecord(record) ? getCdkProfileDurationDays(record) : null,
+    profile_duration: duration,
+    profile_duration_days: duration ? profilePlan(duration).days : null,
     profile_expires_at: isProfileCdkRecord(record) ? getCdkProfileExpiresAt(record) : null,
     amount: getCdkBalanceAmount(record),
     item_code: getCdkItemCode(record),

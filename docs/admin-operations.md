@@ -163,6 +163,10 @@ reloading the browser requires a warning and loses unsaved input.
 
 ## CDK issuance and lost responses
 
+The [profile plan mapping](../shared/profile-plans.ts) associates each existing duration code with its [catalog SKU](../product/catalog.json). Issuance, redemption, renewal and pricing share the term, included comparisons and archive allowance. Missing legacy duration codes retain the lifetime default. Absolute expiries still apply. An unrecognized explicit code blocks redemption and authorization.
+
+Before introducing a term, deploy compatible readers on every node and verify the rollback build can read it. Stop issuing new terms before rollback and retain compatible readers for outstanding cards. Keep sold terms stable. Changes to existing grants require a versioned fulfillment definition before issuance.
+
 Copy or download the codes as soon as they appear. Keep the batch ID with the delivery record. The issuing administrator can check the batch again after a recent login. The current tab retains the ID across reloads. It stores no codes. The receipt lists short identifiers and current statuses. A missing receipt can mean that the original request is still running. Retry with the same ID. A changed request for an issued batch returns 409.
 
 If the codes were lost, check delivery and redemption first. An unused code can already have been sold. After explicit confirmation and a reason, the issuing administrator can void all codes in that batch that are still unused. A concurrent redemption that claimed a code first keeps it. Review the final count and issue any necessary replacements separately. Do not replace redeemed codes. Both issuance and voiding are audited. The batch ID identifies one request and does not identify an external order.

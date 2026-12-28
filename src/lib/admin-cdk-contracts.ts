@@ -3,7 +3,8 @@ import type { RawPermissionMode as Permission } from './types'
 export type CdkStatus = 'unused' | 'claiming' | 'used' | 'frozen' | 'revoked'
 export type CdkType = 'profile' | 'balance' | 'item'
 export type ItemCdkCode = 'lifetime_profile_voucher' | 'limited_profile_voucher'
-export type ProfileCdkDuration = 'lifetime' | 'month' | 'half_year' | 'year'
+import type { ProfileCdkDuration } from '../../shared/profile-plans'
+export type { ProfileCdkDuration } from '../../shared/profile-plans'
 
 export interface AdminCdkRecord {
   profile_linked?: boolean;

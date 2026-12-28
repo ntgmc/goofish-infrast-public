@@ -1,4 +1,5 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
+import { UnsupportedProfileDuration } from '../cdk-record'
 import type { Announcement, AuthSuccessResponse, AuthUser, UserGameAccount } from '../../src/lib/types'
 import {
   AUTH_EMAIL_MAX_LENGTH,
@@ -743,6 +744,7 @@ class ProfileCdkRedemptionError extends Error {
 }
 
 function redemptionFailure(error: unknown): { ok: false; status: number; message: string; code?: string } {
+  if (error instanceof UnsupportedProfileDuration) return { ok: false, status: 409, message: error.message }
   if (error instanceof ProfileCdkRedemptionError) return { ok: false, status: error.status, message: error.message }
   if (error instanceof CdkAlreadyRedeemedError) return { ok: false, status: 409, message: authCopy.api_cdk_already_redeemed }
   if (error instanceof IdempotencyConflictError) return { ok: false, status: 409, message: authCopy.api_idempotency_conflict }

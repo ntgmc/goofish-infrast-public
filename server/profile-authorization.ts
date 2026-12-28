@@ -1,4 +1,5 @@
 import { isProfileExpired, resolveRuntimePermission, type CapabilitySubject } from '../src/lib/product-catalog'
+import { profileDuration } from '../shared/profile-plans'
 import type { PermissionMode } from '../src/lib/types'
 import { getEffectiveProfilePermission } from './free-preview-trial'
 import type { QueryClient } from './storage/postgres'
@@ -53,6 +54,9 @@ export async function resolveProfileAuthorization(
     : await (await getCdkRecordStore()).get(profile.cdk_key)
   if (!cdkRecord || !isProfileCdkRecord(cdkRecord)) {
     return { ok: false, status: 403, code: 'license_unavailable', message: '账号授权记录缺失或类型无效，请联系支持人员。' }
+  }
+  if (!profileDuration(cdkRecord.profile_duration)) {
+    return { ok: false, status: 403, code: 'license_unavailable', message: '当前版本无法识别这张卡的有效期，请联系支持人员。' }
   }
   if (cdkRecord.status === 'frozen') {
     return {

@@ -105,6 +105,17 @@ it.each(['complete', 'cancel'])('moves a pending reservation through two early r
   await jobs.requestCancel(next.job.id)
 })
 
+it('preserves legacy missing terms but rejects unknown terms on activation and authorization', async () => {
+  const future = await cdk({ profile_duration: 'future' as ProfileCdkRecord['profile_duration'] })
+  await expect(redeem(future.code)).resolves.toMatchObject({ ok: false, status: 409 })
+  expect(await store.get(future.key)).toMatchObject({ status: 'unused' })
+  expect((await getProfileById(profile.id))?.expires_at).toBe(initialExpiry)
+  const legacy = await cdk({ profile_duration: undefined })
+  expect(await redeem(legacy.code)).toMatchObject({ ok: true, profile: { expires_at: null } })
+  await query(`update cdk_records set record_json=record_json||'{"profile_duration":"future"}' where key=$1`, [legacy.key])
+  expect(await resolveProfileAuthorization((await getProfileById(profile.id))!)).toMatchObject({ ok: false, code: 'license_unavailable' })
+})
+
 it('carries only unspent annual uses to a month', async () => {
   await store.mutate(profile.cdk_key!, record => ({ ...record, profile_duration: 'year', scenario_comparison_count: 3 }))
   expect((await redeem((await cdk()).code)).ok).toBe(true)

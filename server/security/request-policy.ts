@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { profileDurations } from '../../shared/profile-plans'
 import { adminMessageRequestSchema, inboxUserRequestSchema } from '../../src/lib/inbox-contracts'
 import { attendanceRequestSchema, attendanceAdminRequestSchema } from '../../src/lib/skland-attendance'
 import { SKLAND_REGIONS } from '../../shared/skland-region'
@@ -189,7 +190,7 @@ export const requestSchemas = {
     operation_id: z.string().uuid().optional(),
     cdk_type: z.enum(['profile', 'balance', 'item']).optional(),
     permission: adminPermissionSchema.optional(),
-    profile_duration: z.enum(['lifetime', 'month', 'half_year', 'year']).optional(),
+    profile_duration: z.enum(profileDurations).optional(),
     amount: optionalString(32),
     item_code: z.enum(['lifetime_profile_voucher', 'limited_profile_voucher']).optional(),
     item_validity_mode: z.enum(['never', 'days', 'date']).optional(),
