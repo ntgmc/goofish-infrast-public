@@ -83,7 +83,7 @@ describe('RegistrationSettingsSection', () => {
         password_reset_email_reserve: 10,
       },
     })))
-    expect(await screen.findByText(/注册设置已保存/)).toBeInTheDocument()
+    expect(await screen.findByText('设置已保存。新的注册和邮件请求将使用新设置。')).toBeInTheDocument()
   })
 
   it('saves the allow-unverified strategy and shows its security warning', async () => {
