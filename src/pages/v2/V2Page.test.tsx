@@ -1827,6 +1827,26 @@ describe('V2 results-first workspace', () => {
     expect(screen.getByText(copy.v2.ownSource)).toBeInTheDocument()
   })
 
+  it.each(['generation', 'authorize', 'save', 'read'] as const)('routes overview recovery to the failed operation (%s) without submitting', async kind => {
+    const workflow = connect()
+    const user = userEvent.setup()
+    const selected = { ...summary, id: 'selected-A', result: SAMPLE_RESULT }
+    const failedRead = { ...summary, id: 'failed-B' }
+    workflow.state.historyItem = selected
+    if (kind === 'read') Object.assign(workflow.view, { workspaceError: '读取失败', failedRead })
+    else Object.assign(workflow.view, { inlineError: { scope: 'generate', message: '未生成',
+      recoveryAction: kind === 'authorize' ? 'reauthorize' : undefined, retry: kind === 'save' ? 'save' : undefined } })
+    mount()
+    const alert = await screen.findByRole('alert')
+    const name = { generation: copy.v2.exportGenerateAction, authorize: copy.v2.goAuthorize, save: copy.optimize.generation.retry_save, read: copy.v2.retry }[kind]
+    await user.click(within(alert).getByRole('button', { name }))
+    if (kind === 'authorize' || kind === 'generation') await waitFor(() => expect(screen.getByTestId('route-location')).toHaveTextContent('section=generation'))
+    expect(workflow.commands.handleViewHistory.mock.calls).toEqual(kind === 'read' ? [[failedRead]] : [])
+    expect(workflow.state.historyItem).toBe(selected)
+    expect(workflow.commands.handleGenerate).not.toHaveBeenCalled()
+    expect(session.retryConfigSave).toHaveBeenCalledTimes(kind === 'save' ? 1 : 0)
+  })
+
   it('opens an existing personal result automatically but submits no new calculation on entry', async () => {
     const workflow = connect()
     mount()

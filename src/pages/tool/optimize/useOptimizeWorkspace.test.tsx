@@ -71,6 +71,23 @@ describe('useOptimizeWorkspace history mutations', () => {
     expect(refreshInventory).toHaveBeenCalledOnce()
     expect(onWorkspacePatch).not.toHaveBeenCalled()
   })
+  it('retains the requested history entry only on a failed view and preserves the current selection', async () => {
+    mocks.apiJson.mockRejectedValue(new Error('read failed'))
+    const setWorkspaceError = vi.fn(), setHistoryItem = vi.fn()
+    const { result } = renderHook(() => useOptimizeWorkspace({
+      userId: 'user-1', profileId: 'profile-1', activeConfig: CONFIG_PRESETS['243'], normalizeAllowedConfigOverride: config => config,
+      onWorkspacePatch: vi.fn(), onWorkspaceUpdated: vi.fn(), refreshInventory: vi.fn(), setConfigOverride: vi.fn(),
+      setCurrentResult: vi.fn(), setFinalResult: vi.fn(), setHistoryItem, setSuggestions: vi.fn(), setLastGeneratedSignature: vi.fn(),
+      setInlineError: vi.fn(), setWorkspaceNotice: vi.fn(), setWorkspaceError, setWorkspaceBusyAction: vi.fn(), setSection: vi.fn(), onDownloadMaaResult: vi.fn(),
+    }))
+    const entry = historyItem()
+    await act(async () => result.current.handleViewHistory(entry))
+    expect(setWorkspaceError).toHaveBeenLastCalledWith({ message: 'read failed', read: entry })
+    await act(async () => result.current.handleUseHistoryConfig(entry))
+    expect(setWorkspaceError).toHaveBeenLastCalledWith('read failed')
+    expect(setHistoryItem).not.toHaveBeenCalled()
+  })
+
   it('prevents saved and pending history configurations from replacing the configuration during generation', async () => {
     let readOnly = false
     const config = CONFIG_PRESETS['333']

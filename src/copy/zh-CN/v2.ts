@@ -463,6 +463,7 @@ export const v2Copy = {
   exportSupportHelp: '请联系客服核验当前账号或档案的导出权限。',
   exportGenerateHelp: '请重新生成排班后再导出。',
   exportGenerateAction: '前往生成排班',
+  goAuthorize: '前往生成页重新授权',
   exportImageHelp: '也可换一个浏览器，或下载可用的 JSON 文件。',
   exportImageCanvasFailed: '当前浏览器无法绘制排班图片。',
   exportImageEncodingFailed: '浏览器未能生成 PNG 图片。',

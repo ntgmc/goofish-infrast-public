@@ -65,7 +65,7 @@ export default function V2Overview(props: Props) {
 }
 
 function OverviewContent({ session, workflow, generationProgress, result, operators, config, sample, configChanged,
-  onExport, sampleOperators = false, busy = false, loadingResult = false, onRetryResult, error, notice,
+  onExport, sampleOperators = false, busy = false, loadingResult = false, onRetryResult, error, errorAction, notice,
   permission, canViewAnalysis = true, section, displayedSection, openPanel, navigateSection, openProfile, setManualDirty, owned, returnTo }: Props & { result: NonNullable<Props['result']> }) {
   const { features, pauseNotices } = useSiteFeatures()
   const navigate = useNavigate()
@@ -150,8 +150,9 @@ function OverviewContent({ session, workflow, generationProgress, result, operat
     {feedback && <FeedbackRegion key="feedback" immediate={Boolean(error)}>
     <div className={`v2-feedback ${error ? 'v2-feedback-error' : loadingResult ? 'tool-loading-status' : ''}`} role={error ? 'alert' : 'status'} aria-busy={loadingResult && !error} aria-live="polite">
       {feedback}
-      {error && (workflow?.view.inlineError?.retry === 'save'
+      {!loadingResult && error && (errorAction === 'save'
         ? <button type="button" disabled={busy || session.configSyncStatus === 'pending' || session.configSyncStatus === 'saving'} onClick={session.retryConfigSave}>{session.configSyncStatus === 'pending' || session.configSyncStatus === 'saving' ? copy.optimize.generation.saving : copy.optimize.generation.retry_save}</button>
+        : errorAction ? <button type="button" onClick={() => navigateSection('generation')}>{errorAction === 'authorize' ? text.goAuthorize : text.exportGenerateAction}</button>
         : onRetryResult && <button type="button" onClick={onRetryResult}>{text.retry}</button>)}
       {error === workflow?.view.inlineError?.message && workflow?.view.inlineError?.jobId && <FeedbackButton key={workflow.view.inlineError.jobId} failureJobId={workflow.view.inlineError.jobId} className="v2-button v2-button-secondary" />}
     </div></FeedbackRegion>}

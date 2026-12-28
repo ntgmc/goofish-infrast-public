@@ -55,6 +55,7 @@ type DashboardProps = {
   loadingResult?: boolean
   generationDisabledReason?: string | null
   onRetryResult?: () => void
+  errorAction?: 'save' | 'generation' | 'authorize'
   error?: string | null
   notice?: string | null
   permission?: PermissionMode
