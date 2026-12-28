@@ -80,6 +80,32 @@
 任务完成后的事件补写使用任务实际 `finished_at`，避免将补写延迟加入等待时间
 或归入错误日期。既有历史耗时不会回写；历史上已经记录的补写延迟可能仍在样本中。
 
+### 短期报价、权益事件和死信的留存核对
+
+报价失效仅终止确认资格。权益事件已处理表示通知流程已处理，死信已解决表示复核操作已完成。三者都没有单独获批的历史删除期限。核量时保留现有账号注销规则、原始载荷和审计关联。不得根据以下分组直接清理。先由账务及客服确认各类起算点、保留期限、争议冻结与恢复要求，再单独审批历史处置。未确认状态异常、未完成效果、未结预留、待复核和重放引用均需保留。
+
+在隔离恢复库运行下列只读查询。它按类别统计行数和对应字段存储大小，不输出账号和原始内容。超时后回滚事务，改在低负荷窗口核对。字节数不含索引，不能当作可释放空间。
+
+```sql
+BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
+SET LOCAL statement_timeout = '30s';
+WITH inventory AS (
+  SELECT CASE WHEN admitted_job_id IS NOT NULL OR confirmed_at IS NOT NULL THEN 'quote_linked_or_confirmed'
+              WHEN expires_at <= now() THEN 'quote_expired_unconfirmed' ELSE 'quote_live' END AS category,
+         pg_column_size(q) AS bytes FROM metered_billing_quotes q
+  UNION ALL
+  SELECT CASE WHEN processed_at IS NULL THEN 'event_pending' ELSE 'event_processed' END,
+         pg_column_size(before_json) + pg_column_size(after_json) FROM inbox_profile_events
+  UNION ALL
+  SELECT 'letter_' || d.status, pg_column_size(j.payload_json) + pg_column_size(d.diagnostic_json)
+    FROM optimization_dead_letters d JOIN optimize_jobs j ON j.id = d.job_id
+)
+SELECT category, count(*) AS records, sum(bytes) AS stored_bytes FROM inventory GROUP BY category ORDER BY category;
+ROLLBACK;
+```
+
+### 个人导出与使用事件
+
 个人数据导出 V4 在一个只读可重复读事务内逐项读取，单次仅占一个数据连接。反馈图片在编码前先校验大小，各查询按 16 行分批，读取阶段累计行 JSON 预算为 32 MiB，每批检查取消及 30 秒时间预算。权限投影后的下载文件仍限 16 MiB。任一大小限制触发时返回 413，不截断、不生成残缺文件。大量受限字段也可能触发读取限制，需由管理员按授权范围分批处理。重试会重新取快照。
 
 使用事件保留 180 天。到期后不再用于统计、个人数据导出或补记新手任务，已记入的任务进度和已领权益保持不变。业务与工具统计起点独立永久保留。API 启动后定时清理到期事件，无需等待新写入。每批最多 2,000 条，满批约一秒后继续，空闲或失败时约一分钟后重试。多实例分批领取，跳过被锁定的记录。物理删除可能因积压或停机延后，可从 `usage-retention` 日志核对删除量、批内最早过期时长、耗时和失败情况。资源小时记录受现有清理周期约束。费用按当前配置
