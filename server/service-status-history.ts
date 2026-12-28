@@ -48,7 +48,7 @@ export async function runServiceStatusSampling(): Promise<boolean> {
   try {
     const result = await withPostgresAdvisoryLock(SERVICE_STATUS_ADVISORY_LOCK, async () => {
       const snapshot = await getAdminOptimizationQueueSnapshot(undefined, 1)
-      const sampledAt = snapshot.snapshot_at || new Date().toISOString()
+      const sampledAt = snapshot.snapshot_at
       const autoscaling = getOptimizeWorkerAutoscalingConfiguration()
       const statusInput = {
         serviceReady: isServiceReady(),

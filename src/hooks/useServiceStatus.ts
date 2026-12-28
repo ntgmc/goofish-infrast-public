@@ -88,7 +88,8 @@ export function createHistoryCells(history: ServiceStatusResponse['history']): S
 export function historyCellLabel(cell: ServiceStatusHistoryBucket): string {
   const start = Date.parse(cell.bucket_start); const end = new Date(start + 3600000)
   const range = `${new Date(start).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })}–${end.toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })}`
-  return `${range}，${statusLabel(cell.status)}，${copy.status.pages_StatusPage_048} ${cell.sample_count}，${copy.status.pages_StatusPage_049} ${cell.availability_percent === null ? copy.status.pages_StatusPage_050 : `${cell.availability_percent}%`}`
+  const partial = cell.sample_count > 0 && cell.sample_count !== 12 ? `，${copy.status.partialHour}` : ''
+  return `${range}，${statusLabel(cell.status)}，${copy.status.pages_StatusPage_048} ${cell.sample_count}${partial}，${copy.status.pages_StatusPage_049} ${cell.availability_percent === null ? copy.status.pages_StatusPage_050 : `${cell.availability_percent}%`}`
 }
 
 export function statusLabel(level: ServiceStatusHistoryLevel): string { return ({ available: copy.status.pages_StatusPage_052, scaling: copy.status.pages_StatusPage_066, busy: copy.status.pages_StatusPage_053, congested: copy.status.pages_StatusPage_054, overloaded: copy.status.pages_StatusPage_065, unavailable: copy.status.pages_StatusPage_055, unknown: copy.status.pages_StatusPage_050 } as const)[level] }

@@ -9,7 +9,7 @@ const history = {
   to: '2026-11-14T00:00:00.000Z',
   interval: 'hour',
   complete: false,
-  buckets: [{ component_id: 'optimization', bucket_start: '2026-11-13T22:00:00.000Z', status: 'overloaded', sample_count: 12, availability_percent: 75 }],
+  buckets: [{ component_id: 'optimization', bucket_start: '2026-11-13T22:00:00.000Z', status: 'overloaded', sample_count: 4, availability_percent: 75 }],
 }
 const payload = {
   generated_at: '2026-11-14T00:00:00.000Z', status: 'available', queue: null,
@@ -38,7 +38,7 @@ describe('V2 service status history', () => {
     buttons[167].focus()
     fireEvent.keyDown(buttons[167], { key: 'ArrowLeft' })
     expect(buttons[166]).toHaveFocus()
-    expect(document.getElementById('v2-service-hour-detail')).toHaveTextContent('排队过多，记录数 12，可用率 75%')
+    expect(document.getElementById('v2-service-hour-detail')).toHaveTextContent('排队过多，记录数 4，本小时记录不全，记录中可用占比 75%')
     expect(buttons.filter((button) => button.tabIndex === 0)).toEqual([buttons[166]])
 
     fireEvent.keyDown(buttons[166], { key: 'ArrowUp' })

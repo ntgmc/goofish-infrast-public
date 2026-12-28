@@ -44,7 +44,9 @@ export default async function serviceStatusHandler(req: Request): Promise<Respon
     let incidents = [] as ServiceStatusResponse['incidents']
     try {
       const stored = await getServiceStatusHistory('optimization', new Date(snapshot.snapshot_at))
-      history = { ...stored, interval: 'hour', complete: true }
+      const hours = (Date.parse(stored.to) - Date.parse(stored.from)) / 3_600_000
+      const complete = hours > 0 && stored.buckets.length === hours && stored.buckets.every(bucket => bucket.sample_count === 12)
+      history = { ...stored, interval: 'hour', complete }
     } catch (error) {
       console.warn('service status history unavailable:', error instanceof Error ? error.name : 'UnknownError')
     }

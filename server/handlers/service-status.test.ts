@@ -49,7 +49,7 @@ describe('service status handler', () => {
         { id: 'optimization', status: 'available' },
         { id: 'skland_import', status: 'available' },
       ],
-      history: expect.objectContaining({ interval: 'hour', complete: true, buckets: expect.any(Array) }),
+      history: expect.objectContaining({ interval: 'hour', complete: false, buckets: expect.any(Array) }),
       incidents: expect.arrayContaining([expect.objectContaining({ id: 'incident-1', status: 'resolved' })]),
     }))
   })

@@ -57,6 +57,8 @@ export async function recordServiceStatusSample(sample: ServiceStatusSample): Pr
     [sample.componentId, bucketStart],
   )
   const currentAggregate = current.rows[0] ? rowToAggregate(current.rows[0]) : null
+  // The sampler holds the leader lock, but another replica may already have sampled this window.
+  if (currentAggregate && Math.floor(Date.parse(currentAggregate.lastSampleAt) / 300_000) >= Math.floor(Date.parse(sample.sampledAt) / 300_000)) return
   const next = aggregateServiceStatusSample(currentAggregate, { ...sample, bucketStart })
   await query(
     `insert into service_status_hourly
