@@ -20,7 +20,7 @@ import type { V2Session } from './OptionsDrawer'
 
 const text = copy.v2.operatorManagement
 
-type Notice = { kind: 'success' | 'warning' | 'error'; message: string; detail?: string; recovery?: 'retry' | 'rebind' }
+type Notice = { kind: 'success' | 'warning' | 'error'; message: string; detail?: string; recovery?: 'retry' | 'rebind' | 'reload' }
 
 export default function OperatorManagementPanel({ session, config, operators, busy, onImportOperators, onAccount, onManageProfiles }: {
   session: V2Session
@@ -119,7 +119,8 @@ export default function OperatorManagementPanel({ session, config, operators, bu
       await onImportOperators(parsed.data)
       if (mounted.current) setNotice({ kind: 'success', message: session.user ? copy.v2.importSuccess : copy.v2.sampleImportSuccess })
     } catch (caught) {
-      if (mounted.current) setNotice({ kind: 'error', message: caught instanceof Error && !(caught instanceof SyntaxError) ? caught.message : copy.v2.uploadFailed })
+      if (mounted.current) setNotice({ kind: 'error', message: caught instanceof Error && !(caught instanceof SyntaxError) ? caught.message : copy.v2.uploadFailed,
+        recovery: caught instanceof ApiError && caught.code === 'operator_conflict' ? 'reload' : undefined })
     } finally {
       if (mounted.current) setAction(null)
       if (fileInput.current) fileInput.current.value = ''
@@ -177,7 +178,14 @@ export default function OperatorManagementPanel({ session, config, operators, bu
       </section>
       {notice && <div className={`v2-operator-notice ${notice.kind === 'error' ? 'v2-error' : ''}`} role={notice.kind === 'error' ? 'alert' : 'status'}>
         <p>{notice.message}</p>{notice.detail && notice.detail !== notice.message && <p>{notice.detail}</p>}
-        {features.skland && notice.recovery && <button type="button" className="v2-text-button" disabled={disabled}
+        {notice.recovery === 'reload' && profile ? <button type="button" className="v2-text-button" disabled={disabled}
+          onClick={async () => {
+            setAction('refresh')
+            try {
+              if (await session.flushConfigSave() && await session.refreshProfileWorkspace(profile)) setNotice(null)
+            } catch (error) { setNotice({ kind: 'error', message: error instanceof Error ? error.message : text.refreshFailed, recovery: 'reload' }) }
+            finally { if (mounted.current) setAction(null) }
+          }}>{copy.v2.reloadOperators}</button> : features.skland && notice.recovery && <button type="button" className="v2-text-button" disabled={disabled}
           onClick={() => { if (notice.recovery === 'rebind') openBinding(); else void refreshSkland() }}>{notice.recovery === 'rebind' ? text.reauthorize : text.retry}</button>}
       </div>}
       <section className="v2-operator-list" aria-label={text.list}>

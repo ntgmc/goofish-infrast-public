@@ -1023,7 +1023,7 @@ function asAuditRecord(value: unknown): Record<string, unknown> | null {
 export async function updateUserProfileMetadata(
   userId: string,
   profileId: string,
-  patch: { displayName?: string; note?: string },
+  patch: { displayName?: string; note?: string; expectedDisplayName?: string; expectedNote?: string },
 ): Promise<UserGameAccountRecord | null> {
   await ensureSchema()
   if (patch.displayName === undefined && patch.note === undefined) {
@@ -1038,7 +1038,9 @@ export async function updateUserProfileMetadata(
             record_json = record_json
               || jsonb_strip_nulls(jsonb_build_object('display_name', $3::text, 'note', $4::text))
               || $6::jsonb
-      where id = $1 and user_id = $2
+      where id = $1 and user_id = $2 and archived_at is null
+        and ($7::text is null or display_name = $7 or display_name = $3)
+        and ($8::text is null or coalesce(note, '') = $8 or note = $4)
       returning record_json`,
     [
       profileId,
@@ -1047,6 +1049,8 @@ export async function updateUserProfileMetadata(
       patch.note ?? null,
       updatedAt,
       JSON.stringify({ updated_at: updatedAt }),
+      patch.expectedDisplayName ?? null,
+      patch.expectedNote ?? null,
     ],
   )
   return result.rows[0]?.record_json ?? null

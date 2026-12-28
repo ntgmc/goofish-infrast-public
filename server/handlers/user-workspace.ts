@@ -1,4 +1,5 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
+import { canonicalJson } from '../../shared/crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { isProfileExpired } from '../../src/lib/product-catalog'
 import type { LicenseOperator, PermissionMode } from '../../src/lib/types'
@@ -143,7 +144,13 @@ export default async (req: Request): Promise<Response> => {
 
     const mutateWorkspace = (currentWorkspace: UserWorkspaceRecord | null) => {
       const workspace: UserWorkspaceRecord = { ...(currentWorkspace ?? emptyWorkspace(profile.id)) }
-      if ('operators' in body) workspace.operators = operatorsValue ?? null
+      if ('operators' in body) {
+        if (body.expected_operator_digest) {
+          const digest = createHash('sha256').update(canonicalJson([workspace.operators, workspace.elite_overrides])).digest('hex')
+          if (digest !== body.expected_operator_digest) throw new OperatorConflict(digest, workspace.updated_at)
+        }
+        workspace.operators = operatorsValue ?? null
+      }
       if (configValue !== undefined) {
         const current = workspace.config
         const base = body.expected_config ?? null
@@ -189,6 +196,8 @@ export default async (req: Request): Promise<Response> => {
     if (error instanceof Error && 'code' in error && error.code === 'profile_merged') {
       return jsonResponse({ error: error.message, code: error.code }, 409)
     }
+    if (error instanceof OperatorConflict) return jsonResponse({ code: 'operator_conflict', error: '干员或精英化设置已在别处更新，本次未导入。',
+      current_digest: error.digest, updated_at: error.updatedAt }, 409)
     if (error instanceof ConfigConflict) return jsonResponse({ code: 'config_conflict', error: '配置已在别处修改，请核对后再保存。' }, 409)
     if (error instanceof WorkspaceMutationError) {
       return jsonResponse({ error: error.message }, error.status)
@@ -201,6 +210,10 @@ export default async (req: Request): Promise<Response> => {
 function getWorkspaceCapacityLimits(profileId: string): Promise<{ plan: number; history: number; archive: number }> {
   if (hasDatabaseUrl()) return getProfileCapacityLimits(profileId)
   return Promise.resolve({ plan: WORKSPACE_SAVED_CONFIG_LIMIT, history: WORKSPACE_RESULT_HISTORY_LIMIT, archive: 0 })
+}
+
+class OperatorConflict extends Error {
+  constructor(readonly digest: string, readonly updatedAt: string) { super('operator_conflict') }
 }
 
 class ConfigConflict extends Error {}

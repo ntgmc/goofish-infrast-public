@@ -503,6 +503,16 @@ describe('CDK redemption PostgreSQL concurrency', () => {
       'select record_json from user_game_accounts where id = $1', [profileId],
     )).rows[0]?.record_json
     expect(saved).toMatchObject({ display_name: '新名称', note: '保留备注', skland_risk: { status: 'reviewed' } })
+    const changes = await Promise.all([
+      updateUserProfileMetadata(userId, profileId, { note: '新备注', expectedNote: '保留备注' }),
+      ...['甲', '乙'].map(displayName => updateUserProfileMetadata(userId, profileId, { displayName, expectedDisplayName: '新名称' })),
+    ])
+    expect(changes[0]).toBeTruthy()
+    expect(changes.filter(Boolean)).toHaveLength(2)
+    const current = (await query('select display_name, note, record_json from user_game_accounts where id=$1', [profileId])).rows[0]
+    expect(current.display_name).toMatch(/^[甲乙]$/)
+    expect(current.note).toBe('新备注')
+    expect(current.record_json).toMatchObject({ display_name: current.display_name, note: '新备注' })
   })
 
   it('rolls back profile, workspace, and archive gift when response persistence fails', async () => {

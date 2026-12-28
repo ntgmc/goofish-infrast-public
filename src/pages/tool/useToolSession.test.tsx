@@ -60,6 +60,27 @@ describe('useToolSession config synchronization', () => {
     vi.useRealTimers()
   })
 
+  it.each([true, false])('retries an operator conflict only with explicit approval (%s)', async approve => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(approve)
+    const sent: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (_url, init) => {
+      if (init?.method === 'PATCH') {
+        sent.push(JSON.parse(init.body).expected_operator_digest)
+        if (sent.length === 1) return Response.json({ code: 'operator_conflict', error: '已修改', current_digest: 'b'.repeat(64), updated_at: '2026-12-01T00:00:00Z' }, { status: 409 })
+      }
+      return jsonResponse(authPayload(baseConfig))
+    }))
+    const { result } = renderHook(() => useToolSession(null, false, false))
+    await waitFor(() => expect(result.current.activeProfile).toBeTruthy())
+    await act(async () => {
+      const request = result.current.persistWorkspacePatch({ operators: [], elite_overrides: {} })
+      if (approve) await request
+      else await expect(request).rejects.toMatchObject({ code: 'operator_conflict' })
+    })
+    expect(confirm).toHaveBeenCalledOnce()
+    expect(sent).toEqual([expect.stringMatching(/^[a-f0-9]{64}$/), ...(approve ? ['b'.repeat(64)] : [])])
+  })
+
   it('merges only saved profile metadata into the current session without cancelling the draft', async () => {
     const payload = authPayload(baseConfig)
     const current = { ...payload.active_profile!, user_id: payload.user.id, permission: 'advanced' as const, display_name: 'A' }

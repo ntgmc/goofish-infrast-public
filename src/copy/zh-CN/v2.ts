@@ -322,6 +322,10 @@ export const v2Copy = {
     pricing: '查看价格与权益',
     newProfile: '为其他游戏账号兑换新档案',
   },
+  profileConflict: (time: string, name: string, note: string) => `档案于 ${time} 更新。当前名称为「${name}」，备注为「${note}」。下方保留了你的输入。`,
+  overwriteProfile: '确认覆盖我修改的字段',
+  confirmOperatorOverwrite: (time: string) => `干员或精英化设置已在别处修改，工作区于 ${time} 更新。继续导入将替换最新干员并清空精英化设置。确定覆盖吗？`,
+  reloadOperators: '重新读取当前档案',
   profileRenewal: {
     title: '续期当前高级版',
     description: '使用同等级维护卡续期，剩余时长自动累加；终身卡可改为长期有效。原档案的干员、绑定、配置和历史排班保留。',

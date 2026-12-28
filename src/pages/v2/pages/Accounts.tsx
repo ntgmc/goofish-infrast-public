@@ -79,9 +79,10 @@ function AccountDetails({ profile, session, onOpen, onUpgrade, onConvert, metere
     {meteredEnabled && isFreePreviewProfile(profile) && <button className="v2-button v2-button-secondary" disabled={converting} aria-busy={converting} onClick={onConvert}>{copy.metered.personal_profiles.convert}</button>}
     {model.editing && <form className="v2-inline-editor" onSubmit={(event) => { event.preventDefault(); void model.save() }}>
       <Notice error>{model.error}</Notice>
+      {model.conflict && <p className="break-words">{copy.v2.profileConflict(formatDate(model.conflict.updated_at), model.conflict.display_name, model.conflict.note || '—')}</p>}
       <Field label={text.pages_tool_dashboard_ProfilesSection_012} value={model.displayName} maxLength={40} onChange={(event) => model.setDisplayName(event.target.value)} />
       <label className="v2-field"><span>{text.pages_tool_dashboard_ProfilesSection_013}</span><textarea className="v2-input" value={model.note ?? ''} maxLength={500} rows={3} onChange={(event) => model.setNote(event.target.value)} /></label>
-      <button className="v2-button v2-button-primary" type="submit">{text.pages_tool_dashboard_ProfilesSection_015}</button>
+      <button className="v2-button v2-button-primary" type="submit">{model.conflict ? copy.v2.overwriteProfile : text.pages_tool_dashboard_ProfilesSection_015}</button>
     </form>}
   </article>
 }

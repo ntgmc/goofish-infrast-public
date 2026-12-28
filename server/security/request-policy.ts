@@ -510,6 +510,8 @@ export const requestSchemas = {
     idempotency_key: shortString(200),
   }),
   profilePatch: strict({
+    expected_display_name: optionalString(40),
+    expected_note: optionalString(500),
     profile_id: shortString(128),
     display_name: optionalString(40),
     note: optionalString(500),
@@ -535,6 +537,7 @@ export const requestSchemas = {
     operators: licenseOperatorsSchema.nullable().optional(),
     config: licenseConfigSchema.nullable().optional(),
     expected_config: licenseConfigSchema.nullable().optional(),
+    expected_operator_digest: z.string().regex(/^[a-f0-9]{64}$/).optional(),
     elite_overrides: eliteOverridesSchema.optional(),
     saved_config_action: workspaceSavedConfigActionSchema.optional(),
   }).refine((body) => (
