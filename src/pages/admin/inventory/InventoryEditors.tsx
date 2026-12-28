@@ -30,6 +30,7 @@ export function validRewards(contents: GiftPackContentInput[], data: AdminInvent
     return item && canIssueItem(item, data.gift_pack_versions, allowGiftPacks)
       && Number.isInteger(entry.quantity) && entry.quantity >= 1 && entry.quantity <= 10000
       && normalizeExpiryPolicy(entry.expiry) !== null
+      && (entry.item_code !== 'limited_profile_voucher' || entry.expiry.mode === 'relative_days')
   })
 }
 
@@ -135,7 +136,7 @@ export function RewardListEditor(props: {
             <Field label="有效期">
               <select aria-label={`${name}有效期`} className="tool-field mt-2 min-w-0" value={entry.expiry.mode}
                 onChange={(event) => update(index, { expiry: event.currentTarget.value === 'never' ? { mode: 'never' } : { mode: 'relative_days', days: 30 } })}>
-                <option value="never">永久有效</option>
+                <option value="never" disabled={entry.item_code === 'limited_profile_voucher'}>永久有效</option>
                 <option value="relative_days">领取后若干天</option>
               </select>
             </Field>
@@ -162,7 +163,7 @@ export function RewardListEditor(props: {
       </select>
       <button type="button" className="tool-secondary-action shrink-0" disabled={!selectedCandidate || props.value.length >= 100} onClick={() => {
         if (!selectedCandidate) return
-        props.onChange([...props.value, { item_code: selectedCandidate, quantity: 1, expiry: { mode: 'never' } }])
+        props.onChange([...props.value, { item_code: selectedCandidate, quantity: 1, expiry: selectedCandidate === 'limited_profile_voucher' ? { mode: 'relative_days', days: 30 } : { mode: 'never' } }])
         setCandidateCode('')
       }}>添加道具</button>
     </div>

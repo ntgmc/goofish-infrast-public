@@ -12,7 +12,7 @@ const FACILITIES = {
   power: { label: copy.common.facilityLayoutPower, icon: Zap },
 }
 type FacilityType = keyof typeof FACILITIES
-type Room = { type: FacilityType; level: number }
+type Room = { id: string; type: FacilityType; level: number }
 const TYPES = Object.keys(FACILITIES) as FacilityType[]
 const positionLabel = (position: number) => `B${Math.floor(position / 3) + 1} · ${copy.common.facilityLayoutColumns[position % 3]}`
 
@@ -26,7 +26,7 @@ export default function FacilityLayoutEditor({ config, onUpdate, readOnly = fals
   const roomFor = (id: string): Room => {
     const type = id.split('_')[0] as FacilityType
     const levels = type === 'trading' ? config.trading_station_levels : config.manufacturing_station_levels
-    return { type, level: type === 'power' ? 3 : levels?.[Number(id.split('_')[1]) - 1] ?? 3 }
+    return { id, type, level: type === 'power' ? 3 : levels?.[Number(id.split('_')[1]) - 1] ?? 3 }
   }
   const layoutId = useId()
   const facilityIds = getFacilityIds(config)
@@ -78,12 +78,16 @@ export default function FacilityLayoutEditor({ config, onUpdate, readOnly = fals
       setReviewed(true)
       return
     }
-    const available = [...facilityIds]
+    const matches = (room: Room, id: string) => {
+      const candidate = roomFor(id)
+      return candidate.type === room.type && candidate.level === room.level
+    }
+    // Reserve unchanged 252 stations first so equal-level rooms keep their products.
+    const reserved = new Set(rooms.filter(room => config.manufacturing_station_levels && matches(room, room.id)).map(room => room.id))
+    const available = facilityIds.filter(id => !reserved.has(id))
     const layout = rooms.map((room) => {
-      const index = available.findIndex((id) => {
-        const candidate = roomFor(id)
-        return candidate.type === room.type && candidate.level === room.level
-      })
+      if (reserved.has(room.id)) return room.id
+      const index = available.findIndex(id => matches(room, id))
       return available.splice(index, 1)[0]
     })
     onUpdate((next) => { next.facility_layout = layout })

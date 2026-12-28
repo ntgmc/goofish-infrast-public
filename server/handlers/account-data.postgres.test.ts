@@ -2,10 +2,17 @@ import { createHash, randomUUID } from 'node:crypto'
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import accountDataHandler from './account-data'
+import userBalanceHandler from './user-balance'
+import { hashCdk } from './license-utils'
+import { getBalanceSummary } from '../storage/balance-store'
+import { withPersonalDataSnapshot } from '../storage/personal-data-snapshot'
 import { mergeDuplicateSklandProfiles } from '../storage/profile-merge-store'
 import userProfilesHandler from './user-profiles'
 import { closePool, getPool, query } from '../storage/postgres'
 import { ensureDatabaseSchema } from '../storage/schema'
+import { listOnboardingTasks } from '../storage/inventory-store'
+import { cleanupExpiredUsageEvents } from '../storage/usage-store'
+import { initializeAuthDataMaintenance, shutdownAuthDataMaintenance } from '../auth-data-maintenance'
 import {
   emptyWorkspace, getProfileById, getProfileWorkspace, listProfilesForUser, saveUserProfile,
   saveUserProfileByAdmin, updateProfileWorkspaceAtomically,
@@ -34,7 +41,123 @@ afterAll(async () => {
   if (container) await container.stop()
 })
 
+it.each([
+  ['100', '80', '0', '40.00', '0.00'],
+  ['80', '80', '12', '8.00', '0.00'],
+  ['80', '80', '30', '0.00', '10.00'],
+  ['0', '0', '0', '20.00', '0.00'],
+])('captures spendable points after redeeming into %s with %s reserved and %s debt', async (total, reserved, debt, expected, remaining) => {
+  const user = await seedUser('receipt@example.test', new Date())
+  const token = await seedSession(user.id, new Date())
+  const secret = randomUUID()
+  vi.stubEnv('CDK_HASH_SECRET', secret)
+  try {
+    const code = randomUUID()
+    const hash = hashCdk(code, secret)
+    await query(`insert into cdk_records(key,code_hash,cdk_type,status,balance_amount,record_json,created_at,updated_at)
+      values ($1,$2,'balance','unused',20,$3,now(),now())`, [`cdk/${hash}.json`, hash, { version: 2, cdk_type: 'balance', code_hash: hash, status: 'unused', balance_amount: '20.00' }])
+    await query('insert into user_balance_accounts(user_id,available,reserved,debt,updated_at) values ($1,$2,$3,$4,now())', [user.id, total, reserved, debt])
+    const input = { cdk: code, idempotency_key: randomUUID() }
+    const redeem = async () => (await userBalanceHandler(userRequest(token, 'balance/redeem', input))).json()
+    const receipt = await redeem()
+    expect(receipt).toMatchObject({ replayed: false, balance: { available: expected }, transaction: { balance_after: (Number(total) + 20).toFixed(2) } })
+    expect(await getBalanceSummary(user.id)).toMatchObject({ available: expected, debt: remaining })
+    await query('update user_balance_accounts set available=available+1 where user_id=$1', [user.id])
+    expect(await redeem()).toEqual({ ...receipt, replayed: true })
+  } finally { vi.unstubAllEnvs() }
+})
+
 describe('personal data export V4 PostgreSQL contract', () => {
+  it('rejects oversized attachments before reading export rows and releases the snapshot for retry', async () => {
+    const now = new Date()
+    const user = await seedUser('large@example.test', now)
+    const token = await seedSession(user.id, now)
+    await query(`insert into user_feedback(id,user_id,category,message,image_type,image_data)
+      select i::text,$1,'other','fixture','image/png',decode(repeat('01',1048576),'hex') from generate_series(1,12) i`, [user.id])
+    const read = vi.fn()
+    await expect(withPersonalDataSnapshot(user.id, new AbortController().signal, read)).rejects.toThrow()
+    expect(read).not.toHaveBeenCalled()
+    const large = await accountDataHandler(userRequest(token, 'data/export'))
+    expect(large.status).toBe(413)
+    expect(large.headers.get('cache-control')).toBe('no-store')
+    await query('delete from user_feedback where user_id=$1', [user.id])
+    expect((await accountDataHandler(userRequest(token, 'data/export'))).status).toBe(200)
+  })
+
+  it('requires a single parameterized read for each export cursor', async () => {
+    const user = await seedUser('cursor@example.test', new Date())
+    const signal = new AbortController().signal
+    await expect(withPersonalDataSnapshot(user.id, signal, read => read('select 1'))).rejects.toThrow('single parameterized SELECT')
+    await expect(withPersonalDataSnapshot(user.id, signal, read => read('select $1::text; select 2', [user.id])))
+      .rejects.toThrow('single parameterized SELECT')
+  })
+
+  it('keeps pages and later queries on one snapshot and stops on cancellation', async () => {
+    const user = await seedUser('snapshot@example.test', new Date())
+    const controller = new AbortController()
+    await expect(withPersonalDataSnapshot(user.id, controller.signal, async read => {
+      const sql = 'select id from user_feedback where user_id=$1'
+      expect((await read(sql, [user.id])).rowCount).toBe(0)
+      await query(`insert into user_feedback(id,user_id,category,message) select i::text,$1,'other','fixture' from generate_series(1,33) i`, [user.id])
+      expect((await read(sql, [user.id])).rowCount).toBe(0)
+      controller.abort()
+      await read(sql, [user.id])
+    })).rejects.toMatchObject({ name: 'AbortError' })
+    const token = await seedSession(user.id, new Date())
+    const body = await (await accountDataHandler(userRequest(token, 'data/export'))).json()
+    expect(new Set(body.feedback.map((entry: { id: string }) => entry.id)).size).toBe(33)
+  })
+
+  it('hides expired user and profile events before cleanup and keeps earned task progress', async () => {
+    const now = new Date()
+    const user = await seedUser('retention@example.test', now)
+    const profile = await seedProfile(user.id, now)
+    const token = await seedSession(user.id, now)
+    await query(`insert into usage_events (key, event, user_id, profile_id, date, created_at, expires_at, record_json)
+      values ('expired-user', 'page_view', $1, null, current_date, now(), now(), '{}'),
+             ('expired-profile', 'schedule_generate', null, $2, current_date, now(), now(), '{}'),
+             ('current', 'page_view', $1, null, current_date, now(), now() + interval '1 day', '{"current":true}')`, [user.id, profile.id])
+    const response = await accountDataHandler(userRequest(token, 'data/export'))
+    expect(await response.json()).toMatchObject({ usage_events: [{ current: true }] })
+    await query("update onboarding_task_versions set enabled = true where task_code = 'first_main_schedule'")
+    const task = async () => (await listOnboardingTasks(user.id)).find(row => row.code === 'first_main_schedule')
+    expect((await task())?.status).toBe('incomplete')
+    await query("update usage_events set expires_at = now() + interval '1 day' where key = 'expired-profile'")
+    expect((await task())?.status).toBe('claimable')
+    await query("update usage_events set expires_at = now() where key = 'expired-profile'")
+    await cleanupExpiredUsageEvents()
+    expect((await task())?.status).toBe('claimable')
+  })
+
+  it('drains more than the previous daily capacity without new traffic, skipping locked rows until restart', async () => {
+    await query(`insert into usage_events (key, event, date, created_at, expires_at, record_json)
+      select 'old-' || n, 'page_view', current_date, now(), now() - interval '1 hour', '{}'::jsonb from generate_series(1, 48001) n
+      union all select event, event, current_date, now(), 'infinity', '{}' from unnest(array['business_metrics_started', 'tool_metrics_started']) event`)
+    const count = async () => Number((await query('select count(*) from usage_events where expires_at <= now()')).rows[0].count)
+    const lock = await getPool().connect()
+    try {
+      await lock.query('begin')
+      await lock.query("select key from usage_events where key = 'old-1' for update")
+      await Promise.all([cleanupExpiredUsageEvents(), cleanupExpiredUsageEvents()])
+      expect(await count()).toBe(44001)
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      await initializeAuthDataMaintenance()
+      for (let remaining = 42001; remaining >= 1; remaining -= 2000) {
+        await vi.waitFor(async () => expect(await count()).toBe(remaining))
+        await vi.advanceTimersByTimeAsync(1200)
+      }
+    } finally {
+      await shutdownAuthDataMaintenance()
+      vi.useRealTimers()
+      await lock.query('rollback')
+      lock.release()
+    }
+    await initializeAuthDataMaintenance()
+    await shutdownAuthDataMaintenance()
+    expect(await count()).toBe(0)
+    expect((await query("select event from usage_events where expires_at = 'infinity'")).rowCount).toBe(2)
+  })
+
   it('exports invitation, reorder submission, idempotency, and legacy workspace fixtures', async () => {
     const now = new Date('2026-07-31T06:00:00.000Z')
     const user = await seedUser('export-user@example.test', now)

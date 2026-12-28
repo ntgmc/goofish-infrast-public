@@ -1,18 +1,18 @@
 import type { ProductPermissionMode } from '../../src/lib/types'
 import { filterSearch } from '../../src/lib/search'
-import type { z } from 'zod'
+import { z } from 'zod'
+import { profileDuration as normalizeProfileDuration, profilePlan } from '../../shared/profile-plans'
+import { createHash } from 'node:crypto'
+import { getCdkIssuanceBatch, voidUnusedBatchCodes } from '../storage/cdk-store'
 import { normalizePointsAmount } from '../../src/lib/balance-contracts'
 import { getPermissionRank, normalizeRuntimePermission } from '../../src/lib/product-catalog'
 import { authenticateAdminRequest } from './admin-auth'
 import {
   CDK_PRODUCT_PERMISSIONS,
-  PROFILE_CDK_DURATION_DAYS,
   generateCdk,
   getCdkBalanceAmount,
   getCdkItemCode,
   getCdkItemExpiresAt,
-  getCdkProfileDuration,
-  getCdkProfileDurationDays,
   getCdkProfileExpiresAt,
   getCdkType,
   isProfileCdkRecord,
@@ -38,7 +38,7 @@ import { FREE_PREVIEW_LIMITED_CDK_ACTIVITY, isFreePreviewLimitedCdkActivityActiv
 import { AdminPaginationError, buildAdminPagination, parseAdminPageRequest } from './admin-pagination'
 import { buildAdminCdkOpsSummary } from './admin-cdk-summary'
 import { requestSchemas } from '../security/request-policy'
-import { getValidatedJson, RequestInputError } from '../security/request-validation'
+import { getValidatedJson, RequestInputError, stableJsonStringify } from '../security/request-validation'
 import { getProfileById, getProfileWorkspace } from '../storage/user-store'
 
 type CdkStatusFilter = CdkStatus | 'all'
@@ -61,7 +61,7 @@ export default async (req: Request): Promise<Response> => {
   }
 
   try {
-    const body = await getValidatedJson(req, requestSchemas.adminCdkCreate)
+    const body = await getValidatedJson(req, requestSchemas.adminCdkCreate, true)
     const {
       permission,
       order_note,
@@ -130,6 +130,12 @@ export default async (req: Request): Promise<Response> => {
     if (cdkType === 'profile' && !profileDuration) {
       return jsonResponse({ error: '档案 CDK 有效期必须是终身、30 天、90 天或 365 天。', code: 'cdk_profile_duration_invalid' }, 400)
     }
+    if ((count ?? 1) > 1 && !body.operation_id) return jsonResponse({ error: '请刷新管理页面后再批量生成兑换码。' }, 400)
+    const operation = body.operation_id ? {
+      id: body.operation_id, admin: authentication.username,
+      // Hash the validated request, before resolving relative validity against the clock.
+      requestHash: createHash('sha256').update(stableJsonStringify(body)).digest('hex'),
+    } : undefined
     const createdAt = new Date().toISOString()
     const itemExpiry = cdkType === 'item'
       ? resolveItemCdkExpiresAt({
@@ -160,11 +166,14 @@ export default async (req: Request): Promise<Response> => {
       balanceAmount,
       itemCode: itemCode ?? null,
       itemExpiresAt,
-    })
+    }, operation)
+    if (createdCdks === 'conflict') return jsonResponse({ error: '该批次已用于其他生成请求，请核对原批次。', code: 'batch_conflict' }, 409)
+    if (createdCdks === 'replayed') return jsonResponse({ operation_id: body.operation_id, replayed: true, count: batchCount })
     const response = {
+      ...(operation && { operation_id: operation.id }),
       cdk_type: cdkType,
       ...(cdkPermission ? { permission: cdkPermission } : {}),
-      ...(profileDuration ? { profile_duration: profileDuration, profile_duration_days: profileDuration === 'lifetime' ? null : PROFILE_CDK_DURATION_DAYS[profileDuration] } : {}),
+      ...(profileDuration ? { profile_duration: profileDuration, profile_duration_days: profilePlan(profileDuration).days } : {}),
       ...(balanceAmount ? { amount: balanceAmount } : {}),
       ...(itemCode ? { item_code: itemCode, item_name: itemCdkName(itemCode), item_expires_at: itemExpiresAt } : {}),
       created_at: createdAt,
@@ -173,16 +182,19 @@ export default async (req: Request): Promise<Response> => {
         code,
         cdk_type: cdkType,
         ...(cdkPermission ? { permission: cdkPermission } : {}),
-        ...(profileDuration ? { profile_duration: profileDuration, profile_duration_days: profileDuration === 'lifetime' ? null : PROFILE_CDK_DURATION_DAYS[profileDuration] } : {}),
+        ...(profileDuration ? { profile_duration: profileDuration, profile_duration_days: profilePlan(profileDuration).days } : {}),
         ...(balanceAmount ? { amount: balanceAmount } : {}),
         ...(itemCode ? { item_code: itemCode, item_name: itemCdkName(itemCode), item_expires_at: itemExpiresAt } : {}),
         created_at: createdAt,
       })),
     }
 
-    return jsonResponse(batchCount === 1 ? { code: createdCdks[0]?.code, ...response } : response)
+    const issued = jsonResponse(batchCount === 1 ? { code: createdCdks[0]?.code, ...response } : response)
+    issued.headers.set('Cache-Control', 'no-store')
+    return issued
   } catch (error) {
-    console.error('admin cdk error:', error)
+    if (error instanceof RequestInputError) return jsonResponse({ error: error.message }, error.status)
+    console.error('admin cdk error:', error instanceof Error ? error.name : 'UnknownError')
     return jsonResponse({ error: 'Internal server error' }, 500)
   }
 }
@@ -210,11 +222,6 @@ function normalizeCreateCount(value: unknown): number | null {
   if (typeof value !== 'number' || !Number.isInteger(value)) return null
   if (value < 1 || value > MAX_BATCH_CREATE_COUNT) return null
   return value
-}
-
-function normalizeProfileDuration(value: unknown): ProfileCdkDuration | null {
-  if (value === undefined || value === 'lifetime') return 'lifetime'
-  return value === 'month' || value === 'half_year' || value === 'year' ? value : null
 }
 
 function resolveItemCdkExpiresAt(input: {
@@ -274,7 +281,8 @@ function resolveItemCdkExpiresAt(input: {
 async function createCdkBatch(
   store: Awaited<ReturnType<typeof getCdkRecordStore>>,
   options: CreateCdkBatchOptions,
-): Promise<CreatedCdk[]> {
+  operation?: { id: string; admin: string; requestHash: string },
+): Promise<CreatedCdk[] | 'conflict' | 'replayed'> {
   const created: CreatedCdk[] = []
   const entries: Array<{ key: string; record: CdkRecord }> = []
   const generatedHashes = new Set<string>()
@@ -306,17 +314,15 @@ async function createCdkBatch(
             permission: options.permission!,
             balance_amount: null,
             profile_duration: options.profileDuration ?? 'lifetime',
-            profile_duration_days: options.profileDuration && options.profileDuration !== 'lifetime'
-              ? PROFILE_CDK_DURATION_DAYS[options.profileDuration]
-              : null,
+            profile_duration_days: profilePlan(options.profileDuration ?? 'lifetime').days,
             profile_expires_at: null,
           }
     entries.push({ key: `cdk/${generated.codeHash}.json`, record })
     created.push(generated)
   }
 
-  await store.createBatch(entries)
-  return created
+  const outcome = operation ? await store.createBatch(entries, operation) : await store.createBatch(entries)
+  return outcome ?? created
 }
 
 async function generateUniqueCdk(
@@ -339,6 +345,16 @@ async function generateUniqueCdk(
 async function handleList(req: Request): Promise<Response> {
   try {
     const url = new URL(req.url)
+    if (url.searchParams.get('view') === 'batch') {
+      const auth = await authenticateAdminRequest(req, { capability: 'admin_manage', requireRecentLogin: true })
+      if (!auth.ok) return auth.response
+      const id = z.string().uuid().safeParse(url.searchParams.get('operation_id'))
+      if (!id.success) return jsonResponse({ error: '批次号格式无效。' }, 400)
+      const batch = await getCdkIssuanceBatch(id.data, auth.username)
+      const response = jsonResponse({ batch })
+      response.headers.set('Cache-Control', 'no-store')
+      return response
+    }
     const authentication = await authenticateAdminRequest(
       req,
       url.searchParams.get('view') === 'risk' ? 'risk_view' : 'admin_manage',
@@ -377,7 +393,7 @@ async function handleList(req: Request): Promise<Response> {
     return jsonResponse({
       status,
       cdk_type: cdkType,
-      cdks: result.records.map(toAdminCdkRecord),
+      cdks: result.records.map(record => ({ ...toAdminCdkRecord(record), profile_linked: result.linkedHashes?.has(record.code_hash) })),
       pagination: buildAdminPagination(result.page, request.pageSize, result.total),
     })
   } catch (error) {
@@ -572,15 +588,17 @@ async function patchCdkByHash(
     }
 
     const revokedAt = new Date().toISOString()
+    let profileUpdated: boolean | undefined
     const updated = await store.mutate(key, (current) => ({
       ...current,
       status: 'revoked',
       revoked_at: revokedAt,
-    }), { allowedStatuses: ['used', 'frozen'] }) ?? existing
+    }), { allowedStatuses: ['used', 'frozen'], onProfileSync: updated => { profileUpdated = updated } }) ?? existing
     if (updated.status !== 'revoked') return jsonResponse({ error: 'Only used or frozen CDKs can be revoked.' }, 409)
     return jsonResponse({
       revoked: true,
       already_revoked: false,
+      profile_updated: profileUpdated,
       cdk_id: existing.code_hash.slice(0, 12),
       revoked_at: revokedAt,
     })
@@ -595,6 +613,10 @@ async function handleDelete(req: Request): Promise<Response> {
       requireRecentLogin: true,
     })
     if (!authentication.ok) return authentication.response
+    if ('operation_id' in body) {
+      const voided = await voidUnusedBatchCodes(body.operation_id, authentication.username, body.reason)
+      return voided === null ? jsonResponse({ error: '未找到可处理的批次。' }, 404) : jsonResponse({ voided })
+    }
     const store = await getCdkRecordStore()
     if ('code_hashes' in body) {
       const results: Array<{ code_hash: string; ok: boolean; status: number; error?: string }> = []
@@ -645,13 +667,14 @@ function normalizeStatusFilter(headerValue: string | null, requestUrl: string): 
 }
 
 function toAdminCdkRecord(record: CdkRecord) {
+  const duration = isProfileCdkRecord(record) ? normalizeProfileDuration(record.profile_duration) : null
   return {
     code_hash: record.code_hash,
     cdk_id: record.code_hash.slice(0, 12),
     cdk_type: getCdkType(record),
     permission: record.permission,
-    profile_duration: isProfileCdkRecord(record) ? getCdkProfileDuration(record) : null,
-    profile_duration_days: isProfileCdkRecord(record) ? getCdkProfileDurationDays(record) : null,
+    profile_duration: duration,
+    profile_duration_days: duration ? profilePlan(duration).days : null,
     profile_expires_at: isProfileCdkRecord(record) ? getCdkProfileExpiresAt(record) : null,
     amount: getCdkBalanceAmount(record),
     item_code: getCdkItemCode(record),
@@ -705,14 +728,15 @@ async function toAdminCdkDetail(record: CdkRecord) {
       ? { account_id: record.account_id, profile_id: record.profile_id }
       : null,
     ...(isProfileCdkRecord(record) && {
-      operator_baseline_options: await buildOperatorBaselineOptions(record),
+      ...await buildOperatorBaselineOptions(record),
     }),
   }
 }
 
 async function buildOperatorBaselineOptions(record: CdkRecord) {
-  const workspace = await resolveWorkspaceBaseline(record)
-  return [
+  const profile = record.profile_id ? await getProfileById(record.profile_id) : null
+  const workspace = await resolveWorkspaceBaseline(record, profile)
+  return { profile_linked: profile ? profile.cdk_key === `cdk/${record.code_hash}.json` : undefined, operator_baseline_options: [
     {
       source: 'latest' as const,
       available: Boolean(record.latest_operator_fingerprint),
@@ -731,12 +755,12 @@ async function buildOperatorBaselineOptions(record: CdkRecord) {
       owned_count: null,
       updated_at: null,
     },
-  ]
+  ] }
 }
 
-async function resolveWorkspaceBaseline(record: CdkRecord) {
+async function resolveWorkspaceBaseline(record: CdkRecord, linked?: Awaited<ReturnType<typeof getProfileById>>) {
   if (!record.account_id || !record.profile_id) return null
-  const profile = await getProfileById(record.profile_id)
+  const profile = linked === undefined ? await getProfileById(record.profile_id) : linked
   if (
     !profile
     || profile.user_id !== record.account_id

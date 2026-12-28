@@ -224,7 +224,7 @@ export async function applyBalanceChangeInTransaction(
        values ($1, $2, $3, $4::numeric, 'positive_balance_credit', $5, $6)`,
       [randomUUID(), input.userId, transaction.id, input.amount, `credit:${transaction.id}`, now],
     )
-    await repayDebtAfterCreditInTransaction(client, input.userId, transaction.id, now)
+    await repayDebtInTransaction(client, input.userId, { type: 'balance_credit', id: transaction.id, now })
   }
   return { transaction, replayed: false, operationId }
 }
@@ -328,25 +328,26 @@ export async function reverseQualificationCredit(input: {
   })
 }
 
-async function repayDebtAfterCreditInTransaction(
+export async function repayDebtInTransaction(
   client: QueryClient,
   userId: string,
-  creditTransactionId: string,
-  now: string,
+  source: { type: 'balance_credit'; id: string; now: string } | { type: 'ai_release'; id: string; amount: string },
 ): Promise<void> {
+  const release = source.type === 'ai_release'
+  const now = release ? null : source.now
   const repaid = await client.query<{ amount: string; available: string }>(
     `with repayment as (
-       select least(debt, available - reserved) as amount
+       select least(debt, available - reserved, coalesce($3::numeric, debt)) as amount
          from user_balance_accounts where user_id = $1 for update
      )
      update user_balance_accounts a
         set available = a.available - repayment.amount,
             debt = a.debt - repayment.amount,
-            updated_at = $2
+            updated_at = coalesce($2::timestamptz, now())
        from repayment
       where a.user_id = $1 and repayment.amount > 0
       returning repayment.amount::text, a.available::text`,
-    [userId, now],
+    [userId, now, release ? source.amount : null],
   )
   const row = repaid.rows[0]
   if (!row) return
@@ -354,9 +355,11 @@ async function repayDebtAfterCreditInTransaction(
     `insert into user_balance_transactions
       (id, user_id, kind, amount, balance_after, reference_type, reference_id, idempotency_key,
        admin_username, approved_by, reason, request_hash, created_at)
-     values ($1, $2, 'debt_repayment', -$3::numeric, $4::numeric, 'balance_credit', $5,
-             $6, null, null, '自动抵扣待追偿积分', null, $7)`,
-    [randomUUID(), userId, row.amount, row.available, creditTransactionId, `debt:${creditTransactionId}`, now],
+     values ($1, $2, 'debt_repayment', -$3::numeric, $4::numeric, $5, $6,
+             $7, null, null, $8, null, coalesce($9::timestamptz, now()))`,
+    [randomUUID(), userId, row.amount, row.available, source.type, source.id,
+      release ? `debt:ai:${source.id}` : `debt:${source.id}`,
+      release ? 'AI 暂扣积分释放后自动补扣' : '自动抵扣待追偿积分', now],
   )
 }
 
@@ -519,7 +522,7 @@ async function ensureBalanceAccountInTransaction(client: QueryClient, userId: st
   )
 }
 
-async function getBalanceSummaryInTransaction(client: QueryClient, userId: string): Promise<BalanceSummary> {
+export async function getBalanceSummaryInTransaction(client: QueryClient, userId: string): Promise<BalanceSummary> {
   const result = await client.query<BalanceAccountRow>(
     `select available::text, reserved::text, lifetime_credited::text,
             qualification_reversed::text, debt::text

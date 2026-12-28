@@ -25,7 +25,8 @@ import { FREE_PREVIEW_LIMITED_CDK_ACTIVITY, isFreePreviewLimitedCdkActivityActiv
 import { upsertItemGrantNotificationGroupInTransaction, upsertItemGrantNotificationInTransaction } from './notification-store'
 import { createLifetimeVoucherProfileAuthorizationInTransaction } from './cdk-redemption'
 import { listCdkRecordsByKeys } from './cdk-store'
-import { getCdkScenarioQuotaLimit } from '../cdk-record'
+import { getCdkProfileExpiresAt, getCdkScenarioQuotaLimit } from '../cdk-record'
+import { hasCapability } from '../../src/lib/product-catalog'
 
 const PROFILE_CAPACITY_LIMITS = Object.freeze({
   plan: { base: WORKSPACE_SAVED_CONFIG_LIMIT, maximum: 20, entitlement: 'plan_slots' },
@@ -53,7 +54,34 @@ export async function getProfileCapacityLimitsInTransaction(
   }
 }
 
+export async function beginInventoryOperation(client: QueryClient, input: {
+  userId: string; idempotencyKey: string; requestHash: string; operationType: string; recoverOnly?: boolean
+}, now: string): Promise<{ operationId: string; replay: null } | { replay: Record<string, unknown> }> {
+  const { userId, idempotencyKey, requestHash, operationType } = input
+  if (!input.recoverOnly) {
+    const operationId = randomUUID()
+    const inserted = await client.query(
+      `insert into inventory_operations (id, user_id, idempotency_key, operation_type, request_hash, created_at)
+       values ($1, $2, $3, $4, $5, $6) on conflict (user_id, idempotency_key) do nothing`,
+      [operationId, userId, idempotencyKey, operationType, requestHash, now],
+    )
+    if (inserted.rowCount) return { operationId, replay: null }
+  }
+  // A separate statement sees the winner's receipt after the unique-key wait.
+  const existing = (await client.query<{ operation_type: string; request_hash: string; response_json: Record<string, unknown> | null }>(
+    'select operation_type, request_hash, response_json from inventory_operations where user_id=$1 and idempotency_key=$2 for update',
+    [userId, idempotencyKey],
+  )).rows[0]
+  if (!existing && input.recoverOnly) throw new InventoryError('export_receipt_missing', '暂未查到上次导出记录，请稍后再次核对。', 404)
+  if (existing && (existing.operation_type !== operationType || existing.request_hash !== requestHash)) {
+    throw new InventoryError('idempotency_conflict', '提交内容已发生变化，请刷新页面后重新操作。', 409)
+  }
+  if (!existing?.response_json) throw new InventoryError('operation_in_progress', '道具操作正在处理中。', 409)
+  return { replay: existing.response_json }
+}
+
 export async function consumeInventoryItemImmediately(input: {
+  recoverOnly?: boolean
   userId: string
   itemCode: string
   profileId: string | null
@@ -64,24 +92,10 @@ export async function consumeInventoryItemImmediately(input: {
 }): Promise<Record<string, unknown>> {
   await ensureSchema()
   return withTransaction(async (client) => {
-    const existing = await client.query<{ request_hash: string; response_json: Record<string, unknown> | null }>(
-      'select request_hash, response_json from inventory_operations where user_id = $1 and idempotency_key = $2 for update',
-      [input.userId, input.idempotencyKey],
-    )
-    if (existing.rows[0]) {
-      if (existing.rows[0].request_hash !== input.requestHash) {
-        throw new InventoryError('idempotency_conflict', '提交内容已发生变化，请刷新页面后重新操作。', 409)
-      }
-      if (!existing.rows[0].response_json) throw new InventoryError('operation_in_progress', '道具操作正在处理中。', 409)
-      return existing.rows[0].response_json
-    }
-    const operationId = randomUUID()
     const now = new Date().toISOString()
-    await client.query(
-      `insert into inventory_operations (id, user_id, idempotency_key, operation_type, request_hash, created_at)
-       values ($1, $2, $3, $4, $5, $6)`,
-      [operationId, input.userId, input.idempotencyKey, input.operationType, input.requestHash, now],
-    )
+    const operation = await beginInventoryOperation(client, input, now)
+    if (operation.replay) return operation.replay
+    const { operationId } = operation
     await reserveItemsInTransaction(client, input.userId, [input.itemCode], 'inventory_operation', operationId, input.profileId, now)
     await commitReservedItemsInTransaction(client, 'inventory_operation', operationId, now)
     const response = { ...input.response, operation_id: operationId }
@@ -291,7 +305,7 @@ export async function listInventory(userId: string, now = new Date()): Promise<I
         order by ledger.created_at desc limit 30`,
       [userId],
     ),
-    getProfileCapacities(userId),
+    getProfileCapacities(userId, now),
   ])
 
   const stacks: InventoryStack[] = rows.rows.map((row) => {
@@ -346,6 +360,19 @@ export async function getItemBalance(userId: string, itemCode: string, now = new
   return Number(result.rows[0]?.available ?? 0)
 }
 
+export function requireVoucherExpiry(itemCode: string, hasDeadline: boolean) {
+  if (itemCode === 'limited_profile_voucher' && !hasDeadline) throw new InventoryError('expiry_invalid', '限时高级权限券必须设置有效期。', 400)
+}
+
+function grantExpiry(input: GrantInput, now: string) {
+  const validityDays = input.expiry.mode === 'relative_days' ? input.expiry.days : 0
+  const expiresAt = input.expiresAt !== undefined
+    ? normalizeAbsoluteExpiry(input.expiresAt, now)
+    : validityDays > 0 ? new Date(Date.parse(now) + validityDays * 86_400_000).toISOString() : null
+  requireVoucherExpiry(input.itemCode, expiresAt !== null)
+  return { validityDays, expiresAt }
+}
+
 export async function grantItem(input: GrantInput): Promise<string | null> {
   await ensureSchema()
   return withTransaction((client) => grantItemInTransaction(client, input))
@@ -393,10 +420,7 @@ export async function grantItemsInTransaction(client: QueryClient, inputs: Grant
     const version = input.giftPackVersionId ? versionsById.get(input.giftPackVersionId) ?? null : null
     const quantity = normalizeQuantity(input.quantity)
     const now = input.now ?? new Date().toISOString()
-    const validityDays = input.expiry.mode === 'relative_days' ? input.expiry.days : 0
-    const expiresAt = input.expiresAt !== undefined
-      ? normalizeAbsoluteExpiry(input.expiresAt, now)
-      : validityDays > 0 ? new Date(Date.parse(now) + validityDays * 86_400_000).toISOString() : null
+    const { validityDays, expiresAt } = grantExpiry(input, now)
     const historicalInvitationSnapshot = input.allowHistoricalSnapshot === true
       && input.sourceType === 'invitation'
       && input.metadata?.invitation_snapshot === true
@@ -544,10 +568,7 @@ async function grantItemWithSnapshot(
 ): Promise<string | null> {
   const quantity = normalizeQuantity(input.quantity)
   const now = input.now ?? new Date().toISOString()
-  const validityDays = input.expiry.mode === 'relative_days' ? input.expiry.days : 0
-  const expiresAt = input.expiresAt !== undefined
-    ? normalizeAbsoluteExpiry(input.expiresAt, now)
-    : validityDays > 0 ? new Date(Date.parse(now) + validityDays * 86_400_000).toISOString() : null
+  const { validityDays, expiresAt } = grantExpiry(input, now)
   const historicalInvitationSnapshot = input.allowHistoricalSnapshot === true
     && input.sourceType === 'invitation'
     && input.metadata?.invitation_snapshot === true
@@ -722,24 +743,10 @@ export async function useInventoryItem(userId: string, input: ItemUseRequest, op
   await ensureSchema()
   const requestHash = createHash('sha256').update(JSON.stringify(input)).digest('hex')
   return withTransaction(async (client) => {
-    const existing = await client.query<{ request_hash: string; response_json: Record<string, unknown> | null }>(
-      'select request_hash, response_json from inventory_operations where user_id = $1 and idempotency_key = $2 for update',
-      [userId, input.idempotency_key],
-    )
-    if (existing.rows[0]) {
-      if (existing.rows[0].request_hash !== requestHash) {
-        throw new InventoryError('idempotency_conflict', '提交内容已发生变化，请刷新页面后重新操作。', 409)
-      }
-      if (!existing.rows[0].response_json) throw new InventoryError('operation_in_progress', '道具操作正在处理中。', 409)
-      return existing.rows[0].response_json
-    }
-    const operationId = randomUUID()
     const now = operationNow.toISOString()
-    await client.query(
-      `insert into inventory_operations (id, user_id, idempotency_key, operation_type, request_hash, created_at)
-       values ($1, $2, $3, 'use_item', $4, $5)`,
-      [operationId, userId, input.idempotency_key, requestHash, now],
-    )
+    const operation = await beginInventoryOperation(client, { userId, idempotencyKey: input.idempotency_key, requestHash, operationType: 'use_item' }, now)
+    if (operation.replay) return operation.replay
+    const { operationId } = operation
     const definition = await client.query<{ kind: string; effect_code: string | null }>(
       'select kind, effect_code from item_definitions where code = $1', [input.item_code],
     )
@@ -966,24 +973,10 @@ async function claimOnboardingTaskInTransaction(
   operationNow = new Date(),
 ): Promise<Record<string, unknown>> {
   const requestHash = createHash('sha256').update(JSON.stringify({ task_code: taskCode })).digest('hex')
-  const existingOperation = await client.query<{ request_hash: string; response_json: Record<string, unknown> | null }>(
-    'select request_hash, response_json from inventory_operations where user_id = $1 and idempotency_key = $2 for update',
-    [userId, idempotencyKey],
-  )
-  if (existingOperation.rows[0]) {
-    if (existingOperation.rows[0].request_hash !== requestHash) {
-      throw new InventoryError('idempotency_conflict', '提交内容已发生变化，请刷新页面后重新操作。', 409)
-    }
-    if (!existingOperation.rows[0].response_json) throw new InventoryError('operation_in_progress', '任务领取正在处理中。', 409)
-    return existingOperation.rows[0].response_json
-  }
-  const operationId = randomUUID()
   const operationStartedAt = operationNow.toISOString()
-  await client.query(
-    `insert into inventory_operations (id, user_id, idempotency_key, operation_type, request_hash, created_at)
-     values ($1, $2, $3, 'onboarding_claim', $4, $5)`,
-    [operationId, userId, idempotencyKey, requestHash, operationStartedAt],
-  )
+  const operation = await beginInventoryOperation(client, { userId, idempotencyKey, requestHash, operationType: 'onboarding_claim' }, operationStartedAt)
+  if (operation.replay) return operation.replay
+  const { operationId } = operation
   const progress = await client.query<{
     version_id: string; completed_at: string; claimed_at: string | null; rewards_json: GiftPackContentInput[]; enabled: boolean
   }>(
@@ -1068,7 +1061,7 @@ export async function claimWelcomeOnboardingTaskForRegistrationInTransaction(
   )
 }
 
-async function getProfileCapacities(userId: string): Promise<ProfileCapacitySummary[]> {
+async function getProfileCapacities(userId: string, now: Date): Promise<ProfileCapacitySummary[]> {
   const profiles = (await listProfilesForUser(userId)).filter(
     (profile) => profile.status === 'active' && !isDepotValueProfile(profile),
   )
@@ -1110,13 +1103,16 @@ async function getProfileCapacities(userId: string): Promise<ProfileCapacitySumm
     const usage = usageByProfile.get(profile.id)
     const units = byProfile.get(profile.id) ?? new Map<string, number>()
     const cdk = profile.cdk_key ? cdkRecords.get(profile.cdk_key) : undefined
-    const scenarioLimit = cdk ? getCdkScenarioQuotaLimit(cdk) : null
+    const expiry = cdk && (getCdkProfileExpiresAt(cdk) ?? profile.expires_at)
+    const scenarioLimit = expiry && Date.parse(expiry) <= now.getTime() ? 0 : cdk ? getCdkScenarioQuotaLimit(cdk) : null
     return {
       profile_id: profile.id,
       display_name: profile.display_name,
       plan_slots: capacity(Number(usage?.plan_used ?? 0), PROFILE_CAPACITY_LIMITS.plan, units),
       history_slots: capacity(Number(usage?.history_used ?? 0), PROFILE_CAPACITY_LIMITS.history, units),
       archive_slots: capacity(Number(usage?.archive_used ?? 0), PROFILE_CAPACITY_LIMITS.archive, units),
+      ...(profile.kind === 'cdk' && !profile.cdk_key && profile.authorization_source === 'admin_grant'
+        && hasCapability(profile, 'run_scenario_comparison') && { scenario_comparison_remaining: null }),
       ...(cdk && {
         scenario_comparison_remaining: scenarioLimit === null ? null : Math.max(0,
           scenarioLimit
@@ -1281,7 +1277,7 @@ async function backfillOnboardingProgress(userId: string): Promise<void> {
      exists (
        select 1 from usage_events usage
        join user_game_accounts profile on profile.id = coalesce(usage.profile_id, usage.record_json->>'profile_id')
-        where profile.user_id = $1 and usage.event = 'schedule_generate'
+        where profile.user_id = $1 and usage.event = 'schedule_generate' and usage.expires_at > now()
           and coalesce(usage.record_json->>'status', 'success') = 'success'
           and coalesce(usage.record_json->>'source', '') <> 'scenario_comparison'
      ) as has_schedule`,

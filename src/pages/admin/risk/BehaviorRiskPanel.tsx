@@ -49,7 +49,7 @@ export default function BehaviorRiskPanel({ active = true, search = '' }: { acti
   const [notes, setNotes] = useState<Record<string, string>>({})
   const [rootPasswords, setRootPasswords] = useState<Record<string, string>>({})
   const [selections, setSelections] = useState<Record<string, ActionSelection>>({})
-  const query = useAdminPanelQuery<BehaviorRiskCasePageDto>('behavior-risk', `/api/admin/behavior-risk?status=${status}&page=${page}&page_size=25`, active, { parse: behaviorRiskCasePageSchema.parse })
+  const query = useAdminPanelQuery<BehaviorRiskCasePageDto>('behavior-risk', `/api/admin/behavior-risk?status=${status}&page=${page}&page_size=25&purge=1`, active, { parse: behaviorRiskCasePageSchema.parse })
   const data = query.error ? emptyPage() : query.data ?? emptyPage()
   const loading = query.isFetching
   const error = writeError ?? query.error?.message
@@ -334,9 +334,12 @@ function HealthCard({ health, loading }: { health: BehaviorRiskHealthDto; loadin
     <div className={`mx-4 mt-4 tool-alert ${degraded ? 'tool-alert--warning' : 'tool-alert--success'}`} role="status">
       <div className="font-medium">采集与评估健康：{health.status === 'ok' ? '正常' : health.status === 'degraded' ? '降级' : '尚无运行记录'}</div>
       <div className="mt-1 text-xs">
-        最近采集 {formatDate(health.last_collection_at)} · 采集状态 {health.last_collection_status ?? 'unknown'} · 最近评估 {formatDate(health.last_evaluation_at)} · 评估状态 {health.last_evaluation_status ?? 'unknown'} · 本次事件 {health.events_processed} · backlog {health.backlog_count} · 耗时 {health.duration_ms}ms · 最近清理 {health.purged_events}
+        最近采集 {formatDate(health.last_collection_at)} · 采集状态 {health.last_collection_status ?? 'unknown'} · 最近评估 {formatDate(health.last_evaluation_at)} · 评估状态 {health.last_evaluation_status ?? 'unknown'} · 本次事件 {health.events_processed} · 待评估 {health.backlog_count} · 耗时 {health.duration_ms}ms
         {health.last_failure_at && ` · 最近失败 ${formatDate(health.last_failure_at)}（${health.last_failure_stage ?? 'unknown'}）`}
       </div>
+      <div className="mt-1 text-xs">{health.last_purge_at
+        ? `最近成功清理 ${formatDate(health.last_purge_at)} · 本批 ${health.purged_events} 条事件 · 历史单批最高 ${health.peak_purged_events ?? '—'} 条`
+        : '暂无成功清理记录'}</div>
     </div>
   )
 }

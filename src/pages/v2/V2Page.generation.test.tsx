@@ -4,7 +4,7 @@ import { webcrypto } from 'node:crypto'
 import { scheduleOperatorDigest } from '../../lib/crypto'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '../../test/query-render'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes } from 'react-router'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import AuthPage from './AuthPage'
 import { TaskDraftProvider } from '../../lib/task-drafts'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -138,6 +138,49 @@ it.each([false, true])('continues from login and Skland import through saved con
   expect(vi.mocked(apiJson).mock.calls.filter(([url, options]) => url === '/api/optimization/jobs' && options?.method === 'POST')).toHaveLength(1)
 }, 15_000)
 
+it('edits another profile without opening it and ignores its late workspace after an explicit switch', async () => {
+  const other = { ...profile, id: 'profile-2', display_name: 'Second' }
+  const third = { ...profile, id: 'profile-3', display_name: 'Third' }
+  const profiles = [profile, other, third]
+  const edited = { ...other, display_name: 'Renamed', note: 'updated' }
+  let resolveLate!: (response: AuthSuccessResponse) => void
+  const late = new Promise<AuthSuccessResponse>(resolve => { resolveLate = resolve })
+  let saves = 0
+  vi.mocked(apiJson).mockImplementation(async url => {
+    if (url.startsWith('/api/auth/me')) return { ...auth, profiles }
+    if (url === '/api/user/profiles') return ++saves === 1 ? { ...auth, profiles: [profile, edited, third],
+      active_profile: edited, workspace: { ...workspace, profile_id: edited.id } } : late
+    if (url === '/api/user/workspace?profile_id=profile-3') return { ...auth, profiles: [profile, edited, third],
+      active_profile: third, workspace: { ...workspace, profile_id: third.id } }
+    if (url.startsWith('/api/optimization/jobs?')) return { jobs: [], nextCursor: null }
+    if (url === '/api/user/inventory') return { stacks: [], capacities: [], recent_events: [] }
+    if (url.startsWith('/api/user/status?')) return {}
+    throw new Error(`Unexpected request ${url}`)
+  })
+  function Location() { return <output data-testid="url">{useLocation().search}</output> }
+  const user = userEvent.setup()
+  render(<MemoryRouter initialEntries={['/v2?section=profiles&profile_id=profile-1']}><MotionPreferenceProvider><V2Page /><Location /></MotionPreferenceProvider></MemoryRouter>)
+  await user.click(await screen.findByRole('button', { name: /Second/ }))
+  const edit = async (name: string) => {
+    await user.click(screen.getByRole('button', { name: copy.dashboard.pages_tool_dashboard_ProfilesSection_011 }))
+    fireEvent.change(screen.getByLabelText(copy.dashboard.pages_tool_dashboard_ProfilesSection_012), { target: { value: name } })
+    await user.click(screen.getByRole('button', { name: copy.dashboard.pages_tool_dashboard_ProfilesSection_015 }))
+  }
+  await edit(edited.display_name)
+  expect(await screen.findByRole('heading', { name: edited.display_name })).toBeVisible()
+  const recent = () => window.localStorage.getItem('maatool:v2:last-profile:user-1')
+  expect(recent()).toBe(profile.id)
+  expect(screen.getByTestId('url')).toHaveTextContent('profile_id=profile-1')
+  await edit('Late')
+  await user.click(screen.getByRole('button', { name: /Third/ }))
+  await user.click(screen.getByRole('button', { name: copy.v2.accounts.open }))
+  await waitFor(() => expect(recent()).toBe(third.id))
+  expect(saves).toBe(2)
+  await act(async () => resolveLate({ ...auth, profiles: [profile, { ...edited, display_name: 'Late' }], active_profile: other }))
+  expect(recent()).toBe(third.id)
+  expect(screen.getByTestId('url')).toHaveTextContent('profile_id=profile-3')
+})
+
 it('follows another tab’s first schedule through the profile list without submitting or assuming matching inputs', async () => {
   const first = { ...auth, workspace: { ...workspace, latest_result: null, result_history: [] } }
   let completed = false
@@ -180,7 +223,10 @@ it.each([false, true])('loads the saved schedule on entry without a retry (Stric
   vi.mocked(apiJson).mockImplementation(async (url) => {
     if (url === '/api/auth/me') return auth
     if (url.startsWith('/api/user/results/previous-result?')) return historyResponse
-    if (url.startsWith('/api/optimization/jobs?')) return { jobs: [], nextCursor: null }
+    if (url.startsWith('/api/optimization/jobs?')) {
+      await historyResponse
+      return { jobs: [], nextCursor: null }
+    }
     if (url.startsWith('/api/user/status?')) return {}
     if (url === '/api/user/inventory') return { stacks: [], capacities: [], recent_events: [] }
     throw new Error(`Unexpected API request: ${url}`)
@@ -191,12 +237,14 @@ it.each([false, true])('loads the saved schedule on entry without a retry (Stric
     '/api/user/results/previous-result?profile_id=profile-1', expect.anything(),
   ))
   expect(screen.getByText(copy.v2.loading)).toBeInTheDocument()
+  expect(document.querySelector('.v2-data-skeleton[data-layout="overview"]')).toBeInTheDocument()
+  expect(screen.queryByText(copy.v2.scheduleActivity.checking)).not.toBeInTheDocument()
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   expect(screen.queryByText(copy.v2.sampleSource)).not.toBeInTheDocument()
 
   await act(async () => restoreHistory({ item: { ...previous, config: SAMPLE_CONFIG, result: newResult } }))
   expect(await screen.findByText(copy.v2.ownSource)).toBeInTheDocument()
-  expect(within(screen.getByRole('region', { name: copy.v2.lmd })).getByText('12,345')).toBeInTheDocument()
+  expect(await screen.findByRole('region', { name: copy.v2.lmd })).toHaveTextContent('12,345')
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   expect(vi.mocked(apiJson).mock.calls.filter(([url]) => url.startsWith('/api/user/results/previous-result?'))).toHaveLength(1)
   expect(vi.mocked(apiJson).mock.calls.some(([_url, options]) => options?.method === 'POST')).toBe(false)
@@ -219,11 +267,14 @@ it('waits for login and saved-result detail, then retries a failed read without 
     throw new Error(`Unexpected API request: ${url}`)
   })
   render(<MemoryRouter initialEntries={['/v2']}><MotionPreferenceProvider><V2Page /></MotionPreferenceProvider></MemoryRouter>)
+  const overviewSkeleton = () => document.querySelector('.v2-data-skeleton[data-layout="overview"]')
+  expect(overviewSkeleton()).toBeInTheDocument()
   expect(screen.getByRole('status')).toHaveTextContent(copy.v2.loading)
   expect(screen.queryByText(copy.v2.sampleSource)).not.toBeInTheDocument()
 
   await act(async () => restoreAuth(auth))
   await waitFor(() => expect(historyReads).toBe(1))
+  expect(overviewSkeleton()).toBeInTheDocument()
   expect(screen.getByText(copy.v2.loading)).toBeInTheDocument()
   expect(screen.queryByText(copy.v2.sampleSource)).not.toBeInTheDocument()
   expect(screen.queryByRole('region', { name: copy.v2.lmd })).not.toBeInTheDocument()
@@ -232,12 +283,14 @@ it('waits for login and saved-result detail, then retries a failed read without 
   expect(await screen.findByRole('alert')).toHaveTextContent('Cannot read saved schedule')
   expect(screen.queryByText(copy.v2.sampleSource)).not.toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: copy.v2.retry }))
+  expect(overviewSkeleton()).toBeInTheDocument()
   expect(screen.getByText(copy.v2.loading)).toBeInTheDocument()
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 
   await act(async () => restoreHistory({ item: { ...previous, config: SAMPLE_CONFIG, result: newResult } }))
   expect(await screen.findByText(copy.v2.ownSource)).toBeInTheDocument()
-  expect(within(screen.getByRole('region', { name: copy.v2.lmd })).getByText('12,345')).toBeInTheDocument()
+  expect(await screen.findByRole('region', { name: copy.v2.lmd })).toHaveTextContent('12,345')
+  expect(overviewSkeleton()).toBeNull()
   expect(screen.queryByText(copy.v2.loading)).not.toBeInTheDocument()
   expect(screen.queryByText(copy.v2.sampleSource)).not.toBeInTheDocument()
   expect(historyReads).toBe(2)

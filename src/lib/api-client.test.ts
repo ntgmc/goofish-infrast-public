@@ -43,11 +43,14 @@ describe('API client boundary', () => {
   it('clears tab drafts only after the logout request succeeds', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json({ error: '暂时失败' }, { status: 503 })).mockResolvedValueOnce(Response.json({ ok: true })))
     const listener = vi.fn()
+    sessionStorage.setItem('maatool:pending-maa:test', 'operation')
     window.addEventListener(USER_LOGOUT_EVENT, listener)
     try {
       await expect(apiJson('/api/auth/logout', { method: 'POST' })).rejects.toMatchObject({ status: 503 })
       expect(listener).not.toHaveBeenCalled()
+      expect(sessionStorage.getItem('maatool:pending-maa:test')).toBe('operation')
       await apiJson('/api/auth/logout', { method: 'POST' })
+      expect(sessionStorage.getItem('maatool:pending-maa:test')).toBeNull()
       expect(listener).toHaveBeenCalledTimes(1)
     } finally { window.removeEventListener(USER_LOGOUT_EVENT, listener) }
   })

@@ -81,6 +81,7 @@ const campaignSchema = z.object({
   skipped_count: z.number().int().nonnegative(),
   revoked_count: z.number().int().nonnegative(),
   failed_recipients: z.array(failedRecipientSchema),
+  snapshot_at: z.string().optional(),
 })
 
 const auditSchema = z.object({

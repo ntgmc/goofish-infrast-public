@@ -1,6 +1,6 @@
 export type OptimizeSection = 'overview' | 'plans' | 'config' | 'result' | 'lab'
 
-export const ADMIN_SECTIONS = ['overview', 'features', 'test-plans', 'ai', 'content', 'queue', 'items', 'cdk', 'risk', 'registration', 'invitation', 'announcement', 'users', 'feedback', 'messages', 'attendance', 'audit'] as const
+export const ADMIN_SECTIONS = ['overview', 'features', 'test-plans', 'ai', 'content', 'queue', 'machines', 'items', 'cdk', 'risk', 'registration', 'invitation', 'announcement', 'users', 'feedback', 'messages', 'attendance', 'audit'] as const
 export type AdminSection = typeof ADMIN_SECTIONS[number]
 
 const adminPaths: Record<AdminSection, string> = {
@@ -10,6 +10,7 @@ const adminPaths: Record<AdminSection, string> = {
   ai: '/admin/ai',
   content: '/admin/content',
   queue: '/admin/queue',
+  machines: '/admin/machines',
   items: '/admin/items',
   cdk: '/admin/cdk',
   risk: '/admin/risk',

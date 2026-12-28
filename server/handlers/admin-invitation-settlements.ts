@@ -1,10 +1,19 @@
 import { requestSchemas } from '../security/request-policy'
 import { getValidatedJson } from '../security/request-validation'
-import { replayInvitationSettlement } from '../storage/invitation-store'
+import { listInvitationSettlements, replayInvitationSettlement } from '../storage/invitation-store'
 import { authenticateAdminRequest, requireRootAdminPassword } from './admin-auth'
 import { jsonResponse } from './user-auth'
 
 export default async function adminInvitationSettlementsHandler(req: Request): Promise<Response> {
+  if (req.method === 'GET') {
+    const auth = await authenticateAdminRequest(req, 'admin_manage')
+    if (!auth.ok) return auth.response
+    const params = new URL(req.url).searchParams
+    const after = params.get('after') ?? ''
+    const id = params.get('id') ?? ''
+    if (after.length > 128 || id.length > 128) return jsonResponse({ error: '邀请记录编号过长。' }, 400)
+    return jsonResponse(await listInvitationSettlements(after, id))
+  }
   if (req.method !== 'POST') return jsonResponse({ error: 'Method not allowed' }, 405)
   const authentication = await authenticateAdminRequest(req, {
     capability: 'admin_manage',

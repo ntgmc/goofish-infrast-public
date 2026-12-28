@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, renderHook, waitFor } from '../../test/query-render'
+import { act, cleanup, renderHook, waitFor } from '../../test/query-render'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AuthSuccessResponse, LicenseConfig } from '../../lib/types'
 import { CONFIG_PRESETS, normalizeConfig } from '../../lib/config'
@@ -54,9 +54,52 @@ describe('useToolSession config synchronization', () => {
 
   beforeEach(() => { vi.useRealTimers(); window.localStorage.clear(); window.sessionStorage.clear() })
   afterEach(() => {
+    cleanup()
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
     vi.useRealTimers()
+  })
+
+  it.each([true, false])('retries an operator conflict only with explicit approval (%s)', async approve => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(approve)
+    const sent: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (_url, init) => {
+      if (init?.method === 'PATCH') {
+        sent.push(JSON.parse(init.body).expected_operator_digest)
+        if (sent.length === 1) return Response.json({ code: 'operator_conflict', error: '已修改', current_digest: 'b'.repeat(64), updated_at: '2026-12-01T00:00:00Z' }, { status: 409 })
+      }
+      return jsonResponse(authPayload(baseConfig))
+    }))
+    const { result } = renderHook(() => useToolSession(null, false, false))
+    await waitFor(() => expect(result.current.activeProfile).toBeTruthy())
+    await act(async () => {
+      const request = result.current.persistWorkspacePatch({ operators: [], elite_overrides: {} })
+      if (approve) await request
+      else await expect(request).rejects.toMatchObject({ code: 'operator_conflict' })
+    })
+    expect(confirm).toHaveBeenCalledOnce()
+    expect(sent).toEqual([expect.stringMatching(/^[a-f0-9]{64}$/), ...(approve ? ['b'.repeat(64)] : [])])
+  })
+
+  it('merges only saved profile metadata into the current session without cancelling the draft', async () => {
+    const payload = authPayload(baseConfig)
+    const current = { ...payload.active_profile!, user_id: payload.user.id, permission: 'advanced' as const, display_name: 'A' }
+    const other = { ...current, id: 'profile-2', display_name: 'B' }
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ ...payload, active_profile: current, profiles: [current, other] })))
+    const { result } = renderHook(() => useToolSession(current.id, true, false))
+    await waitFor(() => expect(result.current.authStatus).toBe('authenticated'))
+    act(() => result.current.setConfigOverride({ ...baseConfig, desc: 'Draft' }))
+    const workspace = result.current.workspace
+    const edited = { ...other, display_name: 'B2', note: 'New', permission: 'recommended' as const }
+    act(() => result.current.applyProfileMetadata(edited))
+    expect(result.current.activeProfile).toEqual(current)
+    expect(result.current.profiles[1]).toEqual({ ...other, display_name: 'B2', note: 'New' })
+    act(() => result.current.applyProfileMetadata({ ...current, display_name: 'A2', updated_at: '2026-12-23T00:00:00Z' }))
+    act(() => result.current.applyProfileMetadata({ ...current, display_name: 'Stale', updated_at: '2026-12-22T00:00:00Z' }))
+    expect(result.current.activeProfile?.display_name).toBe('A2')
+    expect(result.current.workspace).toBe(workspace)
+    expect(result.current.configOverride?.desc).toBe('Draft')
+    expect(window.localStorage.getItem('maatool:v2:last-profile:user-1')).toBe(current.id)
   })
 
   it('merges authorization for another selected tool profile without replacing the active workspace or config draft', async () => {

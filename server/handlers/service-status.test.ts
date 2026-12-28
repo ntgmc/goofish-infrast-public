@@ -10,8 +10,10 @@ const { getQueueSnapshot, isServiceReady, getHistory, listIncidents, autoscaling
   connectorReady: vi.fn(),
 }))
 
-vi.mock('../storage/optimize-job-store', () => ({ getAdminOptimizationQueueSnapshot: getQueueSnapshot }))
+vi.mock('../storage/optimize-job-store', () => ({ getOptimizationQueueStatus: getQueueSnapshot }))
 vi.mock('../storage/service-status-store', () => ({ getServiceStatusHistory: getHistory, listPublicServiceStatusIncidents: listIncidents }))
+const gate = vi.hoisted(() => vi.fn().mockResolvedValue(null))
+vi.mock('../feature-gate', () => ({ requireGlobalSiteFeatures: gate }))
 vi.mock('../lifecycle', () => ({ isServiceReady }))
 vi.mock('../skland-config', () => ({ ensureSklandServiceConfiguration: ensureSklandConfiguration }))
 vi.mock('../skland-transport', () => ({ isSklandConnectorReady: connectorReady }))
@@ -39,7 +41,7 @@ describe('service status handler', () => {
 
     expect(response.status).toBe(200)
     expect(response.headers.get('Cache-Control')).toBe('no-store')
-    expect(getQueueSnapshot).toHaveBeenCalledWith(undefined, 1)
+    expect(getQueueSnapshot).toHaveBeenCalledWith()
     await expect(response.json()).resolves.toEqual(expect.objectContaining({
       status: 'available',
       queue: expect.objectContaining({ queued: 0, running: 1, worker_concurrency: 3 }),
@@ -47,7 +49,7 @@ describe('service status handler', () => {
         { id: 'optimization', status: 'available' },
         { id: 'skland_import', status: 'available' },
       ],
-      history: expect.objectContaining({ interval: 'hour', complete: true, buckets: expect.any(Array) }),
+      history: expect.objectContaining({ interval: 'hour', complete: false, buckets: expect.any(Array) }),
       incidents: expect.arrayContaining([expect.objectContaining({ id: 'incident-1', status: 'resolved' })]),
     }))
   })
@@ -118,6 +120,14 @@ describe('service status handler', () => {
       { id: 'optimization', status: 'unavailable' },
       { id: 'skland_import', status: 'unavailable' },
     ] })
+  })
+
+  it('does not advertise a healthy connector while imports are paused', async () => {
+    gate.mockResolvedValueOnce(new Response(null, { status: 503 }))
+    const response = await serviceStatusHandler(new Request('http://localhost/api/status'))
+    expect((await response.json()).components).toContainEqual({ id: 'skland_import', status: 'unavailable' })
+    expect(gate).toHaveBeenCalledWith(['skland'])
+    expect(connectorReady).not.toHaveBeenCalled()
   })
 
   it('reports the Skland import component unavailable when its service configuration is invalid', async () => {

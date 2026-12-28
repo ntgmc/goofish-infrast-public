@@ -17,7 +17,7 @@ import type { OptimizeResult, UserGameAccount, WorkspaceResultHistorySummary } f
 import type { V2Session } from './OptionsDrawer'
 import { SAMPLE_CONFIG, SAMPLE_OPERATORS, SAMPLE_RESULT } from './test-fixtures/sample-252'
 import { SAMPLE_CONFIG as DEMO_CONFIG, SAMPLE_OPERATORS as DEMO_OPERATORS } from './sample-result'
-import { sectionLabels } from './navigation'
+import { sectionLabels, toolSections, v2Path, v2SectionFeature } from './navigation'
 import { SANITY_PER_LMD, SANITY_PER_PURE_GOLD } from '../../lib/orundum-economy'
 import { ApiError } from '../../lib/api-client'
 import { FIRST_SCHEDULE_INTENT_KEY } from '../../lib/first-schedule'
@@ -308,6 +308,26 @@ it('closes mobile navigation with Escape and restores the menu trigger', async (
   expect(opener).toHaveFocus()
   expect(screen.getByRole('main').closest('.v2-workspace')).not.toHaveAttribute('inert')
   expect(document.documentElement.style.overflow).not.toBe('hidden')
+})
+
+it.each(toolSections)('mounts the guest tool %s only when its audience permits it', async section => {
+  const key = v2SectionFeature(section)
+  if (key) {
+    mocks.features.mockReturnValue({ status: 'ready', features: DEFAULT_SITE_FEATURES, access: { [key]: false }, retry: vi.fn() })
+    const denied = mount(v2Path(section))
+    expect(await screen.findByText(copy.features.rollout.denied_body)).toBeVisible()
+    denied.unmount()
+  }
+  mocks.features.mockReturnValue({ status: 'ready', features: DEFAULT_SITE_FEATURES, access: { building_rating_radar: false }, retry: vi.fn() })
+  mount(v2Path(section))
+  await waitFor(() => {
+    const pages = document.querySelectorAll('.v2-feature-content .v2-section-body:not([hidden])')
+    expect(pages).toHaveLength(section === 'building-ratings' ? 1 : 2)
+    const destination = pages[pages.length - 1]!
+    expect(destination.querySelector('.v2-section-loading-region')).toBeNull()
+    expect(destination.textContent?.trim()).toBeTruthy()
+    expect(screen.queryByText(copy.features.rollout.denied_body)).toBeNull()
+  })
 })
 
 it('limits V3 jump links to available pages and changes tools from the detail header', async () => {
@@ -830,9 +850,17 @@ describe('V2 results-first workspace', () => {
     workflow.queries.latestWorkspaceResult = null as unknown as typeof summary
     workflow.state.historyItem = null as unknown as typeof workflow.state.historyItem
     workflow.queries.resultHistory = []
-    mount()
+    mocks.tasks.mockReturnValue({ jobs: [], loading: true })
+    const page = mount()
+    await waitFor(() => expect(mocks.tasks).toHaveBeenCalled())
+    expect(document.querySelector('.v2-data-skeleton[data-layout="overview"]')).toBeInTheDocument()
+    expect(screen.queryByText(copy.v2.scheduleActivity.checking)).not.toBeInTheDocument()
+    expect(screen.queryByText(copy.v2.sampleSource)).not.toBeInTheDocument()
+
+    mocks.tasks.mockReturnValue({ jobs: [], loading: false })
+    page.rerender(<MemoryRouter><V2Page /><RouteLocation /></MemoryRouter>)
+    expect(await screen.findByRole('status', { busy: false })).toHaveTextContent(copy.v2.dataPending)
     expect(screen.getByText(copy.v2.sampleSource)).toBeInTheDocument()
-    expect(screen.getByRole('status')).toHaveTextContent(copy.v2.dataPending)
     await userEvent.click(screen.getByRole('button', { name: copy.v2.generateMine }))
     await screen.findByText(copy.v2.prepare)
     expect(screen.getByTestId('route-location')).toHaveTextContent('section=generation&profile_id=profile-1')
@@ -850,10 +878,11 @@ describe('V2 results-first workspace', () => {
     const cancel = vi.fn(async () => undefined)
     mocks.tasks.mockReturnValue({ jobs: [job], cancel, busyJobId: null, error: null, notice: null })
     mount()
+    const stop = await screen.findByRole('button', { name: copy.v2.stopSchedule })
     expect(screen.getByText(hasLatest ? copy.v2.loading : copy.v2.generationProgress)).toBeInTheDocument()
     expect(screen.queryByText(copy.v2.dataPending)).not.toBeInTheDocument()
     expect(screen.queryByText(copy.v2.sampleSource)).not.toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: copy.v2.stopSchedule }))
+    await userEvent.click(stop)
     expect(cancel).toHaveBeenCalledWith(job)
     expect(workflow.commands.handleGenerate).not.toHaveBeenCalled()
   })
@@ -1733,12 +1762,12 @@ describe('V2 results-first workspace', () => {
   it('imports valid operator data with additional metadata without running a calculation', async () => {
     const user = userEvent.setup()
     mount()
-    await user.click(screen.getByRole('button', { name: copy.v2.sidebar.editOperators }))
+    await user.click(await screen.findByRole('button', { name: copy.v2.sidebar.editOperators }))
     const dialog = await screen.findByRole('dialog')
     const json = JSON.stringify([{ ...SAMPLE_OPERATORS[0], importedFrom: 'maa' }])
     const file = new File([json], 'operators.json', { type: 'application/json' })
     Object.defineProperty(file, 'text', { value: async () => json })
-    await user.upload(within(dialog).getByLabelText(copy.v2.uploadMaa), file)
+    await user.upload(await within(dialog).findByLabelText(copy.v2.uploadMaa), file)
     expect(await within(dialog).findByRole('status')).toBeInTheDocument()
     expect(within(dialog).getByText(SAMPLE_OPERATORS[0].name)).toBeInTheDocument()
     expect(within(dialog).queryByText(SAMPLE_OPERATORS[1].name)).not.toBeInTheDocument()
@@ -1777,9 +1806,9 @@ describe('V2 results-first workspace', () => {
   it('keeps sample operator data read-only when searching and leaves the result unchanged', async () => {
     const user = userEvent.setup()
     mount('/v2', '3-alpha')
-    await user.click(screen.getByRole('button', { name: copy.v2.sidebar.editOperators }))
+    await user.click(await screen.findByRole('button', { name: copy.v2.sidebar.editOperators }))
     const dialog = await screen.findByRole('dialog')
-    const search = within(dialog).getByRole('textbox', { name: copy.v2.searchOperators })
+    const search = await within(dialog).findByRole('textbox', { name: copy.v2.searchOperators })
     await user.type(search, '但书')
     expect(search).toHaveFocus()
     expect(within(dialog).getByText('但书')).toBeInTheDocument()
@@ -1816,6 +1845,26 @@ describe('V2 results-first workspace', () => {
     await user.click(within(navigation).getByRole('link', { name: sectionLabels.overview }))
     await waitFor(() => expect(workflow.commands.handleViewHistory).toHaveBeenCalledOnce())
     expect(screen.getByText(copy.v2.ownSource)).toBeInTheDocument()
+  })
+
+  it.each(['generation', 'authorize', 'save', 'read'] as const)('routes overview recovery to the failed operation (%s) without submitting', async kind => {
+    const workflow = connect()
+    const user = userEvent.setup()
+    const selected = { ...summary, id: 'selected-A', result: SAMPLE_RESULT }
+    const failedRead = { ...summary, id: 'failed-B' }
+    workflow.state.historyItem = selected
+    if (kind === 'read') Object.assign(workflow.view, { workspaceError: '读取失败', failedRead })
+    else Object.assign(workflow.view, { inlineError: { scope: 'generate', message: '未生成',
+      recoveryAction: kind === 'authorize' ? 'reauthorize' : undefined, retry: kind === 'save' ? 'save' : undefined } })
+    mount()
+    const alert = await screen.findByRole('alert')
+    const name = { generation: copy.v2.exportGenerateAction, authorize: copy.v2.goAuthorize, save: copy.optimize.generation.retry_save, read: copy.v2.retry }[kind]
+    await user.click(within(alert).getByRole('button', { name }))
+    if (kind === 'authorize' || kind === 'generation') await waitFor(() => expect(screen.getByTestId('route-location')).toHaveTextContent('section=generation'))
+    expect(workflow.commands.handleViewHistory.mock.calls).toEqual(kind === 'read' ? [[failedRead]] : [])
+    expect(workflow.state.historyItem).toBe(selected)
+    expect(workflow.commands.handleGenerate).not.toHaveBeenCalled()
+    expect(session.retryConfigSave).toHaveBeenCalledTimes(kind === 'save' ? 1 : 0)
   })
 
   it('opens an existing personal result automatically but submits no new calculation on entry', async () => {
@@ -1903,7 +1952,7 @@ describe('V2 results-first workspace', () => {
     const user = userEvent.setup()
     mount('/v2?panel=config')
     const dialog = within(await screen.findByRole('dialog'))
-    await user.click(await dialog.findByRole('button', { name: copy.common.components_ConfigEditor_103 }))
+    await user.click(await dialog.findByRole('button', { name: '右满252（B）' }))
     const done = dialog.getByRole('button', { name: copy.v2.configEditor.reviewLayout })
     expect(done).toHaveAccessibleDescription(copy.common.facilityLayoutRequired)
     done.focus()
@@ -2018,13 +2067,13 @@ describe('V2 results-first workspace', () => {
     const workflow = connect()
     const user = userEvent.setup()
     mount()
-    await user.click(screen.getByRole('button', { name: copy.v2.sidebar.editOperators }))
+    await user.click(await screen.findByRole('button', { name: copy.v2.sidebar.editOperators }))
     const dialog = await screen.findByRole('dialog')
     const operators = SAMPLE_OPERATORS.map((operator) => operator.name === '但书' ? { ...operator, elite: 1 } : operator)
     const json = JSON.stringify(operators)
     const file = new File([json], 'operators.json', { type: 'application/json' })
     Object.defineProperty(file, 'text', { value: async () => json })
-    await user.upload(within(dialog).getByLabelText(copy.v2.uploadMaa), file)
+    await user.upload(await within(dialog).findByLabelText(copy.v2.uploadMaa), file)
     expect(await within(dialog).findByRole('status')).toHaveTextContent(copy.v2.importSuccess)
     await waitFor(() => expect(session.persistWorkspacePatch).toHaveBeenCalledWith({
       operators,
@@ -2042,12 +2091,12 @@ describe('V2 results-first workspace', () => {
     const user = userEvent.setup()
     vi.mocked(session.persistWorkspacePatch).mockRejectedValueOnce(new Error('干员数据异常，请核对当前游戏账号后重新导入。'))
     mount()
-    await user.click(screen.getByRole('button', { name: copy.v2.sidebar.editOperators }))
+    await user.click(await screen.findByRole('button', { name: copy.v2.sidebar.editOperators }))
     const dialog = await screen.findByRole('dialog')
     const json = JSON.stringify([{ ...SAMPLE_OPERATORS[0], own: false, elite: 0 }])
     const file = new File([json], 'operators.json', { type: 'application/json' })
     Object.defineProperty(file, 'text', { value: async () => json })
-    await user.upload(within(dialog).getByLabelText(copy.v2.uploadMaa), file)
+    await user.upload(await within(dialog).findByLabelText(copy.v2.uploadMaa), file)
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('干员数据异常，请核对当前游戏账号后重新导入。')
     expect(within(dialog).queryByRole('status')).not.toBeInTheDocument()
     await user.type(within(dialog).getByRole('textbox', { name: copy.v2.searchOperators }), 'danshu')
@@ -2490,7 +2539,7 @@ describe('V2 feature continuity', () => {
     const user = userEvent.setup()
     mount('/v2?profile_id=profile-1')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    const opener = screen.getByRole('button', { name: feature })
+    const opener = await screen.findByRole('button', { name: feature })
     await user.click(opener)
     const title = copy.dashboard.profile_expiry.feature_title(feature)
     expect(await screen.findByRole('dialog', { name: title })).toHaveTextContent('此功能需要「My Doctor」的付费权益')
@@ -2557,7 +2606,7 @@ describe('V2 feature continuity', () => {
     content.pricing.plans.single_account_lifetime.purchase_url = 'https://example.com/lifetime'
     content.pricing.plans.single_account_half_year.purchase_url = ''
     content.pricing.lifetime_upgrade.purchase_url = 'https://example.com/upgrade'
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify(content), { headers: { 'Content-Type': 'application/json' } }))
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json(content))
     const user = userEvent.setup()
     render(<MemoryRouter initialEntries={['/v2?section=pricing&profile_id=profile-1']}><PublicContentProvider><V2Page /><RouteLocation /></PublicContentProvider></MemoryRouter>, { wrapper: MotionPreferenceProvider })
     await screen.findByRole('button', { name: copy.public.pricing_purchase_labels.single_account_monthly })
@@ -2577,7 +2626,7 @@ describe('V2 feature continuity', () => {
       }
       await user.click(purchase)
       const dialog = within(await screen.findByRole('dialog', { name: copy.public.purchase.title }))
-      expect(dialog.getByRole('link', { name: copy.public.purchase.open })).toHaveAttribute('href', content.pricing.plans[id].purchase_url)
+      expect(await dialog.findByRole('link', { name: copy.public.purchase.open })).toHaveAttribute('href', content.pricing.plans[id].purchase_url)
       expect(dialog.getByRole('heading', { name: content.pricing.plans[id].label.replace(/\s*CDK$/u, '') })).toBeVisible()
       expect(dialog.getByRole('link', { name: copy.public.purchase.redeem_action })).toHaveAttribute('href', '/v2?section=add-account&profile_id=profile-1&mode=cdk')
       expect(screen.getByTestId('route-location')).toHaveTextContent('section=pricing&profile_id=profile-1')
@@ -2592,7 +2641,7 @@ describe('V2 feature continuity', () => {
     expect(upgrade).toBeVisible()
     await user.click(upgrade)
     const upgradeDialog = within(await screen.findByRole('dialog', { name: copy.public.purchase.title }))
-    expect(upgradeDialog.getByRole('link', { name: copy.public.purchase.open })).toHaveAttribute('href', 'https://example.com/upgrade')
+    expect(await upgradeDialog.findByRole('link', { name: copy.public.purchase.open })).toHaveAttribute('href', 'https://example.com/upgrade')
     expect(upgradeDialog.getByText(copy.public.pricing_upgrade_process)).toBeVisible()
     expect(upgradeDialog.getByRole('link', { name: copy.public.pricing_upgrade_contact })).toBeVisible()
     await user.click(upgradeDialog.getByText(copy.public.purchase.flow_title))
@@ -2784,7 +2833,7 @@ describe('V2 feature continuity', () => {
   })
 
   it.each(['2099-01-01T00:00:00Z', '2020-01-01T00:00:00Z'])('renews the existing paid profile from pricing with expiry %s', async (expiresAt) => {
-    connect()
+    const workflow = connect()
     session.activeProfile!.expires_at = expiresAt
     const renewed = { ...session.activeProfile!, expires_at: '2099-02-01T00:00:00Z' }
     const payload = { user: session.user!, profiles: [renewed], active_profile: renewed, workspace: session.workspace }
@@ -2795,12 +2844,14 @@ describe('V2 feature continuity', () => {
     await user.click(await screen.findByRole('link', { name: copy.public.pricing_choice.renew_action }))
     const form = within(await screen.findByRole('form', { name: copy.v2.profileRenewal.title }))
     expect(form.getByText(/新卡时长从/)).toBeVisible()
+    expect(form.getByText(copy.v2.comparison.rollover)).toBeVisible()
     expect(screen.queryByRole('textbox', { name: 'CDK' })).not.toBeInTheDocument()
     await user.type(form.getByRole('textbox', { name: copy.v2.profileRenewal.cdkLabel }), 'MAA-RENEW')
     await user.click(form.getByRole('button', { name: copy.v2.profileRenewal.action }))
     await waitFor(() => expect(session.applyAuthPayload).toHaveBeenCalledWith(payload))
     expect(session.flushConfigSave).toHaveBeenCalledOnce()
     const request = fetch.mock.calls.find(([url]) => String(url) === '/api/user/cdk/redeem')!
+    expect(workflow.commands.refreshInventory).toHaveBeenCalledOnce()
     expect(JSON.parse(request[1]!.body as string)).toEqual({ profile_id: 'profile-1', cdk: 'MAA-RENEW', idempotency_key: expect.any(String) })
     await waitFor(() => expect(screen.getByTestId('route-location')).toHaveTextContent('section=profiles&profile_id=profile-1'))
   })

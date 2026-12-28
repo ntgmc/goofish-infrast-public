@@ -4,7 +4,9 @@ import { DEFAULT_PUBLIC_CONTENT_DRAFT, PUBLIC_CONTENT_DEFAULTS_REVISION, cloneDe
 const queryMock = vi.hoisted(() => vi.fn())
 const ensureDatabaseSchema = vi.hoisted(() => vi.fn())
 
-vi.mock('./postgres', () => ({ query: queryMock }))
+vi.mock('./postgres', () => ({ query: queryMock, withTransaction: (run: (client: unknown) => unknown) => run({ query: queryMock }) }))
+vi.mock('./admin-operation-audit-store', () => ({ recordAdminOperationAuditInTransaction: vi.fn() }))
+const actor = { actorUsername: 'publisher', requestId: 'test' }
 vi.mock('./schema', () => ({ ensureDatabaseSchema }))
 
 import { getPublicContentSettings, savePublicContentSettings } from './public-content-settings-store'
@@ -15,9 +17,9 @@ describe('public content settings store', () => {
     const draft = structuredClone(DEFAULT_PUBLIC_CONTENT_DRAFT)
     draft.pricing.plans.single_account_monthly.purchase_url = 'https://example.com/month'
     draft.pricing.plans.single_account_lifetime.purchase_url = 'https://example.com/lifetime'
-    queryMock.mockResolvedValueOnce({ rows: [{ revision: 1 }] })
-    const saved = await savePublicContentSettings(draft, 0)
-    const record = JSON.parse(queryMock.mock.calls[0][1][1])
+    queryMock.mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({ rows: [{ revision: 1 }] })
+    const saved = await savePublicContentSettings(draft, 0, actor)
+    const record = JSON.parse(queryMock.mock.calls[1][1][1])
     expect(record.pricing.plans.single_account_monthly.purchase_url).toBe('https://example.com/month')
     expect(record.pricing.plans.single_account_lifetime.purchase_url).toBe('https://example.com/lifetime')
     queryMock.mockResolvedValueOnce({ rows: [{ record_json: record, revision: 1 }] })
@@ -45,33 +47,17 @@ describe('public content settings store', () => {
   })
 
   it('validates, timestamps, and upserts the complete document', async () => {
-    queryMock
-      .mockResolvedValueOnce({ rows: [{ revision: 1 }] })
+    queryMock.mockResolvedValueOnce({ rows: [{ revision: 1, record_json: cloneDefaultPublicContentSettings() }] })
       .mockResolvedValueOnce({ rows: [{ revision: 2 }] })
-    const settings = await savePublicContentSettings(structuredClone(DEFAULT_PUBLIC_CONTENT_DRAFT), 0)
-    expect(settings.updated_at).toMatch(/^\d{4}-\d{2}-\d{2}T/)
-    expect(settings.revision).toBe(1)
-    expect(queryMock).toHaveBeenCalledWith(expect.stringContaining('revision = revision + 1'), [
-      'global',
-      expect.stringContaining('"version":1'),
-      expect.any(String),
-      0,
-    ])
-    expect(queryMock.mock.calls[0]?.[1]?.[1]).toContain('"cdk_purchase"')
-
-    const updated = await savePublicContentSettings(structuredClone(DEFAULT_PUBLIC_CONTENT_DRAFT), 1)
+    const updated = await savePublicContentSettings(structuredClone(DEFAULT_PUBLIC_CONTENT_DRAFT), 1, actor)
+    expect(updated.updated_at).toMatch(/^\d{4}-\d{2}-\d{2}T/)
     expect(updated.revision).toBe(2)
-    expect(queryMock).toHaveBeenLastCalledWith(expect.stringContaining('revision = revision + 1'), [
-      'global',
-      expect.stringContaining('"version":1'),
-      expect.any(String),
-      1,
-    ])
+    expect(JSON.parse(queryMock.mock.calls[1][1][1])).toMatchObject({ version: 1, ...DEFAULT_PUBLIC_CONTENT_DRAFT })
   })
 
   it('rejects a stale revision without overwriting the document', async () => {
     queryMock.mockResolvedValue({ rows: [] })
-    await expect(savePublicContentSettings(structuredClone(DEFAULT_PUBLIC_CONTENT_DRAFT), 4)).rejects.toBeInstanceOf(SettingsConflictError)
+    await expect(savePublicContentSettings(structuredClone(DEFAULT_PUBLIC_CONTENT_DRAFT), 4, actor)).rejects.toBeInstanceOf(SettingsConflictError)
   })
 
   it('returns upgraded built-in credits and the purchase URL to the management API for an older stored default', async () => {

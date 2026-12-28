@@ -8,6 +8,7 @@ import {
 const token = 'release-confirmation-token-at-least-32-bytes'
 const configuration = {
   publicAppUrl: 'https://example.test',
+  version: '2.1.0', targetSha: 'a'.repeat(40),
   token,
 }
 
@@ -28,15 +29,17 @@ test('derives the deployed version from readiness and creates the release event'
     eventId: 'release:2.1.0',
     status: 201,
   })
-  assert.equal(calls.length, 2)
+  assert.equal(calls.length, 4)
   assert.equal(calls[0].url, 'https://example.test/api/health/ready')
   assert.equal(calls[0].init.method, 'GET')
   assert.equal(calls[0].init.redirect, 'error')
-  assert.equal(calls[1].url, 'https://example.test/api/internal/releases/confirm')
-  assert.equal(calls[1].init.method, 'POST')
-  assert.equal(calls[1].init.redirect, 'error')
-  assert.equal(calls[1].init.headers.Authorization, `Bearer ${token}`)
-  assert.deepEqual(JSON.parse(calls[1].init.body), { version: '2.1.0' })
+  assert.equal(calls[1].url, 'https://example.test/')
+  assert.equal(calls[2].url, 'https://example.test/assets/index-current.js')
+  assert.equal(calls[3].url, 'https://example.test/api/internal/releases/confirm')
+  assert.equal(calls[3].init.method, 'POST')
+  assert.equal(calls[3].init.redirect, 'error')
+  assert.equal(calls[3].init.headers.Authorization, `Bearer ${token}`)
+  assert.deepEqual(JSON.parse(calls[3].init.body), { version: '2.1.0', git_sha: configuration.targetSha })
 })
 
 test('accepts an idempotent already-confirmed response', async () => {
@@ -49,7 +52,7 @@ test('accepts an idempotent already-confirmed response', async () => {
     }),
   ])
 
-  const result = await confirmProductionRelease(configuration, {
+  const result = await confirmProductionRelease({ ...configuration, version: '2026.08.05' }, {
     fetchImpl,
     sleepImpl: unexpectedSleep,
   })
@@ -132,14 +135,14 @@ test('retries network errors, HTTP 429, and HTTP 5xx without leaking errors', as
   ])
   const delays = []
 
-  const result = await confirmProductionRelease(configuration, {
+  const result = await confirmProductionRelease({ ...configuration, version: '2.1.0+build.7' }, {
     fetchImpl,
     sleepImpl: async (delay) => delays.push(delay),
   })
 
   assert.equal(result.version, '2.1.0+build.7')
   assert.equal(result.created, true)
-  assert.equal(calls.length, 5)
+  assert.equal(calls.length, 7)
   assert.deepEqual(delays, [2_000, 0, 2_000])
 })
 
@@ -168,11 +171,23 @@ test('rejects malformed readiness and confirmation success responses', async () 
   )
 })
 
+test('withholds confirmation on old sites, mixed builds, fallback data or absent web evidence', async () => {
+  for (const [api, web] of [[{}, { git_sha: 'b'.repeat(40) }], [{ git_sha: 'b'.repeat(40) }, {}],
+    [{ source_mode: 'public_fallback' }, {}], [{}, { source_mode: 'public_fallback' }], [{}, { frontend_version: 'old' }], [{}, null]]) {
+    const ready = readyBody(configuration.version, configuration.version)
+    Object.assign(ready.build_meta, api)
+    const { calls, fetchImpl } = queuedFetch([jsonResponse(200, ready)], web)
+    await assert.rejects(confirmProductionRelease(configuration, { fetchImpl, sleepImpl: unexpectedSleep }), /production target/)
+    assert(calls.every(call => call.init.method === 'GET' && !call.init.headers?.Authorization))
+  }
+})
+
 function readyBody(frontendVersion, backendVersion) {
   return {
     ok: true,
     state: 'ready',
     build_meta: {
+      source_mode: 'full', git_sha: configuration.targetSha,
       frontend_version: frontendVersion,
       backend_version: backendVersion,
     },
@@ -187,14 +202,18 @@ function jsonResponse(status, body, headers = {}) {
   })
 }
 
-function queuedFetch(items) {
+function queuedFetch(items, web = {}) {
+  let meta
   const queue = [...items]
   const calls = []
   return {
     calls,
     fetchImpl: async (url, init) => {
       calls.push({ url: String(url), init })
+      if (url.pathname === '/') return new Response('<script type="module" crossorigin src="/assets/index-current.js"></script>')
+      if (url.pathname.startsWith('/assets/')) return new Response(web ? `/*! APP_BUILD_META ${JSON.stringify({ ...meta, ...web })} */` : '')
       const item = queue.shift()
+      if (item?.ok && url.pathname === '/api/health/ready') meta = (await item.clone().json()).build_meta
       if (item instanceof Error) throw item
       assert(item, 'unexpected fetch call')
       return item

@@ -1,4 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
+import adminBillingReconciliation from '../handlers/admin-billing-reconciliation'
+import { cleanupRetainedDetails } from './detail-retention'
+import * as adminAuth from '../handlers/admin-auth'
 import { PostgreSqlContainer } from '@testcontainers/postgresql'
 import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { closePool, getPool, query, withTransaction } from './postgres'
@@ -7,6 +10,10 @@ import {
   createPostgresOptimizeJobStore,
   createMemoryOptimizeJobStore,
   getAdminOptimizationQueueSnapshot,
+  getOptimizationQueueStatus,
+  replayOptimizationDeadLetter,
+  listOptimizationDeadLetters,
+  discardOptimizationDeadLetter,
   OptimizeJobAdmissionError,
 } from './optimize-job-store'
 import { emptyWorkspace, getWorkspace, saveWorkspace, updateProfileWorkspaceAtomically, updateProfileWorkspaceInTransaction } from './user-store'
@@ -19,6 +26,7 @@ import {
   manageInvitationCode,
   processInvitationSettlementBatch,
   replayInvitationSettlement,
+  listInvitationSettlements,
   saveInvitationSettings,
   type InvitationSettingsPatch,
   validateInvitationCode,
@@ -27,11 +35,12 @@ import { adjustBalance, getBalanceSummary, reverseQualificationCredit } from './
 import { issueMeteredScheduleQuote } from './metered-billing-store'
 import { recordOperatorFingerprintInTransaction } from './cdk-store'
 import { SettingsConflictError } from './settings-conflict'
-import { getItemBalance, grantItem } from './inventory-store'
+import { getItemBalance, grantItem, reserveItemsInTransaction, refundReservedItemsInTransaction } from './inventory-store'
 import { saveUserSession } from './user-store'
 import { buildOptimizeJobAccepted, getOptimizationJob, submitOptimizationJob } from '../optimization/jobs/job-status'
 import userResultsHandler from '../handlers/user-results'
 import { processPendingOptimizationJobEffects } from '../optimization/jobs/job-effects'
+import * as entitlements from '../optimization/jobs/entitlements'
 import {
   getLatestProfileOptimizationResult,
   getProfileOptimizationResult,
@@ -483,6 +492,11 @@ describe('PostgreSQL optimization job admission', () => {
       }))
       expect(snapshot.counts.ready_queued).toBe(snapshot.counts.queued - 1)
       expect(snapshot.counts.oldest_ready_wait_ms).toBeGreaterThan(60_000)
+      const status = await getOptimizationQueueStatus()
+      expect(snapshot.capacity).toMatchObject(status.capacity)
+      expect(snapshot.counts).toMatchObject({ ...status.counts, oldest_ready_wait_ms: expect.any(Number) })
+      expect(Date.parse(status.snapshot_at) - status.counts.oldest_ready_wait_ms!).toBe(Date.parse(snapshot.snapshot_at) - snapshot.counts.oldest_ready_wait_ms!)
+      expect(status).not.toHaveProperty('queued_jobs')
       expect(snapshot.counts.retry_waiting).toBeGreaterThanOrEqual(1)
       expect(JSON.stringify(snapshot)).not.toContain('secret')
       expect(JSON.stringify(snapshot)).not.toContain('internal exception detail')
@@ -523,6 +537,24 @@ describe('PostgreSQL optimization job admission', () => {
     },
   )
 
+  it('starts public wait at retry eligibility even without registered workers', async () => {
+    const id = randomUUID()
+    const initial = await getOptimizationQueueStatus()
+    const due = new Date('2020-01-01T00:00:00.123Z')
+    try {
+      await query(`insert into optimize_jobs(id,status,priority,owner_key,source,payload_json,created_at,updated_at,next_attempt_at)
+        values ($1,'queued',0,$1,'account_profile','{}','2019-01-01',now(),now()+interval '1 day')`, [id])
+      const waiting = await getOptimizationQueueStatus()
+      expect(waiting.counts.queued).toBe(initial.counts.queued + 1)
+      expect(waiting.counts.ready_queued).toBe(initial.counts.ready_queued)
+      expect(waiting.capacity.worker_instances).toBe(0)
+      await query('update optimize_jobs set next_attempt_at=$2 where id=$1', [id, due])
+      const ready = await getOptimizationQueueStatus()
+      expect(ready.counts.ready_queued).toBe(initial.counts.ready_queued + 1)
+      expect(ready.counts.oldest_ready_wait_ms).toBe(Date.parse(ready.snapshot_at) - due.getTime())
+    } finally { await query('delete from optimize_jobs where id=$1', [id]) }
+  })
+
   it('counts only burst workers for variable costs while retaining all live capacity', async () => {
     const prefix = `billing-${randomUUID()}`
     const workers = [
@@ -542,18 +574,31 @@ describe('PostgreSQL optimization job admission', () => {
           [`${prefix}-${name}`, capabilities],
         )
       }
+      await query(
+        `insert into service_machine_registry
+           (machine_id, service_type, display_name, capabilities, heartbeat_interval_ms, stale_after_ms, enabled, created_at, updated_at)
+         values ($1, 'optimization_worker', 'burst', '{billing:resident}', 60000, 180000, false, now(), now())`,
+        [`${prefix}-burst`],
+      )
       expect((await getAdminOptimizationQueueSnapshot()).capacity).toMatchObject({
-        worker_instances: 5, worker_concurrency: 5, billable_worker_instances: 2,
+        worker_instances: 4, worker_concurrency: 2, billable_worker_instances: 1,
+      })
+      expect((await getOptimizationQueueStatus()).capacity).toMatchObject({ worker_instances: 4, worker_concurrency: 2, billable_worker_instances: 1 })
+      await query('update service_machine_registry set enabled = true where machine_id = $1', [`${prefix}-burst`])
+      expect((await getAdminOptimizationQueueSnapshot()).capacity).toMatchObject({
+        worker_instances: 5, worker_concurrency: 2, billable_worker_instances: 2,
+        heartbeat_interval_ms: 10_000, stale_after_ms: 30_000,
       })
       await query("update optimize_worker_registry set draining = true where worker_id = any($1::text[])", [[`${prefix}-burst`, `${prefix}-legacy-burst`]])
       expect((await getAdminOptimizationQueueSnapshot()).capacity).toMatchObject({
-        worker_instances: 3, worker_concurrency: 3, billable_worker_instances: 0,
+        worker_instances: 3, worker_concurrency: 1, billable_worker_instances: 0,
       })
       await query("update optimize_worker_registry set heartbeat_at = now() - interval '1 minute' where worker_id = $1", [`${prefix}-resident`])
       expect((await getAdminOptimizationQueueSnapshot()).capacity).toMatchObject({
         worker_instances: 2, worker_concurrency: 2, billable_worker_instances: 0,
       })
     } finally {
+      await query('delete from service_machine_registry where machine_id = $1', [`${prefix}-burst`])
       await query('delete from optimize_worker_registry where worker_id like $1', [`${prefix}-%`])
     }
   })
@@ -628,7 +673,8 @@ describe('PostgreSQL optimization job admission', () => {
     await expect(store.admitJob(input({ owner_key: owner }))).rejects.toMatchObject({
       code: 'submission_rate_exceeded',
       status: 429,
-      message: '当前账号的优化提交次数已达小时上限。请1小时后再试。',
+      message: expect.stringContaining('北京时间'),
+      retryAt: new Date((await query('select min(created_at) as first from optimization_submissions where owner_key=$1', [owner])).rows[0].first.getTime() + 3600001).toISOString(),
     })
   })
 
@@ -659,7 +705,7 @@ describe('PostgreSQL optimization job admission', () => {
     await expect(store.admitJob(input({ owner_key: owner, source: 'free_preview' }))).rejects.toMatchObject({
       code: 'submission_rate_exceeded',
       status: 429,
-      message: '免费预览每 6 小时最多提交 2 次排班，请稍后再试。',
+      message: expect.stringContaining('免费预览每 6 小时最多受理 2 个新任务'),
     })
   })
 
@@ -736,7 +782,14 @@ describe('PostgreSQL optimization job admission', () => {
     )).rows[0]!.user_id
     const original = await ensureInvitationCode(userId)
     const base = Date.now() + 60_000
+    await saveTestInvitationSettings({ enabled: false })
+    expect(await getInvitationSummary(userId)).toMatchObject({ can_invite: false, share_url: null })
+    await expect(ensureInvitationCode(userId)).rejects.toMatchObject({ code: 'invitation_campaign_paused' })
     await manageInvitationCode(userId, 'pause', new Date(base))
+    await expect(manageInvitationCode(userId, 'resume')).rejects.toMatchObject({ code: 'invitation_campaign_paused' })
+    await saveTestInvitationSettings({ enabled: true })
+    await expect(ensureInvitationCode(userId)).rejects.toMatchObject({ code: 'invalid_invite_code' })
+    await expect(manageInvitationCode(userId, 'rotate')).rejects.toMatchObject({ code: 'invalid_invite_code' })
     await expect(validateInvitationCode(original)).rejects.toMatchObject({ code: 'invalid_invite_code' })
     await manageInvitationCode(userId, 'resume', new Date(base + 60_000))
     await expect(validateInvitationCode(original)).resolves.toMatchObject({ inviter_user_id: userId })
@@ -796,6 +849,43 @@ describe('PostgreSQL optimization job admission', () => {
         where user_id = $1 and source_type = 'invitation' and recipient_role = 'inviter'`,
       [inviter],
     )).rows[0]?.count).toBe('2')
+  })
+
+  it('charges delayed, retried and replayed invitations to their original Shanghai activation day', async () => {
+    const userFor = async (profileId: string) => (await query('select user_id from user_game_accounts where id=$1', [profileId])).rows[0].user_id
+    const inviter = await userFor(await seedProfile())
+    const code = await ensureInvitationCode(inviter)
+    await saveTestInvitationSettings({ enabled: true, daily_inviter_reward_limit: 10, rewards: [
+      { recipient: 'inviter', item_code: 'priority_compute_coupon', quantity: 1, expiry: { mode: 'never' }, gift_pack_version_id: null },
+    ] })
+    const activate = async (stamp: string) => {
+      const invitee = await userFor(await seedSklandBoundProfile())
+      const id = randomUUID()
+      await query(`insert into invitations (id, inviter_user_id, invitee_user_id, invitation_code, status, registered_at, updated_at)
+        values ($1,$2,$3,$4,'registered',$5,$5)`, [id, inviter, invitee, code, stamp])
+      expect(await activateInvitationForUser(invitee)).toBe(true)
+      await query('update invitations set activated_at=$2 where id=$1', [id, stamp])
+      return id
+    }
+    const before = '2025-01-01T15:59:59.999999Z', after = '2025-01-01T16:00:00Z'
+    const ids = await Promise.all(Array.from({ length: 12 }, (_, i) => activate(i < 6 ? before : after)))
+    await query("update invitations set status='failed', next_retry_at=now()-interval '1 minute' where id=$1", [ids[0]])
+    await query("update invitations set status='dead_letter', dead_lettered_at=now() where id=$1", [ids[6]])
+    const replay = () => replayInvitationSettlement('root', ids[6], 'retry interrupted delivery')
+    expect((await Promise.all([replay(), replay()])).filter(Boolean)).toHaveLength(1)
+    const drain = () => Promise.all([processInvitationSettlementBatch(30), processInvitationSettlementBatch(30)])
+    await drain()
+    expect((await getPriorityCouponBalances(inviter))[0].available).toBe(12)
+    const extra = await Promise.all(Array.from({ length: 5 }, () => activate(before)))
+    await saveTestInvitationSettings({ daily_inviter_reward_limit: 1 })
+    await drain()
+    expect(await replay()).toBe(false)
+    expect((await getPriorityCouponBalances(inviter))[0].available).toBe(16)
+    const summary = await getInvitationSummary(inviter)
+    expect(summary.stats).toMatchObject({ activated: 17, rewarded_invitations: 16, today_rewarded: 0 })
+    expect(summary.daily_limit.used).toBe(0)
+    expect(summary.records.filter(row => row.inviter_reward_status === 'daily_limit_skipped' && extra.includes(row.id))).toHaveLength(1)
+    expect((await query(`select count(distinct source_id)::int as n from reward_grants where user_id=$1 and source_type='invitation'`, [inviter])).rows[0].n).toBe(16)
   })
 
   it('keeps an activation snapshot while paused and lets the worker settle it after resume', async () => {
@@ -908,23 +998,32 @@ describe('PostgreSQL optimization job admission', () => {
     expect((await query<{ status: string }>('select status from invitations where id = $1', [healthyId])).rows[0]?.status).toBe('settled')
 
     for (let attempt = 1; attempt < 5; attempt += 1) {
-      await query("update invitations set next_retry_at = now() where id = $1 and status = 'failed'", [poisonId])
+      // PostgreSQL now() can be ahead of the claimant's millisecond clock within the same tick.
+      await query("update invitations set next_retry_at = now() - interval '1 second' where id = $1 and status = 'failed'", [poisonId])
       await expect(processInvitationSettlementBatch(1)).resolves.toBe(1)
     }
     expect((await query<{ status: string; attempt_count: number; dead_lettered_at: string | null }>(
       'select status, attempt_count, dead_lettered_at::text from invitations where id = $1', [poisonId],
     )).rows[0]).toMatchObject({ status: 'dead_letter', attempt_count: 5, dead_lettered_at: expect.any(String) })
     expect((await getPriorityCouponBalances(invitees[1]!))[0].available).toBe(1)
-
+    const failed = (await listInvitationSettlements('', '')).settlements.find(row => row.id === poisonId)
+    expect(failed).toMatchObject({ status: 'dead_letter', attempt_count: 5, replayable: true, reason: expect.any(String) })
+    expect(failed).not.toHaveProperty('last_error')
+    expect(failed).not.toHaveProperty('invitee_user_id')
+    await query(`update invitations set legacy_snapshot_unavailable=true where id=$1`, [poisonId])
+    expect((await listInvitationSettlements('', poisonId)).settlements[0]).toMatchObject({ replayable: false })
+    expect(await replayInvitationSettlement('root', poisonId, 'legacy')).toBe(false)
     await query(
       `update invitations poison
-          set settings_snapshot = healthy.settings_snapshot
+          set settings_snapshot = healthy.settings_snapshot, legacy_snapshot_unavailable=false
          from invitations healthy
         where poison.id = $1 and healthy.id = $2`,
       [poisonId, healthyId],
     )
     await expect(replayInvitationSettlement('root', poisonId, 'snapshot repaired')).resolves.toBe(true)
+    expect((await listInvitationSettlements('', poisonId)).settlements[0]).toMatchObject({ status: 'activated', replayable: false, granted: null })
     await expect(processInvitationSettlementBatch(1)).resolves.toBe(1)
+    expect((await listInvitationSettlements('', poisonId)).settlements[0]).toMatchObject({ status: 'settled', granted: true })
     expect((await query<{ status: string }>('select status from invitations where id = $1', [poisonId])).rows[0]?.status).toBe('settled')
     expect((await query<{ count: string }>(
       `select count(*)::text as count from admin_registration_invitation_audit
@@ -967,21 +1066,24 @@ describe('PostgreSQL optimization job admission', () => {
     expect(claimed).toMatchObject({ id: admitted.job.id, status: 'running', expires_at: null, execution_stage: 'starting' })
 
     await expect(store.heartbeatAttempt(admitted.job.id, claimed!.attempt_count, 'worker-b', 'attempt-lock', new Date(Date.now() + 60_000).toISOString())).resolves.toBe(false)
-    const renewedUntil = new Date(Date.now() + 120_000).toISOString()
-    await expect(store.heartbeatAttempt(admitted.job.id, claimed!.attempt_count, 'worker-a', 'attempt-lock', renewedUntil)).resolves.toBe(true)
+    const skewed = Date.now() + 3_600_000
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(skewed)
+    try {
+      await expect(store.heartbeatAttempt(admitted.job.id, claimed!.attempt_count, 'worker-a', 'attempt-lock', new Date(skewed + 120_000).toISOString())).resolves.toBe(true)
+    } finally { clock.mockRestore() }
     expect((await query(
       `select job.heartbeat_at = attempt.heartbeat_at as synchronized,
-              job.lock_expires_at = $2::timestamptz as renewed
+              job.lock_expires_at = job.heartbeat_at + interval '120 seconds' and job.heartbeat_at <= clock_timestamp() as renewed
        from optimize_jobs job join optimize_job_attempts attempt on attempt.job_id = job.id
        where job.id = $1 and attempt.attempt_no = job.attempt_count`,
-      [admitted.job.id, renewedUntil],
+      [admitted.job.id],
     )).rows[0]).toEqual({ synchronized: true, renewed: true })
     await expect(store.updateAttemptStage(admitted.job.id, claimed!.attempt_count, 'worker-b', 'attempt-lock', 'simulating_upgrades')).resolves.toBe(false)
     await expect(store.updateAttemptStage(admitted.job.id, claimed!.attempt_count, 'worker-a', 'attempt-lock', 'simulating_upgrades')).resolves.toBe(true)
     await expect(store.getJob(admitted.job.id)).resolves.toMatchObject({ execution_stage: 'simulating_upgrades' })
     await expect(store.releaseInterruptedAttempt(admitted.job.id, claimed!.attempt_count, 'worker-a', 'attempt-lock')).resolves.toBe(true)
 
-    expect(await store.getJob(admitted.job.id)).toMatchObject({ status: 'queued', failure_count: 0, attempt_count: 1, execution_stage: null })
+    expect(await store.getJob(admitted.job.id)).toMatchObject({ status: 'queued', failure_count: 0, attempt_count: 1, execution_stage: null, expires_at: admitted.job.expires_at })
     expect((await query<{ status: string }>(
       'select status from optimize_job_attempts where job_id = $1 and attempt_no = $2',
       [admitted.job.id, claimed!.attempt_count],
@@ -1041,11 +1143,19 @@ describe('PostgreSQL optimization job admission', () => {
       'update optimize_jobs set next_attempt_at = $2 where id = $1',
       [paid.id, new Date(Date.now() - 16_000).toISOString()],
     )
+    await query('update optimize_jobs set expires_at = now() where id = $1', [paid.id])
+    await expect(store.preemptFreeJobForPaid(preemptionInput)).resolves.toBeNull()
+    await query('update optimize_jobs set expires_at = $2 where id = $1', [paid.id, paid.expires_at])
+    await query(`insert into service_machine_registry (machine_id, service_type, display_name, enabled, created_at, updated_at)
+      values ($1, 'optimization_worker', 'preemption', false, now(), now())`, [workerId])
+    await expect(store.preemptFreeJobForPaid(preemptionInput)).resolves.toBeNull()
+    expect((await store.getJob(newerFree.id))?.status).toBe('running')
+    await query('update service_machine_registry set enabled = true where machine_id = $1', [workerId])
     const preemption = await store.preemptFreeJobForPaid(preemptionInput)
 
     expect(preemption).toMatchObject({ interruptedJobId: newerFree.id, job: { id: paid.id, status: 'running' } })
     await expect(store.getJob(olderFree.id)).resolves.toMatchObject({ status: 'running' })
-    await expect(store.getJob(newerFree.id)).resolves.toMatchObject({ status: 'queued', failure_count: 0, started_at: null })
+    await expect(store.getJob(newerFree.id)).resolves.toMatchObject({ status: 'queued', failure_count: 0, started_at: null, expires_at: newerFree.expires_at })
     expect((await query<{ status: string }>(
       'select status from optimize_job_attempts where job_id = $1 and attempt_no = 1',
       [newerFree.id],
@@ -1068,11 +1178,12 @@ describe('PostgreSQL optimization job admission', () => {
       status: 'queued',
       failure_count: 1,
       attempt_count: 1,
+      expires_at: admitted.job.expires_at,
     })
 
     await query('update optimize_jobs set next_attempt_at = $2 where id = $1', [admitted.job.id, '2020-01-01T00:00:00.000Z'])
     await query('update optimize_dispatch_state set prioritized_streak = 0 where id = true')
-    const second = await store.claimNextJob('retry-worker', 'retry-lock', '2020-01-01T00:00:00.000Z', 3, 10)
+    const second = await store.claimNextJob('retry-worker', 'retry-lock', new Date(Date.now() + 60_000).toISOString(), 3, 10)
     expect(second?.id).toBe(admitted.job.id)
     await expect(store.retryFailedAttempt(
       admitted.job.id,
@@ -1087,8 +1198,12 @@ describe('PostgreSQL optimization job admission', () => {
       status: 'queued',
       failure_count: 2,
       attempt_count: 2,
+      expires_at: admitted.job.expires_at,
     })
-    await query("update optimize_jobs set status = 'failed', next_attempt_at = null, finished_at = now(), updated_at = now() where id = $1", [admitted.job.id])
+    const deadline = new Date().toISOString()
+    await query('update optimize_jobs set expires_at = $2 where id = $1', [admitted.job.id, deadline])
+    await store.expireQueuedJobs(deadline)
+    expect(await store.getJob(admitted.job.id)).toMatchObject({ status: 'failed', failure_kind: 'queue_expired' })
   })
 
   it('dead-letters a long-running attempt even while its lease remains valid', async () => {
@@ -1119,6 +1234,31 @@ describe('PostgreSQL optimization job admission', () => {
       'select status, failure_kind from optimize_job_attempts where job_id = $1 and attempt_no = $2',
       [admitted.job.id, claimed!.attempt_count],
     )).rows[0]).toEqual({ status: 'timed_out', failure_kind: 'timed_out' })
+  })
+
+  it('skips expired work before maintenance and refunds a stranded legacy retry once during cancellation', async () => {
+    const store = createPostgresOptimizeJobStore()
+    const userId = (await query('select user_id from user_game_accounts where id = $1', [await seedProfile()])).rows[0].user_id
+    await grantItem({ userId, itemCode: 'priority_compute_coupon', quantity: 1, expiry: { mode: 'never' },
+      sourceType: 'regression', sourceId: randomUUID(), recipientRole: 'user' })
+    const { job } = await store.admitJob(input({ priority: 2_000_000_000, reward_user_id: userId, use_priority_coupon: true }))
+    const expired = await store.createJob(input({ priority: 2_000_000_001, created_at: new Date(Date.now() - 90_000_000).toISOString() }))
+    const lock = randomUUID()
+    await query('update optimize_dispatch_state set prioritized_streak = 0 where id = true')
+    const claimed = await store.claimNextJob('stranded', lock, new Date(Date.now() + 60_000).toISOString(), 2)
+    expect(claimed?.id).toBe(job.id)
+    await store.retryFailedAttempt(job.id, 1, 'stranded', lock, 'worker_crash', 'retry', 2)
+    await query(`update optimize_jobs set expires_at = null, next_attempt_at = now(), created_at = now() - interval '25 hours' where id = $1`, [job.id])
+    expect(await getItemBalance(userId, 'priority_compute_coupon')).toBe(0)
+    const legacy = await store.createJob(input())
+    await query(`update optimize_jobs set attempt_count = 1, failure_count = 1, expires_at = null,
+      created_at = now() - interval '25 hours' where id = $1`, [legacy.id])
+    const now = new Date().toISOString()
+    await Promise.all([store.expireQueuedJobs(now), store.requestCancel(job.id), store.expireQueuedJobs(now)])
+    expect((await store.getJob(expired.id))?.failure_kind).toBe('queue_expired')
+    expect((await store.getJob(legacy.id))?.failure_kind).toBe('queue_expired')
+    expect(['cancelled', 'failed']).toContain((await store.getJob(job.id))?.status)
+    expect(await getItemBalance(userId, 'priority_compute_coupon')).toBe(1)
   })
 
   it('refunds a priority coupon when its queued job expires before starting', async () => {
@@ -1388,13 +1528,13 @@ describe('PostgreSQL optimization job admission', () => {
       reason: 'used quote test',
     })
     const usedBilling = await meteredBillingConfirmation(used.userId, used.profileId)
-    await store.admitJob(input({
+    await Promise.all([cleanupRetainedDetails(), store.admitJob(input({
       priority: 500_006,
       owner_key: `profile:${used.profileId}`,
       profile_id: used.profileId,
       permission: 'metered_advanced',
       billing: usedBilling,
-    }))
+    }))])
     await expect(store.admitJob(input({
       priority: 500_007,
       owner_key: `profile:${used.profileId}`,
@@ -1527,10 +1667,77 @@ describe('PostgreSQL optimization job admission', () => {
       "select status from billing_reconciliation_cases where kind = 'reservation_job_mismatch' and job_id = $1",
       [admitted.job.id],
     )).rows[0]?.status).toBe('pending_review')
+    const auth = vi.spyOn(adminAuth, 'authenticateAdminRequest').mockResolvedValue({ ok: true, username: 'operator', role: 'security_admin', capabilities: [], authenticated_at: new Date().toISOString() })
+    const root = vi.spyOn(adminAuth, 'requireRootAdminPassword').mockResolvedValue({ ok: true, username: 'root' })
+    onTestFinished(() => { auth.mockRestore(); root.mockRestore() })
+    const url = 'http://localhost/api/admin/billing-reconciliation'
+    const { cases } = await (await adminBillingReconciliation(new Request(url))).json()
+    const entry = cases.find((row: { job_id: string }) => row.job_id === admitted.job.id)
+    expect(entry).toMatchObject({ job_status: 'failed', reservation_status: 'consumed', amount: '1000.00' })
+    expect(auth).toHaveBeenCalledWith(expect.any(Request), 'sensitive_data_view')
+    const close = (at = entry.last_seen_at) => adminBillingReconciliation(new Request(url, { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ id: entry.id, expected_last_seen_at: at, reason: '已核对原订单与人工处理记录', root_password: 'fixture' }) }))
+    root.mockResolvedValueOnce({ ok: false, response: new Response(null, { status: 403 }) })
+    expect((await close()).status).toBe(403)
+    expect(auth).toHaveBeenCalledWith(expect.any(Request), { capability: 'user_manage', requireRecentLogin: true })
+    expect((await close('2020-01-01T00:00:00Z')).status).toBe(409)
+    expect((await close()).status).toBe(200)
+    expect((await close()).status).toBe(409)
+    await store.reconcileBilling?.()
+    const checked = await (await adminBillingReconciliation(new Request(`${url}?id=${entry.id}`))).json()
+    expect(checked.cases).toMatchObject([{ status: 'resolved' }])
+    expect((await query("select 1 from admin_operation_audit where target_id=$1 and action='billing.case.resolve'", [entry.id])).rowCount).toBe(1)
     expect((await query<{ status: string }>(
       'select status from user_balance_reservations where job_id = $1',
       [admitted.job.id],
     )).rows[0]?.status).toBe('consumed')
+  })
+
+  it('retains old jobs with outstanding items or entitlements and the reservation behind a dead letter', async () => {
+    const store = createPostgresOptimizeJobStore()
+    const { userId, profileId } = await seedMeteredProfile()
+    await grantItem({ userId, itemCode: 'priority_compute_coupon', quantity: 1, expiry: { mode: 'never' },
+      sourceType: 'regression', sourceId: randomUUID(), recipientRole: 'user' })
+    const { job } = await store.admitJob(input({ profile_id: profileId, use_priority_coupon: true, reward_user_id: userId }))
+    const entitlement = await store.createJob(input({ profile_id: profileId }))
+    const letter = await store.createJob(input({ profile_id: profileId }))
+    await query(`insert into entitlement_ledger (id, profile_id, entitlement_type, status, reference_type, reference_id, created_at)
+      values ($1, $2, 'free_schedule', 'reserved', 'optimization_job', $1, now())`, [entitlement.id, profileId])
+    await query(`insert into optimization_dead_letters
+      (id, job_id, owner_key, source, failure_kind, public_error_code, internal_error_message, attempt_count, status, created_at, updated_at)
+      values ($1, $1, $2, 'account_profile', 'application_error', 'application_error', 'test', 1, 'discarded', now(), now())`, [letter.id, letter.owner_key])
+    await query(`insert into user_balance_reservations
+        (id, job_id, user_id, profile_id, billing_kind, pricing_version, list_price, discount_bps, amount, status, created_at)
+      values ($1, $1, $2, $3, 'metered_personal', 'legacy', 10, 0, 10, 'released', '2020-01-01')`, [letter.id, userId, profileId])
+    await query(`update optimize_jobs set status = 'failed', finished_at = '2020-01-01' where profile_id = $1`, [profileId])
+    await store.cleanupOldJobs('2021-01-01')
+    expect(await store.getJob(job.id)).not.toBeNull()
+    expect(await store.getJob(entitlement.id)).not.toBeNull()
+    expect((await query('select * from user_balance_reservations where job_id = $1', [letter.id])).rowCount).toBe(1)
+  })
+
+  it('keeps historical mismatch evidence across cleanup and reaches cases beyond the first 100', async () => {
+    const { userId, profileId } = await seedMeteredProfile()
+    const store = createPostgresOptimizeJobStore()
+    await query(`with jobs as (
+      insert into optimize_jobs (id, owner_key, profile_id, status, priority, source, payload_json, created_at, updated_at)
+      select $1 || n, $1, $2, case when n % 2 = 0 then 'succeeded' else 'failed' end,
+             1, 'account_profile', '{}', '2020-01-01', '2020-01-01' from generate_series(1, 101) n
+      returning id, status)
+      insert into user_balance_reservations
+        (id, job_id, user_id, profile_id, billing_kind, pricing_version, list_price, discount_bps, amount, status, created_at)
+      select id, id, $1, $2, 'metered_personal', 'legacy', 10, 0, 10,
+             case when status = 'failed' then 'consumed' else 'released' end, '2020-01-01' from jobs`, [userId, profileId])
+    await store.reconcileBilling!()
+    await store.cleanupOldJobs('2021-01-01')
+    await store.reconcileBilling!()
+    const evidence = await query(`select r.id from user_balance_reservations r join optimize_jobs j on j.id = r.job_id
+      join billing_reconciliation_cases c on c.reservation_id = r.id where r.user_id = $1 and c.status = 'pending_review'`, [userId])
+    expect(evidence.rowCount).toBe(101)
+    await query(`update user_balance_reservations set status = case when status = 'consumed' then 'released' else 'consumed' end
+      where user_id = $1`, [userId])
+    await store.cleanupOldJobs('2021-01-01')
+    expect((await query('select id from user_balance_reservations where user_id = $1', [userId])).rowCount).toBe(101)
   })
 
   it('preserves both concurrent workspace updates under the profile lock', async () => {
@@ -1550,6 +1757,43 @@ describe('PostgreSQL optimization job admission', () => {
     ])
 
     await expect(getWorkspace(profileId)).resolves.toMatchObject({ elite_overrides: { alpha: 1, beta: 2 } })
+  })
+
+  it('moves past 25 failing effects, resumes an expired claim and preserves review evidence', async () => {
+    const profileId = await seedProfile()
+    const ids = Array.from({ length: 26 }, () => randomUUID())
+    const good = ids[25]!
+    const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      await query(`insert into optimize_jobs (id,status,priority,owner_key,source,payload_json,created_at,updated_at,finished_at)
+        select id,'failed',1,id,'account_profile',case when id=$2 then $3::jsonb else '{}' end,now(),now(),now()
+        from unnest($1::text[]) id`, [ids, good, JSON.stringify(formalSchedulePayload(profileId))])
+      await query(`insert into optimization_job_effects (job_id,effect_type,metadata_json,applied_at)
+        select id,'execution_usage',case when id=$2 then '{"claim":"lost","retry_at":"2000-01-01"}'::jsonb
+          when id=$3 then '{"attempts":7}'::jsonb else '{}'::jsonb end,
+          now() - interval '10 years' + ordinal * interval '1 second' from unnest($1::text[]) with ordinality as t(id,ordinal)`, [ids, good, ids[0]])
+      await processPendingOptimizationJobEffects()
+      const state = async () => (await query(`select metadata_json->>'status' as status,count(*)::int as count from optimization_job_effects
+        where job_id=any($1) group by 1 order by 1`, [ids])).rows
+      expect(await state()).toEqual([{ status: 'needs_review', count: 1 }, { status: 'pending', count: 24 }, { status: null, count: 1 }])
+      await Promise.all([processPendingOptimizationJobEffects(), processPendingOptimizationJobEffects(good)])
+      expect(await state()).toEqual([{ status: 'applied', count: 1 }, { status: 'needs_review', count: 1 }, { status: 'pending', count: 24 }])
+      await query(`update optimization_job_effects set metadata_json='{"status":"pending","claim":"active","retry_at":"2099-01-01"}' where job_id=$1`, [good])
+      expect(await processPendingOptimizationJobEffects(good)).toBe(0)
+      await query(`update optimization_job_effects set metadata_json='{}' where job_id=$1`, [good])
+      const late = vi.spyOn(entitlements, 'applyScheduleGenerateEffects').mockImplementationOnce(async () => {
+        await query(`update optimization_job_effects set metadata_json=metadata_json || '{"status":"applied"}' where job_id=$1`, [good])
+        throw new Error('late failure')
+      })
+      try {
+        expect(await processPendingOptimizationJobEffects(good)).toBe(0)
+        expect(late).toHaveBeenCalledOnce()
+        expect((await state())[0]).toEqual({ status: 'applied', count: 1 })
+      } finally { late.mockRestore() }
+    } finally {
+      warnings.mockRestore()
+      await query('delete from optimize_jobs where id=any($1)', [ids])
+    }
   })
 
   it.each(['succeeded', 'dead_lettered', 'failed'])('only reports schedule usage after retry ends in %s', async outcome => {
@@ -1589,12 +1833,12 @@ describe('PostgreSQL optimization job admission', () => {
     const admitted = await store.admitJob(input({ priority: 2_100_000_000, owner_key: `profile:${profileId}`, profile_id: profileId,
       payload_json: { ...payload, request: { ...payload.request, manual_schedule: formalScheduleResult('retry-baseline') } },
     }))
-    const first = (await store.claimNextJob('metrics-worker', 'metrics-lock', new Date(Date.now() + 60_000).toISOString(), 2, 100))!
+    const first = (await store.claimNextJob('metrics-worker', 'metrics-lock', new Date(Date.now() + 60_000).toISOString(), 2, 100, 0, true))!
     expect(first.id).toBe(admitted.job.id)
     await store.retryFailedAttempt(first.id, first.attempt_count, 'metrics-worker', 'metrics-lock', 'worker_crash', 'fixture', 2)
     expect((await query('select * from usage_events where key = $1', [`events/tool-job/${first.id}`])).rows).toHaveLength(0)
     await query("update optimize_jobs set next_attempt_at = now() - interval '1 second' where id = $1", [first.id])
-    const second = (await store.claimNextJob('metrics-worker', 'metrics-lock-2', new Date(Date.now() + 60_000).toISOString(), 2, 100))!
+    const second = (await store.claimNextJob('metrics-worker', 'metrics-lock-2', new Date(Date.now() + 60_000).toISOString(), 2, 100, 0, true))!
     await store.retryFailedAttempt(second.id, second.attempt_count, 'metrics-worker', 'metrics-lock-2', 'worker_crash', 'fixture', 2)
     const records = await query<{ record_json: Record<string, unknown> }>('select record_json from usage_events where key = $1', [`events/tool-job/${first.id}`])
     expect(records.rows).toHaveLength(1)
@@ -1619,7 +1863,7 @@ describe('PostgreSQL optimization job admission', () => {
       owner_key: `profile:${profileId}`, profile_id: profileId, source: 'account_profile',
       payload_json: { ...payload, request: { ...payload.request, manual_schedule: formalScheduleResult('baseline') } },
     }))
-    const claimed = await store.claimNextJob('manual-worker', 'manual-lock', new Date(Date.now() + 60_000).toISOString(), 2, 100)
+    const claimed = await store.claimNextJob('manual-worker', 'manual-lock', new Date(Date.now() + 60_000).toISOString(), 2, 100, 0, true)
     expect(claimed?.id).toBe(admitted.job.id)
     const result = {
       ...formalScheduleResult('manual-result'),
@@ -1667,7 +1911,7 @@ describe('PostgreSQL optimization job admission', () => {
       priority: 2_100_000_000, owner_key: `profile:${profileId}`, profile_id: profileId, source: 'account_profile',
       payload_json: { ...payload, request: { ...payload.request, manual_schedule: formalScheduleResult('comparison'), manual_schedule_purpose: 'comparison' } },
     }))
-    const claimed = await store.claimNextJob('comparison-worker', 'comparison-lock', new Date(Date.now() + 60_000).toISOString(), 2, 100)
+    const claimed = await store.claimNextJob('comparison-worker', 'comparison-lock', new Date(Date.now() + 60_000).toISOString(), 2, 100, 0, true)
     expect(claimed?.id).toBe(admitted.job.id)
     await expect(store.completeAttempt(claimed!.id, claimed!.attempt_count, 'comparison-worker', 'comparison-lock', formalScheduleResult('comparison-result'))).resolves.toBe(true)
     await expect(store.getJob(admitted.job.id)).resolves.toMatchObject({ status: 'succeeded', result_json: { title: 'comparison-result', schedule_source: 'manual' } })
@@ -1786,7 +2030,7 @@ describe('PostgreSQL optimization job admission', () => {
       [admitted.job.id],
     )).rows).toEqual([
       { effect_type: 'schedule_completion', status: 'pending' },
-      { effect_type: 'workspace_schedule_result', status: null },
+      { effect_type: 'workspace_schedule_result', status: 'applied' },
     ])
     await expect(store.completeAttempt(
       claimed!.id,
@@ -1803,15 +2047,18 @@ describe('PostgreSQL optimization job admission', () => {
     expect((await store.listJobsByProfile(profileId))[0].historyResultId).toBe(admitted.job.id)
     await query('update optimization_result_history set archived_at = now() where profile_id = $1 and id = $2', [profileId, admitted.job.id])
     expect((await store.listJobsByProfile(profileId))[0].historyResultId).toBe(admitted.job.id)
-    await query('delete from optimization_result_history where profile_id = $1 and id = $2', [profileId, admitted.job.id])
-    expect((await store.listJobsByProfile(profileId))[0].historyResultId).toBeNull()
     const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60_000).toISOString()
     await query("update optimize_jobs set finished_at = now() - interval '8 days' where id = $1", [admitted.job.id])
+    await query("update optimization_idempotency set updated_at = now() - interval '8 days' where job_id = $1", [admitted.job.id])
     await store.cleanupOldJobs(cutoff)
     expect(await store.getJob(admitted.job.id)).not.toBeNull()
-    await query("update optimization_job_effects set metadata_json = metadata_json || '{\"status\":\"applied\"}'::jsonb where job_id = $1", [admitted.job.id])
+    vi.stubEnv('BEHAVIOR_RISK_HMAC_SECRET', 'a'.repeat(64))
+    onTestFinished(() => vi.unstubAllEnvs())
+    expect(await processPendingOptimizationJobEffects(admitted.job.id)).toBe(1)
     await store.cleanupOldJobs(cutoff)
     expect(await store.getJob(admitted.job.id)).toBeNull()
+    expect((await query('select 1 from optimization_idempotency where job_id = $1', [admitted.job.id])).rowCount).toBe(0)
+    expect((await getProfileOptimizationResult(profileId, admitted.job.id))?.result).toEqual(saved?.result)
   })
 
   it.each([
@@ -1994,7 +2241,7 @@ describe('PostgreSQL optimization job admission', () => {
     await store.failAttempt(next!.id, next!.attempt_count, next!.worker_id!, next!.lock_token!, 'fixture complete')
   })
 
-  it.each(['expired', 'interrupted', 'legacy_queued'])('settles cancellation and refunds reserved items during %s recovery', async (mode) => {
+  it.each(['expired', 'interrupted', 'legacy_queued', 'complete', 'fail', 'retry'])('settles cancellation and refunds reserved items during %s recovery', async (mode) => {
     const store = createPostgresOptimizeJobStore()
     const profileId = await seedProfile()
     const userId = (await query('select user_id from user_game_accounts where id = $1', [profileId])).rows[0].user_id
@@ -2004,14 +2251,93 @@ describe('PostgreSQL optimization job admission', () => {
       reward_user_id: userId, use_priority_coupon: true }))
     const claimed = await store.claimNextJob('cancel-recovery', randomUUID(), new Date(Date.now() + 60_000).toISOString(), 100, 100)
     expect(claimed?.id).toBe(admitted.job.id)
-    await store.requestCancel(claimed!.id)
-    if (mode === 'interrupted') await store.releaseInterruptedAttempt(claimed!.id, claimed!.attempt_count, claimed!.worker_id!, claimed!.lock_token!)
+    const attempt = [claimed!.id, claimed!.attempt_count, claimed!.worker_id!, claimed!.lock_token!] as const
+    await withTransaction(async reader => {
+      expect((await reader.query('select cancel_requested_at from optimize_jobs where id=$1', [claimed!.id])).rows[0].cancel_requested_at).toBeNull()
+      await store.requestCancel(claimed!.id)
+    })
+    expect(await store.failAttempt(claimed!.id, claimed!.attempt_count, claimed!.worker_id!, 'old-token', 'stale')).toBe(false)
+    expect((await store.getJob(claimed!.id))?.status).toBe('running')
+    if (mode === 'complete') expect(await store.completeAttempt(...attempt, formalScheduleResult('cancelled'))).toBe(false)
+    else if (mode === 'fail') expect(await store.failAttempt(...attempt, 'cancelled')).toBe(false)
+    else if (mode === 'retry') expect(await store.retryFailedAttempt(...attempt, 'transient_error', 'cancelled', 2)).toBeNull()
+    else if (mode === 'interrupted') await store.releaseInterruptedAttempt(...attempt)
     else {
       if (mode === 'legacy_queued') await query("update optimize_jobs set status = 'queued' where id = $1", [claimed!.id])
-      await store.recoverExpiredAttempts(new Date(Date.now() + 61_000).toISOString(), 100)
+      if (mode === 'expired') await query('update optimize_jobs set lock_expires_at=clock_timestamp() where id=$1', [claimed!.id])
+      await store.recoverExpiredAttempts(new Date().toISOString(), 100)
     }
     await expect(store.getJob(claimed!.id)).resolves.toMatchObject({ status: 'cancelled', worker_id: null })
+    expect(await store.cancelAttempt(...attempt)).toBe(false)
+    expect((await query("select id from inventory_ledger where reference_id=$1 and event_type='refund'", [claimed!.id])).rows).toHaveLength(1)
     expect((await query('select status from reward_consumptions where optimization_job_id = $1', [claimed!.id])).rows[0].status).toBe('refunded')
+  })
+
+  it('pages tied dead letters past a resolved anchor while new failures arrive', async () => {
+    const prefix = randomUUID()
+    await query(`insert into optimize_jobs(id,status,priority,owner_key,source,payload_json,created_at,updated_at)
+      select $1||i,'dead_lettered',0,$1||i,'free_preview','{}',now(),now() from generate_series(1,120) i`, [prefix])
+    await query(`insert into optimization_dead_letters(id,job_id,owner_key,source,failure_kind,public_error_code,internal_error_message,diagnostic_json,attempt_count,status,created_at,updated_at)
+      select 'l'||id,id,owner_key,source,'worker_crash','test','test','{}',2,'pending_review','2000-01-01',now() from optimize_jobs where id like $1`, [prefix + '%'])
+    const list = (after = '', id = '') => listOptimizationDeadLetters(50, 'pending_review', { oldest: true, after, id })
+    const first = await list()
+    expect(first.dead_letters).toHaveLength(50)
+    await discardOptimizationDeadLetter(first.next_cursor!, { actorUsername: 'ops', reason: 'test', requestId: randomUUID() })
+    const incoming = await createPostgresOptimizeJobStore().createJob(input())
+    await query(`insert into optimization_dead_letters(id,job_id,owner_key,source,failure_kind,public_error_code,internal_error_message,diagnostic_json,attempt_count,status,created_at,updated_at)
+      values ($1,$2,$3,'account_profile','worker_crash','test','test','{}',2,'pending_review',now(),now())`, [randomUUID(), incoming.id, incoming.owner_key])
+    await createPostgresOptimizeJobStore().requestCancel(incoming.id)
+    const second = await list(first.next_cursor)
+    const third = await list(second.next_cursor)
+    const ids = [...first.dead_letters, ...second.dead_letters, ...third.dead_letters].map(row => row.id)
+    expect(new Set(ids.filter(id => id.startsWith('l' + prefix))).size).toBe(120)
+    expect((await list('', prefix + '80')).dead_letters.map(row => row.id)).toEqual(['l' + prefix + '80'])
+  })
+
+  it.each(['coupon', 'expired', 'version', 'billing', 'active', 'ready'])('checks complimentary replay before enqueueing: %s', async mode => {
+    const profileId = await seedSklandBoundProfile()
+    const userId = (await query('select user_id from user_game_accounts where id=$1', [profileId])).rows[0].user_id
+    const store = createPostgresOptimizeJobStore()
+    await query(`update user_game_accounts set record_json=record_json||jsonb_build_object('kind',kind,'permission',permission,'status',status) where id=$1`, [profileId])
+    const payload = { ...formalSchedulePayload(profileId), isPreviewProfile: true, configPermission: 'free_preview' }
+    const params = input({ owner_key: `profile:${profileId}`, profile_id: profileId, source: 'free_preview', permission: 'free_preview', priority: 0, payload_json: payload })
+    const job = await store.createJob(params)
+    if (mode === 'coupon') {
+      await grantItem({ userId, itemCode: 'training_diagnosis_coupon', quantity: 1, expiry: { mode: 'never' }, sourceType: 'test', sourceId: job.id, recipientRole: 'user' })
+      await withTransaction(async client => {
+        await reserveItemsInTransaction(client, userId, ['training_diagnosis_coupon'], 'optimization_job', job.id, profileId)
+        await refundReservedItemsInTransaction(client, 'optimization_job', job.id)
+      })
+    }
+    await query(`update optimize_jobs set status='dead_lettered',finished_at=now() where id=$1`, [job.id])
+    const letter = randomUUID()
+    await query(`insert into optimization_dead_letters(id,job_id,owner_key,profile_id,source,failure_kind,public_error_code,internal_error_message,diagnostic_json,attempt_count,status,created_at,updated_at)
+      values($1,$2,$3,$4,'free_preview','worker_crash','execution_retries_exhausted','test','{}',2,'pending_review',now(),now())`, [letter, job.id, job.owner_key, profileId])
+    if (mode === 'expired') await query(`update user_game_accounts set record_json=record_json||'{"expires_at":"2000-01-01T00:00:00Z"}' where id=$1`, [profileId])
+    if (mode === 'version') await query(`update optimize_jobs set payload_json='{"version":999}' where id=$1`, [job.id])
+    if (mode === 'billing') await query(`update optimize_jobs set billing_json='{"status":"released"}' where id=$1`, [job.id])
+    const other = mode === 'active' ? await store.createJob({ ...params, id: randomUUID() }) : null
+    const replay = () => replayOptimizationDeadLetter(letter, { actorUsername: 'root', reason: 'test', requestId: randomUUID() })
+    if (mode === 'ready') {
+      const [results] = await Promise.all([Promise.all([replay(), replay()]), cleanupRetainedDetails()])
+      expect(results.filter(Boolean)).toHaveLength(1)
+      const created = results.find(Boolean)!
+      expect(created).toMatchObject({ status: 'queued', priority: 0, payload_json: { cdkUsageRef: null } })
+      await query(`update optimize_jobs set finished_at=now()-interval '40 days' where id=$1`, [job.id])
+      await query(`update optimization_dead_letters set resolved_at=now()-interval '31 days' where id=$1`, [letter])
+      await cleanupRetainedDetails()
+      expect((await store.getJob(job.id))?.payload_json).toMatchObject(payload)
+      await store.requestCancel(created.id)
+      await cleanupRetainedDetails()
+      expect((await store.getJob(job.id))?.payload_json).toEqual({})
+      expect((await query('select replayed_job_id,resolution_reason from optimization_dead_letters where id=$1', [letter])).rows[0]).toEqual({ replayed_job_id: created.id, resolution_reason: 'test' })
+    } else {
+      await expect(replay()).rejects.toMatchObject({ code: mode === 'active' ? 'active_job_exists' : 'replay_unavailable', status: 409 })
+      expect((await query('select status from optimization_dead_letters where id=$1', [letter])).rows[0].status).toBe('pending_review')
+      if (other) await store.requestCancel(other.id)
+    }
+    expect((await query(`select event_type from inventory_ledger where user_id=$1 and event_type in ('reserve','consume','refund') order by event_type`, [userId])).rows)
+      .toEqual(mode === 'coupon' ? [{ event_type: 'refund' }, { event_type: 'reserve' }] : [])
   })
 
   it('commits and rolls back workspace and operator fingerprint updates together', async () => {
@@ -2085,7 +2411,7 @@ describe('PostgreSQL attempt heartbeat atomicity', () => {
     const lockToken = randomUUID()
     await query(
       `update optimize_jobs set status = 'running', attempt_count = 1, worker_id = $2, lock_token = $3,
-         heartbeat_at = '2026-01-01', lock_expires_at = '2026-01-02', started_at = '2026-01-01'
+         heartbeat_at = now(), lock_expires_at = now()+interval '1 minute', started_at = now()
        where id = $1`,
       [job.id, workerId, lockToken],
     )
@@ -2125,6 +2451,29 @@ describe('PostgreSQL attempt heartbeat atomicity', () => {
       }
     },
   )
+
+  it('fences expired results and renewals before recovery and preserves the new attempt', async () => {
+    const { store, id, workerId, lockToken } = await runningJob()
+    const attempt = [id, 1, workerId, lockToken] as const
+    const lease = new Date(Date.now() + 60_000).toISOString()
+    await store.recoverExpiredAttempts('2100-01-01T00:00:00Z', 3)
+    expect(await store.ownsAttempt(...attempt)).toBe(true)
+    await query('update optimize_jobs set lock_expires_at=clock_timestamp(), priority=2100000000 where id=$1', [id])
+    expect(await store.ownsAttempt(...attempt)).toBe(false)
+    expect(await store.completeAttempt(...attempt, formalScheduleResult('late'))).toBe(false)
+    expect(await store.failAttempt(...attempt, 'late')).toBe(false)
+    expect(await store.retryFailedAttempt(...attempt, 'worker_crash', 'late', 3)).toBeNull()
+    const [renewed] = await Promise.all([store.heartbeatAttempt(...attempt, lease), store.recoverExpiredAttempts('2000-01-01T00:00:00Z', 3)])
+    expect(renewed).toBe(false)
+    await query(`update optimize_jobs set next_attempt_at=null where id=$1`, [id])
+    expect(await store.claimNextJob('new-owner', 'new-lock', lease, 3, 100)).toMatchObject({ id, attempt_count: 2 })
+    expect(await store.completeAttempt(...attempt, formalScheduleResult('stale'))).toBe(false)
+    expect(await store.releaseInterruptedAttempt(id, 2, 'new-owner', 'new-lock')).toBe(true)
+    await query(`update optimize_jobs set started_at=now()-interval '1 day' where id=$1`, [id])
+    expect((await store.claimNextJob('new-owner', 'third-lock', lease, 3, 100))?.id).not.toBe(id)
+    await store.recoverExpiredAttempts(new Date().toISOString(), 3)
+    expect(await store.getJob(id)).toMatchObject({ status: 'dead_lettered', failure_kind: 'timed_out', attempt_count: 2 })
+  })
 
   it('rolls back the job renewal when the attempt heartbeat cannot be written', async () => {
     const { store, id, workerId, lockToken } = await runningJob()
@@ -2273,6 +2622,51 @@ describe('worker claim priority (postgres)', () => {
     await query(`delete from optimize_worker_registry where worker_id like 'hz-%' or worker_id like 'resident-%'`)
   }
 
+  it('excludes a standby from wait estimates and replaces free work on the saturated primary', async () => {
+    await resetPriorityWorkers()
+    // Other suites in this database leave live jobs with higher dispatch priority.
+    await query("delete from optimize_jobs where status in ('queued','running')")
+    const store = createPostgresOptimizeJobStore()
+    const workerId = `hz-${randomUUID()}`
+    const fallback = `resident-${randomUUID()}`
+    const lockExpiresAt = new Date(Date.now() + 60_000).toISOString()
+    await query(`insert into optimize_worker_registry
+      (worker_id, concurrency, heartbeat_interval_ms, stale_after_ms, capabilities, started_at, heartbeat_at, draining)
+      values ($1, 1, 10000, 30000, '{worker-claim-priority:10}', now(), now(), false),
+             ($2, 1, 10000, 30000, '{worker-claim-priority:0}', now(), now(), false)`, [workerId, fallback])
+    const free = await store.createJob(input({ priority: 0, source: 'free_preview' }))
+    expect((await store.claimNextJob(workerId, randomUUID(), lockExpiresAt, 2, 3, 10))?.id).toBe(free.id)
+    const paid = await store.createJob(input({ priority: 10, source: 'account_profile' }))
+    await query(`update optimize_jobs set created_at=now()-interval '20 seconds', next_attempt_at=null where id=$1`, [paid.id])
+    expect((await getAdminOptimizationQueueSnapshot()).capacity.worker_concurrency).toBe(1)
+    expect((await store.getQueueEstimate(paid.id)).estimatedWaitMs).toBeGreaterThan(0)
+    const lockToken = randomUUID()
+    const [low, high] = await Promise.all([
+      store.claimNextJob(fallback, randomUUID(), lockExpiresAt, 2, 3, 0),
+      store.preemptFreeJobForPaid({ workerId, lockToken, lockExpiresAt, candidateJobIds: [free.id], maxFailures: 2, maxGlobalRunning: 3, claimPriority: 10, graceMs: 15000 }),
+    ])
+    expect(low).toBeNull()
+    expect(high).toMatchObject({ interruptedJobId: free.id, job: { id: paid.id } })
+    await store.failAttempt(paid.id, high!.job.attempt_count, workerId, lockToken, 'cleanup')
+    await store.requestCancel(free.id)
+    await resetPriorityWorkers()
+  })
+
+  it('leaves manual work untouched on ordinary and replacement claims without capability', async () => {
+    const store = createPostgresOptimizeJobStore()
+    const lockExpiresAt = new Date(Date.now() + 60_000).toISOString()
+    const manual = await store.createJob(input({ priority: 20, payload_json: { request: { manual_schedule: {} } } }))
+    const regular = await store.createJob(input({ priority: 0, source: 'free_preview' }))
+    await query(`update optimize_jobs set created_at=now()-interval '1 minute', next_attempt_at=null where id=$1`, [manual.id])
+    expect((await store.claimNextJob('legacy', 'lock', lockExpiresAt, 2))?.id).toBe(regular.id)
+    const replace = { workerId: 'legacy', lockToken: 'other', lockExpiresAt, candidateJobIds: [regular.id], maxFailures: 2, maxGlobalRunning: 1, claimPriority: 0, graceMs: 15000 }
+    expect(await store.preemptFreeJobForPaid(replace)).toBeNull()
+    expect(await store.getJob(manual.id)).toMatchObject({ status: 'queued', attempt_count: 0, failure_count: 0 })
+    expect((await store.claimNextJob('supported', 'new', lockExpiresAt, 2, 3, 0, true))?.id).toBe(manual.id)
+    await store.failAttempt(manual.id, 1, 'supported', 'new', 'cleanup')
+    await store.failAttempt(regular.id, 1, 'legacy', 'lock', 'cleanup')
+  })
+
   it('prefers a live higher-priority worker over the resident fallback', async () => {
     await resetPriorityWorkers()
     const store = createPostgresOptimizeJobStore()
@@ -2291,6 +2685,11 @@ describe('worker claim priority (postgres)', () => {
     await expect(
       store.claimNextJob(highWorker, randomUUID(), new Date(Date.now() + 60_000).toISOString(), 2, 10, 10),
     ).resolves.toMatchObject({ id: admitted.job.id })
+    const next = await store.admitJob(input({ priority: 2_000_000_000 }))
+    await query('update optimize_worker_registry set draining=true where worker_id=$1', [highWorker])
+    await expect(store.claimNextJob(lowWorker, randomUUID(), new Date(Date.now() + 60_000).toISOString(), 2, 10, 0))
+      .resolves.toMatchObject({ id: next.job.id })
+    expect(await store.getJob(admitted.job.id)).toMatchObject({ status: 'running', failure_count: 0 })
   })
 
   it('lets the resident fallback claim when the higher-priority worker is stale or draining', async () => {

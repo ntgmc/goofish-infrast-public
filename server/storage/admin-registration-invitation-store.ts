@@ -435,10 +435,11 @@ async function retireQqBotInvitation(client: QueryClient, invitationId: string, 
 export async function processAdminInvitationVerificationOutboxBatch(
   deliver: (userId: string) => Promise<boolean>,
   limit = 20,
+  accepting = () => true,
 ): Promise<number> {
   await ensureSchema()
   let processed = 0
-  for (let index = 0; index < Math.max(1, Math.min(limit, 100)); index += 1) {
+  for (let index = 0; index < Math.max(1, Math.min(limit, 100)) && accepting(); index += 1) {
     const claimed = await claimVerificationOutbox()
     if (!claimed) break
     try {

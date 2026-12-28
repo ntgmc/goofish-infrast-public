@@ -22,7 +22,6 @@ vi.mock('./admin-auth', () => ({ authenticateAdminRequest: mocks.authenticateAdm
 
 vi.mock('./license-utils', () => ({
   CDK_PRODUCT_PERMISSIONS: ['recommended', 'growth', 'advanced', 'ultimate'],
-  PROFILE_CDK_DURATION_DAYS: { month: 30, half_year: 90, year: 365 },
   acceptLatestOperatorBaselineAndUnfreeze: vi.fn(),
   buildOperatorFingerprint: mocks.buildOperatorFingerprint,
   generateCdk: mocks.generateCdk,
@@ -30,8 +29,6 @@ vi.mock('./license-utils', () => ({
   getCdkType: (record: { cdk_type?: string }) => record.cdk_type ?? 'profile',
   getCdkItemCode: (record: { item_code?: string | null }) => record.item_code ?? null,
   getCdkItemExpiresAt: (record: { item_expires_at?: string | null }) => record.item_expires_at ?? null,
-  getCdkProfileDuration: (record: { profile_duration?: string }) => record.profile_duration ?? 'lifetime',
-  getCdkProfileDurationDays: (record: { profile_duration_days?: number | null }) => record.profile_duration_days ?? null,
   getCdkProfileExpiresAt: (record: { profile_expires_at?: string | null }) => record.profile_expires_at ?? null,
   getCdkRecordStore: vi.fn(async () => ({
     get: mocks.getCdk,
@@ -218,27 +215,27 @@ describe('admin item CDK generation', () => {
     expect(mocks.createCdkBatch).not.toHaveBeenCalled()
   })
 
-  it('creates a profile CDK with a selected subscription duration', async () => {
+  it.each([['month', 30], ['half_year', 90], ['year', 365], ['lifetime', null]] as const)('issues %s with its catalog duration', async (duration, days) => {
     mocks.getCdk.mockResolvedValue(null)
     const response = await adminCdkHandler(createRequest({
       cdk_type: 'profile',
       permission: 'advanced',
-      profile_duration: 'half_year',
+      profile_duration: duration,
       count: 1,
     }))
 
     expect(response.status).toBe(200)
     await expect(response.json()).resolves.toMatchObject({
       cdk_type: 'profile',
-      profile_duration: 'half_year',
-      profile_duration_days: 90,
+      profile_duration: duration,
+      profile_duration_days: days,
     })
     expect(mocks.createCdkBatch).toHaveBeenCalledWith([{
       key: `cdk/${codeHash}.json`,
       record: expect.objectContaining({
         cdk_type: 'profile',
-        profile_duration: 'half_year',
-        profile_duration_days: 90,
+        profile_duration: duration,
+        profile_duration_days: days,
         profile_expires_at: null,
       }),
     }])

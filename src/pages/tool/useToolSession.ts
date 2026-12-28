@@ -11,16 +11,16 @@ import type {
   UserWorkspace,
   WorkspaceSavedConfigAction,
 } from '../../lib/types'
-import { apiJson, apiVoid, getApiErrorCode } from '../../lib/api-client'
+import { ApiError, apiJson, apiVoid, getApiErrorCode } from '../../lib/api-client'
 import { normalizeConfig, validateScheduleConfig } from '../../lib/config'
-import { createAccountLicense, isSchedulableProfile } from './tool-utils'
+import { createAccountLicense, formatShanghaiDateTime, isSchedulableProfile } from './tool-utils'
 import { usePublicAnnouncementsQuery } from '../../lib/announcement-query'
 import { copy } from '../../copy/index'
 import { resetSklandProfileSnapshot, syncSklandSnapshotSession } from '../../lib/skland-snapshot-client'
 import { useTaskDraft } from '../../lib/task-drafts'
 import { licenseConfigSchema } from '../../lib/workspace-validation'
 import { USER_LOGOUT_EVENT } from '../../lib/auth-navigation'
-import { canonicalJson } from '../../lib/crypto'
+import { canonicalJson, scheduleOperatorDigest } from '../../lib/crypto'
 import { notifyFeatureSession } from '../../lib/feature-session'
 import { useSiteFeatures } from '../../lib/site-feature-context'
 import { projectFeatureWorkspace } from '../../lib/feature-data-projection'
@@ -204,6 +204,16 @@ export function useToolSession(requestedProfileId?: string | null, rememberLastP
     setAuthStatus(payload ? 'authenticated' : 'anonymous')
   }, [applyAuthPayloadInternal, invalidateWorkspaceRequest])
 
+  const applyProfileMetadata = useCallback((saved: UserGameAccount) => {
+    const merge = (current: UserGameAccount) => {
+      if (current.id !== saved.id || current.user_id !== saved.user_id) return current
+      if (current.updated_at && saved.updated_at && Date.parse(current.updated_at) > Date.parse(saved.updated_at)) return current
+      return { ...current, display_name: saved.display_name, note: saved.note, updated_at: saved.updated_at }
+    }
+    setProfiles(current => current.map(merge))
+    setActiveProfile(current => current && merge(current))
+  }, [])
+
   const applySklandAuthorizationPayload = useCallback((payload: AuthSuccessResponse) => {
     if (payload.user.id !== user?.id) return
     syncSklandSnapshotSession(payload)
@@ -344,10 +354,17 @@ export function useToolSession(requestedProfileId?: string | null, rememberLastP
     if (!targetProfile) return Promise.reject(new Error(copy.common.pages_tool_useToolSession_004))
     const expected = 'config' in patch ? { expected_config: savedWorkspace.current?.config ?? null } : {}
     const runPatch = async () => {
-      const data = await apiJson<AuthSuccessResponse>('/api/user/workspace', {
+      const send = (digest?: string) => apiJson<AuthSuccessResponse>('/api/user/workspace', {
         method: 'PATCH',
-        json: { ...patch, ...expected, profile_id: targetProfile.id },
+        json: { ...patch, ...expected, expected_operator_digest: digest, profile_id: targetProfile.id },
         fallbackMessage: copy.common.pages_tool_useToolSession_005,
+      })
+      const digest = 'operators' in patch ? await scheduleOperatorDigest([workspace?.operators ?? null, workspace?.elite_overrides ?? {}]) : undefined
+      const data = await send(digest).catch(error => {
+        if (!(error instanceof ApiError) || error.code !== 'operator_conflict' || !digest || activeProfileRef.current?.id !== targetProfile.id) throw error
+        const current = error.data as { current_digest?: string; updated_at?: string }
+        if (!current.current_digest || !current.updated_at || !window.confirm(copy.v2.confirmOperatorOverwrite(formatShanghaiDateTime(current.updated_at)))) throw error
+        return send(current.current_digest)
       })
       if (activeProfileRef.current?.id === targetProfile.id) {
         applyAuthPayloadInternal(data, { preserveConfigDraft: true })
@@ -358,7 +375,7 @@ export function useToolSession(requestedProfileId?: string | null, rememberLastP
     const request = workspacePatchQueueRef.current.then(runPatch, runPatch)
     workspacePatchQueueRef.current = request.then(() => undefined, () => undefined)
     return request
-  }, [applyAuthPayloadInternal])
+  }, [applyAuthPayloadInternal, workspace])
 
   const runPendingConfigSave = useCallback((): Promise<void> => {
     if (configSaveInFlightRef.current) return configSaveInFlightRef.current
@@ -517,6 +534,7 @@ export function useToolSession(requestedProfileId?: string | null, rememberLastP
     openingProfileId,
     workspaceLoadError,
     applyAuthPayload,
+    applyProfileMetadata,
     applySklandAuthorizationPayload,
     refreshProfileWorkspace,
     applyWorkspaceSnapshot,

@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import { facilityLayoutSchema, hasConfirmedFacilityLayout } from './facility-layout'
+import { facilityLayoutSchema, hasConfirmedFacilityLayout, stationProductsSchema } from './facility-layout'
+import { valid252Products } from './config'
 import { domainCopy } from '../copy/zh-CN/domain'
 import { commonCopy } from '../copy/zh-CN/common'
 import type { LicenseConfig } from './types'
@@ -106,6 +107,7 @@ const licenseConfigShape = {
   manufacturing_station_levels: z.array(z.number().int().min(1).max(3)).min(1).max(5).optional(),
   recycling_station_level: z.number().int().min(0).max(3).optional(),
   facility_layout: facilityLayoutSchema.optional(),
+  station_products: stationProductsSchema.optional(),
   product_requirements: z.strictObject({
     trading_stations: boundedCountRecord,
     manufacturing_stations: boundedCountRecord,
@@ -139,8 +141,10 @@ const optionalLayoutMatches = (config: Pick<LicenseConfig, 'trading_stations_cou
   !config.facility_layout || hasConfirmedFacilityLayout(config)
 
 export const licenseConfigSchema = z.strictObject(licenseConfigShape).refine(optionalLayoutMatches, commonCopy.facilityLayoutRequired)
+  .refine(valid252Products, domainCopy.invalid252Products)
 
 export const extensibleLicenseConfigSchema = z.object(licenseConfigShape).passthrough().refine(optionalLayoutMatches, commonCopy.facilityLayoutRequired)
+  .refine(config => !config.station_products || valid252Products(config), domainCopy.invalid252Products)
 
 export const eliteOverridesSchema = z.record(
   boundedString(128),

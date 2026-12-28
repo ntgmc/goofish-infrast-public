@@ -83,7 +83,7 @@ describe('RegistrationSettingsSection', () => {
         password_reset_email_reserve: 10,
       },
     })))
-    expect(await screen.findByText(/注册设置已保存/)).toBeInTheDocument()
+    expect(await screen.findByText('设置已保存。新的注册和邮件请求将使用新设置。')).toBeInTheDocument()
   })
 
   it('saves the allow-unverified strategy and shows its security warning', async () => {
@@ -105,6 +105,16 @@ describe('RegistrationSettingsSection', () => {
         admin_invite_email_reserve: 20,
         password_reset_email_reserve: 10,
       },
+    })))
+  })
+
+  it('saves only the remaining provider when Brevo is paused', async () => {
+    const user = userEvent.setup()
+    render(<RegistrationSettingsSection />)
+    await user.click(await screen.findByRole('radio', { name: /仅用 Amazon SES/ }))
+    await user.click(screen.getByRole('button', { name: '保存注册设置' }))
+    await waitFor(() => expect(adminApiJson).toHaveBeenLastCalledWith('/api/admin/registration-settings', expect.objectContaining({
+      json: expect.objectContaining({ email_provider_priority: ['ses'] }),
     })))
   })
 

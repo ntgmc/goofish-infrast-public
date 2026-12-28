@@ -338,10 +338,6 @@ export const commonCopy = {
   components_ConfigEditor_101: "一天一换已停用，建议直接使用游戏内队列轮换。",
   // src/components/ConfigEditor.tsx
   // src/components/ConfigEditor.tsx
-  components_ConfigEditor_103: "右满252（经验多）",
-  // src/components/ConfigEditor.tsx
-  // src/components/ConfigEditor.tsx
-  components_ConfigEditor_105: "右满252（赤金多）",
   // src/components/ConfigEditor.tsx
   components_ConfigEditor_108: "满血252",
   // src/components/ConfigEditor.tsx

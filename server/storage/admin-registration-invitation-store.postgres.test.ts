@@ -11,6 +11,7 @@ import {
   createAdminRegistrationInvitation,
   issueQqBotRegistrationInvitation,
   listAdminRegistrationInvitations,
+  processAdminInvitationVerificationOutboxBatch,
   revokeAdminRegistrationInvitation,
   saveRegistrationWithAdminInvitation,
   validateAdminRegistrationInvitation,
@@ -265,6 +266,30 @@ describe('administrator registration invitations PostgreSQL store', () => {
       'select count(*)::text as count from admin_invitation_verification_outbox where invitation_id = $1',
       [created.invitation.id],
     )).rows[0]?.count).toBe('1')
+  })
+
+  it('hands off outstanding email after drain without reclaiming the active delivery or exceeding the attempt cap', async () => {
+    const now = new Date(Date.now() - 60_000)
+    for (const name of ['first', 'second', 'third']) {
+      const created = await createInvitation(now, `drain-${name}-invitation`)
+      const validated = await validateAdminRegistrationInvitation(created.code, now)
+      const user = userRecord(`${name}@example.test`, now)
+      await saveRegistrationWithAdminInvitation(client => saveUserAccountInTransaction(client, user), validated, user.id, now)
+    }
+    await query(`update admin_invitation_verification_outbox set status = 'processing', attempts = 5, lease_expires_at = now()
+      where id = (select id from admin_invitation_verification_outbox order by id limit 1)`)
+    const sent: string[] = []
+    let accepting = true
+    const first = await processAdminInvitationVerificationOutboxBatch(async user => {
+      sent.push(user)
+      accepting = false
+      await processAdminInvitationVerificationOutboxBatch(async other => { sent.push(other); return true })
+      return true
+    }, 20, () => accepting)
+    expect(first).toBe(1)
+    expect(new Set(sent).size).toBe(2)
+    expect((await query('select status from admin_invitation_verification_outbox order by status')).rows.map(row => row.status))
+      .toEqual(['dead_letter', 'sent', 'sent'])
   })
 
   it('keeps the invitation active when account persistence rolls back', async () => {

@@ -11,6 +11,8 @@ vi.mock('./api-client', () => ({ apiJson }))
 
 import { PublicContentProvider, usePublicContent } from './public-content-context'
 import PricingPage from '../pages/PricingPage'
+import Purchase from '../pages/v2/pages/Purchase'
+import { copy } from '../copy'
 
 describe('PublicContentProvider', () => {
   beforeEach(() => apiJson.mockReset())
@@ -81,6 +83,36 @@ describe('PublicContentProvider', () => {
     expect(await screen.findByText('error')).toBeInTheDocument()
     expect(screen.getByText('remote')).toBeInTheDocument()
     expect(screen.getByText('123456789')).toBeInTheDocument()
+  })
+
+  it('rechecks each purchase and keeps cached listings closed on failure, stale replies and withdrawal', async () => {
+    const old = cloneDefaultPublicContentSettings()
+    old.cdk_purchase.xianyu_url = 'https://example.com/old'
+    const current = cloneDefaultPublicContentSettings()
+    current.cdk_purchase.xianyu_url = 'https://example.com/current'
+    const removed = cloneDefaultPublicContentSettings()
+    removed.cdk_purchase.xianyu_url = ''
+    let finish!: (value: typeof old) => void
+    const delayed = new Promise<typeof old>(resolve => { finish = resolve })
+    apiJson.mockResolvedValueOnce(old).mockReturnValueOnce(delayed).mockResolvedValueOnce(current)
+      .mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(removed)
+    const view = (key: number) => <PublicContentProvider><MemoryRouter><Probe />{key > 0 && <Purchase key={key} />}</MemoryRouter></PublicContentProvider>
+    const page = render(view(0))
+    await screen.findByText('ready')
+    page.rerender(view(1))
+    await waitFor(() => expect(apiJson).toHaveBeenCalledTimes(2))
+    const link = { name: copy.public.purchase.open }
+    expect(screen.queryByRole('link', link)).toBeNull()
+    page.rerender(view(2))
+    expect(await screen.findByRole('link', link)).toHaveAttribute('href', current.cdk_purchase.xianyu_url)
+    await act(async () => finish(old))
+    expect(screen.getByRole('link', link)).toHaveAttribute('href', current.cdk_purchase.xianyu_url)
+    page.rerender(view(3))
+    await screen.findByText(copy.public.purchase.load_failed)
+    expect(screen.queryByRole('link', link)).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: copy.public.purchase.retry }))
+    await screen.findByText(copy.public.purchase.unavailable)
+    expect(screen.queryByRole('link', link)).toBeNull()
   })
 
   it('ignores an older request that resolves after a newer refresh', async () => {

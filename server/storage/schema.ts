@@ -1,10 +1,12 @@
 import { createHash } from 'node:crypto'
 import type { PoolClient, QueryResult, QueryResultRow } from 'pg'
 import { resolveAppRole, type AppRole } from '../process-role'
-import { getPool, query } from './postgres'
+import { getPool, query, resolvePostgresHealthQueryTimeoutMs } from './postgres'
+import { createDrizzleExecutor } from './drizzle-executor'
 import { CURRENT_PERSONAL_USE_DECLARATION } from '../personal-use-declaration'
 import databaseSchemaContract from '../database-schema-contract.json'
 import { syncValueClockHistory } from './value-clock-sync'
+import { missingResultDependencies } from '../result-read-contract.mjs'
 import { BASELINE_SCHEMA_SQL } from './schema-baseline'
 
 const MIGRATION_PHASE_SEPARATOR = '-- goofish:migration-phase'
@@ -46,6 +48,150 @@ const migrations = [
       ON optimization_result_history FOR EACH ROW WHEN (OLD.job_id = OLD.id)
       EXECUTE FUNCTION preserve_optimization_job_result();`,
   },
+  {
+    version: '2026-12-25.1', minimum: '2.0.0',
+    sql: `CREATE TABLE IF NOT EXISTS service_machine_registry (
+      machine_id TEXT PRIMARY KEY,
+      service_type TEXT NOT NULL CHECK (service_type IN ('skland_connector', 'optimization_worker')),
+      display_name TEXT NOT NULL CHECK (char_length(display_name) BETWEEN 1 AND 120),
+      region TEXT,
+      endpoint_url TEXT,
+      encrypted_token TEXT,
+      capabilities TEXT[] NOT NULL DEFAULT '{}',
+      enabled BOOLEAN NOT NULL DEFAULT TRUE,
+      created_at TIMESTAMPTZ NOT NULL,
+      updated_at TIMESTAMPTZ NOT NULL,
+      last_seen_at TIMESTAMPTZ,
+      build_sha TEXT,
+      started_at TIMESTAMPTZ,
+      heartbeat_interval_ms INTEGER,
+      stale_after_ms INTEGER,
+      draining BOOLEAN NOT NULL DEFAULT FALSE,
+      metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+      CONSTRAINT service_machine_registry_config_check CHECK (
+        service_type = 'optimization_worker' OR (region IS NOT NULL AND endpoint_url IS NOT NULL AND encrypted_token IS NOT NULL)
+      )
+    );
+    CREATE INDEX IF NOT EXISTS idx_service_machine_registry_type_enabled
+      ON service_machine_registry(service_type, enabled, updated_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_service_machine_registry_heartbeat
+      ON service_machine_registry(service_type, last_seen_at DESC);`,
+  },
+  {
+    version: '2026-12-25.2', minimum: '2.0.0',
+    sql: `ALTER TABLE service_machine_registry ADD COLUMN IF NOT EXISTS revision integer NOT NULL DEFAULT 1;
+    CREATE TABLE IF NOT EXISTS service_machine_creations (
+      operation_id uuid PRIMARY KEY,
+      request_hash text NOT NULL,
+      created_at timestamptz NOT NULL DEFAULT now()
+    );`,
+  },
+  {
+    version: '2026-12-25.3', minimum: '2.0.0',
+    sql: `ALTER TABLE optimize_worker_registry ADD COLUMN IF NOT EXISTS machine_id text REFERENCES service_machine_registry(machine_id);
+    CREATE INDEX IF NOT EXISTS idx_worker_machine_heartbeat ON optimize_worker_registry(machine_id, heartbeat_at DESC);`,
+  },
+  {
+    version: '2026-12-25.4', minimum: '2.0.0',
+    sql: `CREATE TABLE IF NOT EXISTS skland_managed_regions (region text PRIMARY KEY);
+    CREATE OR REPLACE FUNCTION claim_skland_machine_region() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN
+      INSERT INTO skland_managed_regions(region) VALUES (NEW.region) ON CONFLICT DO NOTHING;
+      RETURN NEW;
+    END $$;
+    DROP TRIGGER IF EXISTS claim_connector_region ON service_machine_registry;
+    CREATE TRIGGER claim_connector_region AFTER INSERT OR UPDATE OF region ON service_machine_registry
+      FOR EACH ROW WHEN (NEW.service_type = 'skland_connector') EXECUTE FUNCTION claim_skland_machine_region();
+    INSERT INTO skland_managed_regions(region) SELECT DISTINCT region FROM service_machine_registry
+      WHERE service_type = 'skland_connector' ON CONFLICT DO NOTHING;`,
+  },
+  {
+    version: '2026-12-26.1', minimum: '2.0.0',
+    sql: `ALTER TABLE behavior_risk_cases ADD COLUMN IF NOT EXISTS evidence_expires_at timestamptz;
+    ALTER TABLE behavior_risk_review_audit ADD COLUMN IF NOT EXISTS evidence_expires_at timestamptz;
+    CREATE INDEX IF NOT EXISTS idx_risk_review_evidence_expiry ON behavior_risk_review_audit(evidence_expires_at)
+      WHERE evidence_expires_at IS NOT NULL;`,
+  },
+  {
+    version: '2026-12-27.1', minimum: '2.0.0',
+    sql: `CREATE TABLE IF NOT EXISTS optimize_autoscaler_state (
+      instance_id text primary key,
+      idle_since timestamptz,
+      operation text check (operation in ('start', 'stop')),
+      requested_at timestamptz,
+      attempts integer not null default 0 check (attempts >= 0)
+    );`,
+  },
+  {
+    version: '2026-12-27.2', minimum: '2.0.0',
+    sql: `ALTER TABLE inbox_profile_events ADD COLUMN IF NOT EXISTS next_attempt_at timestamptz;
+    CREATE TABLE IF NOT EXISTS inbox_expiry_retries (
+      profile_id text PRIMARY KEY REFERENCES user_game_accounts(id) ON DELETE CASCADE,
+      cycle text NOT NULL,
+      next_attempt_at timestamptz NOT NULL
+    );`,
+  },
+  {
+    version: '2026-12-27.3', minimum: '2.0.0',
+    sql: `CREATE TABLE IF NOT EXISTS cdk_issuance_batches (
+      operation_id uuid PRIMARY KEY,
+      admin_username text NOT NULL,
+      request_hash text NOT NULL,
+      code_hashes text[] NOT NULL,
+      created_at timestamptz NOT NULL DEFAULT now()
+    );`,
+  },
+  {
+    version: '2026-12-28.1', minimum: '2.0.0',
+    // Position breaks ties between sources with the same creation time, including restored archives.
+    sql: `DROP TRIGGER IF EXISTS value_clock_queue_result ON optimization_result_history;
+    CREATE TRIGGER value_clock_queue_result AFTER INSERT OR DELETE OR UPDATE OF
+      profile_id, id, created_at, position, config_json, result_json, source ON optimization_result_history
+      FOR EACH ROW EXECUTE FUNCTION value_clock_queue_source();`,
+  },
+  {
+    version: '2026-12-28.2', minimum: '2.0.0',
+    sql: `ALTER TABLE behavior_risk_health ADD COLUMN IF NOT EXISTS last_purge_at timestamptz;
+      ALTER TABLE behavior_risk_health ADD COLUMN IF NOT EXISTS peak_purged_events integer CHECK (peak_purged_events >= 0);`,
+  },
+  {
+    version: '2026-12-28.3', minimum: '2.0.0',
+    // SET DEFAULT separately so existing rows (including still-open work) stay unmarked.
+    sql: `ALTER TABLE metered_billing_quotes ADD COLUMN IF NOT EXISTS retention_managed boolean;
+    ALTER TABLE metered_billing_quotes ALTER COLUMN retention_managed SET DEFAULT true;
+    ALTER TABLE inbox_profile_events ADD COLUMN IF NOT EXISTS retention_managed boolean;
+    ALTER TABLE inbox_profile_events ALTER COLUMN retention_managed SET DEFAULT true;
+    ALTER TABLE inbox_profile_events ADD COLUMN IF NOT EXISTS details_cleared_at timestamptz;
+    ALTER TABLE optimize_jobs ADD COLUMN IF NOT EXISTS retention_managed boolean;
+    ALTER TABLE optimize_jobs ALTER COLUMN retention_managed SET DEFAULT true;
+    ALTER TABLE optimization_dead_letters ADD COLUMN IF NOT EXISTS details_cleared_at timestamptz;
+    CREATE INDEX IF NOT EXISTS idx_retention_quotes ON metered_billing_quotes(expires_at,id)
+      WHERE retention_managed AND admitted_job_id IS NULL AND confirmed_at IS NULL;
+    CREATE INDEX IF NOT EXISTS idx_retention_events ON inbox_profile_events(processed_at,id)
+      WHERE retention_managed AND processed_at IS NOT NULL AND details_cleared_at IS NULL;
+    CREATE INDEX IF NOT EXISTS idx_retention_letters ON optimization_dead_letters(resolved_at,id)
+      WHERE resolved_at IS NOT NULL AND details_cleared_at IS NULL;
+    CREATE INDEX IF NOT EXISTS idx_retention_replay ON optimization_dead_letters(replayed_job_id)
+      WHERE replayed_job_id IS NOT NULL AND details_cleared_at IS NULL;
+    CREATE TABLE IF NOT EXISTS detail_retention_control (
+      singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
+      enabled boolean NOT NULL DEFAULT true,
+      revision integer NOT NULL DEFAULT 1
+    );
+    INSERT INTO detail_retention_control DEFAULT VALUES ON CONFLICT DO NOTHING;
+    CREATE TABLE IF NOT EXISTS detail_retention_holds (
+      id uuid PRIMARY KEY,
+      quote_id text REFERENCES metered_billing_quotes(id) ON DELETE RESTRICT,
+      event_id bigint REFERENCES inbox_profile_events(id) ON DELETE RESTRICT,
+      letter_id text REFERENCES optimization_dead_letters(id) ON DELETE RESTRICT,
+      created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+      released_at timestamptz,
+      CHECK (num_nonnulls(quote_id,event_id,letter_id) = (released_at IS NULL)::int)
+    );
+    CREATE INDEX IF NOT EXISTS idx_hold_quote ON detail_retention_holds(quote_id) WHERE quote_id IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS idx_hold_event ON detail_retention_holds(event_id) WHERE event_id IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS idx_hold_letter ON detail_retention_holds(letter_id) WHERE letter_id IS NOT NULL;`,
+  },
 ]
 const plan = migrations.map((entry, index) => {
   const sql = migrations.slice(0, index + 1).map((step) => step.sql).join('\n')
@@ -58,10 +204,14 @@ if (latest.version !== DATABASE_SCHEMA_VERSION || latest.minimum !== DATABASE_SC
   throw new Error('Database schema contract does not match the last migration')
 }
 export const DATABASE_SCHEMA_CHECKSUM = latest.checksum
+export const DATABASE_MIGRATION_VERSIONS = Object.freeze(plan.map(step => step.version))
 const CREATE_SCHEMA_SQL = migrations.map((step) => step.sql).join('\n')
 
 const TABLE_CONSTRAINT_KEYWORDS = new Set(['and', 'check', 'constraint', 'foreign', 'or', 'primary', 'unique'])
 const API_ONLY_RUNTIME_TABLES = new Set([
+  'optimize_autoscaler_state',
+  'inbox_expiry_retries',
+  'cdk_issuance_batches',
   'value_clock_series', 'value_clock_pending', 'value_clock_intervals', 'value_clock_days', 'value_clock_daily_totals',
   'feature_settings',
   'public_content_settings',
@@ -125,6 +275,25 @@ export function getRuntimeDatabaseSchemaStatus(): RuntimeDatabaseSchemaStatus | 
   return runtimeSchemaStatus ? { ...runtimeSchemaStatus } : null
 }
 
+let probing: Promise<boolean> | null = null
+
+export async function checkPostgresHealth() {
+  const schema = getRuntimeDatabaseSchemaStatus()
+  if (!schema) return { ok: false as const }
+  const budget = resolvePostgresHealthQueryTimeoutMs()
+  // Keep sharing the pending pool checkout even if the HTTP probe has timed out.
+  probing ??= Promise.resolve().then(() => createDrizzleExecutor(getPool(), budget)(`select 1 from goofish_schema_migrations
+    where version=$1 and checksum=$2 and minimum_app_version=$3 and status='completed'
+      and not pg_is_in_recovery() and current_setting('transaction_read_only')='off'
+      and not exists (${missingResultDependencies})`, [schema.version, schema.checksum, schema.minimumAppVersion]))
+    .then(result => result.rowCount === 1, () => false).finally(() => { probing = null })
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    const ok = await Promise.race([probing, new Promise<boolean>(resolve => { timer = setTimeout(() => resolve(false), budget) })])
+    return ok ? { ok: true as const, schema: { ...schema, validatedAt: new Date().toISOString() } } : { ok: false as const }
+  } finally { clearTimeout(timer) }
+}
+
 export function resetRuntimeDatabaseSchemaStateForTesting(): void {
   runtimeSchemaReady = null
   runtimeSchemaStatus = null
@@ -173,7 +342,7 @@ export async function migrateDatabaseSchema(): Promise<void> {
 
     const ledger = await client.query<{ version: string; checksum: string; status: string; minimum_app_version: string }>(
       `select version, checksum, status, minimum_app_version from goofish_schema_migrations where version = any($1::text[])`,
-      [plan.map((step) => step.version)],
+      [DATABASE_MIGRATION_VERSIONS],
     )
     const pending: typeof plan = []
     for (const step of plan) {
@@ -355,6 +524,8 @@ export async function validateRuntimeDatabaseSchema(): Promise<void> {
   }
 
   await validateCriticalSchemaMetadata(resolveAppRole())
+  const dependencies = await query<{ name: string }>(missingResultDependencies)
+  if (dependencies.rows.length) throw new Error(`Missing result dependencies: ${dependencies.rows.map(row => row.name).join(', ')}`)
   if (resolveAppRole() !== 'worker') await validateCurrentPersonalUseDeclarationVersion()
   runtimeSchemaStatus = {
     version: DATABASE_SCHEMA_VERSION,
@@ -411,7 +582,8 @@ async function validateCriticalSchemaMetadata(role: AppRole): Promise<void> {
 
   const requiredConstraints = role === 'worker'
     ? ['optimize_jobs_pkey']
-    : ['optimize_jobs_pkey', 'user_accounts_pkey', 'personal_use_declaration_versions_pkey']
+    : ['optimize_jobs_pkey', 'user_accounts_pkey', 'personal_use_declaration_versions_pkey',
+      'detail_retention_holds_quote_id_fkey', 'detail_retention_holds_event_id_fkey', 'detail_retention_holds_letter_id_fkey']
   const missingConstraints = await query<{ name: string }>(
     `select required.name
        from unnest($1::text[]) required(name)

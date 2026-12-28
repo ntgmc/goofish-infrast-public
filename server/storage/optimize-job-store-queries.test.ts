@@ -39,7 +39,7 @@ describe('PostgreSQL attempt heartbeats', () => {
     )).resolves.toBe(owned)
 
     expect(queryMock).toHaveBeenCalledExactlyOnceWith(expect.any(String), [
-      'job', 2, 'worker', 'lock', '2026-10-27T00:01:00.000Z', '2026-10-27T00:00:00.000Z',
+      'job', 2, 'worker', 'lock', 60_000,
     ])
     expect(transactionMock).not.toHaveBeenCalled()
   })

@@ -15,8 +15,8 @@ import { requireUserSession } from './user-auth'
 import { resolveUsageVisitor } from '../usage-visitor'
 import { recordToolRun } from '../storage/tool-usage-store'
 import { requireSiteFeatures } from '../feature-gate'
-import { convertSklandCharactersToOperators, decryptSklandCredential, SklandClient, SklandClientError } from './skland-client'
-import { resolveSklandBindingRegion, SklandConnectorError } from '../skland-transport'
+import { cachedSklandDefinition, convertSklandCharactersToOperators, SklandClientError } from './skland-client'
+import { SklandConnectorError } from '../skland-transport'
 import { getSklandSnapshot, SklandSnapshotError } from '../skland-snapshot'
 import {
   getExpItemSanity,
@@ -552,9 +552,8 @@ async function readSklandInventory(
   const binding = profile.skland_binding
   if (!binding?.encrypted_cred) throw createError('当前账号尚未绑定森空岛。', 404)
 
-  const client = new SklandClient(decryptSklandCredential(binding.encrypted_cred), await resolveSklandBindingRegion(binding.region))
   const snapshot = await getSklandSnapshot(profile, ['inventory'])
-  const calInfo = await client.getCultivateInfo()
+  const calInfo = cachedSklandDefinition(binding.region)
   const inventory = mergeDepotItems(readSklandPlayerItems(calInfo, snapshot.inventory!.data))
   let sample: SklandSampleData | null = null
   if (includeSample && snapshot.game && Date.now() - Date.parse(snapshot.game.fetchedAt) < 24 * 3600_000) {

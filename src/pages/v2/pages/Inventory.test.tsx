@@ -14,6 +14,17 @@ vi.mock('../../../components/SklandBindingDialog', () => ({ default: (props: unk
 
 afterEach(() => { cleanup(); vi.resetAllMocks() })
 
+it('distinguishes expired releases from restored and legacy refunds', async () => {
+  const events = [{ restored: false, original_expires_at: '2026-07-03T00:00:00Z' }, { restored: true }, {}]
+  mocks.api.mockResolvedValue({ stacks: [], capacities: [], recent_events: events.map((metadata, id) => ({
+    id: String(id), item_code: 'coupon', event_type: 'refund', created_at: '2026-07-04T00:00:00Z', quantity: 1, metadata,
+  })) })
+  render(<MemoryRouter><Inventory session={{ user: { id: 'user' }, activeProfile: null, applyAuthPayload: vi.fn() } as unknown as V2Session} onProfiles={vi.fn()} /></MemoryRouter>)
+  await userEvent.click(await screen.findByRole('button', { name: copy.v2.inventoryActivity }))
+  expect(await screen.findByText(/已解除占用.*08:00.*过期.*未恢复/)).toBeVisible()
+  expect(screen.getAllByText(copy.inventory.ledger_refund)).toHaveLength(2)
+})
+
 it('carries the lifetime profile name and note from the V2 item form into Skland binding', async () => {
   const stack = { stack_id: 'lifetime_profile_voucher', quantity: 1, permanent: 1, next_expiry_at: null, expiry_buckets: [], actions: ['bind'], item: { code: 'lifetime_profile_voucher', kind: 'license_voucher', name: '终身档案道具', description: '创建终身档案', icon_key: 'placeholder' } }
   mocks.api.mockResolvedValue({ stacks: [stack], capacities: [], recent_events: [] })

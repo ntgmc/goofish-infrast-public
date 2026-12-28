@@ -1,4 +1,6 @@
 import type { ApiProcessHooks } from './api-process'
+import { resolveWorkerShutdownGraceMs } from './process-shutdown-deadline'
+import { initializeBusinessMaintenance, stopBusinessMaintenance } from './business-maintenance'
 import { valueClockMaintenance } from './value-clock-maintenance'
 import { initializeAttendanceMaintenance, shutdownAttendanceMaintenance } from './skland-attendance-maintenance'
 import { initializeInboxMaintenance, shutdownInboxMaintenance } from './inbox-maintenance'
@@ -28,6 +30,7 @@ import {
 } from './optimize-worker-registration'
 
 export function createCombinedProcessHooks(optimizerPort: OptimizerPort): ApiProcessHooks {
+  resolveWorkerShutdownGraceMs()
   let unregisterOptimizerPort: (() => void) | null = null
 
   const releaseOptimizerPort = () => {
@@ -37,17 +40,20 @@ export function createCombinedProcessHooks(optimizerPort: OptimizerPort): ApiPro
 
   const stop = async (graceMs?: number) => {
     stopOptimizeWorkerRegistration()
+    const draining = waitForOptimizeWorkerRegistrationIdle()
     stopWorkerLifecycleStages()
     shutdownServiceStatusHistory()
     valueClockMaintenance.stop()
+    const businessStopped = stopBusinessMaintenance()
     const authStopped = shutdownAuthDataMaintenance()
     try {
       if (graceMs === undefined) await shutdownOptimizeJobProcessing()
       else await shutdownOptimizeJobProcessing(graceMs)
     } finally {
       try {
-        await waitForOptimizeWorkerRegistrationIdle()
+        await draining
         await waitForWorkerLifecycleStagesIdle()
+        await businessStopped
         await authStopped
         await valueClockMaintenance.waitForIdle()
         await waitForServiceStatusHistoryIdle()
@@ -60,18 +66,25 @@ export function createCombinedProcessHooks(optimizerPort: OptimizerPort): ApiPro
   }
 
   return {
-    initialize: async () => {
+    initialize: async (shouldContinue = () => true) => {
       if (unregisterOptimizerPort) return
       unregisterOptimizerPort = registerOptimizerPort(optimizerPort)
       try {
         await initializeWorkerLifecycleStages()
+        if (!shouldContinue()) return
         await initializeAuthDataMaintenance()
+        if (!shouldContinue()) return
         await initializeServiceStatusHistory()
+        if (!shouldContinue()) return
         await valueClockMaintenance.initialize()
+        if (!shouldContinue()) return
         initializeInboxMaintenance()
         initializeAttendanceMaintenance()
-        await initializeOptimizeJobProcessing()
+        await initializeBusinessMaintenance()
+        if (!shouldContinue()) return
         await initializeOptimizeWorkerRegistration()
+        if (!shouldContinue()) return
+        await initializeOptimizeJobProcessing()
       } catch (error) {
         await stop(0).catch(() => undefined)
         throw error

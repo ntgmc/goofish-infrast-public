@@ -36,8 +36,12 @@ function mockChest(rule: GiftPackOpeningRule) {
     { item_code: 'plan_capacity_certificate', quantity: 1, validity_days: 0, name: '方案扩容证', icon_key: 'placeholder', opening_rule: rule },
   ]
   const clientQuery = vi.fn(async (sql: string, values: unknown[] = []) => {
-    if (sql.startsWith('select request_hash')) return { rows: response ? [{ request_hash: requestHash, response_json: response }] : [] }
-    if (sql.includes('insert into inventory_operations')) requestHash = String(values[3])
+    if (sql.startsWith('select operation_type')) return { rows: response ? [{ operation_type: 'use_item', request_hash: requestHash, response_json: response }] : [] }
+    if (sql.includes('insert into inventory_operations')) {
+      if (response) return { rows: [], rowCount: 0 }
+      requestHash = String(values[4])
+      return { rows: [], rowCount: 1 }
+    }
     if (sql.startsWith('update inventory_operations')) response = JSON.parse(String(values[2])) as Record<string, unknown>
     if (sql.startsWith('select kind, effect_code')) return { rows: [{ kind: 'gift_pack', effect_code: 'open_gift_pack' }] }
     if (sql.includes('select id, gift_pack_version_id')) return { rows: [{ id: 'chest-grant', gift_pack_version_id: 'chest-v1' }] }
@@ -182,6 +186,16 @@ describe('inventory listing', () => {
       archive_slots: expect.objectContaining({ used: 0 }),
     })])
     expect(getProfileWorkspace).not.toHaveBeenCalled()
+  })
+
+  it('reports unlimited comparisons only for an eligible cardless admin grant', async () => {
+    const grant = { user_id: 'user-1', kind: 'cdk', status: 'active', permission: 'advanced', authorization_source: 'admin_grant' }
+    listProfilesForUser.mockResolvedValue([
+      { ...grant, id: 'granted' }, { ...grant, id: 'missing', authorization_source: undefined },
+      { ...grant, id: 'expired', expires_at: '2020-01-01' }, { ...grant, id: 'basic', permission: 'recommended' },
+    ])
+    const inventory = await listInventory('user-1')
+    expect(inventory.capacities.map(item => item.scenario_comparison_remaining)).toEqual([null, undefined, undefined, undefined])
   })
 
   it.each([

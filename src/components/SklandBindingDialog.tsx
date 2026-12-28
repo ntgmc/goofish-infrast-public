@@ -82,6 +82,7 @@ export default function SklandBindingDialog({
 
   const currentStep = stepForStatus(sklandLogin.status)
   const hasError = sklandLogin.status === 'error' || sklandLogin.status === 'account_mismatch' || sklandLogin.status === 'frozen'
+  const recovering = sklandLogin.status === 'unconfirmed' || sklandLogin.status === 'importing'
   const confirmDisabled = busy || sklandLogin.status !== 'confirm_required' || !sklandLogin.confirmationId
   const hasAccountAction = sklandLogin.status === 'account_selection_required' || sklandLogin.status === 'confirm_required'
   const title = purpose ? copy.skland.authorizationTitle : isFreePreviewClaim
@@ -98,7 +99,7 @@ export default function SklandBindingDialog({
   return (
     <Dialog open={open} onOpenChange={(nextOpen) => { if (!nextOpen) close() }}>
       <DialogContent
-        preventOutsideDismiss={busy || sklandLogin.mode !== 'scan' || sklandLogin.status === 'account_selection_required' || sklandLogin.status === 'confirm_required'}
+        preventOutsideDismiss={recovering || busy || sklandLogin.mode !== 'scan' || sklandLogin.status === 'account_selection_required' || sklandLogin.status === 'confirm_required'}
         aria-labelledby="skland-binding-title"
         aria-describedby="skland-binding-description"
         className="v2-modal skland-binding-dialog block max-w-2xl"
@@ -138,7 +139,7 @@ export default function SklandBindingDialog({
               className="tool-field min-h-11 w-auto max-w-full text-sm"
               value={region ?? ''}
               required
-              disabled={!regions.length || (busy && !!region)}
+              disabled={recovering || !regions.length || (busy && !!region)}
               aria-describedby={regions.length > 0 ? 'skland-region-help' : undefined}
               onChange={(event) => { if (isSklandRegion(event.target.value)) selectRegion(event.target.value) }}
             >
@@ -151,6 +152,7 @@ export default function SklandBindingDialog({
             {region === 'seoul' || region === 'us' || !region && regions.every((option) => option === 'seoul' || option === 'us')
               ? copy.skland.overseasRegionHelp
               : sklandLogin.mode !== 'scan' ? copy.skland.manualRegionHelp : region === 'local' ? copy.skland.localRegionHelp : copy.skland.regionHelp}
+            {region === 'hangzhou' && copy.skland.hangzhouFallback}
           </p>}
           {regionsError && <div className="skland-region-help flex flex-wrap items-center gap-2">
             <p role="alert" className="text-xs text-error">{regionsError}</p>
@@ -168,14 +170,14 @@ export default function SklandBindingDialog({
 
         <div className="skland-import-modes" role="group" aria-label={copy.workspace.components_SklandBindingDialog_016}>
           {(Object.keys(MODE_LABELS) as SklandImportMode[]).map((mode) => (
-            <button key={mode} type="button" onClick={() => selectMode(mode)} aria-pressed={sklandLogin.mode === mode} className="skland-import-mode">
+            <button key={mode} type="button" onClick={() => selectMode(mode)} disabled={recovering} aria-pressed={sklandLogin.mode === mode} className="skland-import-mode">
               {MODE_LABELS[mode]}
             </button>
           ))}
         </div>
 
         <div className="skland-authorization-panel">
-          {sklandLogin.mode === 'scan' && (
+          {!recovering && sklandLogin.mode === 'scan' && (
             <ScanModePanel
               busy={busy}
               profile={profile}
@@ -184,7 +186,7 @@ export default function SklandBindingDialog({
               onStart={startSklandLogin}
             />
           )}
-          {sklandLogin.mode === 'manual' && (
+          {!recovering && sklandLogin.mode === 'manual' && (
             <ManualModePanel
               busy={busy}
               inputRef={credentialInputRef}
@@ -192,7 +194,7 @@ export default function SklandBindingDialog({
               onPreview={() => void previewCredential('manual')}
             />
           )}
-          {sklandLogin.mode === 'bookmarklet' && (
+          {!recovering && sklandLogin.mode === 'bookmarklet' && (
             <BookmarkletModePanel
               busy={busy}
               inputRef={credentialInputRef}
@@ -248,8 +250,12 @@ export default function SklandBindingDialog({
             </button>
           )}
           {profile?.skland_binding && sklandLogin.status === 'confirm_required' && <p className="w-full text-sm leading-6 text-ink-secondary">{attendanceCopy.reauthorization}</p>}
+          {sklandLogin.status === 'unconfirmed' && <>
+            <button type="button" disabled={busy} onClick={() => void confirmSklandLogin(true)} className="tool-primary-action">{copy.skland.checkConfirmation}</button>
+            <button type="button" disabled={busy} onClick={() => void confirmSklandLogin()} className="tool-secondary-action">{copy.skland.retryConfirmation}</button>
+          </>}
           {sklandLogin.status === 'confirm_required' && (
-            <button type="button" onClick={confirmSklandLogin} aria-busy={busy} disabled={confirmDisabled} className="tool-primary-action">
+            <button type="button" onClick={() => void confirmSklandLogin()} aria-busy={busy} disabled={confirmDisabled} className="tool-primary-action">
               {purpose ? copy.skland.confirmAuthorization : isDepot ? copy.workspace.components_SklandBindingDialog_023 : copy.workspace.components_SklandBindingDialog_024}
             </button>
           )}

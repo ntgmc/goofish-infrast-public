@@ -1,4 +1,5 @@
 import type { QueryClient } from './postgres'
+import { recordAdminOperationAuditInTransaction } from './admin-operation-audit-store'
 import { filterSearch } from '../../src/lib/search'
 import { query, withTransaction } from './postgres'
 import { ensureDatabaseSchema as ensureSchema } from './schema'
@@ -7,6 +8,7 @@ import {
   getCdkItemCode,
   getCdkItemExpiresAt,
   getCdkScenarioQuotaLimit,
+  getCdkProfileExpiresAt,
   getCdkType,
   isProfileCdkRecord,
   type CdkRecord,
@@ -20,7 +22,7 @@ export class CdkScenarioQuotaExceededError extends Error {
   readonly code = 'subscription_scenario_quota_exceeded' as const
 
   constructor(readonly limit: number) {
-    super(`当前周期卡的场景对比额度已用完（${limit} 次），请升级方案。`)
+    super(limit ? `当前周期卡的场景对比额度已用完（${limit} 次），请升级方案。` : '维护卡已变更或到期，请刷新档案后重试。')
     this.name = 'CdkScenarioQuotaExceededError'
   }
 }
@@ -97,6 +99,30 @@ export async function releaseCdkScheduleQuotaInTransaction(
   return true
 }
 
+export async function carryScenarioQuota(client: QueryClient, oldKey: string, previous: CdkRecord, nextKey: string) {
+  const limit = getCdkScenarioQuotaLimit(previous)
+  if (limit === null) return {}
+  // Move outstanding reservations with the unused quota. Old effects keep their original key.
+  await updateStoredCdkRecordInTransaction(client, oldKey, {
+    ...previous, scenario_quota_successor: nextKey, scenario_comparison_reserved_count: 0,
+  })
+  return {
+    scenario_quota_carried: Math.max(0, limit - (previous.scenario_comparison_count ?? 0)),
+    scenario_comparison_reserved_count: previous.scenario_comparison_reserved_count ?? 0,
+  }
+}
+
+async function lockScenarioQuota(client: QueryClient, key: string) {
+  for (;;) {
+    const result = await client.query<{ record_json: CdkRecord }>(
+      'select record_json from cdk_records where key = $1 for update', [key],
+    )
+    const record = result.rows[0]?.record_json
+    if (!record?.scenario_quota_successor) return { key, record }
+    key = record.scenario_quota_successor
+  }
+}
+
 export async function reserveCdkScenarioQuotaInTransaction(
   client: QueryClient,
   input: { jobId: string; codeHash: string; now?: string },
@@ -109,6 +135,8 @@ export async function reserveCdkScenarioQuotaInTransaction(
   if (!record) throw new Error('CDK scenario quota record is missing.')
   const limit = getCdkScenarioQuotaLimit(record)
   if (limit === null) return false
+  const expiry = getCdkProfileExpiresAt(record)
+  if (expiry && Date.parse(expiry) <= Date.now()) throw new CdkScenarioQuotaExceededError(0)
   const completed = Math.max(0, Math.floor(record.scenario_comparison_count ?? 0))
   const reserved = Math.max(0, Math.floor(record.scenario_comparison_reserved_count ?? 0))
   if (completed + reserved >= limit) throw new CdkScenarioQuotaExceededError(limit)
@@ -138,12 +166,9 @@ export async function settleCdkScenarioQuotaInTransaction(
   )
   const metadata = effect.rows[0]?.metadata_json
   if (!metadata || typeof metadata.key !== 'string') return false
-  const selected = await client.query<{ record_json: CdkRecord }>(
-    'select record_json from cdk_records where key = $1 for update', [metadata.key],
-  )
-  const record = selected.rows[0]?.record_json
+  const { key, record } = await lockScenarioQuota(client, metadata.key)
   if (!record) throw new Error('CDK scenario quota record is missing.')
-  await updateStoredCdkRecordInTransaction(client, metadata.key, {
+  await updateStoredCdkRecordInTransaction(client, key, {
     ...record,
     scenario_comparison_reserved_count: Math.max(0, Math.floor(record.scenario_comparison_reserved_count ?? 0) - 1),
     scenario_comparison_count: Math.max(0, Math.floor(record.scenario_comparison_count ?? 0)) + 1,
@@ -169,12 +194,9 @@ export async function releaseCdkScenarioQuotaInTransaction(
   )
   const metadata = effect.rows[0]?.metadata_json
   if (!metadata || typeof metadata.key !== 'string') return false
-  const selected = await client.query<{ record_json: CdkRecord }>(
-    'select record_json from cdk_records where key = $1 for update', [metadata.key],
-  )
-  const record = selected.rows[0]?.record_json
+  const { key, record } = await lockScenarioQuota(client, metadata.key)
   if (record) {
-    await updateStoredCdkRecordInTransaction(client, metadata.key, {
+    await updateStoredCdkRecordInTransaction(client, key, {
       ...record,
       scenario_comparison_reserved_count: Math.max(0, Math.floor(record.scenario_comparison_reserved_count ?? 0) - 1),
     })
@@ -258,6 +280,37 @@ export async function recordOperatorFingerprintInTransaction(
   return updated.rows[0].record_json
 }
 
+export async function getCdkIssuanceBatch(id: string, admin: string) {
+  await ensureSchema()
+  const result = await query<{ operation_id: string; created_at: Date; codes: Array<{ id: string; status: string }> }>(
+    `select b.operation_id, b.created_at,
+       jsonb_agg(jsonb_build_object('id',left(h.hash,12),'status',coalesce(c.status,'missing')) order by h.position) as codes
+     from cdk_issuance_batches b cross join lateral unnest(b.code_hashes) with ordinality h(hash,position)
+     left join cdk_records c on c.key='cdk/'||h.hash||'.json'
+     where b.operation_id=$1 and b.admin_username=$2 group by b.operation_id`, [id, admin],
+  )
+  return result.rows[0] ?? null
+}
+
+export async function voidUnusedBatchCodes(id: string, admin: string, reason: string) {
+  await ensureSchema()
+  return withTransaction(async client => {
+    const batch = await client.query<{ code_hashes: string[] }>(
+      'select code_hashes from cdk_issuance_batches where operation_id=$1 and admin_username=$2 for update', [id, admin],
+    )
+    if (!batch.rows[0]) return null
+    const updated = await client.query<{ code_hash: string }>(`update cdk_records set status='revoked',
+      record_json=record_json||jsonb_build_object('status','revoked','revoked_at',now()),
+      record_revision=record_revision+1, updated_at=now()
+      where key=any($1::text[]) and status='unused' returning code_hash`, [batch.rows[0].code_hashes.map(hash => `cdk/${hash}.json`)])
+    if (updated.rowCount) await recordAdminOperationAuditInTransaction(client, {
+      actorUsername: admin, action: 'cdk_batch.void_unused', targetType: 'cdk_batch', targetId: id, reason,
+      requestId: id, after: { voided: updated.rows.map(row => row.code_hash.slice(0, 12)) },
+    })
+    return updated.rowCount ?? 0
+  })
+}
+
 export function createPostgresCdkRecordStore(): CdkRecordStore {
   return {
     get: async (key) => {
@@ -272,10 +325,24 @@ export function createPostgresCdkRecordStore(): CdkRecordStore {
       await ensureSchema()
       await insertCdkRecord({ query }, key, record)
     },
-    createBatch: async (entries) => {
+    createBatch: async (entries, operation) => {
       if (entries.length === 0) return
       await ensureSchema()
-      await withTransaction(async (client) => {
+      return withTransaction(async (client) => {
+        if (operation) {
+          const { id, admin, requestHash } = operation
+          const inserted = await client.query(`insert into cdk_issuance_batches(operation_id,admin_username,request_hash,code_hashes)
+            values ($1,$2,$3,$4) on conflict (operation_id) do nothing`, [id, admin, requestHash, entries.map(entry => entry.record.code_hash)])
+          if (!inserted.rowCount) {
+            const match = await client.query(`select 1 from cdk_issuance_batches
+              where operation_id=$1 and admin_username=$2 and request_hash=$3`, [id, admin, requestHash])
+            return match.rowCount ? 'replayed' as const : 'conflict' as const
+          }
+          await recordAdminOperationAuditInTransaction(client, {
+            actorUsername: admin, action: 'cdk_batch.issue', targetType: 'cdk_batch', targetId: id,
+            reason: '生成兑换码', requestId: id, after: { count: entries.length, cdk_type: getCdkType(entries[0].record) },
+          })
+        }
         for (const entry of entries) {
           await insertCdkRecord(client, entry.key, entry.record)
         }
@@ -318,7 +385,8 @@ export function createPostgresCdkRecordStore(): CdkRecordStore {
             getCdkItemExpiresAt(next), next.license_order_hash, JSON.stringify(next)],
         )
         if (result.rowCount !== 1 || !result.rows[0]) throw new Error('CDK record changed before it could be updated')
-        await syncLinkedProfileAuthorization(client, key, next)
+        const linked = await syncLinkedProfileAuthorization(client, key, next)
+        options?.onProfileSync?.(linked)
         return result.rows[0].record_json
       })
     },
@@ -331,7 +399,7 @@ export function createPostgresCdkRecordStore(): CdkRecordStore {
              values ($1, 'cdk_schedule_generate', $2::jsonb, now())
              on conflict (job_id, effect_type) do nothing
              returning job_id`,
-            [jobId, JSON.stringify({ key })],
+            [jobId, JSON.stringify({ key, status: 'applied' })],
           )
           if (!effect.rowCount) return true
           const result = await client.query(
@@ -416,12 +484,13 @@ export function createPostgresCdkRecordStore(): CdkRecordStore {
       const page = totalPages === 0 ? 1 : Math.min(options.page, totalPages)
       const limit = add(options.pageSize)
       const offset = add((page - 1) * options.pageSize)
-      const result = await query<{ record_json: CdkRecord }>(
-        `select record_json from cdk_records where ${where}
+      const result = await query<{ record_json: CdkRecord; linked: boolean }>(
+        `select record_json, key in (select cdk_key from user_game_accounts where cdk_key is not null) as linked from cdk_records where ${where}
          order by created_at desc nulls last, key asc limit ${limit} offset ${offset}`,
         values,
       )
-      return { records: result.rows.map((row) => row.record_json), total, page, totalPages }
+      const linkedHashes = new Set(result.rows.filter(row => row.linked).map(row => row.record_json.code_hash))
+      return { records: result.rows.map((row) => row.record_json), linkedHashes, total, page, totalPages }
     },
   }
 }
@@ -474,13 +543,13 @@ function normalizeCdkRecordForPersistence(record: CdkRecord): CdkRecord {
   return { ...record, permission: normalizeRuntimePermission(record.permission) }
 }
 
-async function syncLinkedProfileAuthorization(client: QueryClient, cdkKey: string, record: CdkRecord): Promise<void> {
-  if (!isProfileCdkRecord(record) || !['used', 'frozen', 'revoked'].includes(record.status)) return
+async function syncLinkedProfileAuthorization(client: QueryClient, cdkKey: string, record: CdkRecord): Promise<boolean> {
+  if (!isProfileCdkRecord(record) || !['used', 'frozen', 'revoked'].includes(record.status)) return false
   const permission = normalizeRuntimePermission(record.permission)
   const status = record.status === 'used' ? 'active' : record.status
   const updatedAt = new Date().toISOString()
   const patch = JSON.stringify({ permission, status, updated_at: updatedAt })
-  await client.query(
+  const result = await client.query(
     `update user_game_accounts
         set permission = $2,
             status = $3,
@@ -489,4 +558,5 @@ async function syncLinkedProfileAuthorization(client: QueryClient, cdkKey: strin
       where cdk_key = $1`,
     [cdkKey, permission, status, updatedAt, patch],
   )
+  return Boolean(result.rowCount)
 }

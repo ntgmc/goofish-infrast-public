@@ -8,6 +8,14 @@ import AdminRegistrationInvitationsPanel from './AdminRegistrationInvitationsPan
 import { AdminToast } from '../shared/AdminToast'
 import { AdminTabs } from '../shared/AdminTabs'
 
+const purposes = {
+  email_verification: copy.admin.registration_brevo_verification,
+  admin_invite_verification: copy.admin.registration_brevo_admin_invite_verification,
+  password_reset: copy.admin.registration_brevo_reset,
+  account_deletion_cancellation: copy.admin.registration_brevo_cancel,
+  account_deletion_receipt: copy.admin.registration_brevo_receipt,
+}
+
 type RegistrationSettingsResponse = {
   settings: RegistrationSettings
   email_stats: BrevoEmailStats
@@ -91,6 +99,7 @@ export default function RegistrationSettingsSection() {
   const standardCapacity = Math.max(0, emailStats.today.remaining_count - settings.admin_invite_email_reserve - settings.password_reset_email_reserve)
   const adminInviteCapacity = Math.max(0, emailStats.today.remaining_count - settings.password_reset_email_reserve)
   const passwordResetCapacity = emailStats.today.remaining_count
+  const singleProvider = settings.email_provider_priority.length === 1
   const reservesInRange = validReserve(settings.admin_invite_email_reserve) && validReserve(settings.password_reset_email_reserve)
   const reserveTotalValid = settings.admin_invite_email_reserve + settings.password_reset_email_reserve <= emailStats.daily_limit
 
@@ -100,6 +109,22 @@ export default function RegistrationSettingsSection() {
     <form onSubmit={submit} className="space-y-5" noValidate>
       {error && <div className="tool-alert tool-alert--error" role="alert">{error}</div>}
       {notice && <AdminToast message={notice} onDismiss={() => setNotice(null)} />}
+      {view === 'mail' && emailStats.deliveries && <section className="tool-panel p-5 sm:p-6">
+        <h2 className="text-lg font-semibold text-ink-primary">今日投递情况（UTC）</h2>
+        <p className="mt-2 text-sm text-ink-secondary">按已保存设置显示。已受理表示服务商接受了请求，实际收件以邮箱为准。结果不明时不会换服务商重发。</p>
+        <div className="mt-4 grid gap-3 lg:grid-cols-2">
+          {emailStats.deliveries.map(row => {
+            const reserve = row.purpose === 'password_reset' ? 0 : (saved?.password_reset_email_reserve ?? 0)
+              + (row.purpose === 'admin_invite_verification' ? 0 : saved?.admin_invite_email_reserve ?? 0)
+            const status = !saved?.email_provider_priority.includes(row.provider) ? '已停用' : !row.configured ? '未配置'
+              : row.provider === 'brevo' && emailStats.today.remaining_count <= reserve ? '额度不足' : '已配置'
+            return <div className="tool-inset p-3 text-sm" key={`${row.provider}-${row.purpose}`}>
+              <strong>{row.provider === 'brevo' ? 'Brevo' : 'Amazon SES'} · {purposes[row.purpose]}</strong> · {status}
+              <p className="mt-1 text-ink-secondary">已受理 {row.sent} · 失败 {row.failed} · 结果不明 {row.uncertain} · 处理中 {row.reserved}</p>
+            </div>
+          })}
+        </div>
+      </section>}
       <section hidden={view !== 'mail'} role="tabpanel" className="tool-panel p-5 sm:p-6" aria-labelledby="admin-brevo-stats-title">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div>
@@ -259,7 +284,7 @@ export default function RegistrationSettingsSection() {
               type="radio"
               name="email-provider-priority"
               value="brevo-first"
-              checked={settings.email_provider_priority[0] === 'brevo'}
+              checked={!singleProvider && settings.email_provider_priority[0] === 'brevo'}
               onChange={() => setSettings((current) => current
                 ? { ...current, email_provider_priority: ['brevo', 'ses'] }
                 : current)}
@@ -272,7 +297,7 @@ export default function RegistrationSettingsSection() {
               type="radio"
               name="email-provider-priority"
               value="ses-first"
-              checked={settings.email_provider_priority[0] === 'ses'}
+              checked={!singleProvider && settings.email_provider_priority[0] === 'ses'}
               onChange={() => setSettings((current) => current
                 ? { ...current, email_provider_priority: ['ses', 'brevo'] }
                 : current)}
@@ -280,6 +305,13 @@ export default function RegistrationSettingsSection() {
             />
             <span><strong className="block text-ink-primary">{copy.admin.registration_provider_ses_first}</strong>{copy.admin.registration_provider_ses_first_help}</span>
           </label>
+          {(['brevo', 'ses'] as const).map(provider => <label key={provider} className="tool-inset flex cursor-pointer gap-3 p-4 text-sm text-ink-secondary">
+            <input type="radio" name="email-provider-priority" value={provider} className="h-4 w-4 accent-brand-600"
+              checked={singleProvider && settings.email_provider_priority[0] === provider}
+              onChange={() => setSettings({ ...settings, email_provider_priority: [provider] })} />
+            {provider === 'brevo' ? '仅用 Brevo，停用 Amazon SES' : '仅用 Amazon SES，停用 Brevo'}
+          </label>)}
+          <p className="text-sm text-ink-secondary">停用后，新邮件只使用保留的服务。缺少对应模板时无法发送。选择双服务顺序并保存即可恢复。</p>
         </fieldset>
         <fieldset className="mt-5">
           <legend className="text-sm font-semibold text-ink-primary">{copy.admin.registration_reserve_title}</legend>

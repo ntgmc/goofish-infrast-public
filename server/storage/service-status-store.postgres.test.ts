@@ -31,6 +31,17 @@ afterAll(async () => {
 })
 
 describe('PostgreSQL service status history', () => {
+  it('deduplicates staggered replicas across gaps, restarts and hour boundaries', async () => {
+    for (const time of ['00:04', '00:04', '00:05', '00:06', '00:39', '00:59', '01:00', '01:01']) {
+      const sampledAt = `2026-08-01T${time}:00.000Z`
+      await recordServiceStatusSample({ componentId: 'optimization', bucketStart: sampledAt, sampledAt,
+        status: 'available', queued: 0, running: 1, workerConcurrency: 2, workerInstances: 1 })
+    }
+    const history = await getServiceStatusHistory('optimization', new Date('2026-08-01T02:00:00.000Z'))
+    expect(history.buckets.map(row => row.sample_count)).toEqual([4, 1])
+    await query('delete from service_status_hourly where bucket_start < $1', [history.to])
+  })
+
   it('merges samples into one UTC hour and exposes cost aggregates', async () => {
     await recordServiceStatusSample({ componentId: 'optimization', bucketStart: '2026-08-08T01:15:00.000Z', status: 'available', queued: 0, running: 1, workerConcurrency: 4, workerInstances: 1, sampledAt: '2026-08-08T01:15:00.000Z' })
     await recordServiceStatusSample({ componentId: 'optimization', bucketStart: '2026-08-08T01:45:00.000Z', status: 'overloaded', queued: 21, running: 4, workerConcurrency: 4, workerInstances: 1, sampledAt: '2026-08-08T01:45:00.000Z' })

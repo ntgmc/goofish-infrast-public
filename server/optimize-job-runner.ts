@@ -44,11 +44,10 @@ import { processPendingOptimizationJobEffects } from './optimization/jobs/job-ef
 import { describeServerError } from './security/error-reporting'
 import { logPerformanceEvent, recordPerformanceDuration, withPerformanceContext } from './performance-observation'
 import { observeOptimizationClaim } from './optimization/jobs/execution-observation'
+import { resolveWorkerShutdownGraceMs, WORKER_RELEASE_BUDGET_MS } from './process-shutdown-deadline'
 
 const DEFAULT_LOCK_TTL_MS = 60_000
 const DEFAULT_HEARTBEAT_MS = 15_000
-const DEFAULT_SHUTDOWN_GRACE_MS = 60_000
-const FORCED_RELEASE_DEADLINE_MS = 5_000
 
 type WorkerResultMessage =
   | { type: 'succeeded'; result: unknown }
@@ -76,7 +75,7 @@ class OptimizeJobTimeoutError extends Error {
   }
 }
 
-const processWorkerId = `${hostname()}:${process.pid}:${randomUUID()}`
+const processWorkerId = `runtime:${hostname()}:${process.pid}:${randomUUID()}`
 const activeAttempts = new Map<string, ActiveAttempt>()
 const idleWaiters = new Set<() => void>()
 
@@ -125,10 +124,10 @@ function handleOptimizeJobCancellationRequest(jobId: string): void {
   if (attempt) void stopAndCancel(attempt)
 }
 
-export async function shutdownOptimizeJobProcessing(graceMs = shutdownGraceMs()): Promise<void> {
+export async function shutdownOptimizeJobProcessing(graceMs = resolveWorkerShutdownGraceMs()): Promise<void> {
   const boundedGraceMs = Math.max(0, graceMs)
   const gracefulDrainDeadlineAt = Date.now() + boundedGraceMs
-  const deadlineAt = gracefulDrainDeadlineAt + FORCED_RELEASE_DEADLINE_MS
+  const deadlineAt = gracefulDrainDeadlineAt + WORKER_RELEASE_BUDGET_MS
   accepting = false
   stopDispatcherTimer()
   if (pumpPromise) await waitUntil(pumpPromise.catch(() => undefined), gracefulDrainDeadlineAt)
@@ -221,6 +220,7 @@ async function preemptLocalFreeAttemptForPaid(store: OptimizeJobStore): Promise<
     maxFailures: getOptimizeJobMaxAttempts(),
     maxGlobalRunning: getOptimizeGlobalWorkerConcurrency(),
     claimPriority: getOptimizeWorkerClaimPriority(),
+    supportsManual: requireRegisteredOptimizerPort().supportsManualScheduleSimulation === true,
     graceMs: getOptimizePaidPreemptGraceMs(),
   })
   if (!preemption) return false
@@ -326,7 +326,7 @@ function spawnObservedWorker(job: OptimizeJobRecord, lockToken: string): void {
     job,
     worker,
     lockToken,
-    leaseDeadlineMs: Date.parse(job.lock_expires_at ?? lockExpiresAt()),
+    leaseDeadlineMs: localDeadline(job, Date.parse(job.lock_expires_at ?? lockExpiresAt())),
     heartbeatTimer: undefined as unknown as ReturnType<typeof setInterval>,
     hardTimeout: undefined as unknown as ReturnType<typeof setTimeout>,
     heartbeatBusy: false,
@@ -414,31 +414,42 @@ async function settleWorkerMessage(
     if (!progressFlushed) {
       console.warn('[optimize-worker] progress flush deadline reached; continuing lock-owned settlement')
     }
-    const current = await getOptimizeJobStore().getJob(attempt.job.id)
-    if (current?.cancel_requested_at) {
-      reason = 'cancelled'
-      await attempt.worker.terminate()
-      await getOptimizeJobStore().cancelAttempt(
-        attempt.job.id,
-        attempt.job.attempt_count,
-        processWorkerId,
-        attempt.lockToken,
-      )
-      return
-    }
-    if (message?.type === 'succeeded') {
-      reason = await completeAttempt(getOptimizeJobStore(), attempt.job, attempt.lockToken, message.result)
-        ? 'succeeded' : 'lease_lost'
-    } else {
-      const failure = message?.type === 'failed'
-        ? message.failure
-        : toOptimizerFailure(new Error('优化 worker 返回了无效结果。'))
-      await settleOptimizerFailure(getOptimizeJobStore(), attempt.job, attempt.lockToken, failure)
-      reason = 'failed'
-    }
+    reason = await settleOwnedResult(attempt, message)
+  } catch (error) {
+    console.error('optimize worker settlement unconfirmed', { job_id: attempt.job.id, attempt_no: attempt.job.attempt_count, error: describeServerError(error) })
   } finally {
     stopAttemptLeaseRenewal(attempt)
     finishAttempt(attempt, reason)
+  }
+}
+
+async function settleOwnedResult(attempt: ActiveAttempt, message: Exclude<WorkerResultMessage, { type: 'progress' }>): Promise<string> {
+  const { job, lockToken, leaseDeadlineMs } = attempt
+  const store = getOptimizeJobStore()
+  for (let retry = 0; ; retry++) {
+    try {
+      // A lost COMMIT response can mean success. Always read back before writing again.
+      const current = await store.getJob(job.id)
+      if (!current || current.attempt_count !== job.attempt_count) return 'lease_lost'
+      if (current.status !== 'running') return current.status
+      if (current.worker_id !== processWorkerId || current.lock_token !== lockToken) return 'lease_lost'
+      if (current.cancel_requested_at) {
+        return await store.cancelAttempt(job.id, job.attempt_count, processWorkerId, lockToken) ? 'cancelled' : 'lease_lost'
+      }
+      if (retry && Date.now() >= leaseDeadlineMs) return 'lease_lost'
+      if (message?.type === 'succeeded') {
+        return await completeAttempt(store, job, lockToken, message.result) ? 'succeeded' : 'lease_lost'
+      }
+      const failure = message?.type === 'failed' ? message.failure : toOptimizerFailure(new Error('优化 worker 返回了无效结果。'))
+      return await settleOptimizerFailure(store, job, lockToken, failure) ? 'failed' : 'lease_lost'
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException | null)?.code ?? ''
+      const transient = /^(08...|57P0[123]|40001|40P01|ECONNRESET|ECONNREFUSED|EPIPE|ETIMEDOUT)$/.test(code)
+        || (error instanceof Error && /^Connection terminated|^timeout exceeded when trying to connect/i.test(error.message))
+      const backoff = retry === 0 ? 100 : 300
+      if (!transient || retry >= 2 || Date.now() + backoff >= leaseDeadlineMs) throw error
+      await delay(backoff)
+    }
   }
 }
 
@@ -558,7 +569,7 @@ function executionContext(
     attemptNo: job.attempt_count,
     workerId: processWorkerId,
     lockToken,
-    deadlineAtMs: calculateOptimizeExecutionDeadlineAtMs(job.started_at),
+    deadlineAtMs: localDeadline(job, calculateOptimizeExecutionDeadlineAtMs(job.started_at)),
     ...(reportStage && { reportStage }),
   }
 }
@@ -583,10 +594,6 @@ function heartbeatMs(): number {
   )
 }
 
-function shutdownGraceMs(): number {
-  return positiveInteger(process.env.OPTIMIZE_SHUTDOWN_GRACE_MS, DEFAULT_SHUTDOWN_GRACE_MS, 1_000)
-}
-
 function progressFlushTimeoutMs(): number {
   return Math.min(5_000, Math.max(250, Math.floor(heartbeatMs() / 3)))
 }
@@ -594,6 +601,11 @@ function progressFlushTimeoutMs(): number {
 function positiveInteger(value: string | undefined, fallback: number, minimum: number): number {
   const configured = Number(value ?? fallback)
   return Number.isFinite(configured) ? Math.max(minimum, Math.floor(configured)) : fallback
+}
+
+// Anchor database deadlines to the claim heartbeat, independent of machine clock skew.
+function localDeadline(job: OptimizeJobRecord, deadline: number): number {
+  return job.heartbeat_at ? Date.now() + (deadline - Date.parse(job.heartbeat_at)) : deadline
 }
 
 function lockExpiresAt(): string {
@@ -629,7 +641,8 @@ async function waitUntil(promise: Promise<unknown>, deadlineAt: number): Promise
 
 function claimNext(store: OptimizeJobStore, lockToken: string): Promise<OptimizeJobRecord | null> {
   const expiresAt = lockExpiresAt()
-  return store.claimNextJob(processWorkerId, lockToken, expiresAt, getOptimizeJobMaxAttempts(), getOptimizeGlobalWorkerConcurrency(), getOptimizeWorkerClaimPriority())
+  return store.claimNextJob(processWorkerId, lockToken, expiresAt, getOptimizeJobMaxAttempts(), getOptimizeGlobalWorkerConcurrency(), getOptimizeWorkerClaimPriority(),
+    requireRegisteredOptimizerPort().supportsManualScheduleSimulation === true)
 }
 
 function heartbeatAttempt(store: OptimizeJobStore, attempt: ActiveAttempt, expiresAt: string): Promise<boolean> {

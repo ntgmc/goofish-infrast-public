@@ -27,7 +27,7 @@ export function useAccountRedemption({ onRedeemed, onInventoryRedeemed, preferPr
   const [error, setError] = useState<string | null>(null)
   const [balanceCdk, setBalanceCdk] = useState<string | null>(null)
   const [claimDialogOpen, setClaimDialogOpen] = useState(false)
-  const [idempotencyKey, setIdempotencyKey] = useTaskDraft(draftScope ? `${draftScope}:request` : null, () => crypto.randomUUID())
+  const [request, setRequest] = useTaskDraft<{ input: string; key: string } | null>(draftScope ? `${draftScope}:request` : null, null)
   const { guard: guardPersonalUseDeclaration, declarationDialog } = usePersonalUseDeclaration({
     enabled: true,
     onError: setError,
@@ -47,23 +47,29 @@ export function useAccountRedemption({ onRedeemed, onInventoryRedeemed, preferPr
       })
       return
     }
+    if (loading) return
+    const input = JSON.stringify([cdk.trim().toUpperCase(), displayName.trim(), note.trim()])
+    if (request && request.input !== input && !window.confirm(copy.dashboard.redeem_changed)) return
+    const pending = request?.input === input ? request : { input, key: crypto.randomUUID() }
+    setRequest(pending)
     setLoading(true)
     setError(null)
     setBalanceCdk(null)
     try {
       const data = await apiJson<CdkRedeemResponse>('/api/user/cdk/redeem', {
         method: 'POST',
-        json: { cdk, display_name: displayName, note, idempotency_key: idempotencyKey },
+        json: { cdk, display_name: displayName, note, idempotency_key: pending.key },
         fallbackMessage: copy.dashboard.pages_tool_dashboard_RedeemSection_001,
       })
       setCdk('')
       setDisplayName('')
       setNote('')
-      setIdempotencyKey(crypto.randomUUID())
+      setRequest(null)
       markInventoryStale()
       if (data.redemption_type === 'profile') onRedeemed(data.auth)
       else onInventoryRedeemed?.(data.item.name)
     } catch (caught) {
+      if (caught instanceof ApiError && caught.status >= 400 && caught.status < 500 && caught.status !== 408) setRequest(null)
       setError((caught as Error).message)
       if (caught instanceof ApiError && caught.code === 'cdk_type_mismatch' && caught.data && typeof caught.data === 'object' && 'target' in caught.data && caught.data.target === '/tool/balance') setBalanceCdk(cdk)
     } finally {
@@ -80,6 +86,6 @@ export function useAccountRedemption({ onRedeemed, onInventoryRedeemed, preferPr
     onRedeemed(payload)
   }
 
-  return { features, mode, setMode, cdk, setCdk, displayName, setDisplayName, note, setNote, loading, error, setError, balanceCdk,
+  return { features, mode, setMode, cdk, setCdk, displayName, setDisplayName, note, setNote, loading, error, setError, balanceCdk: balanceCdk === cdk ? balanceCdk : null,
     claimDialogOpen, setClaimDialogOpen, submit, handleClaimPayload, declarationDialog }
 }

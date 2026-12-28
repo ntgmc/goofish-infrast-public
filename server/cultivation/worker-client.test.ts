@@ -187,6 +187,20 @@ describe('isolated cultivation reader lifecycle', () => {
     expect(mocks.create).toHaveBeenCalledOnce()
   })
 
+  it('terminates an abandoned prepare if its cancellation is never acknowledged', async () => {
+    mocks.stored.mockReturnValue(false)
+    const controller = new AbortController()
+    const pending = readCultivationPlan(input, controller.signal)
+    const rejected = expect(pending).rejects.toMatchObject({ code: 'request_aborted' })
+    controller.abort()
+    expect(worker.postMessage).toHaveBeenCalledWith({ type: 'cancel' })
+    expect(worker.terminate).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(2_000)
+    await rejected
+    expect(worker.terminate).toHaveBeenCalledOnce()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
   it('lets a cancelled refresh finish atomic file cleanup before terminating the thread', async () => {
     const controller = new AbortController()
     const refresh = refreshCultivationSnapshot(controller.signal)

@@ -88,12 +88,15 @@ export async function executeAttendance(userId: string, profileId: string, sourc
   await withPostgresAdvisoryLock(`skland-attendance:${userId}:${uid}`, async () => {
     const current = await validateExecution(userId, profileId, uid, source)
     const day = attendanceDay(now)
+    now = new Date()
+    if (attendanceDay(now) !== day) return
     const settings = await readAttendanceSettings(userId, uid)
     const games: AttendanceGame[] = source === 'manual' || source === 'check' || settings?.endfield_enabled ? ['arknights', 'endfield'] : ['arknights']
     const pending: Array<{ game: AttendanceGame; previous: AttendanceDay | undefined }> = []
     const beforeScheduledTime = respectSchedule && settings?.scheduled_time && attendanceScheduledAt(userId, uid, day, settings.scheduled_time) > now.getTime()
     for (const game of games) {
       const previous = (await readAttendanceDays(userId, uid, now, game)).find((row) => row.day === day)
+      if (source === 'automatic' && previous?.state === 'running') continue
       if (beforeScheduledTime && !previous?.auto_attempts) continue
       if (!attendanceComplete(previous) && (source !== 'automatic' || (previous?.auto_attempts ?? 0) < 4 && (!previous?.retry_at || Date.parse(previous.retry_at) <= now.getTime()))) pending.push({ game, previous })
     }
@@ -105,6 +108,8 @@ export async function executeAttendance(userId: string, profileId: string, sourc
     await query("update skland_attendance_settings set last_request_at=$3,retry_after=$3::timestamptz+interval '60 seconds' where user_id=$1 and uid=$2", [userId, uid, now.toISOString()])
     let client: SklandClient | undefined
     for (const { game, previous } of pending) {
+      now = new Date()
+      if (attendanceDay(now) !== day) break
       await query(`insert into skland_attendance_days(user_id,uid,day,game,state,attempted_at,auto_attempts) values($1,$2,$3,$6,'running',$4,$5)
         on conflict(user_id,uid,day,game) do update set state='running',attempted_at=$4,retry_at=case when $5>0 then null else skland_attendance_days.retry_at end,auto_attempts=skland_attendance_days.auto_attempts+$5`, [userId, uid, day, now.toISOString(), source === 'automatic' ? 1 : 0, game])
       try {

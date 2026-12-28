@@ -33,6 +33,7 @@ export function validateCatalog(value) {
   for (const [id, amount, durationDays, discountFold, originalDisplayPrice, displayPrice] of termSkus) {
     const sku = value.skus[id]
     if (!sku?.public || sku.runtime_permission !== 'advanced' || sku.price?.amount !== amount || sku.duration_days !== durationDays
+      || sku.archive_slots !== (durationDays === null ? 3 : 1)
       || sku.default_discount_fold !== discountFold || sku.original_display_price !== originalDisplayPrice || sku.display_price !== displayPrice) {
       throw new Error(`${id} 价格、有效期或权限映射无效。`)
     }
@@ -52,6 +53,7 @@ export function validateCatalog(value) {
     throw new Error('积分按次计价策略无效。')
   }
   const freePreview = value.policies.free_preview
+  if (value.policies.paid_submission?.submission_window_hours !== 1 || value.policies.paid_submission.max_submissions_per_window !== 12) throw new Error('维护卡每个档案每滚动小时最多受理 12 个新任务。')
   if (freePreview?.submission_window_hours !== 6 || freePreview?.max_submissions_per_window !== 2) {
     throw new Error('免费预览权益必须为每 6 小时最多 2 次完整排班。')
   }
@@ -75,8 +77,6 @@ export function renderPrice(value) {
   const scenarioPoints = metered.personal.scenario_comparison_points
   const scenarioQuotas = metered.scenario_quotas
   const commercialCharges = metered.commercial.tiers.map((tier) => tier.charge_points)
-  const commercialLowest = commercialCharges.at(-1)
-  const commercialHighest = commercialCharges[0]
   const monthly = value.skus.single_account_monthly
   const version = value.skus.single_account_half_year
   const annual = value.skus.single_account_annual
@@ -89,10 +89,6 @@ export function renderPrice(value) {
 | 版本 | 价格 | 功能与限制 | 适合用户 |
 | --- | ---: | --- | --- |
 ${publicSkus.map(([, sku]) => `| ${tableCell(sku.label)} | ${tableCell(formatPublicPrice(sku))} | ${tableCell(sku.summary)} | ${tableCell(sku.audience)} |`).join('\n')}
-| ${tableCell(metered.personal.label)} | ${personalPoints} 积分/成功主排班 | 高级版单次结果，不含场景对比 | 偶尔排班、按次付费的个人用户 |
-| 基于已有排班重算 | ${incrementalPoints} 积分/成功重算 | 绑定同一 UID 的已有成功结果，用于练度提高或新增干员后的重新优化 | 已有方案、只需跟进干员数据变化的个人用户 |
-| 场景对比包 | ${scenarioPoints} 积分/成功对比 | 一次最多比较 3 个额外基建配置，输出效率指标、差距与适用条件 | 想比较多种基建配置但不需要长期权益的用户 |
-| ${tableCell(metered.commercial.label)} | ${commercialLowest} 到 ${commercialHighest} 积分/成功主排班 | 标价 ${metered.commercial.list_price_points} 积分，累计等级自动折扣 | 已获授权处理多个 UID 的服务商 |
 
 ## 维护方案选购建议
 
@@ -104,17 +100,14 @@ ${publicSkus.map(([, sku]) => `| ${tableCell(sku.label)} | ${tableCell(formatPub
 ## 排班与重算
 
 - 完整个人排班：根据当前干员和配置生成一份可直接使用的新轮换方案。
-- 基于已有排班重算：绑定同一档案的已有成功结果，重新计算并生成一份完整的新排班；付费 CDK 已包含，个人按次档案按成功任务计费。
+- 基于已有排班重算：选择同一档案已有的成功结果，重新计算并生成完整的新排班。有效维护卡已包含这项功能。
+- 场景对比至少交付两个可比较的有效方案才消耗一次额度或一张适用的券。
 
-## 按次排班规则
+## 已退役的按次排班
 
-- ${metered.personal.label}档案每个网站账号终身最多 1 个，每次成功主排班扣除 ${metered.personal.main_schedule_points} 积分（约 10 元）。
-- 基于已有排班重算每次成功扣除 ${incrementalPoints} 积分（约 7 元），须使用同一档案的一份已有成功结果作为参考。当前版本会重新执行完整计算。
-- 场景对比包每次成功扣除 ${scenarioPoints} 积分（约 3 元），一次最多提交 3 个额外基建配置；已有场景券仍可替代积分包且不会重复消耗。
-- ${metered.commercial.label}标价 ${metered.commercial.list_price_points} 积分。Lv1 到 Lv4 实扣依次为 ${commercialCharges.join(' / ')} 积分，最低价不低于个人按次价。
-- 提交后暂扣所需积分，排班成功生成并保存后才正式扣除。失败、取消、等待过期或最终无法完成时，暂扣积分会退回。
-- 按次档案包含高级版单次结果、MAA JSON、完整计算 JSON、练度建议和回本分析。同一份数据导出不同格式不会重复收费；按次档案不包含场景对比实验室和高级优化选项。
-- 商用档案仅可处理已获授权的数据；不得转售 MaaTool 账号或 CDK，档案和积分不可转让。
+个人和商用按次排班、按次重算及积分场景对比包已停止报价和受理。AI 积分服务独立开放，具体费用以提交前的提示为准。
+
+核对历史账单时，请以原订单和流水为准。历史计价版本 ${metered.pricing_version} 的个人主排班、重算和场景对比包分别为 ${personalPoints}、${incrementalPoints}、${scenarioPoints} 积分，商用 Lv1 到 Lv4 分别为 ${commercialCharges.join(' / ')} 积分。
 
 ## 免费预览规则
 
@@ -126,8 +119,9 @@ ${publicSkus.map(([, sku]) => `| ${tableCell(sku.label)} | ${tableCell(formatPub
 ## 单账号卡账号规则
 
 - 完整个人排班：30 天、90 天和 365 天卡均可在有效期内不限次数生成，终身卡可长期不限次数生成。
+- 同一维护档案在任意 ${value.policies.paid_submission.submission_window_hours} 小时内最多受理 ${value.policies.paid_submission.max_submissions_per_window} 个新任务。排班、重算、手动排班和方案对比共享次数，受理后取消或失败也计入。重复查询同一任务不计次。
 - 基于已有排班重算：所有有效付费 CDK 均已包含，绑定同一档案的已有成功结果后即可不限次数使用。
-- 场景对比额度：30 天卡 ${scenarioQuotas.month} 次、90 天卡 ${scenarioQuotas.half_year} 次、365 天卡 ${scenarioQuotas.year} 次，终身卡无限；每次最多提交 3 个额外基建配置。周期卡额度用完后不能继续提交场景对比，个人按次档案可购买 ${scenarioPoints} 积分场景对比包。
+- 场景对比额度：30 天卡 ${scenarioQuotas.month} 次、90 天卡 ${scenarioQuotas.half_year} 次、365 天卡 ${scenarioQuotas.year} 次，终身卡无限；每次最多提交 3 个额外基建配置。同一档案提前续期时，未消耗次数和新卡次数合并，统一在续期后的到期日失效。过期后续期只获得新卡次数。额度用完后可使用适用的场景券。
 
 ${value.policies.public_disclosures.map((line) => `- ${line}`).join('\n')}
 - 人工核验材料齐全后，客服将在 ${support.first_response_business_days} 个工作日内首次响应；工作日按${support.business_day_definition}计算，最终核验与解冻时间视复杂度而定。

@@ -16,7 +16,7 @@ import type {
   InviterRewardStatus,
 } from '../../src/lib/types'
 import { saveUserAccountInTransaction } from './cdk-redemption'
-import { grantItemsInTransaction, InventoryError } from './inventory-store'
+import { grantItemsInTransaction, InventoryError, requireVoucherExpiry } from './inventory-store'
 import { query, withTransaction } from './postgres'
 import { ensureDatabaseSchema as ensureSchema } from './schema'
 import { SettingsConflictError } from './settings-conflict'
@@ -150,11 +150,13 @@ export function validateInvitationSettingsPatch(value: unknown): InvitationSetti
       const recipientCount = (counts.get(reward.recipient) ?? 0) + 1
       counts.set(reward.recipient, recipientCount)
       if (recipientCount > MAX_REWARDS_PER_RECIPIENT) throw new Error(`每个奖励对象最多配置 ${MAX_REWARDS_PER_RECIPIENT} 项道具。`)
+      const expiry = requireExpiry(reward.expiry)
+      requireVoucherExpiry(itemCode, expiry.mode === 'relative_days')
       return {
         recipient: reward.recipient,
         item_code: itemCode,
         quantity: requireInteger(reward.quantity, 1, 10_000, '奖励数量'),
-        expiry: requireExpiry(reward.expiry),
+        expiry,
         gift_pack_version_id: reward.gift_pack_version_id === null || reward.gift_pack_version_id === undefined
           ? null
           : requireString(reward.gift_pack_version_id, 1, 128, '礼包版本'),
@@ -234,7 +236,7 @@ async function getAdminInvitationStats(): Promise<AdminInvitationStats> {
               = ($1::timestamptz at time zone 'Asia/Shanghai')::date)::text as today_activated,
             count(*) filter (where (inviter_rewarded_at is not null
               or settlement_json #>> '{rewards,invitee,status}' = 'granted')
-              and (settled_at at time zone 'Asia/Shanghai')::date
+              and (activated_at at time zone 'Asia/Shanghai')::date
               = ($1::timestamptz at time zone 'Asia/Shanghai')::date)::text as today_rewarded
        from invitations`,
     [asOf],
@@ -370,11 +372,12 @@ export async function saveInvitationInTransaction(client: QueryClient, inviteeUs
 
 export async function ensureInvitationCode(userId: string): Promise<string> {
   await ensureSchema()
-  if (!(await userCanInvite(userId))) throw new InvitationCodeError('invalid_invite_code', '请先兑换 CDK，或绑定森空岛并激活免费档案，再生成邀请链接。')
   return withTransaction(async (client) => {
-    const existing = await client.query<{ code: string }>('select code from invitation_codes where user_id = $1 for update', [userId])
-    if (existing.rows[0]) return existing.rows[0].code
+    await requireInvitationAccess(client, userId)
     for (let attempt = 0; attempt < 8; attempt += 1) {
+      const existing = await client.query<{ code: string; status: string }>('select code, status from invitation_codes where user_id = $1 for update', [userId])
+      if (existing.rows[0]?.status === 'paused') throw new InvitationCodeError('invalid_invite_code', '邀请码已暂停，请先恢复。')
+      if (existing.rows[0]) return existing.rows[0].code
       const code = createInviteCode()
       const now = new Date().toISOString()
       const inserted = await client.query<{ code: string }>(
@@ -386,8 +389,6 @@ export async function ensureInvitationCode(userId: string): Promise<string> {
         await insertInvitationCodeAudit(client, userId, 'create', null, code, now)
         return inserted.rows[0].code
       }
-      const concurrent = await client.query<{ code: string }>('select code from invitation_codes where user_id = $1 for update', [userId])
-      if (concurrent.rows[0]) return concurrent.rows[0].code
     }
     throw new Error('生成邀请码失败，请稍后重试。')
   })
@@ -399,10 +400,8 @@ export async function manageInvitationCode(
   now = new Date(),
 ): Promise<{ code: string; status: 'active' | 'paused' }> {
   await ensureSchema()
-  if (action !== 'pause' && !(await userCanInvite(userId))) {
-    throw new InvitationCodeError('invalid_invite_code', '请先兑换 CDK，或绑定森空岛并激活免费档案，再管理邀请码。')
-  }
   return withTransaction(async (client) => {
+    if (action !== 'pause') await requireInvitationAccess(client, userId)
     const currentResult = await client.query<{
       code: string
       status: 'active' | 'paused'
@@ -426,6 +425,7 @@ export async function manageInvitationCode(
       }
       return { code: current.code, status }
     }
+    if (current.status === 'paused') throw new InvitationCodeError('invalid_invite_code', '邀请码已暂停，请先恢复。')
     if (current.rotated_at && now.getTime() - Date.parse(current.rotated_at) < INVITE_CODE_ROTATION_COOLDOWN_MS) {
       throw new InvitationCodeError('rotation_cooldown', '每 24 小时只能更换一次邀请码，请稍后再试。')
     }
@@ -495,7 +495,7 @@ export async function getInvitationSummary(
                 count(*) filter (where activated_at is not null)::text as activated,
                 count(*) filter (where inviter_rewarded_at is not null)::text as rewarded,
                 count(*) filter (where inviter_rewarded_at is not null
-                  and (inviter_rewarded_at at time zone 'Asia/Shanghai')::date = ($2::timestamptz at time zone 'Asia/Shanghai')::date)::text as today_rewarded
+                  and (activated_at at time zone 'Asia/Shanghai')::date = ($2::timestamptz at time zone 'Asia/Shanghai')::date)::text as today_rewarded
            from invitations where inviter_user_id = $1`,
       [userId, nowIso],
     )
@@ -535,7 +535,7 @@ export async function getInvitationSummary(
       campaign_enabled: settings.enabled,
       code,
       code_status: codeRow?.status ?? null,
-      share_url: code && codeRow?.status === 'active' ? `/register?invite=${encodeURIComponent(code)}` : null,
+      share_url: settings.enabled && canInvite && code && codeRow?.status === 'active' ? `/register?invite=${encodeURIComponent(code)}` : null,
       reward_preview: {
         inviter: previews.filter((item) => item.recipient === 'inviter').map(({ recipient: _recipient, ...item }) => item),
         invitee: previews.filter((item) => item.recipient === 'invitee').map(({ recipient: _recipient, ...item }) => item),
@@ -605,14 +605,14 @@ export async function activateInvitationForUser(userId: string): Promise<boolean
   })
 }
 
-export async function processInvitationSettlementBatch(limit = 100): Promise<number> {
+export async function processInvitationSettlementBatch(limit = 100, accepting = () => true): Promise<number> {
   await ensureSchema()
   const batchLimit = Math.max(1, Math.min(limit, 100))
   await reconcileRegisteredInvitations(batchLimit)
   const settings = await getInvitationSettings()
   if (!settings.enabled) return 0
   let processed = 0
-  for (let index = 0; index < batchLimit; index += 1) {
+  for (let index = 0; index < batchLimit && accepting(); index += 1) {
     const claimed = await claimInvitationSettlement()
     if (!claimed) break
     try {
@@ -635,6 +635,21 @@ export async function processInvitationSettlementBatch(limit = 100): Promise<num
     processed += 1
   }
   return processed
+}
+
+export async function listInvitationSettlements(after: string, id: string) {
+  await ensureSchema()
+  const { rows } = await query<{ id: string }>(`select id, status, attempt_count, updated_at, next_retry_at,
+      status in ('failed','dead_letter') and not legacy_snapshot_unavailable as replayable,
+      case when legacy_snapshot_unavailable then '原奖励记录缺失，请转人工核对。'
+           when last_error like '%snapshot%' then '原奖励配置异常，请先核对奖励规则。'
+           when last_error like '%lease expired%' then '上次发奖超时。'
+           when status in ('failed','dead_letter') then '奖励未能发放，请核对发奖记录。' end as reason,
+      case when status='settled' then inviter_rewarded_at is not null
+        or coalesce(settlement_json #>> '{rewards,invitee,status}'='granted',false) end as granted
+    from invitations where ($2<>'' and id=$2) or ($2='' and status in ('failed','dead_letter') and id>$1)
+    order by id limit 51`, [after, id])
+  return { settlements: rows.slice(0, 50), next_cursor: rows.length > 50 ? rows[49].id : null }
 }
 
 export async function replayInvitationSettlement(
@@ -818,8 +833,8 @@ async function settleInvitationInTransaction(
         const daily = await client.query<{ count: string }>(
           `select count(*)::text as count from invitations
             where inviter_user_id = $1 and inviter_rewarded_at is not null
-              and (inviter_rewarded_at at time zone 'Asia/Shanghai')::date = ($2::timestamptz at time zone 'Asia/Shanghai')::date`,
-          [invitation.inviter_user_id, now],
+              and (activated_at at time zone 'Asia/Shanghai')::date = ($2::timestamptz at time zone 'Asia/Shanghai')::date`,
+          [invitation.inviter_user_id, invitation.activated_at],
         )
         if (Number(daily.rows[0]?.count ?? 0) >= snapshot.daily_inviter_reward_limit) inviterStatus = 'daily_limit_skipped'
       }
@@ -992,20 +1007,14 @@ const BOUND_INVITATION_PROFILE = `${AVAILABLE_INVITATION_PROFILE}
   and jsonb_typeof(profile.record_json->'skland_binding') = 'object'
   and nullif(btrim(profile.record_json#>>'{skland_binding,uid}'), '') is not null`
 
-async function userCanInvite(userId: string): Promise<boolean> {
-  await ensureSchema()
-  const result = await query<{ eligible: boolean }>(
-    `select exists (
-       select 1 from user_accounts account
-       where account.id = $1 and account.status = 'active'
-         and exists (
-           select 1 from user_game_accounts profile
-            where profile.user_id = account.id and ${AVAILABLE_INVITATION_PROFILE}
-         )
-     ) as eligible`,
-    [userId],
-  )
-  return result.rows[0]?.eligible === true
+async function requireInvitationAccess(client: QueryClient, userId: string) {
+  const settings = await client.query('select record_json from invitation_settings where key = $1 for share', [INVITATION_SETTINGS_KEY])
+  if (!normalizeInvitationSettings(settings.rows[0]?.record_json).enabled) {
+    throw new InvitationCodeError('invitation_campaign_paused', '邀请活动暂时暂停，请稍后再试。')
+  }
+  if (!(await userCanInviteInTransaction(client, userId))) {
+    throw new InvitationCodeError('invalid_invite_code', '请先激活有效档案，再管理邀请码。')
+  }
 }
 
 async function userCanInviteInTransaction(client: QueryClient, userId: string): Promise<boolean> {

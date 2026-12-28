@@ -27,7 +27,14 @@ Nginx 的 `http` 块中加入一次：
 
 ```nginx
 include /etc/nginx/snippets/goofish-rate-limit-zones.conf;
+
+# 仅在生产站点尚未定义该上游时加入，端口与 API 的 PORT 一致。
+upstream goofish_backend {
+    server 127.0.0.1:3000;
+}
 ```
+
+生产片段中的 `proxy_pass` 使用 `goofish_backend`。已有同名蓝绿上游时沿用原定义，只切换其中的后端端口。切换前先从本机核对候选端口的 `/api/health/live` 和 `/api/health/ready`，通过配置检查后再切流。切换后通过站点复查两条健康路径、工作台深链和不存在的静态资源，异常时切回原端口并重复检查。独立开发站点直接代理至 3001，无需该上游。
 
 在已配置域名、证书与 HTTPS 监听的 `server` 块中加入：
 
@@ -41,6 +48,8 @@ include /etc/nginx/snippets/goofish-static-files.conf;
 ```
 
 只选择一个 API 片段，合并已有同路径 `location`，避免重复定义。API 端口须与后端 `PORT` 一致；这里的独立开发站点 3001 与 Vite 本地代理默认的 3000 是两套配置。
+
+`/api/cultivation-plan` 的应用总预算为 80 秒，包含快照、准备、计算与返回前记录。超时返回 `504 cultivation_timeout`，可稍后重试。该路径在开发和生产片段中继承通用 API 限流与请求体上限，单独使用 85 秒代理读空闲期限，浏览器总期限为 90 秒。额外代理也需允许这段等待。其他 API 保持 60 秒读空闲期限。
 
 公开内容图片上传的 API 片段已有 2 MB 上限，其他 API 按各自配置限制。不要用一个全局大上限替代各路径的限制。AI 流式响应需要保留 `proxy_buffering off`。
 

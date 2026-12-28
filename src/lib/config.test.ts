@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { CONFIG_PRESETS, getRightFull252Variant, isFullBlood252Config, isRightFull252Config, normalizeConfig, normalizeDormitoryRule, parseShiftHours, resolveConfigLayout, validateConfig, validateScheduleConfig } from './config'
 import { licenseConfigSchema } from './workspace-validation'
 import { getFacilityIds } from './facility-layout'
+import { formatPlanName } from './workspace-history'
 
 describe('preset configs', () => {
   it('defines 333 pure LMD with three LMD trading stations and three Pure Gold factories', () => {
@@ -43,8 +44,10 @@ describe('layout normalization', () => {
     expect(licenseConfigSchema.safeParse({ ...saved, facility_layout: Array(9).fill('trading_1') }).success).toBe(false)
   })
   it('accepts both right-full 252 variants and full-blood 252', () => {
-    for (const variant of ['252', '252-1'] as const) {
+    for (const [variant, legacy, label] of [['252', '右满252（经验多）', '右满252（B）'], ['252-1', '右满252（赤金多）', '右满252（A）']] as const) {
       const config = normalizeConfig(CONFIG_PRESETS[variant])
+      expect(config.desc).toBe(label)
+      expect(formatPlanName({ ...config, desc: legacy })).toBe(label)
       expect(resolveConfigLayout(config)).toBe('2-5-2')
       expect(getRightFull252Variant(config)).toBe(variant)
       expect(isRightFull252Config(config)).toBe(true)

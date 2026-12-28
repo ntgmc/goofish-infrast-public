@@ -6,7 +6,6 @@ import { getUpgradePaybackDays } from '../../../src/lib/upgrade-suggestion-roi'
 import { toOptimizerOperator } from '../../../src/lib/operator-rarity'
 import { attachTrainingCostsToUpgradeSuggestions } from '../../handlers/training-cost'
 import type { OptimizeJobRecord } from '../../storage/optimize-job-store'
-import { getProfileById } from '../../storage/user-store'
 import {
   requireRegisteredOptimizerPort,
   OptimizerExecutionError,
@@ -17,7 +16,7 @@ import {
   normalizePersistedOptimizationJobPayload,
   type OptimizationJobPayload,
 } from './shared'
-import { parseOptimizationJobResult } from './runtime-contracts'
+import { invalidResultMessage, parseOptimizationJobResult } from './runtime-contracts'
 import { observeOptimizationExecution } from './execution-observation'
 
 export type OptimizationJobExecutionResult = OptimizeResult | ScenarioComparisonResult
@@ -60,7 +59,7 @@ function validateOptimizerResult(payload: OptimizationJobPayload, result: unknow
       code: 'invalid_optimizer_result',
       kind: 'validation',
       retryable: false,
-      publicMessage: '优化器返回了无效结果，请联系支持并提供任务编号。',
+      publicMessage: invalidResultMessage(error),
       internalMessage: error instanceof Error ? error.message : String(error),
     })
   }
@@ -85,13 +84,11 @@ async function enrichScheduleTrainingCosts(
   if (suggestions.length === 0) return scheduleResult
 
   await context.reportStage?.('persisting_result')
-  const profile = payload.activeProfileId
-    ? await getProfileById(payload.activeProfileId).catch(() => null)
-    : null
+  // Compute threads do not own the API's connector directory or its credentialed caches.
   const enriched = await attachTrainingCostsToUpgradeSuggestions({
     suggestions,
     operators: payload.operators,
-    profile,
+    offline: true,
   })
   return {
     ...resultWithSuggestionIds,

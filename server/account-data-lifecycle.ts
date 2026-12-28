@@ -308,7 +308,7 @@ export async function processAccountDeletionEmailOutbox(now = new Date()): Promi
       )
       if (completed.rowCount === 1) sent += 1
     } catch (error) {
-      const deadLettered = await releaseAccountDeletionEmailClaim(claimed, error, now)
+      const deadLettered = await releaseAccountDeletionEmailClaim(claimed, error)
       const log = deadLettered
         ? '[account-deletion] email moved to dead letter:'
         : '[account-deletion] email scheduled for retry:'
@@ -381,6 +381,17 @@ async function claimDueAccountDeletion(now: Date): Promise<AccountDeletionReques
        select id
          from account_deletion_requests
         where attempts < $2
+          and not exists (
+            select 1 from detail_retention_holds h
+            left join metered_billing_quotes q on q.id=h.quote_id
+            left join inbox_profile_events e on e.id=h.event_id
+            left join optimization_dead_letters l on l.id=h.letter_id
+            left join optimize_jobs j on j.id=l.job_id
+            where h.released_at is null and (account_deletion_requests.user_id in (q.user_id,e.user_id,j.billing_user_id)
+              or exists (select 1 from user_game_accounts p where p.user_id=account_deletion_requests.user_id
+                and (p.id in (q.profile_id,e.profile_id,l.profile_id,j.profile_id)
+                  or l.owner_key in ('profile:'||p.id,'reorder-job:'||p.id))))
+          )
           and (
             (status = 'pending' and scheduled_for <= $1 and next_attempt_at <= $1)
             or (status = 'processing' and lease_expires_at <= $1)
@@ -489,14 +500,13 @@ async function releaseAccountDeletionClaim(
 
 async function claimAccountDeletionEmail(now: Date): Promise<AccountDeletionEmailOutbox | null> {
   const leaseToken = randomUUID()
-  const leaseExpiresAt = new Date(now.getTime() + EMAIL_LEASE_MS).toISOString()
   const result = await withTransaction((client) => client.query<AccountDeletionEmailOutbox>(
     `with expired as (
        update account_deletion_email_outbox
           set status = 'dead_letter', lease_token = null, lease_expires_at = null,
               last_error = coalesce(last_error, 'Worker lease expired after the final attempt'),
-              updated_at = $1
-        where status = 'processing' and lease_expires_at <= $1 and attempts >= $2
+              updated_at = clock_timestamp()
+        where status = 'processing' and lease_expires_at <= clock_timestamp() and attempts >= $2
         returning id
      ), candidate as (
        select id
@@ -504,7 +514,7 @@ async function claimAccountDeletionEmail(now: Date): Promise<AccountDeletionEmai
         where attempts < $2
           and (
             (status = 'pending' and next_attempt_at <= $1)
-            or (status = 'processing' and lease_expires_at <= $1)
+            or (status = 'processing' and lease_expires_at <= clock_timestamp())
           )
         order by next_attempt_at asc, created_at asc
         for update skip locked
@@ -512,7 +522,7 @@ async function claimAccountDeletionEmail(now: Date): Promise<AccountDeletionEmai
      )
      update account_deletion_email_outbox outbox
         set status = 'processing', attempts = outbox.attempts + 1,
-            lease_token = $3, lease_expires_at = $4, updated_at = $1
+            lease_token = $3, lease_expires_at = clock_timestamp() + $4 * interval '1 millisecond', updated_at = clock_timestamp()
        from candidate
       where outbox.id = candidate.id
       returning outbox.id, outbox.deletion_request_id, outbox.kind,
@@ -520,7 +530,7 @@ async function claimAccountDeletionEmail(now: Date): Promise<AccountDeletionEmai
                 outbox.next_attempt_at::text, outbox.lease_token,
                 outbox.lease_expires_at::text, outbox.last_error,
                 outbox.created_at::text, outbox.updated_at::text, outbox.delete_after::text`,
-    [now.toISOString(), MAX_EMAIL_ATTEMPTS, leaseToken, leaseExpiresAt],
+    [now.toISOString(), MAX_EMAIL_ATTEMPTS, leaseToken, EMAIL_LEASE_MS],
   ))
   return result.rows[0] ?? null
 }
@@ -534,22 +544,19 @@ async function deliverAccountDeletionEmail(outbox: AccountDeletionEmailOutbox): 
 async function releaseAccountDeletionEmailClaim(
   claimed: AccountDeletionEmailOutbox,
   error: unknown,
-  now: Date,
 ): Promise<boolean> {
   const deadLettered = claimed.attempts >= MAX_EMAIL_ATTEMPTS
-  const nextAttemptAt = new Date(now.getTime() + retryDelayMs(claimed.attempts)).toISOString()
   const result = await query(
     `update account_deletion_email_outbox
-        set status = $3, next_attempt_at = $4, lease_token = null, lease_expires_at = null,
-            last_error = $5, updated_at = $6
+        set status = $3, next_attempt_at = clock_timestamp() + $4 * interval '1 millisecond', lease_token = null, lease_expires_at = null,
+            last_error = $5, updated_at = clock_timestamp()
       where id = $1 and status = 'processing' and lease_token = $2`,
     [
       claimed.id,
       claimed.lease_token,
       deadLettered ? 'dead_letter' : 'pending',
-      nextAttemptAt,
+      retryDelayMs(claimed.attempts),
       safeErrorSummary(error),
-      now.toISOString(),
     ],
   )
   return deadLettered && result.rowCount === 1

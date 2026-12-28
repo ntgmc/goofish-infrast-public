@@ -129,7 +129,7 @@ export async function submitOptimizationJob(req: Request): Promise<Response> {
           console.warn('metered billing admission metric skipped:', trackingError)
         });
       }
-      return jsonResponse({ error: error.message, code: error.code }, error.status);
+      return jsonResponse({ error: error.message, code: error.code, retry_at: error.retryAt }, error.status);
     }
     throw error;
   }

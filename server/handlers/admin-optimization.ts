@@ -36,6 +36,7 @@ export default async function adminOptimizationHandler(req: Request): Promise<Re
         if (!id) return jsonResponse({ error: '缺少死信任务 ID。' }, 400)
         const deadLetter = await getOptimizationDeadLetterDetail(id)
         if (!deadLetter) return jsonResponse({ error: '死信任务不存在。' }, 404)
+        if (deadLetter.details_cleared_at) return noStore(jsonResponse({ error: '原始请求与结果明细已清理，仍可查看处置记录。' }, 410))
         await recordAdminOperationAudit({
           actorUsername: authentication.username,
           action: view === 'dead_letter_download'
@@ -54,8 +55,14 @@ export default async function adminOptimizationHandler(req: Request): Promise<Re
       if (view) return jsonResponse({ error: '不支持的异步任务视图。' }, 400)
       const rawStatus = url.searchParams.get('status')
       const status = isDeadLetterStatus(rawStatus) ? rawStatus : null
-      const limit = Math.max(1, Math.min(100, Number(url.searchParams.get('limit') ?? 50) || 50))
-      return noStore(jsonResponse({ dead_letters: await listOptimizationDeadLetters(limit, status) }))
+      const limit = Math.max(1, Math.min(100, Math.floor(Number(url.searchParams.get('limit')) || 50)))
+      const after = url.searchParams.get('after')?.trim() ?? ''
+      const id = url.searchParams.get('id')?.trim() ?? ''
+      const order = url.searchParams.get('order') ?? 'newest'
+      if (after.length > 128 || id.length > 128 || !['newest', 'oldest'].includes(order) || (rawStatus && !status)) {
+        return jsonResponse({ error: '请检查死信查询条件。' }, 400)
+      }
+      return noStore(jsonResponse(await listOptimizationDeadLetters(limit, status, { oldest: order === 'oldest', after, id })))
     }
 
     if (req.method === 'POST') {

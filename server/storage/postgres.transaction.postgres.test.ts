@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { closePool, query, withTransaction } from './postgres'
-import { migrateDatabaseSchema } from './schema'
+import { migrateDatabaseSchema, validateRuntimeDatabaseSchema } from './schema'
 
 let container: StartedPostgreSqlContainer
 beforeAll(async () => {
@@ -67,6 +67,56 @@ describe('PostgreSQL transaction and migration safety', () => {
       expect(result.stdout.trim()).toBe('1')
     } finally {
       await rm(directory, { recursive: true, force: true })
+    }
+  })
+
+  it('checks the real history reader, active preservation trigger and every referenced result', async () => {
+    const verify = () => spawnSync(process.execPath, ['scripts/verify-migrated-data.mjs'], { env: process.env, encoding: 'utf8', timeout: 30_000 })
+    await query('alter function optimization_job_result(optimize_jobs) rename to hidden_reader')
+    try {
+      await expect(validateRuntimeDatabaseSchema()).rejects.toThrow('optimization_job_result')
+      expect(verify().stderr).toContain('optimization_job_result')
+    } finally { await query('alter function hidden_reader(optimize_jobs) rename to optimization_job_result') }
+    await query('alter table optimization_result_history disable trigger preserve_job_result')
+    try {
+      await expect(validateRuntimeDatabaseSchema()).rejects.toThrow('preserve_job_result')
+      expect(verify().stderr).toContain('preserve_job_result')
+    } finally { await query('alter table optimization_result_history enable trigger preserve_job_result') }
+    await query(`insert into optimize_jobs(id,status,priority,owner_key,source,payload_json,created_at,updated_at,result_in_history)
+      values ('detached','succeeded',0,'fixture','web','{}',now(),now(),true)`)
+    try {
+      await validateRuntimeDatabaseSchema()
+      expect(verify().stderr).toContain('history_results')
+    } finally { await query("delete from optimize_jobs where id='detached'") }
+    expect(verify().status).toBe(0)
+  })
+
+  it('verifies paged usage and rejects a stale sequence, orphaned clock total or unbacked reservation', async () => {
+    const verify = (timeout = '30000') => spawnSync(process.execPath, ['scripts/verify-migrated-data.mjs'], {
+      env: { ...process.env, MIGRATION_VERIFY_OVERALL_TIMEOUT_MS: timeout }, encoding: 'utf8', timeout: 35_000,
+    })
+    await query(`insert into usage_events(key,event,date,created_at,record_json)
+      select '活动/'||i,'fixture',current_date,now(),'{}' from generate_series(1,513) i`)
+    try {
+      const valid = verify()
+      expect(valid.status, valid.stderr).toBe(0)
+      expect(JSON.parse(valid.stdout)).toMatchObject({ checksum_version: 2, comparison: 'internal_only', counts: { usage_events: 513 } })
+      expect(verify('1').status).not.toBe(0)
+      await query(`insert into value_clock_daily_totals select current_date,1,1,1,1,1,1,1,1,1,1,'production'`)
+      expect(verify().stderr).toContain('clock_totals')
+      await query('delete from value_clock_daily_totals where day=current_date')
+      await query(`insert into user_accounts(id,email,password_hash,salt,iterations,permission,status,record_json,created_at,updated_at)
+        values ('check','check@example.test','fixture','fixture',1,'user','active','{}',now(),now())`)
+      await query(`insert into skland_snapshots values ('check','fixture',default,'{}',now())`)
+      expect(verify().status).toBe(0)
+      await query(`update skland_snapshots set version=version+1 where user_id='check'`)
+      expect(verify().stderr).toContain('skland_snapshot_version_seq')
+      await query(`insert into user_balance_accounts(user_id,available,reserved,updated_at) values ('check',10,10,now())`)
+      expect(verify().stderr).toContain('reservations')
+    } finally {
+      await query("delete from user_accounts where id='check'")
+      await query("delete from usage_events where event='fixture'")
+      await query('delete from value_clock_daily_totals where day=current_date')
     }
   })
 

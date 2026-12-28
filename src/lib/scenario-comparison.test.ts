@@ -145,8 +145,21 @@ describe('expandScenarioComparison', () => {
         maaSchedules: ['8x3'],
         includeRotation: false,
         droneStrategies: ['auto'],
-      })).toThrow(/252 配置的各产物设施数量固定/)
+      })).toThrow(/252 预设沿用默认产物/)
     }
+  })
+
+  it('retains per-room products only for current-layout comparisons and rejects conflicting counts', () => {
+    const station_products = { trading: ['LMD', 'LMD'], manufacture: ['Battle Record', 'Pure Gold', 'Battle Record', 'Pure Gold', 'Battle Record'] }
+    const base = { ...CONFIG_PRESETS['252-1'], station_products }
+    const result = expandScenarioComparison(base, {
+      layouts: [{ layout: 'current', plans: [] }, { layout: '243', plans: [balancedPlan] }],
+      maaSchedules: ['8x3'], includeRotation: false, droneStrategies: ['off'],
+    })
+    expect(result.scenarios[0].config.station_products).toEqual(station_products)
+    expect(result.scenarios[1].config.station_products).toBeUndefined()
+    expect(() => expandScenarioComparison(base, { variants: ['current', { layout: 'current', schedule: '8x3', drone: 'off',
+      plan: { ...balancedPlan, manufacturing: { pureGold: 4, battleRecord: 1, originiumShard: 0 } } }] })).toThrow(/252/)
   })
 
   it('clears 252 facility levels when comparing three-power-station layouts', () => {

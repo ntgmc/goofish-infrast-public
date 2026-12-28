@@ -1,6 +1,9 @@
 import { createServer, type Server } from 'node:http'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApiProcess, resolveApiPort, type ApiProcessHooks } from './api-process'
+import { getBackgroundWorkerHealth } from './background-worker-runtime'
+import { initializeOptimizeQueueMaintenance, shutdownOptimizeQueueMaintenance, waitForOptimizeQueueMaintenanceIdle } from './optimize-queue-maintenance'
+import * as jobs from './storage/optimize-job-store'
 import {
   getServiceLifecycleState,
   setServiceLifecycleStateForTesting,
@@ -102,6 +105,34 @@ describe('API process lifecycle', () => {
     expect(getServiceLifecycleState()).toBe('stopped')
   })
 
+  it.each(['schema', 'hooks', 'failed hooks'])('quiesces a pending %s before closing the pool', async stage => {
+    const hooks = createHooks()
+    const dependencies = createDependencies()
+    const paused = Promise.withResolvers<void>()
+    const resume = Promise.withResolvers<void>()
+    const pause = async () => {
+      paused.resolve()
+      await resume.promise
+      if (stage === 'failed hooks') throw new Error('interrupted')
+    }
+    if (stage === 'schema') dependencies.ensureDatabase.mockImplementationOnce(pause)
+    else hooks.initialize.mockImplementationOnce(pause)
+    const controller = createApiProcess(hooks, dependencies.values)
+    const starting = controller.start().catch(controller.handleStartupFailure)
+    await paused.promise
+    const shutdown = controller.startShutdown('SIGTERM')
+    expect(dependencies.closeDatabase).not.toHaveBeenCalled()
+    expect(hooks.drain).not.toHaveBeenCalled()
+    resume.resolve()
+    await Promise.all([starting, shutdown])
+    if (stage === 'schema') expect(hooks.initialize).not.toHaveBeenCalled()
+    expect(dependencies.startAccountDeletion).not.toHaveBeenCalled()
+    expect(controller.server.listening).toBe(false)
+    expect(hooks.drain).toHaveBeenCalledOnce()
+    expect(dependencies.closeDatabase).toHaveBeenCalledOnce()
+    expect(getServiceLifecycleState()).toBe('stopped')
+  })
+
   it('lets a request finish before stopping its dependencies on the first signal', async () => {
     const hooks = createHooks()
     const dependencies = createDependencies()
@@ -187,6 +218,93 @@ describe('API process lifecycle', () => {
     expect(resolveApiPort({ PORT: '1' })).toBe(1)
     expect(resolveApiPort({ PORT: '65535' })).toBe(65_535)
     expect(resolveApiPort({})).toBe(3_000)
+  })
+})
+
+describe('API startup with optional ECS capacity', () => {
+  beforeEach(() => {
+    vi.stubEnv('APP_ROLE', 'api')
+    vi.stubEnv('OPTIMIZE_WORKER_AUTOSCALING_ENABLED', 'true')
+    vi.stubEnv('OPTIMIZE_WORKER_AUTOSCALE_INTERVAL_MS', '1000')
+    vi.stubEnv('ALIYUN_ACCESS_KEY_ID', 'fake-id')
+    vi.stubEnv('ALIYUN_ACCESS_KEY_SECRET', 'fixture-only')
+    vi.stubEnv('ALIYUN_ECS_REGION_ID', 'test-region')
+    vi.stubEnv('ALIYUN_ECS_WORKER_INSTANCE_ID', 'test-instance')
+    vi.stubEnv('ALIYUN_ECS_ENDPOINT', 'https://ecs.example.test')
+    vi.spyOn(jobs, 'getOptimizeQueueLoad').mockResolvedValue({ queued: 1, running: 0, workerInstances: 0 })
+    globalThis.__maaOptimizeJobStoreForTesting = jobs.createMemoryOptimizeJobStore()
+  })
+  afterEach(async () => {
+    shutdownOptimizeQueueMaintenance()
+    await waitForOptimizeQueueMaintenanceIdle()
+    globalThis.__maaOptimizeJobStoreForTesting = undefined
+    vi.useRealTimers()
+    vi.unstubAllEnvs()
+    vi.unstubAllGlobals()
+  })
+  function api() {
+    return createApiProcess({ initialize: initializeOptimizeQueueMaintenance, forceDrain: shutdownOptimizeQueueMaintenance,
+      drain: async () => { shutdownOptimizeQueueMaintenance(); await waitForOptimizeQueueMaintenanceIdle() },
+    }, createDependencies().values)
+  }
+
+  it('serves requests and cancellations after a timeout, then recovers with a single start and drains', async () => {
+    const recovered = vi.spyOn(console, 'info').mockImplementation(() => undefined)
+    const localFetch = globalThis.fetch
+    const cloud = vi.fn<typeof fetch>().mockImplementationOnce(async (_url, init) => new Promise((_resolve, reject) => {
+      init!.signal!.addEventListener('abort', () => reject(new Error('timeout')), { once: true })
+    })).mockImplementation(async () => Response.json({ InstanceStatuses: { InstanceStatus: [{ InstanceId: 'test-instance', Status: 'Stopped' }] } }))
+    vi.stubGlobal('fetch', cloud)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    const controller = api()
+    const started = controller.start()
+    await vi.advanceTimersByTimeAsync(10000)
+    await started
+    expect(getServiceLifecycleState()).toBe('ready')
+    const address = controller.server.address()
+    if (!address || typeof address === 'string') throw new Error('missing address')
+    expect((await localFetch(`http://127.0.0.1:${address.port}/`, { headers: { connection: 'close' } })).ok).toBe(true)
+    const store = jobs.getOptimizeJobStore()
+    const job = await store.createJob({ priority: 10, owner_key: 'test', permission: 'growth', source: 'account_profile', payload_json: {} })
+    expect((await store.getJob(job.id))?.status).toBe('queued')
+    expect((await store.requestCancel(job.id))?.status).toBe('cancelled')
+    const health = () => getBackgroundWorkerHealth(['optimize_worker_autoscaler'])[0]
+    expect(health()).toMatchObject({ initialized: true, healthy: false, consecutive_failures: 1, next_run_at: expect.any(String) })
+    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('initial run failed'), expect.objectContaining({ next_run_at: expect.any(String) }))
+    await vi.advanceTimersByTimeAsync(1999)
+    expect(cloud).toHaveBeenCalledOnce()
+    await vi.advanceTimersByTimeAsync(2500)
+    expect(health()).toMatchObject({ healthy: true, consecutive_failures: 0, last_success_at: expect.any(String) })
+    expect(recovered).toHaveBeenCalledWith('[optimize_worker_autoscaler] recovered')
+    expect(cloud.mock.calls.filter(([url]) => new URL(String(url)).searchParams.get('Action') === 'StartInstance')).toHaveLength(1)
+    await controller.startShutdown('SIGTERM')
+    const calls = cloud.mock.calls.length
+    await vi.advanceTimersByTimeAsync(10000)
+    expect(cloud).toHaveBeenCalledTimes(calls)
+  })
+
+  it.each([429, 503])('backs off after HTTP %s and stops without a pending cloud retry', async status => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    const cloud = vi.fn(async () => Response.json({ Code: 'Busy', Message: 'private response detail' }, { status }))
+    vi.stubGlobal('fetch', cloud)
+    const controller = api()
+    await controller.start()
+    expect(controller.server.listening).toBe(true)
+    expect(JSON.stringify(vi.mocked(console.warn).mock.calls)).not.toContain('private response detail')
+    await controller.startShutdown('SIGTERM')
+    await vi.advanceTimersByTimeAsync(10000)
+    expect(cloud).toHaveBeenCalledOnce()
+  })
+
+  it.each(['incomplete', 'database', 'forbidden'])('does not listen after %s failure', async mode => {
+    const cloud = vi.fn(async () => new Response('denied', { status: 403 }))
+    vi.stubGlobal('fetch', cloud)
+    if (mode === 'incomplete') vi.stubEnv('ALIYUN_ACCESS_KEY_SECRET', '')
+    if (mode === 'database') vi.mocked(jobs.getOptimizeQueueLoad).mockRejectedValueOnce(new Error('queue unavailable'))
+    const controller = api()
+    await expect(controller.start()).rejects.toThrow(mode === 'incomplete' ? 'required together' : mode === 'database' ? 'queue unavailable' : 'request failed')
+    expect(controller.server.listening).toBe(false)
+    expect(cloud).toHaveBeenCalledTimes(mode === 'forbidden' ? 1 : 0)
   })
 })
 

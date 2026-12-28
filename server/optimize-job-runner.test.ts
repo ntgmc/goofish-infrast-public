@@ -206,6 +206,43 @@ describe('optimization dispatcher startup recovery', () => {
     }
   })
 
+  it.each(['read', 'before commit', 'after commit', 'cancel', 'handoff', 'offline'])('rechecks ownership after settlement disconnect: %s', async fault => {
+    const store = createMemoryOptimizeJobStore()
+    globalThis.__maaOptimizeJobStoreForTesting = store
+    process.env.OPTIMIZE_FORCE_WORKER_THREADS_FOR_TESTING = '1'
+    process.env.OPTIMIZE_WORKER_ENTRY_FOR_TESTING = resolve('server/test-fixtures/optimize-progress-worker.mjs')
+    const job = await store.createJob(input())
+    const read = store.getJob
+    const complete = store.completeAttempt
+    let writes = 0, reads = 0
+    const disconnect = () => { throw Object.assign(new Error('test disconnect'), { code: 'ECONNRESET' }) }
+    store.getJob = async id => {
+      if (++reads === 1 && fault === 'read') disconnect()
+      return read(id)
+    }
+    store.completeAttempt = async (...args) => {
+      writes++
+      if (writes === 1 && fault === 'after commit') await complete(...args)
+      if (writes === 1 && fault === 'cancel') await store.requestCancel(job.id)
+      if (writes === 1 && fault === 'handoff') {
+        await store.releaseInterruptedAttempt(args[0], args[1], args[2], args[3])
+        await store.claimNextJob('other', 'new-token', new Date(Date.now() + 60000).toISOString(), 2)
+      }
+      if (fault === 'offline' || (writes === 1 && fault !== 'read')) disconnect()
+      return complete(...args)
+    }
+    try {
+      requestOptimizeJobProcessing()
+      await waitFor(async () => reads >= (fault === 'offline' ? 3 : 2) && writes >= 1)
+      await waitFor(async () => (await read(job.id))?.status === (fault === 'cancel' ? 'cancelled' : ['handoff','offline'].includes(fault) ? 'running' : 'succeeded'))
+      expect(writes).toBe(fault === 'offline' ? 3 : fault === 'before commit' ? 2 : 1)
+      expect((await read(job.id))?.attempt_count).toBe(fault === 'handoff' ? 2 : 1)
+    } finally {
+      delete process.env.OPTIMIZE_FORCE_WORKER_THREADS_FOR_TESTING
+      delete process.env.OPTIMIZE_WORKER_ENTRY_FOR_TESTING
+    }
+  })
+
   it('persists worker-thread progress messages before completing the attempt', async () => {
     const store = createMemoryOptimizeJobStore()
     globalThis.__maaOptimizeJobStoreForTesting = store

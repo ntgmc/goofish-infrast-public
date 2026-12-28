@@ -86,6 +86,18 @@ describe('DeadLetterPanel', () => {
     expect(detailCalls).toBe(2)
   })
 
+  it('removes previously open details after cleanup while retaining the resolution', async () => {
+    render(<DeadLetterPanel />)
+    fireEvent.click(await screen.findByRole('button', { name: '查看申请配置和干员数据' }))
+    await screen.findByText('申请的基建配置')
+    adminApiJson.mockResolvedValue({ dead_letters: [record({ status: 'discarded', resolved_by: 'ops', details_cleared_at: new Date().toISOString() })] })
+    fireEvent.click(screen.getByRole('button', { name: '刷新死信' }))
+    expect(await screen.findByText(/原始请求与结果明细已清理/)).toBeVisible()
+    expect(screen.getByText(/处置人 ops/)).toBeVisible()
+    expect(screen.queryByText('申请的基建配置')).toBeNull()
+    expect(screen.queryByRole('button', { name: /下载完整|查看申请/ })).toBeNull()
+  })
+
   it('shows historical standalone suggestion dead letters as read-only audit records', async () => {
     adminApiJson.mockResolvedValue({ dead_letters: [record({ source: 'optimize_suggestions' })] })
 

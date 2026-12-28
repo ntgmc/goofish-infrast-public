@@ -1,3 +1,6 @@
+const rightFull252A = '右满252（A）'
+const rightFull252B = '右满252（B）'
+
 export const domainCopy = {
   supportRooms: {
     clue: "线索",
@@ -513,9 +516,9 @@ export const domainCopy = {
   // src/lib/config.ts
   lib_config_038: "纯自动填满",
   // src/lib/config.ts
-  lib_config_039: "右满252（经验多）",
-  // src/lib/config.ts
-  lib_config_040: "右满252（赤金多）",
+  lib_config_039: rightFull252B,
+  lib_config_040: rightFull252A,
+  presetLabel: (label: string) => label.replace('右满252（赤金多）', rightFull252A).replace('右满252（经验多）', rightFull252B),
   // src/lib/config.ts
   lib_config_041: "333 纯钱流",
   // src/lib/config.ts
@@ -528,7 +531,9 @@ export const domainCopy = {
   lib_production_sanity_003: " - 消耗 ",
   // src/lib/scenario-comparison.ts
   scenarioCurrentLayout: '当前布局',
-  scenario252FixedProduction: "252 配置的各产物设施数量固定，请使用预设生产方案。",
+  custom252: (layout: string) => `${layout} · 自定义产物`,
+  invalid252Products: '请核对 252 的房间等级和产物数量。只有 3 级贸易站能接合成玉订单，逐间指定产物时请关闭库存自动调配。',
+  scenario252FixedProduction: '252 预设沿用默认产物。要比较自定义产物，请先在基建配置中逐间设置，再选择当前配置。',
   // src/lib/scenario-comparison.ts
   lib_scenario_comparison_001: "无人机关闭",
   // src/lib/scenario-comparison.ts

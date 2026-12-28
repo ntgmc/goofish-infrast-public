@@ -1,16 +1,11 @@
 import type { ProductPermissionMode, RawPermissionMode } from '../src/lib/types'
-import { productPolicies } from '../src/lib/product-catalog'
+import { profileDuration, profilePlan, type ProfileCdkDuration } from '../shared/profile-plans'
+export type { ProfileCdkDuration } from '../shared/profile-plans'
 
 export type CdkStatus = 'unused' | 'claiming' | 'used' | 'frozen' | 'revoked'
 export type CdkType = 'profile' | 'balance' | 'item'
 export type ItemCdkCode = 'lifetime_profile_voucher' | 'limited_profile_voucher'
-export type ProfileCdkDuration = 'lifetime' | 'month' | 'half_year' | 'year'
-
-export const PROFILE_CDK_DURATION_DAYS: Record<Exclude<ProfileCdkDuration, 'lifetime'>, number> = {
-  month: 30,
-  half_year: 90,
-  year: 365,
-}
+export class UnsupportedProfileDuration extends Error {}
 
 export interface OperatorFingerprint {
   hash: string;
@@ -21,7 +16,9 @@ export interface OperatorFingerprint {
 export function getCdkScenarioQuotaLimit(record: CdkRecord): number | null {
   if (!isProfileCdkRecord(record)) return null
   const duration = getCdkProfileDuration(record)
-  return productPolicies.metered_billing.scenario_quotas[duration]
+  const base = profilePlan(duration).comparisons
+  if (base === null) return null
+  return record.scenario_quota_successor ? 0 : base + (record.scenario_quota_carried ?? 0)
 }
 
 export type OperatorBaselineSource = 'latest' | 'workspace' | 'next_import'
@@ -47,6 +44,8 @@ interface CdkRecordBase {
   config_desc: string | null;
   schedule_generate_count?: number;
   schedule_generate_reserved_count?: number;
+  scenario_quota_carried?: number;
+  scenario_quota_successor?: string;
   scenario_comparison_count?: number;
   scenario_comparison_reserved_count?: number;
   baseline_operator_fingerprint?: OperatorFingerprint;
@@ -104,15 +103,9 @@ export function getCdkItemExpiresAt(record: CdkRecord): string | null {
 
 export function getCdkProfileDuration(record: CdkRecord): ProfileCdkDuration {
   if (!isProfileCdkRecord(record)) return 'lifetime'
-  if (record.profile_duration === 'month' || record.profile_duration === 'half_year' || record.profile_duration === 'year') {
-    return record.profile_duration
-  }
-  return 'lifetime'
-}
-
-export function getCdkProfileDurationDays(record: CdkRecord): number | null {
-  const duration = getCdkProfileDuration(record)
-  return duration === 'lifetime' ? null : PROFILE_CDK_DURATION_DAYS[duration]
+  const duration = profileDuration(record.profile_duration)
+  if (!duration) throw new UnsupportedProfileDuration('当前版本无法识别这张卡的有效期，请联系支持人员。')
+  return duration
 }
 
 export function getCdkProfileExpiresAt(record: CdkRecord): string | null {
@@ -122,8 +115,8 @@ export function getCdkProfileExpiresAt(record: CdkRecord): string | null {
 }
 
 export function addProfileCdkDuration(now: string, duration: ProfileCdkDuration): string | null {
-  if (duration === 'lifetime') return null
-  const days = PROFILE_CDK_DURATION_DAYS[duration]
+  const { days } = profilePlan(duration)
+  if (days === null) return null
   return new Date(Date.parse(now) + days * 86_400_000).toISOString()
 }
 
@@ -134,11 +127,13 @@ export function isProfileCdkRecord(record: CdkRecord): record is LegacyProfileCd
 export interface CdkRecordStore {
   get: (key: string) => Promise<CdkRecord | null>;
   create: (key: string, record: CdkRecord) => Promise<void>;
-  createBatch: (entries: Array<{ key: string; record: CdkRecord }>) => Promise<void>;
+  createBatch: (entries: Array<{ key: string; record: CdkRecord }>, operation?: {
+    id: string; admin: string; requestHash: string
+  }) => Promise<undefined | 'replayed' | 'conflict'>;
   mutate: (
     key: string,
     mutate: (current: CdkRecord) => CdkRecord | null,
-    options?: { allowedStatuses?: CdkStatus[] },
+    options?: { allowedStatuses?: CdkStatus[]; onProfileSync?: (updated: boolean) => void },
   ) => Promise<CdkRecord | null>;
   incrementScheduleGenerateCount: (key: string, jobId?: string) => Promise<boolean>;
   deleteUnused: (key: string) => Promise<boolean>;
@@ -160,6 +155,7 @@ export interface AdminCdkPageOptions {
 
 export interface AdminCdkPageResult {
   records: CdkRecord[];
+  linkedHashes?: Set<string>;
   total: number;
   page: number;
   totalPages: number;

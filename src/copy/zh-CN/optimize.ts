@@ -246,7 +246,7 @@ export const optimizeCopy = {
   pages_tool_optimize_GenerateControlBar_021: "使用 1 张优先计算券",
   // src/pages/tool/optimize/GenerateControlBar.tsx
   // src/pages/tool/optimize/GenerateControlBar.tsx
-  pages_tool_optimize_GenerateControlBar_023: "本次排班会排在普通付费和免费任务之前处理，繁忙时仍需等待。道具只改变等待顺序，提交失败、计算失败或最终超时时会自动退回。",
+  pages_tool_optimize_GenerateControlBar_023: "本次排班会排在普通付费和免费任务之前处理，繁忙时仍需等待。提交或计算失败、取消或最终超时时，未过期的券按原有效期退回，已过期的券无法再用。",
   // src/pages/tool/optimize/GenerateControlBar.tsx
   // src/pages/tool/optimize/GenerateControlBar.tsx
   // src/pages/tool/optimize/GenerateControlBar.tsx
@@ -662,10 +662,6 @@ export const optimizeCopy = {
   pages_tool_optimize_workflow_utils_005: "已拦截",
   // src/pages/tool/optimize/workflow-utils.ts
   pages_tool_optimize_workflow_utils_006: "优化失败: ",
-  // src/pages/tool/optimize/workflow-utils.ts
-  pages_tool_optimize_workflow_utils_007: "右满252（经验多）",
-  // src/pages/tool/optimize/workflow-utils.ts
-  pages_tool_optimize_workflow_utils_008: "右满252（赤金多）",
   // src/pages/tool/optimize/workflow-utils.ts
   pages_tool_optimize_workflow_utils_009: "满血252",
   // src/pages/tool/optimize/optimization-job-events.ts

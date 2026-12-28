@@ -39,12 +39,12 @@ Quality Checks 在 `main` 推送和手动运行时构建并上传 `public.tgz`�
 只有在工件已部署、公开更新记录可访问、流量已切换且生产 readiness 成功后，才在部署任务中执行：
 
 ```sh
-PUBLIC_APP_URL=https://maatool.com pnpm run release:confirm-production
+PUBLIC_APP_URL=https://maatool.com RELEASE_TARGET_SHA="$verified_sha" RELEASE_TARGET_VERSION="$verified_version" pnpm run release:confirm-production
 ```
 
 将地址换成目标生产站点。部署环境须从密钥管理服务注入独立的 `WEBSITE_RELEASE_CONFIRMATION_TOKEN`，不得与 QQ Bot 或公告事件凭据共用值。
 
-命令从 `/api/health/ready` 读取发布版本，拒绝前后端版本不一致，并创建 QQ Bot 拉取的 `release.published` 事件。首次返回 `created`，部署重试返回 `already confirmed`。工件创建、PR 验证、staging 和 preview 任务不能执行生产确认。
+从已核验且可部署的 manifest 取完整提交号和发布版本，分别赋给 `verified_sha`、`verified_version`。先逐节点核对 API、网页根目录和 CDN。命令会检查 `/api/health/ready`、HTTPS 首页实际引用的入口脚本及其 `APP_BUILD_META`，要求提交号、版本和 `full` 数据模式一致。接收确认的进程还会核对 `git_sha` 和版本。混部、缓存未更新、入口被改写或缺少标记时暂停确认，全部核实后再重试。确认通过后创建 QQ Bot 拉取的 `release.published` 事件。首次返回 `created`，部署重试返回 `already confirmed`。工件创建、PR 验证、staging 和 preview 任务不能执行生产确认。
 
 ## CI 验证复用
 

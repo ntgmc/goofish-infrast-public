@@ -33,6 +33,7 @@ export function useScheduleActivity(workflow: V2Workflow, tasks: OptimizationTas
   const cancelled = !running && progress?.estimatePhase === 'cancelled' && progress.jobId !== reviewedId
   const finished = !running && observed && !isActive(observed) ? observed : null
   const checking = !running && !finished && !cancelled && !loading && (tasks.loading || tasks.readFailed)
+  const checkingTasks = checking && tasks.loading
   const showActivity = Boolean(running || cancelled || finished || checking)
 
   function stop(job?: OptimizationJobListItem) {
@@ -49,7 +50,7 @@ export function useScheduleActivity(workflow: V2Workflow, tasks: OptimizationTas
   const reviewButton = <button type="button" className={`v2-button ${cancelled ? 'v2-button-primary' : 'v2-button-secondary'}`} onClick={review}>{text.review}</button>
   const content = <>
     {showActivity && <p className="v2-muted v2-activity-profile">{workflow.queries.profile.display_name}</p>}
-    {checking && tasks.loading && <p role="status">{text.checking}</p>}
+    {checkingTasks && <p role="status">{text.checking}</p>}
     {progress && (local || cancelled || (!showActivity && progress.estimatePhase !== 'cancelled')) && <V2GenerationProgress progress={progress}
       resultReady={Boolean(currentResult || finalResult || historyItem)} action={cancelled ? reviewButton : local && stop(tasks.jobs.find(job => job.id === progress.jobId))} />}
     {background.map(job => <V2GenerationProgress key={job.id}
@@ -64,5 +65,5 @@ export function useScheduleActivity(workflow: V2Workflow, tasks: OptimizationTas
       disabled={Boolean(workflow.state.workspaceBusyAction)} onClick={() => onOpenResult(finished)}>{copy.optimize.pages_tool_optimize_OptimizationTaskCenter_037}</button>}
     {finished && !cancelled && reviewButton}
   </>
-  return { running, showActivity, content: showActivity || progress ? content : null }
+  return { running, checkingTasks, showActivity, content: showActivity || progress ? content : null }
 }

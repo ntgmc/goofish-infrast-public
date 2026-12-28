@@ -85,8 +85,18 @@ export default async (req: Request): Promise<Response> => {
       if (metadataPatch.displayName === undefined && metadataPatch.note === undefined) {
         return jsonResponse({ error: '请至少提交一个需要修改的档案字段。' }, 400)
       }
-      const updated = await updateUserProfileMetadata(auth.user.id, profile.id, metadataPatch)
-      if (!updated) return jsonResponse({ error: '账号档案不存在。' }, 404)
+      const updated = await updateUserProfileMetadata(auth.user.id, profile.id, {
+        ...metadataPatch,
+        expectedDisplayName: body.display_name !== undefined ? body.expected_display_name : undefined,
+        expectedNote: body.note !== undefined ? body.expected_note : undefined,
+      })
+      if (!updated) {
+        const latest = await getProfileForUser(auth.user.id, profile.id)
+        if (!latest || latest.id !== profile.id) return jsonResponse({ error: '账号档案不存在。' }, 404)
+        if (latest.archived_at) return jsonResponse({ error: '档案已归档，请恢复后再修改。', code: 'profile_archived' }, 409)
+        return jsonResponse({ error: '档案已在别处修改，请核对后再保存。', code: 'profile_metadata_conflict',
+          current: { display_name: latest.display_name, note: latest.note, updated_at: latest.updated_at } }, 409)
+      }
       if (!isDepotValueProfile(updated) && !(await getProfileWorkspace(updated.id))) {
         await updateProfileWorkspaceAtomically(updated.id, (current) => current ?? emptyWorkspace(updated.id))
       }

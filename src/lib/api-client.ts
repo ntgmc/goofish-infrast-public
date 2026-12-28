@@ -1,5 +1,6 @@
 import { recordDebugApiEvent, type DebugApiOutcome } from './debug-diagnostics'
 import { copy } from '../copy/index'
+import { clearPendingExports } from './pending-export'
 import { USER_LOGOUT_EVENT, USER_SESSION_EXPIRED_EVENT } from './auth-navigation'
 
 export class ApiError extends Error {
@@ -207,7 +208,10 @@ function createRequestDiagnostics(url: string, method: string | undefined): {
     setResponse: (nextResponse) => { response = nextResponse },
     completeSuccess: () => {
       finish(null)
-      if (url === '/api/auth/logout') window.dispatchEvent(new Event(USER_LOGOUT_EVENT))
+      if (url === '/api/auth/logout') {
+        clearPendingExports()
+        window.dispatchEvent(new Event(USER_LOGOUT_EVENT))
+      }
     },
     completeFailure: (error) => finish(error),
   }

@@ -37,6 +37,7 @@ beforeEach(() => {
   mocks.authorization.mockImplementation(async (profile) => ({ ok: true, permission: 'recommended', subject: { ...profile, permission: 'recommended' } }))
   mocks.result.mockResolvedValue({ id: 'r1', result: structuredClone(report) })
   mocks.read.mockResolvedValue(state)
+  mocks.settle.mockImplementation(async (_input, _attempt, result) => Boolean(result.text))
   mocks.reserve.mockResolvedValue({ state: { ...state, pending: true }, attemptId: 'a1' })
   mocks.config.mockReturnValue({ reservation: 10000, provider: '测试' })
   mocks.generate.mockResolvedValue({ text: '解读正文', cost: 600, costBasis: 'usage', usage: null, breakdown: null, providerRequestId: 'req1', errorCode: null })
@@ -64,6 +65,23 @@ it('GET only reads; cached or pending POSTs do not call the model', async () => 
   expect(mocks.generate).not.toHaveBeenCalled()
   expect(mocks.workspace).not.toHaveBeenCalled()
   expect(mocks.costs).not.toHaveBeenCalled()
+})
+
+it('stops before the provider when settings changed during training preparation', async () => {
+  const profile = { id: 'p1', kind: 'cdk', permission: 'ultimate' }
+  mocks.profile.mockResolvedValue(profile)
+  mocks.authorization.mockResolvedValue({ ok: true, subject: profile })
+  mocks.workspace.mockResolvedValue({ operators: [] })
+  mocks.config.mockReturnValue({ settingsRevision: 3, featureRevision: 2 })
+  mocks.costs.mockImplementationOnce(async () => {
+    mocks.config.mockReturnValue({ settingsRevision: 4, featureRevision: 3, enabled: false })
+    mocks.reserve.mockResolvedValueOnce({ state: { ...state, available: false, reason: 'pricing_changed' }, attemptId: null })
+    return []
+  })
+  expect(await (await handler(request('POST'))).json()).toMatchObject({ reason: 'pricing_changed' })
+  expect(mocks.reserve.mock.calls[0][0].config).toMatchObject({ settingsRevision: 3, featureRevision: 2 })
+  expect(mocks.generate).not.toHaveBeenCalled()
+  expect(mocks.settle).not.toHaveBeenCalled()
 })
 
 it('sends refreshed inventory costs to AI while reads and duplicate submissions keep the saved answer key', async () => {
@@ -153,7 +171,8 @@ it('delivers text before settlement, then sends the saved state only after accou
   expect((await events.next()).done).toBe(true)
 })
 
-it('continues saving and settling a single generation after the browser disconnects', async () => {
+it.each([true, false])('settles once after the browser disconnects with report retained=%s', async retained => {
+  mocks.settle.mockResolvedValueOnce(retained)
   const gate = Promise.withResolvers<unknown>()
   mocks.generate.mockImplementation((_summary, _config, onDelta: (text: string) => void) => { onDelta('片段'); return gate.promise })
   const req = request('POST'); req.headers.set('Accept', 'text/event-stream')
@@ -161,8 +180,15 @@ it('continues saving and settling a single generation after the browser disconne
   await response.body!.cancel()
   gate.resolve({ text: '完整解读', cost: 123, costBasis: 'usage', usage: null, breakdown: null, providerRequestId: 'req-stream', errorCode: null })
   await vi.waitFor(() => expect(mocks.settle).toHaveBeenCalledOnce())
-  await vi.waitFor(() => expect(mocks.read).toHaveBeenCalledOnce())
+  expect(mocks.read).toHaveBeenCalledTimes(retained ? 1 : 0)
   expect(mocks.generate).toHaveBeenCalledOnce()
+})
+
+it('does not return a success state for a completed answer whose report disappeared', async () => {
+  mocks.settle.mockResolvedValueOnce(false)
+  const response = await handler(request('POST'))
+  expect(response.status).toBe(502)
+  expect(await response.json()).toMatchObject({ code: 'ai_generation_failed', error: expect.stringContaining('未扣除积分') })
 })
 
 it('emits a safe stream failure after refund settlement and never sends provider error details', async () => {

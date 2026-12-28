@@ -4,6 +4,9 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { BEHAVIOR_RISK_MODEL_VERSION } from '../behavior-risk/scoring'
 import { closePool, getPool, query } from './postgres'
 import { migrateDatabaseSchema } from './schema'
+import { getAdminOperationAudit } from './admin-operation-audit-store'
+import { getOperationsTodos } from './operations-todos-store'
+import { initializeAuthDataMaintenance, shutdownAuthDataMaintenance } from '../auth-data-maintenance'
 import {
   insertBehaviorRiskEvent,
   listBehaviorRiskCases,
@@ -26,6 +29,33 @@ afterAll(async () => {
 })
 
 describe('behavior risk PostgreSQL store', () => {
+  it('records the last successful purge independently of evaluation and the peak batch size', async () => {
+    const account = await seedAccount('purge-health')
+    const now = new Date()
+    const client = await getPool().connect()
+    try {
+      for (let i = 0; i < 100; i++) await insert(`health:${i}`, 'login', account, now, 1)
+      await query('delete from behavior_risk_health')
+      const cutoff = new Date(now.getTime() + 91 * 86400000)
+      await purgeExpiredBehaviorRiskData(cutoff)
+      expect((await listBehaviorRiskCases()).health).toMatchObject({ last_purge_at: cutoff.toISOString(), purged_events: 100, last_evaluation_at: null })
+      await runBehaviorRiskEvaluation(cutoff)
+      const next = new Date(cutoff.getTime() + 1000)
+      await client.query('begin')
+      await client.query('select pg_advisory_xact_lock(1743861292)')
+      expect((await purgeExpiredBehaviorRiskData(next)).status).toBe('lock_busy')
+      expect((await listBehaviorRiskCases()).health.purged_events).toBe(100)
+      await client.query('rollback')
+      await purgeExpiredBehaviorRiskData(next)
+      expect((await listBehaviorRiskCases()).health).toMatchObject({ last_purge_at: next.toISOString(), purged_events: 0,
+        peak_purged_events: 100, last_evaluation_at: cutoff.toISOString(), last_evaluation_status: 'success' })
+    } finally {
+      await client.query('rollback')
+      client.release()
+      await query('delete from user_accounts where id=$1', [account.userId])
+    }
+  })
+
   it('loads all pages with tied timestamps and retains both environment expansion hops', async () => {
     const first = await seedAccount('pagination-first')
     const bridge = await seedAccount('pagination-bridge')
@@ -59,7 +89,7 @@ describe('behavior risk PostgreSQL store', () => {
     const first = await seedAccount('first')
     const second = await seedAccount('second')
     const third = await seedAccount('third')
-    const now = new Date('2026-07-25T12:00:00.000Z')
+    const now = new Date()
     try {
       await Promise.all([
         insert('register:first', 'register', first, now, 29),
@@ -171,7 +201,7 @@ describe('behavior risk PostgreSQL store', () => {
     const second = await seedAccount('legacy-second')
     const third = await seedAccount('legacy-third')
     const stale = await seedAccount('legacy-stale')
-    const now = new Date('2026-07-25T12:00:00.000Z')
+    const now = new Date()
     const legacyCaseId = randomUUID()
     const staleCaseId = randomUUID()
     try {
@@ -226,6 +256,8 @@ describe('behavior risk PostgreSQL store', () => {
         },
       })
       expect(audit.rows[0]?.note).toContain(BEHAVIOR_RISK_MODEL_VERSION)
+      expect((await query('select expires_at from behavior_risk_review_audit where case_id = $1', [legacyCaseId])).rows[0].expires_at)
+        .toEqual(new Date(now.getTime() + 30 * 86_400_000))
     } finally {
       await query('delete from behavior_risk_cases')
       await query('delete from behavior_risk_events')
@@ -235,7 +267,7 @@ describe('behavior risk PostgreSQL store', () => {
 
   it('rolls back legacy-case archival when the audit write fails', async () => {
     const account = await seedAccount('legacy-rollback')
-    const now = new Date('2026-07-25T12:00:00.000Z')
+    const now = new Date()
     const legacyCaseId = randomUUID()
     try {
       await seedLegacyPendingCase(legacyCaseId, account.userId, now)
@@ -274,7 +306,7 @@ describe('behavior risk PostgreSQL store', () => {
 
   it('creates an operator anomaly review case without automatically freezing the account or profile', async () => {
     const account = await seedAccount('operator-anomaly')
-    const now = new Date('2026-07-25T12:00:00.000Z')
+    const now = new Date()
     try {
       await Promise.all([
         insert('operator-anomaly:1', 'operator_data_anomaly', account, now, 20, {
@@ -323,7 +355,7 @@ describe('behavior risk PostgreSQL store', () => {
 
   it('does not mutate reviewed member evidence when evaluation races with the audit transaction', async () => {
     const account = await seedAccount('review-race')
-    const now = new Date('2026-07-25T12:00:00.000Z')
+    const now = new Date()
     const auditLockHolder = await getPool().connect()
     try {
       await Promise.all([
@@ -409,30 +441,83 @@ describe('behavior risk PostgreSQL store', () => {
     }
   })
 
-  it('retains chained review audit after its hot case expires', async () => {
+  it('keeps the earliest source deadline across reevaluation and preserves younger evidence at the boundary', async () => {
+    const account = await seedAccount('mixed-deadlines')
+    const now = new Date()
+    const cutoff = new Date(now.getTime() + 60 * 60_000)
+    try {
+      await insert('mixed-old', 'login', account, now, 2 * 1440)
+      await insert('mixed-a', 'operator_data_anomaly', account, now, 20, { structureSummary: operatorAnomaly('a') })
+      await insert('mixed-b', 'operator_data_anomaly', account, now, 10, { structureSummary: operatorAnomaly('b') })
+      await insert('mixed-c', 'operator_data_anomaly', account, now, 5, { structureSummary: operatorAnomaly('b') })
+      await query("update behavior_risk_events set expires_at = $1 where event_key = 'mixed-b'", [cutoff])
+      await runBehaviorRiskEvaluation(now)
+      const first = (await listBehaviorRiskCases()).cases[0]
+      expect(first.expires_at).toBe(cutoff.toISOString())
+      await insert('mixed-new', 'login', account, now, 0)
+      await runBehaviorRiskEvaluation(now)
+      expect((await listBehaviorRiskCases()).cases[0]).toMatchObject({ id: first.id, expires_at: cutoff.toISOString() })
+      await reviewBehaviorRiskCase({ caseId: first.id, outcome: 'dismiss', note: 'mixed', actions: [], adminUsername: 'test', now })
+      await purgeExpiredBehaviorRiskData(new Date(cutoff.getTime() - 1))
+      expect((await query('select expires_at from behavior_risk_review_audit where case_id = $1', [first.id])).rows[0].expires_at).toEqual(cutoff)
+      await purgeExpiredBehaviorRiskData(cutoff)
+      expect((await query('select 1 from behavior_risk_events where user_id = $1', [account.userId])).rowCount).toBe(4)
+      expect((await query('select 1 from behavior_risk_review_audit where case_id = $1', [first.id])).rowCount).toBe(0)
+      // Match the maintenance worker's millisecond clock at the exact 90-day cutoff.
+      await query("update behavior_risk_events set occurred_at = $1::timestamptz - interval '2160 hours', expires_at = now() + interval '1 hour' where event_key = 'mixed-old'", [new Date().toISOString()])
+      await initializeAuthDataMaintenance()
+      await shutdownAuthDataMaintenance()
+      expect((await query("select 1 from behavior_risk_events where event_key = 'mixed-old'")).rowCount).toBe(0)
+    } finally {
+      await query('delete from behavior_risk_cases')
+      await query('delete from behavior_risk_events where user_id = $1', [account.userId])
+      await query('delete from user_accounts where id = $1', [account.userId])
+    }
+  })
+
+  it('quarantines restored cases with unknown provenance and denies expired actions before cleanup', async () => {
+    const account = await seedAccount('restored')
+    const ids = [randomUUID(), randomUUID()]
+    try {
+      for (const id of ids) await seedLegacyPendingCase(id, account.userId, new Date())
+      await query('update behavior_risk_cases set evidence_expires_at = case when id = $1 then now() end where id = any($2)', [ids[0], ids])
+      expect((await listBehaviorRiskCases()).cases).toEqual([])
+      expect((await getOperationsTodos(['risk_view'])).risk_pending).toBe(0)
+      for (const caseId of ids) await expect(reviewBehaviorRiskCase({ caseId, outcome: 'restrict', note: 'denied',
+        adminUsername: 'test', actions: [{ userId: account.userId, action: 'freeze_account' }] })).rejects.toMatchObject({ status: 404 })
+      await runBehaviorRiskEvaluation()
+      expect((await query('select status from user_accounts where id = $1', [account.userId])).rows[0].status).toBe('active')
+      expect((await query('select 1 from behavior_risk_review_audit where case_id = any($1)', [ids])).rowCount).toBe(0)
+    } finally {
+      await query('delete from behavior_risk_cases where id = any($1)', [ids])
+      await query('delete from user_accounts where id = $1', [account.userId])
+    }
+  })
+
+  it('erases notes and snapshots at the earliest deadline without removing the chain link', async () => {
     const account = await seedAccount('audit-retention')
-    const now = new Date('2026-07-25T12:00:00.000Z')
+    const now = new Date()
     const caseId = randomUUID()
     try {
       await seedLegacyPendingCase(caseId, account.userId, now)
       await reviewBehaviorRiskCase({
         caseId,
         outcome: 'dismiss',
-        note: '长期保留复核记录。',
+        note: '待到期清除的说明。',
         actions: [],
         adminUsername: 'retention-reviewer',
         now,
       })
+      const before = (await query('select * from behavior_risk_review_audit where case_id = $1', [caseId])).rows[0]
+      expect(before.expires_at).toEqual(new Date(now.getTime() + 30 * 86_400_000))
+      expect(await getAdminOperationAudit('risk_review', before.id)).toMatchObject({ reason: '待到期清除的说明。' })
       await query('update behavior_risk_cases set expires_at = $2 where id = $1', [caseId, now.toISOString()])
-      await purgeExpiredBehaviorRiskData(new Date(now.getTime() + 1_000))
-
-      const audit = await query<{ case_id: string | null; entry_hash: string; expires_at: Date }>(
-        `select case_id, entry_hash, expires_at from behavior_risk_review_audit
-          where admin_username = 'retention-reviewer' order by created_at desc limit 1`,
-      )
-      expect(audit.rows[0]?.case_id).toBeNull()
-      expect(audit.rows[0]?.entry_hash).toMatch(/^[a-f0-9]{64}$/)
-      expect(audit.rows[0]!.expires_at.getTime()).toBeGreaterThan(now.getTime() + 6 * 365 * 86_400_000)
+      expect(await getAdminOperationAudit('risk_review', before.id)).toBeNull()
+      await purgeExpiredBehaviorRiskData(now)
+      const after = (await query('select * from behavior_risk_review_audit where id = $1', [before.id])).rows[0]
+      expect(after).toMatchObject({ case_id: null, entry_hash: before.entry_hash, previous_hash: before.previous_hash,
+        note: '[expired]', admin_username: '[expired]', actions_json: [], case_snapshot_json: {} })
+      expect((await query('select 1 from behavior_risk_case_members where case_id = $1', [caseId])).rowCount).toBe(0)
     } finally {
       await query("delete from behavior_risk_review_audit where admin_username = 'retention-reviewer'")
       await query('delete from behavior_risk_cases where id = $1', [caseId])
@@ -509,8 +594,8 @@ async function seedLegacyPendingCase(caseId: string, userId: string, now: Date):
   await query(
     `insert into behavior_risk_cases
       (id, group_key, evidence_key, status, score, categories_json, rules_json, model_version,
-       first_seen_at, last_seen_at, expires_at, created_at, updated_at)
-     values ($1, $2, $3, 'pending', 20, $4::jsonb, $5::jsonb, 'behavior-risk-v1.1.0', $6, $6, $7, $6, $6)`,
+       first_seen_at, last_seen_at, expires_at, evidence_expires_at, created_at, updated_at)
+     values ($1, $2, $3, 'pending', 20, $4::jsonb, $5::jsonb, 'behavior-risk-v1.1.0', $6, $6, $7, $7, $6, $6)`,
     [caseId, `legacy-group:${caseId}`, `legacy-evidence:${caseId}`, JSON.stringify(['export']), JSON.stringify(rules), now.toISOString(), expiresAt],
   )
   await query(

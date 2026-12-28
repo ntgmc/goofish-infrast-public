@@ -65,8 +65,8 @@ export default async function userScheduleExplanationHandler(req: Request): Prom
           usage: null, breakdown: null, providerRequestId: null,
           errorCode: localError ? (error.message === 'explanation_disabled' ? 'disabled' : 'input_too_large') : 'provider_error' }
       }
-      await settleScheduleExplanation(input, attemptId, { ...generated, durationMs: Date.now() - started })
-      if (!generated.text) throw new Error('ai_generation_failed')
+      const delivered = await settleScheduleExplanation(input, attemptId, { ...generated, durationMs: Date.now() - started })
+      if (!delivered) throw new Error('ai_generation_failed')
       const current = await getScheduleExplanationConfig()
       if (current.accessAllowed === false) throw new Error('feature_access_denied')
       return readScheduleExplanation({ ...input, config: current })

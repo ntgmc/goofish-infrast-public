@@ -4,7 +4,7 @@ import { commonCopy } from '../copy/zh-CN/common'
 import { domainCopy } from '../copy/zh-CN/domain'
 import { optimizeCopy } from '../copy/zh-CN/optimize'
 import { v2Copy } from '../copy/zh-CN/v2'
-import { CONFIG_PRESETS, cloneConfig, isVariableShiftScheduleEnabled, normalizeConfig, normalizeScheduleMode, parseShiftHours } from './config'
+import { CONFIG_PRESETS, cloneConfig, isVariableShiftScheduleEnabled, normalizeConfig, normalizeScheduleMode, parseShiftHours, valid252Products } from './config'
 import { canonicalJson } from './crypto'
 
 const copy = { common: commonCopy, domain: domainCopy, optimize: optimizeCopy, v2: v2Copy }
@@ -128,6 +128,16 @@ export interface ScenarioComparisonPoint extends ScenarioDefinition {
   error?: string;
 }
 
+// Compare on one basis. A verified-only point cannot join a screening comparison.
+export function comparableScenarios(input: ScenarioComparisonPoint[]) {
+  const candidates = input.filter(point => point.status === 'succeeded' && (point.screening || point.verified))
+  const allVerified = candidates.length > 0 && candidates.every(point => point.verified)
+  const points = input.map(point => ({ ...point, verified: allVerified ? point.verified : undefined,
+    isFrontier: candidates.length >= 2 && allVerified && point.status === 'succeeded' && point.isFrontier }))
+  const available = points.filter(point => point.status === 'succeeded' && (point.verified ?? point.screening))
+  return { points, available, allVerified }
+}
+
 export interface ScenarioComparisonResult {
   input?: { config: LicenseConfig; factors: ScenarioComparisonFactors };
   goal?: ComparisonGoal;
@@ -208,6 +218,7 @@ export function expandScenarioComparison(
   baseConfig: LicenseConfig,
   factors: ScenarioComparisonFactors,
 ): ScenarioExpansion {
+  if (!valid252Products(baseConfig)) throw new Error(copy.domain.invalid252Products)
   if ('variants' in factors) return expandBoundScenarios(baseConfig, factors)
   validateFactors(factors)
   const scenarios: ScenarioDefinition[] = []
@@ -506,6 +517,7 @@ function buildScenario(
     config.layout = preset?.layout ?? `${counts.trading}-${counts.manufacturing}-3`
     delete config.trading_station_levels
     delete config.manufacturing_station_levels
+    delete config.station_products
     delete config.facility_layout
     if (preset?.trading_station_levels) config.trading_station_levels = [...preset.trading_station_levels]
     if (preset?.manufacturing_station_levels) config.manufacturing_station_levels = [...preset.manufacturing_station_levels]

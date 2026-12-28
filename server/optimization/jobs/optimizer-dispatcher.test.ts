@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { scenarioResult } from '../../test-fixtures/scenario-comparison'
+import { scenarioComparisonResultSchema } from '../../../src/lib/scenario-comparison-validation'
 import { CONFIG_PRESETS } from '../../../src/lib/config'
 import { getFacilityIds } from '../../../src/lib/facility-layout'
 import type { OptimizeResult, UpgradeTrainingCost } from '../../../src/lib/types'
@@ -131,6 +133,20 @@ describe('optimization job dispatcher', () => {
     expect(result).toMatchObject({ schedule_source: 'manual' })
     expect(port.executeSchedule).toHaveBeenCalledWith({ ...payload, operators: [{ ...payload.operators[0], rarity: 5 }] }, { ...context, reportStage: expect.any(Function) })
   })
+  it('rejects a worker that regrouped products while preserving the 252 counts', async () => {
+    const payload = schedulePayload()
+    const station_products = { trading: ['LMD', 'LMD'], manufacture: ['Battle Record', 'Pure Gold', 'Pure Gold', 'Battle Record', 'Battle Record'] }
+    payload.effectiveConfig = { ...CONFIG_PRESETS['252'], station_products }
+    const rooms = (products: string[]) => products.map(product => ({ product, operators: [] }))
+    const result = { ...scheduleResult(), plans: [{ name: 'Shift', rooms: {
+      trading: rooms(station_products.trading), manufacture: rooms(station_products.manufacture),
+    } }] }
+    const port = fakePort({ executeSchedule: async () => result })
+    await expect(executeOptimizationJobWithPort(job(payload), context, port)).resolves.toMatchObject(result)
+    result.plans[0].rooms.manufacture.reverse()
+    await expect(executeOptimizationJobWithPort(job(payload), context, port)).rejects.toMatchObject({ failure: { code: 'invalid_optimizer_result' } })
+  })
+
   it.each(['243', '333', '252', '252-1'])('includes %s positions and room levels in schedule result data', async (preset) => {
     const payload = schedulePayload()
     payload.effectiveConfig = structuredClone(CONFIG_PRESETS[preset])
@@ -201,6 +217,13 @@ describe('optimization job dispatcher', () => {
 
     expect(port.executeSchedule).toHaveBeenCalledWith({ ...payload, operators: [{ ...payload.operators[0], rarity: 5 }] }, { ...context, reportStage: expect.any(Function) })
     expect(port.executeScenarioComparison).not.toHaveBeenCalled()
+  })
+
+  it.each(['', 'ff', 's', 'sf', 'vs'])('rejects a new comparison without two results on the same basis (%s)', async states => {
+    const result = scenarioResult(states)
+    expect(scenarioComparisonResultSchema.safeParse(result).success).toBe(true)
+    await expect(executeOptimizationJobWithPort(job(scenarioPayload()), context, fakePort({ executeScenarioComparison: async () => result })))
+      .rejects.toMatchObject({ failure: { code: 'invalid_optimizer_result', retryable: false, publicMessage: expect.stringContaining('不足两个') } })
   })
 
   it('dispatches scenario comparison payloads explicitly', async () => {
@@ -357,10 +380,10 @@ describe('optimization job dispatcher', () => {
       })
   })
 
-  it('keeps finalization progress while assigning stable ids and attaching training costs', async () => {
+  it('keeps finalization progress and stable ids without using independent worker egress', async () => {
     const payload = {
       ...schedulePayload(),
-      activeProfileId: null,
+      activeProfileId: 'bound-profile',
       request: { include_upgrade_suggestions: true, upgrade_suggestions_allowed: true },
     }
     const result = {
@@ -387,7 +410,7 @@ describe('optimization job dispatcher', () => {
     const received = await executeOptimizationJobWithPort(job(payload), executionContext, port)
     expect('upgrade_suggestions' in received && received.upgrade_suggestions?.[0]).toMatchObject({
       suggestion_id: expect.stringMatching(/^upgrade-[a-f0-9]{20}$/),
-      training_cost: { status: 'unavailable' },
+      training_cost: { status: 'unavailable', warnings: [expect.stringContaining('重新核算')] },
       roi: { payback_days: null },
     })
     expect(reportStage.mock.calls.map(([stage]) => stage)).toEqual([
@@ -449,13 +472,4 @@ function scenarioPayload() {
 
 function scheduleResult() {
   return { author: 'test', title: 'result', description: 'result', buildingType: 253, planTimes: '8h', plans: [], raw_results: [] }
-}
-
-function scenarioResult() {
-  return {
-    kind: 'scenario_comparison', scenarioCount: 0, screeningCount: 0, verifiedCount: 0, failedCount: 0,
-    rawCombinationCount: 0, skipped: [], points: [], frontierScenarioIds: [],
-    frontierBasis: 'fast_top_3_per_actual_operation_cost_then_layout_aware_verification', warnings: [],
-    buildMeta: { frontend_version: '1', backend_version: '1', data_version: '1', generated_at: '2026-07-31T00:00:00.000Z', source_summary: 'test' },
-  }
 }

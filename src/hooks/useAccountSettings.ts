@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router'
-import { apiJson, apiVoid } from '../lib/api-client'
+import { apiBlob, apiJson, apiVoid } from '../lib/api-client'
 import { clearSklandAccountSnapshot } from '../lib/skland-snapshot-client'
 import { validatePasswordInput } from '../pages/tool/tool-utils'
 import type { AccountDeletionAccepted, AuthSuccessResponse, UserGameAccount } from '../lib/types'
@@ -110,6 +110,35 @@ export function useAccountSettings({ profiles, activeProfileId, onPayload, onDel
     finally { setPrivacyLoading(null) }
   }
 
+  const download = useRef<AbortController | null>(null)
+  useEffect(() => () => download.current?.abort(), [])
+  const exportData = async () => {
+    if (privacyLoading || download.current) return
+    const controller = new AbortController()
+    download.current = controller
+    setPrivacyLoading('export')
+    setPrivacyError(null)
+    setPrivacyStatus(null)
+    const text = copy.dashboard.settings
+    try {
+      const file = await apiBlob('/api/user/data/export', { signal: controller.signal, cache: 'no-store', timeoutMs: 45000, fallbackMessage: text.export_failed })
+      if (controller.signal.aborted) return
+      if (!file.size || file.type.split(';')[0] !== 'application/json') throw new Error(text.export_failed)
+      const link = document.createElement('a')
+      link.href = URL.createObjectURL(file)
+      link.download = 'maa-personal-data.json'
+      try {
+        link.click()
+        setPrivacyStatus(text.export_started)
+      } finally { setTimeout(() => URL.revokeObjectURL(link.href), 1000) }
+    } catch (caught) {
+      if (!controller.signal.aborted) setPrivacyError(accountLifecycleErrorMessage(caught, text.export_failed))
+    } finally {
+      download.current = null
+      setPrivacyLoading(null)
+    }
+  }
+
   const requestDeletion = async () => {
     const survey = accountDeletionSurveySchema.safeParse({ reason: deleteReason, reason_detail: deleteDetail })
     if (!survey.success) {
@@ -138,6 +167,6 @@ export function useAccountSettings({ profiles, activeProfileId, onPayload, onDel
 
   return { oldPassword, setOldPassword, newPassword, setNewPassword, confirmPassword, setConfirmPassword,
     status, error, fieldErrors, loading, submit, clearFieldError, boundProfiles, clearedCredentialIds,
-    privacyLoading, privacyError, privacyStatus, clearCredential, deleteEmail, setDeleteEmail,
+    privacyLoading, privacyError, privacyStatus, exportData, clearCredential, deleteEmail, setDeleteEmail,
     deletePassword, setDeletePassword, deleteReason, setDeleteReason, deleteDetail, setDeleteDetail, deletionError, requestDeletion }
 }

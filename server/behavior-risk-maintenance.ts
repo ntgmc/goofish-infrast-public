@@ -23,8 +23,11 @@ export function waitForBehaviorRiskMaintenanceIdle(): Promise<void> {
 
 async function runMaintenance(): Promise<void> {
   const startedAt = Date.now()
-  const evaluation = await runBehaviorRiskEvaluation()
-  const purge = await purgeExpiredBehaviorRiskData()
+  const [evaluated, purged] = await Promise.allSettled([runBehaviorRiskEvaluation(), purgeExpiredBehaviorRiskData()])
+  if (evaluated.status === 'rejected') throw evaluated.reason
+  if (purged.status === 'rejected') throw purged.reason
+  const evaluation = evaluated.value
+  const purge = purged.value
   if (evaluation.status === 'lock_busy' || purge.status === 'lock_busy') {
     console.warn(
       `[behavior-risk] daily maintenance partially skipped: evaluation=${evaluation.status}, purge=${purge.status}, backlog=${evaluation.backlog}`,

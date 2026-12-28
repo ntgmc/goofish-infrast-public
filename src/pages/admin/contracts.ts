@@ -78,7 +78,14 @@ export interface GeneratedCdk {
   created_at: string;
 }
 
+export interface AdminCdkBatch {
+  operation_id: string
+  created_at: string
+  codes: Array<{ id: string; status: CdkStatus | 'missing' }>
+}
+
 export interface AdminCdkCreateResponse {
+  replayed?: boolean;
   code?: string;
   cdk_type?: CdkType;
   permission?: GeneratedPermission;
@@ -286,6 +293,7 @@ export const sectionLabels: Record<AdminSection, string> = {
   ai: 'AI 服务',
   content: copy.publicContent.admin_nav,
   queue: '异步队列',
+  machines: '服务机器',
   items: '道具与礼包',
   cdk: 'CDK',
   risk: '风控',

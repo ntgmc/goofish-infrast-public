@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { recordGeneratedBehaviorEvent } from '../../behavior-risk/service'
 import { getTrackedGenerationEvent } from '../../storage/behavior-risk-store'
 import { markOnboardingTaskComplete } from '../../storage/inventory-store'
@@ -22,47 +23,55 @@ type PendingScheduleEffectRow = {
 
 export async function processPendingOptimizationJobEffects(jobId?: string): Promise<number> {
   if (!hasDatabaseUrl()) return 0
+  const token = randomUUID()
   const pending = await query<PendingScheduleEffectRow>(
-    `select effect.job_id, effect.effect_type, job.status, job.payload_json,
+    `with due as (
+       select effect.job_id, effect.effect_type from optimization_job_effects effect
+       join optimize_jobs job on job.id = effect.job_id
+       where ((effect.effect_type = 'schedule_completion' and job.status = 'succeeded')
+           or (effect.effect_type = 'execution_usage' and job.status in ('succeeded', 'failed', 'dead_lettered')))
+         and coalesce(effect.metadata_json->>'status', 'pending') = 'pending'
+         and coalesce((effect.metadata_json->>'retry_at')::timestamptz, '-infinity') <= now()
+         and ($1::text is null or effect.job_id = $1)
+       order by effect.applied_at, effect.job_id limit 25 for update of effect skip locked
+     ), claimed as (
+       update optimization_job_effects e set metadata_json = metadata_json ||
+         jsonb_build_object('claim', $2::text, 'retry_at', now() + interval '2 minutes')
+       from due where e.job_id = due.job_id and e.effect_type = due.effect_type returning e.job_id, e.effect_type
+     ) select effect.job_id, effect.effect_type, job.status, job.payload_json,
             case when effect.effect_type = 'schedule_completion' then optimization_job_result(job) end as result_json,
             job.profile_id, job.started_at, job.finished_at,
             profile.user_id, profile.record_json as profile_record
-     from optimization_job_effects effect
+     from claimed effect
      join optimize_jobs job on job.id = effect.job_id
-     left join user_game_accounts profile on profile.id = job.profile_id
-     where ((effect.effect_type = 'schedule_completion' and job.status = 'succeeded')
-         or (effect.effect_type = 'execution_usage' and job.status in ('succeeded', 'failed', 'dead_lettered')))
-       and coalesce(effect.metadata_json->>'status', 'pending') = 'pending'
-       and ($1::text is null or effect.job_id = $1)
-     order by effect.applied_at asc
-     limit 25`,
-    [jobId ?? null],
+     left join user_game_accounts profile on profile.id = job.profile_id`,
+    [jobId ?? null, token],
   )
   let applied = 0
   for (const row of pending.rows) {
     try {
       await applyScheduleCompletionEffect(row)
-      await query(
+      const result = await query(
         `update optimization_job_effects
-         set metadata_json = metadata_json || $3::jsonb, applied_at = $2
-         where job_id = $1 and effect_type = $4`,
-        [row.job_id, new Date().toISOString(), JSON.stringify({ status: 'applied', last_error: null }), row.effect_type],
+         set metadata_json = metadata_json - 'claim' - 'retry_at' || $3::jsonb, applied_at = $2
+         where job_id = $1 and effect_type = $4 and metadata_json->>'claim' = $5
+           and coalesce(metadata_json->>'status', 'pending') = 'pending'`,
+        [row.job_id, new Date().toISOString(), JSON.stringify({ status: 'applied', last_error: null }), row.effect_type, token],
       )
-      applied += 1
+      applied += result.rowCount ?? 0
     } catch (error) {
       const message = sanitizeEffectError(error)
       await query(
         `update optimization_job_effects
-         set metadata_json = jsonb_set(
-           metadata_json || $2::jsonb,
-           '{attempts}',
-           to_jsonb(coalesce(nullif(metadata_json->>'attempts', '')::integer, 0) + 1),
-           true
-         )
-         where job_id = $1 and effect_type = $3`,
-        [row.job_id, JSON.stringify({ status: 'pending', last_error: message, last_attempt_at: new Date().toISOString() }), row.effect_type],
-      ).catch(() => undefined)
-      console.warn(`[optimization-job-effect] ${row.job_id} remains pending: ${message}`)
+         set metadata_json = metadata_json - 'claim' || jsonb_build_object(
+           'attempts', coalesce((metadata_json->>'attempts')::integer, 0) + 1,
+           'status', case when (metadata_json->>'attempts')::integer >= 7 then 'needs_review' else 'pending' end,
+           'last_error', $2::text, 'last_attempt_at', now(), 'retry_at', now() + interval '1 minute')
+         where job_id = $1 and effect_type = $3 and metadata_json->>'claim' = $4
+           and coalesce(metadata_json->>'status', 'pending') = 'pending'`,
+        [row.job_id, message, row.effect_type, token],
+      ).catch(() => console.warn('[optimization-job-effect] retry update failed'))
+      console.warn(`[optimization-job-effect] ${row.job_id} failed: ${message}`)
     }
   }
   return applied

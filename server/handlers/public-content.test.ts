@@ -33,7 +33,7 @@ describe('public content handlers', () => {
           single_account_lifetime: expect.objectContaining({ purchase_url: 'https://example.com/lifetime' }),
         }),
       }),
-    }), 3)
+    }), 3, expect.objectContaining({ actorUsername: 'publisher' }))
     store.getPublicContentSettings.mockResolvedValue({
       ...cloneDefaultPublicContentSettings(), ...store.savePublicContentSettings.mock.calls[0][0], revision: 4,
     })
@@ -49,7 +49,7 @@ describe('public content handlers', () => {
 
   beforeEach(() => {
     const settings = cloneDefaultPublicContentSettings()
-    auth.authenticateAdminRequest.mockReset().mockResolvedValue({ ok: true })
+    auth.authenticateAdminRequest.mockReset().mockResolvedValue({ ok: true, username: 'publisher' })
     store.getPublicContentSettings.mockReset().mockResolvedValue({ ...settings, revision: 3 })
     store.savePublicContentSettings.mockReset().mockResolvedValue({ ...settings, revision: 4, updated_at: '2026-07-22T00:00:00.000Z' })
   })
@@ -82,7 +82,7 @@ describe('public content handlers', () => {
 
     const putResponse = await adminHandler(jsonRequest({ ...DEFAULT_PUBLIC_CONTENT_DRAFT, expected_revision: 3 }))
     expect(putResponse.status).toBe(200)
-    expect(store.savePublicContentSettings).toHaveBeenCalledWith(DEFAULT_PUBLIC_CONTENT_DRAFT, 3)
+    expect(store.savePublicContentSettings).toHaveBeenCalledWith(DEFAULT_PUBLIC_CONTENT_DRAFT, 3, expect.objectContaining({ actorUsername: 'publisher' }))
   })
 
   it('rejects unauthenticated and invalid admin writes', async () => {

@@ -177,6 +177,15 @@ describe('email provider delivery accounting', () => {
     expect(store.markEmailDeliverySent).toHaveBeenCalledWith(expect.objectContaining({ provider: 'ses' }))
   })
 
+  it('uses only active providers and applies restored priority to new sends', async () => {
+    settings.getRegistrationSettings.mockResolvedValueOnce({ email_provider_priority: ['ses'] })
+    await sendAccountDeletionReceiptEmail('user@example.test', 'receipt-1')
+    expect(fetch).not.toHaveBeenCalled()
+    await sendAccountDeletionReceiptEmail('user@example.test', 'receipt-2')
+    expect(fetch).toHaveBeenCalledOnce()
+    expect(ses.sendSesTemplateEmail).toHaveBeenCalledOnce()
+  })
+
   it('uses Amazon SES first when selected in the admin settings', async () => {
     settings.getRegistrationSettings.mockResolvedValueOnce({ email_provider_priority: ['ses', 'brevo'] })
 
@@ -206,9 +215,11 @@ describe('email provider delivery accounting', () => {
   it('keeps an SES reservation uncertain after a network failure', async () => {
     settings.getRegistrationSettings.mockResolvedValueOnce({ email_provider_priority: ['ses', 'brevo'] })
     ses.sendSesTemplateEmail.mockRejectedValueOnce(new Error('connection lost'))
+    expect.assertions(4)
 
     await expect(sendAccountDeletionReceiptEmail('user@example.test', 'receipt-1')).rejects.toThrow('connection lost')
     expect(store.markEmailDeliveryUncertain).toHaveBeenCalledOnce()
     expect(store.markEmailDeliveryFailed).not.toHaveBeenCalled()
+    expect(fetch).not.toHaveBeenCalled()
   })
 })

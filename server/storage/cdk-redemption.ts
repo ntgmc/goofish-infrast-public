@@ -5,6 +5,7 @@ import { emptyWorkspace, insertUserAccountForRegistrationInTransaction } from '.
 import { claimCdkRecord, completeCdkRedemption } from './cdk-store'
 import { withTransaction } from './postgres'
 import { ensureDatabaseSchema } from './schema'
+import { profilePlan } from '../../shared/profile-plans'
 import { getCdkProfileDuration, getCdkProfileExpiresAt, isProfileCdkRecord, type CdkRecord, type ProfileCdkRecord } from '../cdk-record'
 
 export class CdkAlreadyRedeemedError extends Error {}
@@ -120,7 +121,9 @@ export async function redeemCdkAtomically<T>(options: {
     const completed = await options.complete(client, claimed)
     await completeCdkRedemption(client, options.key, completed.record)
     if (isProfileCdkRecord(completed.record) && completed.record.profile_id) {
-      const giftLimit = getCdkProfileDuration(completed.record) === 'lifetime' && !getCdkProfileExpiresAt(completed.record) ? 3 : 1
+      const duration = getCdkProfileDuration(completed.record)
+      // Legacy cards with an absolute expiry receive only the finite-card entitlement.
+      const giftLimit = duration === 'lifetime' && getCdkProfileExpiresAt(completed.record) ? 1 : profilePlan(duration).archives
       await client.query('select id from user_game_accounts where id = $1 for update', [completed.record.profile_id])
       const granted = await client.query<{ units: number }>(
         `select coalesce(sum(units), 0)::integer as units from entitlement_ledger

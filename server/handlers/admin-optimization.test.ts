@@ -34,7 +34,7 @@ describe('admin optimization handler', () => {
     recordAudit.mockResolvedValue(undefined)
     getQueueSnapshot.mockResolvedValue({ snapshot_at: '2026-07-19T10:00:00.000Z', queued_jobs: [], running_jobs: [], recent_jobs: [] })
     getDeadLetterDetail.mockResolvedValue(null)
-    listDeadLetters.mockResolvedValue([])
+    listDeadLetters.mockResolvedValue({ dead_letters: [] })
     replayDeadLetter.mockResolvedValue(null)
     discardAllDeadLetters.mockResolvedValue(0)
   })
@@ -94,6 +94,14 @@ describe('admin optimization handler', () => {
         },
       },
     })
+  })
+
+  it.each(['dead_letter', 'dead_letter_download'])('reports cleared details instead of returning an empty %s', async view => {
+    getDeadLetterDetail.mockResolvedValue({ details_cleared_at: new Date().toISOString(), payload_json: {} })
+    const response = await adminOptimizationHandler(new Request(`http://localhost/api/admin/optimization?view=${view}&id=letter-1`))
+    expect(response.status).toBe(410)
+    expect(response.headers.get('cache-control')).toContain('no-store')
+    expect(recordAudit).not.toHaveBeenCalled()
   })
 
   it('downloads the complete dead-letter payload as a no-store JSON attachment', async () => {
@@ -192,7 +200,9 @@ describe('admin optimization handler', () => {
 
     const legacy = await adminOptimizationHandler(new Request('http://localhost/api/admin/optimization?limit=25'))
     expect(legacy.status).toBe(200)
-    expect(listDeadLetters).toHaveBeenCalledWith(25, null)
+    expect(listDeadLetters).toHaveBeenCalledWith(25, null, { oldest: false, after: '', id: '' })
+    await adminOptimizationHandler(new Request('http://localhost/api/admin/optimization?order=oldest&after=anchor&status=pending_review&id=job'))
+    expect(listDeadLetters).toHaveBeenLastCalledWith(50, 'pending_review', { oldest: true, after: 'anchor', id: 'job' })
     await expect(legacy.json()).resolves.toEqual({ dead_letters: [] })
   })
 })

@@ -26,7 +26,7 @@ export function readProductionReleaseConfiguration(environment = process.env) {
     )
   }
 
-  return { publicAppUrl, token }
+  return { publicAppUrl, token, targetSha: environment.RELEASE_TARGET_SHA, version: environment.RELEASE_TARGET_VERSION }
 }
 
 export async function confirmProductionRelease(configuration, options = {}) {
@@ -38,6 +38,10 @@ export async function confirmProductionRelease(configuration, options = {}) {
     )
   }
 
+  const { targetSha, version } = configuration
+  if (!/^[a-f0-9]{40}$/.test(targetSha ?? '') || !VERSION_PATTERN.test(version ?? '')) {
+    throw new ProductionReleaseConfirmationError('RELEASE_TARGET_SHA and RELEASE_TARGET_VERSION are required from the verified artifact')
+  }
   const requestOptions = {
     fetchImpl: options.fetchImpl ?? globalThis.fetch,
     sleepImpl: options.sleepImpl ?? sleep,
@@ -76,6 +80,17 @@ export async function confirmProductionRelease(configuration, options = {}) {
     )
   }
 
+  const matches = meta => meta?.git_sha === targetSha && meta.source_mode === 'full'
+    && meta.frontend_version === version && meta.backend_version === version
+  if (!matches(health.body.build_meta)) throw new ProductionReleaseConfirmationError('readiness does not match the production target')
+  const get = { method: 'GET', redirect: 'error', cache: 'no-store' }
+  const page = await requestJson(origin, get, 'production homepage', requestOptions, 'text')
+  const entries = [...page.body.matchAll(/<script\b[^>]*\btype="module"[^>]*\bsrc="(\/assets\/[\w.-]+\.js)"[^>]*>/gi)]
+  if (entries.length !== 1) throw new ProductionReleaseConfirmationError('missing or ambiguous production entry script')
+  const entry = await requestJson(new URL(entries[0][1], origin), get, 'production entry script', requestOptions, 'text')
+  const banner = entry.body.match(/^\/\*! APP_BUILD_META ([^\r\n]+) \*\//)
+  if (!banner || !matches(JSON.parse(banner[1]))) throw new ProductionReleaseConfirmationError('web entry does not match the production target')
+
   const confirmation = await requestJson(
     new URL('/api/internal/releases/confirm', origin),
     {
@@ -85,7 +100,7 @@ export async function confirmProductionRelease(configuration, options = {}) {
         Authorization: `Bearer ${token}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ version: frontendVersion }),
+      body: JSON.stringify({ version, git_sha: targetSha }),
       redirect: 'error',
     },
     'production release confirmation',
@@ -170,7 +185,7 @@ function validateRequestOptions(options) {
   }
 }
 
-async function requestJson(url, init, label, options) {
+async function requestJson(url, init, label, options, format = 'json') {
   for (let attempt = 1; attempt <= options.maxAttempts; attempt += 1) {
     let response
     try {
@@ -196,7 +211,7 @@ async function requestJson(url, init, label, options) {
       continue
     }
 
-    const body = await readJsonBody(response, label)
+    const body = format === 'text' ? await response.text() : await readJsonBody(response, label)
     if (!response.ok) {
       const code = typeof body?.code === 'string' && body.code ? `, code=${body.code}` : ''
       throw new ProductionReleaseConfirmationError(

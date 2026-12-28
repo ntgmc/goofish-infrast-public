@@ -4,6 +4,18 @@ import { getPermissionRank } from '../../../lib/product-catalog'
 
 export type BulkCdkAction = 'revoke' | 'delete' | 'upgrade' | 'unfreeze' | 'update_note'
 
+export interface RevocationResult { profile_updated?: boolean; already_revoked?: boolean }
+
+export function revocationEffect(record: AdminCdkRecord, result?: RevocationResult): string {
+  if (record.cdk_type === 'balance') return '积分余额不变。请在用户管理核对原交易，获批后单独冲正。'
+  if (record.cdk_type === 'item') return '已发道具和已使用权益不变。请核对背包流水和剩余数量，转人工售后。'
+  if (result?.already_revoked) return '此码此前已撤销，请核对当前档案。'
+  const linked = result ? result.profile_updated : record.profile_linked
+  if (linked === false) return '未同步档案。续期换码后的期限不变，请人工核算。'
+  if (linked === true) return result ? '已停用绑定档案。' : '将停用当前绑定的档案。'
+  return '仅仍绑定此码的档案会停用。已换码的档案请人工核算。'
+}
+
 interface BulkCdkOptions {
   records: AdminCdkRecord[]
   action: BulkCdkAction
@@ -33,13 +45,14 @@ export async function mutateSelectedCdks(options: BulkCdkOptions): Promise<void>
       && getPermissionRank(options.permission) > getPermissionRank(record.permission)
     return record.status !== 'revoked' && record.status !== 'claiming'
   })
-  const label = { revoke: '撤销授权', delete: '删除未使用 CDK', upgrade: '升级授权', unfreeze: '解冻授权', update_note: '修改备注' }[action]
+  const label = { revoke: '撤销 CDK', delete: '删除未使用 CDK', upgrade: '升级授权', unfreeze: '解冻授权', update_note: '修改备注' }[action]
   const skipped = options.records.length - targets.length
   if (!targets.length) {
     options.setError('所选 CDK 均不适用于该操作，请调整选择。')
     return
   }
-  const effect = action === 'upgrade' && options.permission ? `升级至${permissionLabels[options.permission]}`
+  const effect = action === 'revoke' ? ['撤码不会自动退款。', ...new Set(targets.map(record => revocationEffect(record)))].join('\n')
+    : action === 'upgrade' && options.permission ? `升级至${permissionLabels[options.permission]}`
     : action === 'update_note' ? options.orderNote ? `覆盖订单备注为「${options.orderNote}」` : '清除已有订单备注'
     : action === 'delete' ? '删除后无法恢复。' : ''
   if (!window.confirm([`确认${label}，共 ${targets.length} 个 CDK？`, effect,
@@ -53,7 +66,7 @@ export async function mutateSelectedCdks(options: BulkCdkOptions): Promise<void>
     const data = await adminApiJson<{
       succeeded: number
       failed: number
-      results: Array<{ code_hash: string; ok: boolean; error?: string }>
+      results: Array<RevocationResult & { code_hash: string; ok: boolean; error?: string }>
     }>('/api/admin/cdk', {
       method: action === 'delete' ? 'DELETE' : 'PATCH',
       json: {
@@ -65,7 +78,11 @@ export async function mutateSelectedCdks(options: BulkCdkOptions): Promise<void>
       fallbackMessage: `批量${label}失败`,
     })
     const failedItems = data.results.filter((result) => !result.ok)
-    options.setNotice(`${label}成功 ${data.succeeded} 个，跳过 ${skipped} 个，失败 ${data.failed} 个。`)
+    const effects = action === 'revoke' ? data.results.flatMap(result => {
+      const record = targets.find(item => item.code_hash === result.code_hash)
+      return result.ok && record ? [`${record.cdk_id}：${revocationEffect(record, result)}`] : []
+    }) : []
+    options.setNotice([`${label}成功 ${data.succeeded} 个，跳过 ${skipped} 个，失败 ${data.failed} 个。`, ...effects].join(' '))
     if (options.selectedDetailHash && targets.some((record) => record.code_hash === options.selectedDetailHash)) {
       options.clearSelectedDetail()
     }

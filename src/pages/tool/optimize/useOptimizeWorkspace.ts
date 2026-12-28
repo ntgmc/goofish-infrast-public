@@ -28,7 +28,7 @@ type UseOptimizeWorkspaceOptions = {
   setLastGeneratedSignature: Setter<string | null>
   setInlineError: Setter<{ scope: 'generate' | 'apply'; message: string } | null>
   setWorkspaceNotice: (message: string | null) => void
-  setWorkspaceError: Setter<string | null>
+  setWorkspaceError: (error: string | null | { message: string; read: WorkspaceResultHistorySummary }) => void
   setWorkspaceBusyAction: Setter<string | null>
   setSection: (section: OptimizeSection) => void
   onDownloadMaaResult: (resultId: string) => Promise<void>
@@ -130,7 +130,7 @@ export function useOptimizeWorkspace({
     }, `${copy.workspace.pages_tool_optimize_useOptimizeWorkspace_009}${config.name}”。`)
   }, [invalidateHistoryRequest, isConfigReadOnly, normalizeAllowedConfigOverride, runSavedConfigAction, setConfigOverride, setInlineError, setSection, setWorkspaceNotice])
 
-  const loadHistoryDetail = useCallback(async (item: WorkspaceResultHistorySummary) => {
+  const loadHistoryDetail = useCallback(async (item: WorkspaceResultHistorySummary, viewing = false) => {
     invalidateHistoryRequest()
     const controller = new AbortController()
     historyRequest.current = controller
@@ -141,7 +141,10 @@ export function useOptimizeWorkspace({
       const detail = await fetchCachedResultHistoryDetail(client, userId, profileId, item.id)
       return current() ? { item: detail, current } : null
     } catch (error) {
-      if (current()) setWorkspaceError((error as Error).message)
+      if (current()) {
+        const message = (error as Error).message
+        setWorkspaceError(viewing ? { message, read: item } : message)
+      }
       return null
     } finally {
       if (current()) setWorkspaceBusyAction(null)
@@ -149,7 +152,7 @@ export function useOptimizeWorkspace({
   }, [client, userId, invalidateHistoryRequest, profileId, setWorkspaceBusyAction, setWorkspaceError])
 
   const handleViewHistory = useCallback(async (summary: WorkspaceResultHistorySummary) => {
-    const loaded = await loadHistoryDetail(summary)
+    const loaded = await loadHistoryDetail(summary, true)
     if (!loaded?.current()) return
     const { item } = loaded
     setCurrentResult(null)

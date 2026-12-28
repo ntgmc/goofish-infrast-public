@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useLocation, useNavigate } from 'react-router'
 import { usePrivateQueryScope } from '../../../lib/private-query-scope'
 import { useAdminPanelQuery } from '../../../lib/admin-panel-query'
@@ -51,7 +52,12 @@ export default function InventoryAdminSection() {
   const [notice, setNotice] = useState<string | null>(null)
   const pending = useRef(new Map<string, { requestJson: string; key: string }>())
   const inFlight = useRef(false)
-  const load = async () => { setError(null); return query.refetch({ cancelRefetch: false }) }
+  const client = useQueryClient()
+  const load = async () => {
+    setError(null)
+    await client.invalidateQueries({ queryKey: [...owner.key, 'distribution-campaigns'] })
+    return query.refetch({ cancelRefetch: false })
+  }
 
   const run: InventoryPanelProps['run'] = async <T,>(url: string, json: Record<string, unknown>, success: string,
     options: { idempotencyScope?: string; confirmation?: string } = {}) => {
@@ -69,9 +75,11 @@ export default function InventoryAdminSection() {
       if (options.idempotencyScope && key) pending.current.set(options.idempotencyScope, { requestJson, key })
       const response = await adminApiJson<T>(url, { method: 'POST', json: key ? { ...json, idempotency_key: key } : json })
       if (options.idempotencyScope) pending.current.delete(options.idempotencyScope)
-      setNotice(success)
+      const message = json.action === 'retry_campaign_failures' && response && typeof response === 'object' && 'retried' in response
+        ? `已重新提交 ${response.retried} 名失败收件人，请刷新查看发放结果。` : success
+      setNotice(message)
       const result = await load()
-      if (result.isError) setError(`${success} 刷新失败（${result.error.message}），请刷新道具数据核对结果，无需重新提交。`)
+      if (result.isError) setError(`${message} 刷新失败（${result.error.message}），请刷新道具数据核对结果，无需重新提交。`)
       return response
     } catch (caught) {
       setError((caught as Error).message)

@@ -37,13 +37,20 @@ beforeEach(() => {
       status: 'unknown', last_collection_at: null, last_collection_status: null,
       last_evaluation_at: null, last_evaluation_status: null,
       last_failure_at: null, last_failure_stage: null, backlog_count: 0,
-      events_processed: 0, duration_ms: 0, purged_events: 0,
+      events_processed: 0, duration_ms: 0, purged_events: 0, last_purge_at: null, peak_purged_events: null,
     },
   })
   mocks.reviewBehaviorRiskCase.mockResolvedValue({ ok: true })
 })
 
 describe('admin behavior risk HTTP boundary', () => {
+  it('keeps optional purge metadata out of strict legacy responses', async () => {
+    const url = 'https://example.test/api/admin/behavior-risk'
+    const read = async (suffix: string) => (await (await adminBehaviorRiskHandler(new Request(url + suffix))).json()).health
+    expect(await read('?purge=1')).toMatchObject({ purged_events: 0, last_purge_at: null, peak_purged_events: null })
+    expect(await read('')).not.toHaveProperty('last_purge_at')
+  })
+
   it('rejects malformed or oversized pagination instead of silently falling back', async () => {
     const response = await adminBehaviorRiskHandler(new Request(
       'https://example.test/api/admin/behavior-risk?page=oops&page_size=101',

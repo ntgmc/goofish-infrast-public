@@ -14,10 +14,13 @@ import adminPublicContentImageHandler from './handlers/admin-public-content-imag
 import sitePublicContentImageHandler from './handlers/site-public-content-image'
 import adminRegistrationInvitationsHandler from './handlers/admin-registration-invitations'
 import adminOptimizationHandler from './handlers/admin-optimization'
+import adminServiceMachinesHandler from './handlers/admin-service-machines'
 import adminSessionHandler from './handlers/admin-session'
 import adminUsersHandler from './handlers/admin-users'
 import adminItemsHandler from './handlers/admin-items'
 import adminBalanceHandler from './handlers/admin-balance'
+import adminBillingReconciliation from './handlers/admin-billing-reconciliation'
+import adminDetailRetention from './handlers/admin-detail-retention'
 import adminCommercialHandler from './handlers/admin-commercial'
 import announcementHandler from './handlers/announcement'
 import websiteEventsHandler from './handlers/website-events'
@@ -69,10 +72,10 @@ import serviceStatusHandler from './handlers/service-status'
 import valueClockHandler from './handlers/value-clock'
 import userValueClockHandler from './handlers/user-value-clock'
 import adminServiceStatusHandler from './handlers/admin-service-status'
-import { checkPostgresHealth, hasDatabaseUrl } from './storage/postgres'
+import { hasDatabaseUrl } from './storage/postgres'
 import { getServiceLifecycleState, isServiceReady } from './lifecycle'
 import { getAccountDeletionConfigurationHealth } from './account-data-lifecycle'
-import { getRuntimeDatabaseSchemaStatus } from './storage/schema'
+import { checkPostgresHealth } from './storage/schema'
 import { APP_BUILD_META } from '../src/lib/build-meta'
 
 export type ApiHandler = (req: Request) => Response | Promise<Response>
@@ -100,12 +103,15 @@ export const API_ROUTES: ReadonlyArray<readonly [path: string, handler: ApiHandl
   ['/api/admin/public-content-image', adminPublicContentImageHandler],
   ['/api/admin/registration-invitations', adminRegistrationInvitationsHandler],
   ['/api/admin/optimization', adminOptimizationHandler],
+  ['/api/admin/service-machines', adminServiceMachinesHandler],
   ['/api/admin/service-status', adminServiceStatusHandler],
   ['/api/admin/session', adminSessionHandler],
   ['/api/admin/users', adminUsersHandler],
   ['/api/admin/items', adminItemsHandler],
   ['/api/admin/inventory', adminItemsHandler],
   ['/api/admin/balance', adminBalanceHandler],
+  ['/api/admin/billing-reconciliation', adminBillingReconciliation],
+  ['/api/admin/detail-retention', adminDetailRetention],
   ['/api/admin/commercial', adminCommercialHandler],
   ['/api/auth/register', authHandler],
   ['/api/auth/registration-settings', authHandler],
@@ -233,9 +239,9 @@ async function handleReadiness(): Promise<Response> {
     }, { status: 503 })
   }
   const database = await checkPostgresHealth()
-  const schema = getRuntimeDatabaseSchemaStatus()
+  const schema = database.schema
   const accountDeletion = getAccountDeletionConfigurationHealth()
-  const storageOk = database.ok && schema !== null
+  const storageOk = database.ok
   const ok = hasDatabaseUrl() && storageOk && accountDeletion.ok
   return Response.json(
     {

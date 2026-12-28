@@ -9,7 +9,6 @@ export async function readWorkspaceAssistantRequest(userId: string, profileId: s
      order by usage.created_at desc, request.attempt_id desc limit 1`, [userId, profileId, task, requestId ?? null])
   const row = result.rows[0]
   if (!row) return null
-  const interrupted = row.status === 'pending' && row.created_at.getTime() <= Date.now() - 120000
   return savedWorkspaceAssistantRequestSchema.parse({ request_id: row.request_id, request: row.request_json, reply: row.reply_json,
-    status: interrupted ? 'failed' : row.status, error_code: interrupted ? 'interrupted' : row.error_code, created_at: row.created_at.toISOString() })
+    status: row.status, error_code: row.error_code, created_at: row.created_at.toISOString() })
 }

@@ -122,10 +122,28 @@ describe('API process hook compositions', () => {
     expect(shutdownStatusHistory).toHaveBeenCalledTimes(2)
     expect(waitStatusHistory).toHaveBeenCalledOnce()
     expect(waitQueueMaintenance).toHaveBeenCalledOnce()
+    expect(initializeInventoryWorker).toHaveBeenCalledOnce()
+    expect(initializeInvitationWorker).toHaveBeenCalledOnce()
+    expect(shutdownInventoryWorker).toHaveBeenCalledTimes(2)
+    expect(shutdownInvitationWorker).toHaveBeenCalledTimes(2)
+    expect(waitInventoryWorker).toHaveBeenCalledTimes(2)
+    expect(waitInvitationWorker).toHaveBeenCalledTimes(2)
     expect(initializeCultivation).toHaveBeenCalledOnce()
     expect(shutdownCultivation).toHaveBeenCalledTimes(2)
     expect(initializeJobProcessing).not.toHaveBeenCalled()
     expect(shutdownJobProcessing).not.toHaveBeenCalled()
+  })
+
+  it.each(['api', 'combined'])('does not restart maintenance after %s drain begins during queue startup', async role => {
+    const hooks = role === 'api' ? apiOnlyProcessHooks : createCombinedProcessHooks(optimizerPort)
+    let starting = true
+    initializeQueueMaintenance.mockImplementationOnce(async () => { starting = false })
+    await hooks.initialize(() => starting)
+    await hooks.drain()
+    expect(initializeAuthMaintenance).not.toHaveBeenCalled()
+    expect(initializeStatusHistory).not.toHaveBeenCalled()
+    expect(initializeInvitationWorker).not.toHaveBeenCalled()
+    expect(initializeJobProcessing).not.toHaveBeenCalled()
   })
 
   it('initializes maintenance before processing in the combined lifecycle', async () => {
@@ -143,6 +161,7 @@ describe('API process hook compositions', () => {
     expect(initializeStatusHistory).toHaveBeenCalledOnce()
     expect(initializeJobProcessing).toHaveBeenCalledOnce()
     expect(initializeWorkerRegistration).toHaveBeenCalledOnce()
+    expect(initializeWorkerRegistration.mock.invocationCallOrder[0]).toBeLessThan(initializeJobProcessing.mock.invocationCallOrder[0]!)
     expect(initializeQueueMaintenance.mock.invocationCallOrder[0])
       .toBeLessThan(initializeJobProcessing.mock.invocationCallOrder[0]!)
     await combinedProcessHooks.forceDrain()
@@ -152,7 +171,13 @@ describe('API process hook compositions', () => {
     const combinedProcessHooks = createCombinedProcessHooks(optimizerPort)
     await combinedProcessHooks.initialize()
     vi.clearAllMocks()
-    await combinedProcessHooks.drain()
+    const active = Promise.withResolvers<undefined>()
+    shutdownJobProcessing.mockReturnValueOnce(active.promise)
+    const draining = combinedProcessHooks.drain()
+    expect(waitWorkerRegistration).toHaveBeenCalledOnce()
+    expect(stopWorkerRegistration.mock.invocationCallOrder[0]).toBeLessThan(waitWorkerRegistration.mock.invocationCallOrder[0]!)
+    active.resolve(undefined)
+    await draining
 
     expect(shutdownJobProcessing).toHaveBeenCalledWith()
     expect(shutdownQueueMaintenance).toHaveBeenCalledOnce()

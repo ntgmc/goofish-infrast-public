@@ -3,6 +3,7 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { closePool, query, withTransaction } from './postgres'
 import { ensureDatabaseSchema } from './schema'
+import { comparisonPayload, scenarioResult } from '../test-fixtures/scenario-comparison'
 import { CdkAlreadyRedeemedError, createRequestHash, redeemCdkAtomically, saveProfileInTransaction, saveWorkspaceInTransaction } from './cdk-redemption'
 import {
   CdkScenarioQuotaExceededError,
@@ -26,7 +27,8 @@ import { redeemProfileCdk, redeemCdkForExistingProfile } from '../handlers/user-
 import { adjustBalance, applyBalanceChangeInTransaction, BalanceError, createBalanceRequestHash, getBalanceSummary, releaseScheduleBalanceInTransaction, reserveScheduleBalanceInTransaction, reverseQualificationCredit, settleScheduleBalanceInTransaction } from './balance-store'
 import { getMeteredScheduleQuote } from '../../src/lib/metered-billing'
 import { batchArchiveCommercialProfiles, createCommercialProfile, createOrConvertMeteredPersonal, deleteCommercialProfile, listCommercialProfiles, patchCommercialProfile, updateCommercialAccount } from './metered-profile-store'
-import { createLifetimeProfileForJsonImport, getItemBalance, getProfileCapacityLimits, grantItemInTransaction } from './inventory-store'
+import { createLifetimeProfileForJsonImport, getItemBalance, getProfileCapacityLimits, grantItem, grantItemInTransaction } from './inventory-store'
+import { createPostgresOptimizeJobStore } from './optimize-job-store'
 
 let container: StartedPostgreSqlContainer
 
@@ -253,7 +255,10 @@ describe('CDK redemption PostgreSQL concurrency', () => {
       config_desc: null,
     }
 
-    await expect(store.createBatch([{ key, record }, { key, record }])).rejects.toThrow('CDK record already exists')
+    const operation = { id: randomUUID(), admin: 'issuer', requestHash: 'duplicate' }
+    await expect(store.createBatch([{ key, record }, { key, record }], operation)).rejects.toThrow('CDK record already exists')
+    expect((await query('select 1 from cdk_issuance_batches where operation_id=$1', [operation.id])).rowCount).toBe(0)
+    expect((await query('select 1 from admin_operation_audit where target_id=$1', [operation.id])).rowCount).toBe(0)
     expect((await query('select 1 from cdk_records where key = $1', [key])).rowCount).toBe(0)
   })
 
@@ -269,6 +274,106 @@ describe('CDK redemption PostgreSQL concurrency', () => {
     const remaining = await query<{ status: string }>('select status from cdk_records where key = $1', [key])
     expect(deleted ? remaining.rowCount : remaining.rows[0]?.status).toBe(deleted ? 0 : 'claiming')
   })
+
+  function scenarioAdmission(key: string, couponUserId?: string) {
+    const store = createPostgresOptimizeJobStore()
+    const submit = (request = randomUUID()) => store.admitJob({
+      id: randomUUID(), owner_key: key, permission: couponUserId ? 'growth' : 'advanced', source: 'scenario_comparison', priority: 10,
+      payload_json: comparisonPayload(key.slice('cdk/'.length, -'.json'.length)),
+      idempotency_key: request, request_hash: request,
+      reward_item_codes: couponUserId ? ['scenario_simulation_coupon'] : [], reward_user_id: couponUserId,
+    })
+    const usage = async () => (await query<{ record_json: LegacyProfileCdkRecord }>(
+      'select record_json from cdk_records where key = $1', [key],
+    )).rows[0].record_json
+    return { store, submit, usage }
+  }
+
+  it.each([['month', 1], ['half_year', 3], ['year', 8]] as const)('admits %s scenarios atomically through the last included use', async (profile_duration, limit) => {
+    const key = await seedUsedCdk({ permission: 'advanced', profile_duration, scenario_comparison_count: limit - 1 })
+    const { store, submit, usage } = scenarioAdmission(key)
+    const request = randomUUID()
+    const [first, replay] = await Promise.all([submit(request), submit(request)])
+    expect(first.job.id).toBe(replay.job.id)
+    expect(first.replayed).not.toBe(replay.replayed)
+    expect(await usage()).toMatchObject({ scenario_comparison_reserved_count: 1, scenario_comparison_count: limit - 1 })
+    await store.requestCancel(first.job.id)
+    expect(await usage()).toMatchObject({ scenario_comparison_reserved_count: 0 })
+    const attempts = await Promise.allSettled([submit(), submit()])
+    expect(attempts.filter(result => result.status === 'rejected')).toMatchObject([
+      { reason: { code: 'subscription_scenario_quota_exceeded', status: 409 } },
+    ])
+    for (const table of ['optimize_jobs', 'optimization_idempotency', 'optimization_submissions']) {
+      expect((await query(`select * from ${table} where owner_key = $1`, [key])).rowCount).toBe(2)
+    }
+    const lock = randomUUID()
+    const claimed = await store.claimNextJob('scenario', lock, new Date(Date.now() + 60_000).toISOString(), 2)
+    expect(claimed?.owner_key).toBe(key)
+    expect(await store.completeAttempt(claimed!.id, 1, 'scenario', lock, scenarioResult())).toBe(true)
+    expect(await usage()).toMatchObject({ scenario_comparison_reserved_count: 0, scenario_comparison_count: limit })
+  })
+
+  it('admits distinct scenarios with spare capacity and releases a retry stranded by a lower failure limit', async () => {
+    const key = await seedUsedCdk({ permission: 'advanced', profile_duration: 'half_year' })
+    const { store, submit, usage } = scenarioAdmission(key)
+    const jobs = await Promise.all([submit(), submit()])
+    expect((await usage()).scenario_comparison_reserved_count).toBe(2)
+    await store.requestCancel(jobs[1].job.id)
+    const lock = randomUUID()
+    const claim = (limit: number) => store.claimNextJob('scenario', lock, new Date(Date.now() + 60_000).toISOString(), limit)
+    const job = jobs[0].job
+    expect((await claim(2))?.id).toBe(job.id)
+    await store.retryFailedAttempt(job.id, 1, 'scenario', lock, 'worker_crash', 'test', 2)
+    await query('update optimize_jobs set next_attempt_at = now() where id = $1', [job.id])
+    expect(await claim(1)).toBeNull()
+    expect((await usage()).scenario_comparison_reserved_count).toBe(1)
+    await store.expireQueuedJobs(job.expires_at!)
+    expect((await store.getJob(job.id))?.failure_kind).toBe('queue_expired')
+    expect((await usage()).scenario_comparison_reserved_count).toBe(0)
+  })
+
+  it.each(['lifetime', 'month'] as const)('keeps %s scenarios without included usage separate from periodic reservations', async (profile_duration) => {
+    const coupon = profile_duration === 'month'
+    const permission = coupon ? 'growth' : 'advanced'
+    const key = await seedUsedCdk({ permission, profile_duration })
+    const userId = await seedUser()
+    await grantItem({ userId, itemCode: 'scenario_simulation_coupon', quantity: 1, expiry: { mode: 'never' },
+      sourceType: 'regression', sourceId: randomUUID(), recipientRole: 'user' })
+    const { store, submit } = scenarioAdmission(key, coupon ? userId : undefined)
+    const { job } = await submit()
+    expect((await query('select * from optimization_job_effects where job_id = $1', [job.id])).rowCount).toBe(0)
+    const lock = randomUUID()
+    const claimed = await store.claimNextJob('scenario', lock, new Date(Date.now() + 60_000).toISOString(), 2)
+    expect(claimed?.id).toBe(job.id)
+    expect(await store.completeAttempt(job.id, 1, 'scenario', lock, scenarioResult())).toBe(true)
+    expect(await getItemBalance(userId, 'scenario_simulation_coupon')).toBe(coupon ? 0 : 1)
+  })
+
+  it.each([['', false], ['ff', false], ['s', false], ['fsf', false], ['vs', false], ['ss', true], ['fvv', true], ['sssf', true]] as const)(
+    'settles only delivered comparisons (%s) for either quota or a coupon', async (states, delivered) => {
+      for (const coupon of [false, true]) {
+        const userId = await seedUser()
+        const key = await seedUsedCdk({ permission: coupon ? 'growth' : 'advanced', profile_duration: 'month' })
+        await grantItem({ userId, itemCode: 'scenario_simulation_coupon', quantity: 1, expiry: { mode: 'never' },
+          sourceType: 'regression', sourceId: randomUUID(), recipientRole: 'user' })
+        const { store, submit, usage } = scenarioAdmission(key, coupon ? userId : undefined)
+        const { job } = await submit()
+        const lock = randomUUID()
+        expect((await store.claimNextJob('scenario', lock, new Date(Date.now() + 60_000).toISOString(), 2))?.id).toBe(job.id)
+        const complete = (token: string, result: unknown) => store.completeAttempt(job.id, 1, 'scenario', token, result)
+        expect(await complete('stale', scenarioResult())).toBe(false)
+        expect(await complete(lock, scenarioResult(states))).toBe(delivered)
+        expect(await complete(lock, scenarioResult())).toBe(false)
+        const saved = await store.getJob(job.id)
+        expect(saved?.status).toBe(delivered ? 'succeeded' : 'failed')
+        if (delivered) expect(saved?.result_json).toMatchObject({ scenarioCount: states.length })
+        else expect(saved?.error_message).toContain('不足两个')
+        const record = await usage()
+        expect(record.scenario_comparison_count ?? 0).toBe(!coupon && delivered ? 1 : 0)
+        expect(record.scenario_comparison_reserved_count ?? 0).toBe(0)
+        expect(await getItemBalance(userId, 'scenario_simulation_coupon')).toBe(coupon && delivered ? 0 : 1)
+      }
+    })
 
   it('reserves, settles, releases, and enforces periodic CDK scenario quotas atomically', async () => {
     const key = await seedUsedCdk({ permission: 'advanced', profile_duration: 'half_year' })
@@ -354,7 +459,12 @@ describe('CDK redemption PostgreSQL concurrency', () => {
       'select permission, record_json from user_game_accounts where id = $1', [profileId],
     )).rows[0]).toMatchObject({ permission: 'recommended', record_json: { permission: 'recommended', status: 'active' } })
 
-    await store.mutate(key, (current) => ({ ...current, status: 'revoked', revoked_at: new Date().toISOString() }), { allowedStatuses: ['used'] })
+    const effects: boolean[] = []
+    const options = { allowedStatuses: ['used' as const], onProfileSync: (updated: boolean) => effects.push(updated) }
+    const oldKey = await seedUsedCdk({ permission: 'advanced' })
+    await store.mutate(oldKey, current => ({ ...current, status: 'revoked' }), options)
+    await store.mutate(key, (current) => ({ ...current, status: 'revoked', revoked_at: new Date().toISOString() }), options)
+    expect(effects).toEqual([false, true])
     expect((await query<{ status: string; record_json: UserGameAccountRecord }>(
       'select status, record_json from user_game_accounts where id = $1', [profileId],
     )).rows[0]).toMatchObject({ status: 'revoked', record_json: { permission: 'recommended', status: 'revoked' } })
@@ -393,6 +503,16 @@ describe('CDK redemption PostgreSQL concurrency', () => {
       'select record_json from user_game_accounts where id = $1', [profileId],
     )).rows[0]?.record_json
     expect(saved).toMatchObject({ display_name: '新名称', note: '保留备注', skland_risk: { status: 'reviewed' } })
+    const changes = await Promise.all([
+      updateUserProfileMetadata(userId, profileId, { note: '新备注', expectedNote: '保留备注' }),
+      ...['甲', '乙'].map(displayName => updateUserProfileMetadata(userId, profileId, { displayName, expectedDisplayName: '新名称' })),
+    ])
+    expect(changes[0]).toBeTruthy()
+    expect(changes.filter(Boolean)).toHaveLength(2)
+    const current = (await query('select display_name, note, record_json from user_game_accounts where id=$1', [profileId])).rows[0]
+    expect(current.display_name).toMatch(/^[甲乙]$/)
+    expect(current.note).toBe('新备注')
+    expect(current.record_json).toMatchObject({ display_name: current.display_name, note: '新备注' })
   })
 
   it('rolls back profile, workspace, and archive gift when response persistence fails', async () => {

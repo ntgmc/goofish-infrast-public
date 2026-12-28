@@ -70,6 +70,7 @@ export default function OptionsDrawer({ panel, onClose, onOpenProfile, onNavigat
   const opener = useRef<HTMLElement | null>(null)
   const reviewLayout = useRef<() => void>(null)
   const featureState = useSiteFeatures()
+  const personalEntries = accountEntries.filter(({ section }) => v2SectionAvailable(section, featureState.features, featureState.access))
   const authorization = useSklandSnapshot(session.user?.id, session.activeProfile, false)
   const [lastPanel, setLastPanel] = useState(panel)
   if (panel !== null && panel !== lastPanel) setLastPanel(panel)
@@ -139,7 +140,7 @@ export default function OptionsDrawer({ panel, onClose, onOpenProfile, onNavigat
                 </div>
                 <section className="v2-account-profiles" aria-label={text.profiles}>
                   <div className="v2-operator-section-heading"><h3>{text.accountDrawer.switchProfile}</h3>
-                    {v2SectionAvailable('profiles', featureState.features) && <button type="button" className="v2-text-button" onClick={() => onNavigate('profiles')}>{text.manageProfiles}<ArrowRight size={14} aria-hidden="true" /></button>}
+                    {v2SectionAvailable('profiles', featureState.features, featureState.access) && <button type="button" className="v2-text-button" onClick={() => onNavigate('profiles')}>{text.manageProfiles}<ArrowRight size={14} aria-hidden="true" /></button>}
                   </div>
                   <div className="v2-profile-options">{availableProfiles.map((profile) => {
                     const current = profile.id === session.activeProfile?.id
@@ -161,12 +162,12 @@ export default function OptionsDrawer({ panel, onClose, onOpenProfile, onNavigat
                   {session.defaultProfileError ? <p role="alert" className="v2-error">{text.accounts.defaultFailed}</p>
                     : session.defaultProfileId && <p className="v2-muted">{text.accounts.defaultHint}</p>}
                   {!availableProfiles.length && <div className="v2-account-empty"><p className="v2-muted">{text.accountDrawer.empty}</p>
-                    {v2SectionAvailable('add-account', featureState.features) && <button type="button" className="v2-button v2-button-primary" onClick={() => onNavigate('add-account')}>{text.addAccount}<ArrowRight size={16} aria-hidden="true" /></button>}</div>}
+                    {v2SectionAvailable('add-account', featureState.features, featureState.access) && <button type="button" className="v2-button v2-button-primary" onClick={() => onNavigate('add-account')}>{text.addAccount}<ArrowRight size={16} aria-hidden="true" /></button>}</div>}
                   {session.workspaceLoadError && <p role="alert" className="v2-error">{session.workspaceLoadError}</p>}
                 </section>
-                {accountEntries.some((entry) => v2SectionAvailable(entry.section, featureState.features)) && <section className="v2-account-personal">
+                {personalEntries.length > 0 && <section className="v2-account-personal">
                   <h3>{text.personal}</h3>
-                  <nav className="v2-account-links" aria-label={text.personal}>{accountEntries.filter((entry) => v2SectionAvailable(entry.section, featureState.features)).map(({ section, icon: Icon }) =>
+                  <nav className="v2-account-links" aria-label={text.personal}>{personalEntries.map(({ section, icon: Icon }) =>
                     <button type="button" key={section} onClick={() => onNavigate(section)}><Icon size={20} aria-hidden="true" /><span>{sectionLabels[section]}</span><ArrowRight size={15} aria-hidden="true" /></button>
                   )}</nav>
                 </section>}

@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { comparisonGoalSchema } from '../../../src/lib/workspace-assistant'
 import { facilityLayoutSchema } from '../../../src/lib/facility-layout'
 import { appBuildMetaSchema } from '../../../src/lib/app-build-meta-validation'
-import type { ScenarioComparisonResult } from '../../../src/lib/scenario-comparison'
+import { comparableScenarios, type ScenarioComparisonResult } from '../../../src/lib/scenario-comparison'
 import {
   scenarioComparisonFactorsSchema,
   scenarioComparisonResultSchema,
@@ -204,14 +204,39 @@ export function parseStoredScheduleResult(payload: OptimizeJobPayload, value: un
   return result
 }
 
+class InsufficientComparisonError extends Error {}
+
+export function invalidResultMessage(error: unknown) {
+  return error instanceof InsufficientComparisonError ? '可比较的有效方案不足两个，本次未扣费，也未消耗对比次数或情景推演券。请调整方案后重试。'
+    : '优化器返回了无效结果，请联系支持并提供任务编号。'
+}
+
+export function parseScenarioDelivery(value: unknown) {
+  const result = scenarioComparisonResultSchema.parse(value)
+  if (comparableScenarios(result.points).available.length < 2) throw new InsufficientComparisonError('Fewer than two comparable scenarios')
+  return result
+}
+
 export function parseOptimizationJobResult(
   payload: OptimizationJobPayload,
   value: unknown,
 ): OptimizeResult | ScenarioComparisonResult {
-  if ('kind' in payload) return scenarioComparisonResultSchema.parse(value)
+  if ('kind' in payload) return parseScenarioDelivery(value)
   const result = parseStoredScheduleResult(payload, value)
   if (payload.request.manual_schedule) return result
   if (result.schedule_source === 'manual') throw new Error('Automatic schedule cannot be marked as manual')
+  const products = payload.effectiveConfig.station_products
+  if (products) {
+    if (!result.plans.length) throw new Error('Schedule is missing the submitted room assignments')
+    for (const plan of result.plans) {
+      for (const type of ['trading', 'manufacture'] as const) {
+        const rooms = plan.rooms[type]
+        if (rooms?.length !== products[type].length || rooms.some((room, index) => room.product !== products[type][index])) {
+          throw new Error('Schedule products differ from the submitted room assignments')
+        }
+      }
+    }
+  }
   if (hasScheduleValidationFailure(result)) throw new Error('Schedule failed mood, daily loop or binding validation')
   const suggestions = result.upgrade_suggestions?.length ?? 0
   const evaluated = result.upgrade_suggestions_evaluated_count

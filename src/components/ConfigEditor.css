@@ -251,7 +251,6 @@
 
 .config-preset--balanced { --preset-color: var(--primary); }
 .config-preset--gold { --preset-color: var(--station-manufacturing); }
-.config-preset--experience { --preset-color: var(--station-trading); }
 .config-preset--orundum { --preset-color: var(--product-orundum); }
 
 .config-execution-settings {
@@ -513,6 +512,18 @@
   padding-top: 0;
   border-top: 0;
 }
+
+.config-station-products { display: grid; gap: var(--space-xs); min-width: 0; }
+.config-station-products label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 24px minmax(7rem, 42%);
+  align-items: center;
+  gap: var(--space-xs);
+  font-size: var(--text-sm);
+  min-height: 44px;
+}
+.config-station-products small { display: block; color: var(--theme-ink-secondary); }
+.config-station-products select { min-width: 0; width: 100%; }
 
 .config-room-settings {
   min-width: 0;

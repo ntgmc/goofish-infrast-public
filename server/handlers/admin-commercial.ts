@@ -63,7 +63,7 @@ async function commercialOperationalSummary() {
       from user_balance_reservations where status = 'consumed'
       group by billing_kind, tier order by billing_kind, tier nulls first`),
     query<{ reason_code: string; count: string }>(`select record_json->>'reason_code' as reason_code, count(*)::text as count
-      from usage_events where event = 'metered_billing' group by record_json->>'reason_code'`),
+      from usage_events where event = 'metered_billing' and expires_at > now() group by record_json->>'reason_code'`),
     query<{ count: string }>(`select count(*)::text as count
       from user_balance_accounts account
       left join commercial_account_limits limits on limits.user_id = account.user_id

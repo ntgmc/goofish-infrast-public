@@ -22,7 +22,7 @@ vi.mock('./optimization-api', async (importOriginal) => ({
 
 function renderDownloads(overrides: Partial<Parameters<typeof useResultDownloads>[0]> = {}) {
   const options: Parameters<typeof useResultDownloads>[0] = {
-    profileId: 'profile-1',
+    userId: 'user-1', profileId: 'profile-1',
     guardExport: async (run) => { await run() },
     canExportMaaWithoutCoupon: false,
     maaExportCouponBalance: 0,
@@ -37,6 +37,7 @@ function renderDownloads(overrides: Partial<Parameters<typeof useResultDownloads
 
 describe('useResultDownloads', () => {
   beforeEach(() => {
+    sessionStorage.clear()
     vi.clearAllMocks()
     featureSwitches.maa_export = true
     featureSwitches.full_result_export = true
@@ -137,6 +138,23 @@ describe('useResultDownloads', () => {
     expect(result.current.exportFailure).toBeNull()
     expect(options.setWorkspaceNotice).toHaveBeenCalledWith({ format: 'maa', resultId: 'result-1', message: copy.inventory.maa_export_coupon_consumed })
     expect(requestMaaExport).toHaveBeenCalledOnce()
+  })
+
+  it.each([0, 1])('checks the same receipt after remount with %i coupons left', async balance => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    requestMaaExport.mockRejectedValueOnce(new Error('lost')).mockResolvedValueOnce({ consumed_coupon: true })
+    const first = renderDownloads({ maaExportCouponBalance: balance + 1 })
+    await act(() => first.result.current.downloadMaaResult('result-1'))
+    first.unmount()
+    const other = renderDownloads({ userId: 'other', maaExportCouponBalance: 0 })
+    await act(() => other.result.current.downloadMaaResult('result-1'))
+    other.unmount()
+    const next = renderDownloads({ maaExportCouponBalance: balance })
+    await act(() => next.result.current.downloadMaaResult('result-1'))
+    expect(requestMaaExport).toHaveBeenCalledTimes(2)
+    expect(requestMaaExport.mock.calls[1]?.[2]).toMatchObject({ recoverOnly: true, idempotencyKey: requestMaaExport.mock.calls[0]?.[2].idempotencyKey })
+    expect(window.confirm).toHaveBeenCalledOnce()
+    expect(sessionStorage.length).toBe(0)
   })
 
   it('reuses the pending key after an unknown outcome and refreshes inventory after consumption', async () => {

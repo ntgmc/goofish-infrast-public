@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState, type FormEvent } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useAdminDraftQuery } from '../../../lib/admin-draft-query'
 import { copy } from '../../../copy/index'
 import { SectionLoader } from '../../../components/SessionLoader'
@@ -36,6 +37,7 @@ const ValidationContext = createContext<{
 }>({ fieldErrors: {}, focusPath: null, uploading: false, clearFieldError: () => undefined, onUploadingChange: () => undefined })
 
 export default function PublicContentSettingsSection() {
+  const client = useQueryClient()
   const [settings, setSettings] = useState<AdminPublicContentSettingsV1 | null>(null)
   const [published, setPublished] = useState<AdminPublicContentSettingsV1 | null>(null)
   const [activeTask, setActiveTask] = useState<ContentTask>('plans')
@@ -49,7 +51,6 @@ export default function PublicContentSettingsSection() {
   const [focusPath, setFocusPath] = useState<string | null>(null)
   const [writeError, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-
   const apply = useCallback((data: { settings?: AdminPublicContentSettingsV1 }) => {
     if (!data.settings) throw new Error(copy.publicContent.admin_load_failed)
     setSettings(data.settings); setPublished(data.settings); setConflict(false); setFieldErrors({}); setFocusPath(null)
@@ -58,7 +59,6 @@ export default function PublicContentSettingsSection() {
   const loading = query.isFetching
   const error = writeError ?? query.error?.message
   const load = () => { setError(null); setNotice(null); return query.load() }
-
   const edit: EditSettings = (updater) => {
     setSettings((current) => {
       if (!current) return current
@@ -118,6 +118,7 @@ export default function PublicContentSettingsSection() {
       })
       if (!data.settings) throw new Error(copy.publicContent.admin_save_failed)
       await query.write(data)
+      void client.invalidateQueries({ queryKey: ['public', 'content'], exact: true })
       setSettings(data.settings)
       setPublished(data.settings)
       setConflict(false)

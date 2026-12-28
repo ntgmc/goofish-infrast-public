@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { profileDurations } from '../../shared/profile-plans'
 import { adminMessageRequestSchema, inboxUserRequestSchema } from '../../src/lib/inbox-contracts'
 import { attendanceRequestSchema, attendanceAdminRequestSchema } from '../../src/lib/skland-attendance'
 import { SKLAND_REGIONS } from '../../shared/skland-region'
@@ -186,9 +187,10 @@ export const requestSchemas = {
   profileId: strict({ profile_id: shortString(128) }),
   deletionToken: strict({ token: shortString(512) }),
   adminCdkCreate: strict({
+    operation_id: z.string().uuid().optional(),
     cdk_type: z.enum(['profile', 'balance', 'item']).optional(),
     permission: adminPermissionSchema.optional(),
-    profile_duration: z.enum(['lifetime', 'month', 'half_year', 'year']).optional(),
+    profile_duration: z.enum(profileDurations).optional(),
     amount: optionalString(32),
     item_code: z.enum(['lifetime_profile_voucher', 'limited_profile_voucher']).optional(),
     item_validity_mode: z.enum(['never', 'days', 'date']).optional(),
@@ -217,6 +219,7 @@ export const requestSchemas = {
     baseline_source: z.enum(['latest', 'workspace', 'next_import']).optional(),
   }),
   adminCdkDelete: z.union([
+    strict({ action: z.literal('void_unused_batch'), operation_id: z.string().uuid(), reason: adminOperationReasonSchema }),
     strict({ code_hash: z.string().regex(/^[a-f0-9]{64}$/i) }),
     strict({ code_hashes: z.array(z.string().regex(/^[a-f0-9]{64}$/i)).min(1).max(100).refine((values) => new Set(values).size === values.length) }),
   ]),
@@ -224,6 +227,29 @@ export const requestSchemas = {
     strict({ action: z.literal('replay'), id: shortString(128), reason: adminOperationReasonSchema }),
     strict({ action: z.literal('discard'), id: shortString(128), reason: adminOperationReasonSchema }),
     strict({ action: z.literal('discard_all'), reason: adminOperationReasonSchema }),
+  ]),
+  adminServiceMachines: z.discriminatedUnion('action', [
+    strict({
+      action: z.literal('create_skland_connector'),
+      operation_id: z.string().uuid(),
+      display_name: shortString(120),
+      region: z.enum(['guangzhou', 'hangzhou', 'seoul', 'us']),
+      endpoint_url: z.string().trim().url().max(2048),
+      token: z.string().min(32).max(512).refine((value) => !/\s/.test(value), 'token 不得包含空白字符。'),
+      reason: adminOperationReasonSchema,
+    }),
+    strict({
+      action: z.literal('update'),
+      machine_id: shortString(128),
+      expected_revision: z.number().int().positive(),
+      display_name: shortString(120).optional(),
+      region: z.enum(['guangzhou', 'hangzhou', 'seoul', 'us']).optional(),
+      endpoint_url: z.string().trim().url().max(2048).optional(),
+      token: z.string().min(32).max(512).refine((value) => !/\s/.test(value), 'token 不得包含空白字符。').optional(),
+      enabled: z.boolean().optional(),
+      reason: adminOperationReasonSchema,
+    }),
+    strict({ action: z.literal('delete'), machine_id: shortString(128), expected_revision: z.number().int().positive(), reason: adminOperationReasonSchema }),
   ]),
   adminServiceStatusCreate: z.discriminatedUnion('action', [
     strict({
@@ -274,7 +300,7 @@ export const requestSchemas = {
     email_verification_required: z.boolean(),
     invite_code_required: z.boolean(),
     bot_registration_enabled: z.boolean().optional(),
-    email_provider_priority: z.tuple([z.enum(['brevo', 'ses']), z.enum(['brevo', 'ses'])])
+    email_provider_priority: z.array(z.enum(['brevo', 'ses'])).min(1).max(2)
       .refine(([first, second]) => first !== second, 'Email providers must not be repeated'),
     brevo_quota_action: z.enum(['pause_registration', 'allow_unverified_registration']),
     admin_invite_email_reserve: z.number().int().min(0).max(300),
@@ -410,6 +436,7 @@ export const requestSchemas = {
     expected_revision: expectedRevisionSchema,
   }),
   releaseConfirmation: strict({
+    git_sha: z.string().regex(/^[a-f0-9]{40}$/),
     version: z.string().trim().min(1).max(120).regex(/^[0-9A-Za-z][0-9A-Za-z._+-]*$/),
   }),
   qqBotRegistrationInvitation: strict({
@@ -485,6 +512,8 @@ export const requestSchemas = {
     idempotency_key: shortString(200),
   }),
   profilePatch: strict({
+    expected_display_name: optionalString(40),
+    expected_note: optionalString(500),
     profile_id: shortString(128),
     display_name: optionalString(40),
     note: optionalString(500),
@@ -510,6 +539,7 @@ export const requestSchemas = {
     operators: licenseOperatorsSchema.nullable().optional(),
     config: licenseConfigSchema.nullable().optional(),
     expected_config: licenseConfigSchema.nullable().optional(),
+    expected_operator_digest: z.string().regex(/^[a-f0-9]{64}$/).optional(),
     elite_overrides: eliteOverridesSchema.optional(),
     saved_config_action: workspaceSavedConfigActionSchema.optional(),
   }).refine((body) => (
@@ -536,6 +566,7 @@ export const requestSchemas = {
   sklandSelection: strict({ profile_id: shortString(128), selection_id: shortString(256), uid: shortString(128) }),
   sklandPendingCancel: strict({ profile_id: shortString(128), pending_id: shortString(256) }),
   sklandConfirmation: strict({
+    receipt_only: z.boolean().optional(),
     profile_id: shortString(128),
     confirmation_id: shortString(256),
     idempotency_key: shortString(200),
@@ -551,7 +582,7 @@ export const requestSchemas = {
   freePreviewScanComplete: strict({ scan_id: shortString(2048), display_name: optionalString(40), note: optionalString(500) }),
   freePreviewSelection: strict({ selection_id: shortString(256), uid: shortString(128) }),
   profilelessSklandPendingCancel: strict({ pending_id: shortString(256) }),
-  freePreviewConfirmation: strict({ confirmation_id: shortString(256), idempotency_key: shortString(200) }),
+  freePreviewConfirmation: strict({ receipt_only: z.boolean().optional(), confirmation_id: shortString(256), idempotency_key: shortString(200) }),
   lifetimeVoucherScanComplete: strict({ scan_id: shortString(2048) }),
   lifetimeVoucherCredential: strict({
     region: z.enum(SKLAND_REGIONS).optional(),
@@ -559,7 +590,7 @@ export const requestSchemas = {
     source: z.enum(['manual', 'bookmarklet']).optional(),
   }),
   lifetimeVoucherSelection: strict({ selection_id: shortString(256), uid: shortString(128) }),
-  lifetimeVoucherConfirmation: strict({ confirmation_id: shortString(256), idempotency_key: shortString(200) }),
+  lifetimeVoucherConfirmation: strict({ receipt_only: z.boolean().optional(), confirmation_id: shortString(256), idempotency_key: shortString(200) }),
   lifetimeVoucherProfileCreate: strict({
     idempotency_key: shortString(200),
     display_name: optionalString(40),
@@ -620,6 +651,15 @@ export const requestSchemas = {
     cdk: shortString(256),
     idempotency_key: shortString(200),
   }),
+  adminDetailRetention: z.union([
+    strict({ action: z.enum(['hold', 'release']), kind: z.enum(['quote', 'event', 'letter']), id: shortString(128),
+      hold_id: z.string().uuid(), reason: adminOperationReasonSchema }),
+    strict({ action: z.literal('configure'), enabled: z.boolean(), expected_revision: z.number().int().positive(), reason: adminOperationReasonSchema }),
+  ]),
+  adminBillingReconciliation: strict({
+    id: z.string().uuid(), expected_last_seen_at: z.string().datetime({ offset: true }),
+    reason: adminOperationReasonSchema, root_password: shortString(128),
+  }),
   adminBalanceAdjust: strict({
     user_id: shortString(128),
     operation: z.enum(['credit', 'debit', 'reverse_credit']),
@@ -647,6 +687,7 @@ export const requestSchemas = {
     idempotency_key: shortString(200),
   }),
   maaExport: strict({
+    recover_only: z.literal(true).optional(),
     profile_id: shortString(128),
     result_id: shortString(128),
     idempotency_key: shortString(200),
@@ -788,9 +829,9 @@ const ROUTE_POLICIES = new Map<string, RoutePolicy>([
   ['/api/health/live', route({ GET: none() })],
   ['/api/health/ready', route({ GET: none() })],
   ['/api/data', route({ GET: none() })],
-  ['/api/admin/cdk', route({ GET: none(), POST: json('admin', requestSchemas.adminCdkCreate), PATCH: json('admin', requestSchemas.adminCdkPatch), DELETE: json('admin', requestSchemas.adminCdkDelete) }, ['code_hash', 'view', 'permission', 'cdk_type', 'risk', 'generated', 'status', 'page', 'page_size', 'search'])],
+  ['/api/admin/cdk', route({ GET: none(), POST: json('admin', requestSchemas.adminCdkCreate), PATCH: json('admin', requestSchemas.adminCdkPatch), DELETE: json('admin', requestSchemas.adminCdkDelete) }, ['code_hash', 'view', 'permission', 'cdk_type', 'risk', 'generated', 'status', 'page', 'page_size', 'search', 'operation_id'])],
   ['/api/admin/risk-settings', route({ GET: none(), PUT: json('admin', requestSchemas.adminRiskSettings), PATCH: json('admin', requestSchemas.adminRiskSettings) })],
-  ['/api/admin/behavior-risk', route({ GET: none(), POST: json('admin', requestSchemas.adminBehaviorRiskReview) }, ['status', 'page', 'page_size'])],
+  ['/api/admin/behavior-risk', route({ GET: none(), POST: json('admin', requestSchemas.adminBehaviorRiskReview) }, ['status', 'page', 'page_size', 'purge'])],
   ['/api/admin/operation-audit', route({ GET: none() }, ['page', 'page_size', 'actor', 'from', 'to', 'action', 'target_type', 'target_id', 'request_id', 'source', 'id', 'related_source', 'related_id'])],
   ['/api/admin/invitation-settings', route({ GET: none(), PUT: json('admin', requestSchemas.adminInvitationSettings), PATCH: json('admin', requestSchemas.adminInvitationSettings) })],
   ['/api/admin/registration-settings', route({ GET: none(), PUT: json('admin', requestSchemas.adminRegistrationSettings) })],
@@ -807,8 +848,9 @@ const ROUTE_POLICIES = new Map<string, RoutePolicy>([
     POST: json('admin', requestSchemas.adminRegistrationInvitationCreate),
     PATCH: json('admin', requestSchemas.adminRegistrationInvitationPatch),
   }, ['page', 'page_size', 'status'])],
-  ['/api/admin/invitation-settlements', route({ POST: json('admin', requestSchemas.adminInvitationSettlement) })],
-  ['/api/admin/optimization', route({ GET: none(), POST: json('admin', requestSchemas.adminOptimization) }, ['view', 'status', 'limit', 'id', 'related'])],
+  ['/api/admin/invitation-settlements', route({ GET: none(), POST: json('admin', requestSchemas.adminInvitationSettlement) }, ['after', 'id'])],
+  ['/api/admin/optimization', route({ GET: none(), POST: json('admin', requestSchemas.adminOptimization) }, ['view', 'status', 'limit', 'id', 'related', 'after', 'order'])],
+  ['/api/admin/service-machines', route({ GET: none(), POST: json('admin', requestSchemas.adminServiceMachines) })],
   ['/api/admin/service-status', route({
     GET: none(),
     POST: json('admin', requestSchemas.adminServiceStatusCreate),
@@ -816,6 +858,8 @@ const ROUTE_POLICIES = new Map<string, RoutePolicy>([
   }, ['view'])],
   ['/api/admin/session', route({ GET: none(), POST: json('auth', requestSchemas.adminSession), DELETE: none() })],
   ['/api/admin/users', route({ GET: none(), POST: json('admin', requestSchemas.adminUserCreate), PATCH: json('admin', requestSchemas.adminUserPatch), DELETE: json('admin', requestSchemas.adminUserDelete) }, ['user_id', 'profile_id', 'include', 'page', 'page_size', 'profile_page', 'profile_page_size', 'search', 'status', 'permission', 'profile_kind', 'email_verified', 'activity', 'registered_from', 'registered_to', 'last_seen_from', 'last_seen_to', 'sort', 'cohort', 'from', 'to', 'observed_at', 'reason'])],
+  ['/api/admin/detail-retention', route({ GET: none(), POST: json('admin', requestSchemas.adminDetailRetention) }, ['kind', 'id'])],
+  ['/api/admin/billing-reconciliation', route({ GET: none(), POST: json('admin', requestSchemas.adminBillingReconciliation) }, ['id'])],
   ['/api/admin/balance', route({ GET: none(), POST: json('admin', requestSchemas.adminBalanceAdjust) }, ['user_id', 'cursor', 'limit'])],
   ['/api/admin/commercial', route({ GET: none(), POST: json('admin', requestSchemas.adminCommercial) }, ['user_id', 'summary'])],
   ['/api/auth/register', route({ POST: json('auth', requestSchemas.authRegister) })],
@@ -906,7 +950,7 @@ const ROUTE_POLICIES = new Map<string, RoutePolicy>([
   ['/api/user/full-result-export', route({ POST: json('standard', requestSchemas.fullResultExport) })],
   ['/api/user/result-archive', route({ POST: json('standard', requestSchemas.resultArchive) })],
   ['/api/admin/items', route({ GET: none(), POST: json('admin', requestSchemas.adminItems), PATCH: json('admin', requestSchemas.adminItems) })],
-  ['/api/admin/inventory', route({ GET: none(), POST: json('admin', requestSchemas.adminInventory), PATCH: json('admin', requestSchemas.adminInventory) }, ['campaign_id'])],
+  ['/api/admin/inventory', route({ GET: none(), POST: json('admin', requestSchemas.adminInventory), PATCH: json('admin', requestSchemas.adminInventory) }, ['campaign_id', 'view', 'status', 'after'])],
   ['/api/user/personal-use-declaration', route({ GET: none(), POST: json('standard', requestSchemas.personalUseDeclarationConfirmation) }, ['profile_id'])],
   ['/api/optimization/jobs', route({ GET: none(), POST: json('compute', requestSchemas.optimizationJob) }, ['profile_id', 'limit', 'before'])],
   ['/api/user/skland/free-preview/login/start', route({ POST: json('auth', requestSchemas.profilelessSklandStart) })],

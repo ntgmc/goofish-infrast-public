@@ -34,7 +34,7 @@ export async function reserveScheduleExplanation(input: ExplanationInput) {
   return withTransaction(async (client) => {
     await client.query("select pg_advisory_xact_lock(hashtext('schedule-explanation-budget'))")
     // Keep supplier expenses after a crash, but return unused credits.
-    await releaseInterruptedRequests(client)
+    await releaseInterruptedRequests(client, input.userId)
     const state = await readState(client, input)
     if (input.trial) {
       const previous = await client.query<{ request_hash: string }>('select request_hash from ai_prompt_trials where user_id = $1 and request_id = $2::uuid',
@@ -54,7 +54,14 @@ export async function reserveScheduleExplanation(input: ExplanationInput) {
     }
     if (!state.available) return { state, attemptId: null }
     const charge = state.credits.charge
-    if (pointsToMinor(charge) > pointsToMinor(input.acceptedPoints ?? '0.00')) {
+    // Model, feature and rollout writers all hold the exclusive lock until commit.
+    await client.query("select pg_advisory_xact_lock_shared(hashtext('ai-settings'))")
+    const revisions = await client.query<{ model: number; features: number }>(`select
+      coalesce((select revision from ai_settings where key='global'), 0) as model,
+      coalesce((select revision from feature_settings where key='global'), 0) as features`)
+    const current = revisions.rows[0]
+    if (current.model !== input.config.settingsRevision || current.features !== input.config.featureRevision
+      || pointsToMinor(charge) > pointsToMinor(input.acceptedPoints ?? '0.00')) {
       return { state: { ...state, available: false, reason: 'pricing_changed' as const }, attemptId: null }
     }
     await reserveAiCredits(client, input.userId, charge)
@@ -81,35 +88,49 @@ export async function reserveScheduleExplanation(input: ExplanationInput) {
 
 export async function settleScheduleExplanation(input: ExplanationInput, attemptId: string, result: AiGenerationResult & { durationMs: number; trialReply?: WorkspaceAssistantReply | null; workspaceReply?: WorkspaceAssistantReply | null }) {
   const { text, cost, costBasis, usage, breakdown, providerRequestId, errorCode, durationMs } = result
-  await withTransaction(async (client) => {
+  return withTransaction(async (client) => {
+    // Lock parents before the usage row, matching cascading deletion and history eviction.
+    const owner = await client.query('select 1 from user_accounts where id = $1 for key share', [input.userId])
+    const profile = owner.rowCount && (await client.query('select 1 from user_game_accounts where id = $1 and user_id = $2 for share', [input.profileId, input.userId])).rowCount
+    const target = profile && (!input.resultId || (await client.query(
+      'select 1 from optimization_result_history where profile_id = $1 and id = $2 for key share', [input.profileId, input.resultId],
+    )).rowCount)
     await client.query("select pg_advisory_xact_lock(hashtext('schedule-explanation-budget'))")
-    const settled = await client.query<{ user_id: string | null; credit_service: AiCreditService; points_amount: string }>(`update ai_schedule_usage set status = $2, cost_micro_cny = $3,
+    const attempt = (await client.query<{ user_id: string | null; profile_id: string | null; result_id: string | null; credit_service: AiCreditService; points_amount: string; expired: boolean }>(
+      `select user_id, profile_id, result_id, credit_service, points_amount::text,
+         created_at <= clock_timestamp() - interval '2 minutes' as expired from ai_schedule_usage
+       where id = $1 and status = 'pending' and cache_key = $2 for update`, [attemptId, input.cacheKey],
+    )).rows[0]
+    if (!attempt) return false
+    if (attempt.expired) {
+      await releaseInterruptedRequests(client, null, attemptId)
+      return false
+    }
+    let saved = false
+    if (target && attempt.user_id === input.userId && attempt.profile_id === input.profileId && attempt.result_id === input.resultId) {
+      if (input.trial && text) {
+        saved = (await client.query('update ai_prompt_trials set response_json = $2::jsonb where attempt_id = $1',
+          [attemptId, JSON.stringify({ text, reply: result.trialReply ?? null })])).rowCount === 1
+      } else if (input.workspace && result.workspaceReply) {
+        saved = (await client.query('update ai_workspace_requests set reply_json = $2::jsonb where attempt_id = $1',
+          [attemptId, JSON.stringify(result.workspaceReply)])).rowCount === 1
+      } else if (!input.trial && !input.workspace && input.resultId && text) {
+        saved = (await client.query(`insert into ai_schedule_explanations (cache_key, user_id, profile_id, result_id, explanation, created_at)
+          values ($1, $2, $3, $4, $5, now()) on conflict (cache_key) do nothing`,
+        [input.cacheKey, input.userId, input.profileId, input.resultId, text])).rowCount === 1
+      }
+    }
+    const succeeded = Boolean(text && saved)
+    await client.query(`update ai_schedule_usage set status = $2, cost_micro_cny = $3,
       cost_basis = $4, usage = $5::jsonb, cost_breakdown = $6::jsonb, provider_request_id = $7, error_code = $8,
-      duration_ms = $9, settled_at = now()
-      where id = $1 and status = 'pending' returning user_id, credit_service, points_amount::text`, [attemptId, text ? 'succeeded' : 'failed', cost,
-      costBasis, usage ? JSON.stringify(usage) : null, breakdown ? JSON.stringify(breakdown) : null, providerRequestId, errorCode, durationMs])
-    const attempt = settled.rows[0]
-    if (!attempt) return
-    if (text) await client.query('delete from ai_call_diagnostics where attempt_id = $1', [attemptId])
+      duration_ms = $9, settled_at = now() where id = $1`, [attemptId, succeeded ? 'succeeded' : 'failed', cost,
+      costBasis, usage ? JSON.stringify(usage) : null, breakdown ? JSON.stringify(breakdown) : null, providerRequestId,
+      text && !saved ? 'delivery_failed' : errorCode, durationMs])
+    if (succeeded) await client.query('delete from ai_call_diagnostics where attempt_id = $1', [attemptId])
     else await client.query('update ai_call_diagnostics set output = $2 where attempt_id = $1', [attemptId, result.outputText])
     await settleAiCredits(client, { attemptId, userId: attempt.user_id, service: attempt.credit_service,
-      amount: attempt.points_amount, succeeded: Boolean(text) })
-    if (input.trial) {
-      if (text && attempt.user_id) await client.query('update ai_prompt_trials set response_json = $2::jsonb where attempt_id = $1',
-        [attemptId, JSON.stringify({ text, reply: result.trialReply ?? null })])
-      return
-    }
-    if (input.workspace) {
-      if (result.workspaceReply && attempt.user_id) await client.query('update ai_workspace_requests set reply_json = $2::jsonb where attempt_id = $1',
-        [attemptId, JSON.stringify(result.workspaceReply)])
-      return
-    }
-    if (!text || !attempt.user_id || !input.resultId) return
-    await client.query(`insert into ai_schedule_explanations (cache_key, user_id, profile_id, result_id, explanation, created_at)
-      select $1, $2, history.profile_id, history.id, $5, now() from optimization_result_history history
-      join user_game_accounts profile on profile.id = history.profile_id and profile.user_id = $2
-      where history.profile_id = $3 and history.id = $4
-      on conflict (cache_key) do nothing`, [input.cacheKey, input.userId, input.profileId, input.resultId, text])
+      amount: attempt.points_amount, succeeded })
+    return succeeded
   })
 }
 
@@ -124,8 +145,8 @@ async function readState(client: QueryClient, input: ExplanationInput): Promise<
     daily_cost: string; monthly_cost: string
   }>(`select
     count(*) filter (where user_id = $1 and created_at >= date_trunc('day', now() at time zone 'Asia/Shanghai') at time zone 'Asia/Shanghai')::int as daily_attempts,
-    coalesce(bool_or(cache_key = $2 and status = 'pending' and created_at > now() - interval '2 minutes'), false) as pending,
-    count(*) filter (where user_id = $1 and status = 'pending' and created_at > now() - interval '2 minutes')::int as running,
+    coalesce(bool_or(cache_key = $2 and status = 'pending'), false) as pending,
+    count(*) filter (where user_id = $1 and status = 'pending')::int as running,
     coalesce(sum(cost_micro_cny) filter (where created_at >= date_trunc('day', now() at time zone 'Asia/Shanghai') at time zone 'Asia/Shanghai'), 0)::text as daily_cost,
     coalesce(sum(cost_micro_cny) filter (where created_at >= date_trunc('month', now() at time zone 'Asia/Shanghai') at time zone 'Asia/Shanghai'), 0)::text as monthly_cost
     from ai_schedule_usage
@@ -134,8 +155,7 @@ async function readState(client: QueryClient, input: ExplanationInput): Promise<
   const row = stats.rows[0]
   const explanation = cached.rows[0] ? { text: cached.rows[0].explanation, created_at: cached.rows[0].created_at.toISOString() } : null
   const balance = await client.query<{ available: string; debt: string }>(
-    `select (available - reserved + coalesce((select sum(points_amount) from ai_schedule_usage
-       where user_id = $1 and status = 'pending' and created_at <= now() - interval '2 minutes'), 0))::text as available,
+    `select (available - reserved)::text as available,
        debt::text from user_balance_accounts where user_id = $1`, [input.userId])
   const available = config.creditsAccessAllowed === false ? '0.00' : normalizeStoredPoints(balance.rows[0]?.available ?? '0')
   const price = config.creditsEnabled ? config.creditPrices[input.service ?? 'schedule_explanation'] : null
@@ -154,13 +174,28 @@ async function readState(client: QueryClient, input: ExplanationInput): Promise<
   }
 }
 
-async function releaseInterruptedRequests(client: QueryClient) {
+const RECOVERY_BATCH_SIZE = 100
+
+export async function recoverInterruptedAiRequests(): Promise<boolean> {
+  return withTransaction(async client => {
+    await client.query("select pg_advisory_xact_lock(hashtext('schedule-explanation-budget'))")
+    return releaseInterruptedRequests(client)
+  })
+}
+
+async function releaseInterruptedRequests(client: QueryClient, userId: string | null = null, attemptId: string | null = null) {
+  // A nested-loop rescan of a locking subquery can otherwise exceed the batch limit.
   const interrupted = await client.query<{ id: string; user_id: string | null; credit_service: AiCreditService; points_amount: string }>(
-    `update ai_schedule_usage set status = 'failed', settled_at = now(), error_code = 'interrupted'
-     where status = 'pending' and created_at <= now() - interval '2 minutes'
-     returning id, user_id, credit_service, points_amount::text`)
+    `with candidates as materialized (
+       select id from ai_schedule_usage where status = 'pending' and created_at <= statement_timestamp() - interval '2 minutes'
+         and ($1::text is null or user_id = $1) and ($2::text is null or id = $2)
+       order by created_at, id limit $3 for update skip locked
+     ) update ai_schedule_usage set status = 'failed', settled_at = clock_timestamp(), error_code = 'interrupted'
+     where status = 'pending' and id in (select id from candidates)
+     returning id, user_id, credit_service, points_amount::text`, [userId, attemptId, RECOVERY_BATCH_SIZE])
   for (const attempt of interrupted.rows) {
     await settleAiCredits(client, { attemptId: attempt.id, userId: attempt.user_id, service: attempt.credit_service,
       amount: attempt.points_amount, succeeded: false })
   }
+  return interrupted.rows.length === RECOVERY_BATCH_SIZE
 }

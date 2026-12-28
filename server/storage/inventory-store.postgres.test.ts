@@ -7,19 +7,25 @@ import {
   createCustomGiftPack,
   createDistributionCampaign,
   createGiftPackDraft,
+  createQqBotCampaign,
   processInventoryCampaignBatch,
   publishGiftPackVersion,
   revokeGrant,
   recoverStaleInventoryCampaignRecipients,
   retryFailedCampaignRecipients,
+  listDistributionCampaigns,
   updateCampaignStatus,
 } from './admin-inventory-store'
 import {
   getItemBalance,
   grantFreePreviewLimitedVoucher,
   getProfileCapacityLimits,
+  consumeInventoryItemImmediately,
+  beginInventoryOperation,
+  commitReservedItemsInTransaction,
   grantItem,
   grantItemInTransaction,
+  grantItemsInTransaction,
   listInventory,
   listOnboardingTasks,
   markOnboardingTaskComplete,
@@ -28,7 +34,7 @@ import {
   useInventoryItem,
 } from './inventory-store'
 import { closePool, query, withTransaction } from './postgres'
-import { getAdminInvitationSettingsOverview } from './invitation-store'
+import { getAdminInvitationSettingsOverview, validateInvitationSettingsPatch } from './invitation-store'
 import { ensureDatabaseSchema } from './schema'
 import { buildAuthPayload } from '../handlers/user-auth'
 import type { UserAccountRecord } from './user-store'
@@ -51,6 +57,68 @@ afterAll(async () => {
 })
 
 describe('PostgreSQL unified inventory', () => {
+  it('rejects permanent limited vouchers before publishing or granting and retains explicit deadlines', async () => {
+    const { userId } = await seedUserProfile()
+    const itemCode = 'limited_profile_voucher'
+    const item = { item_code: itemCode, quantity: 1, expiry: { mode: 'never' as const } }
+    const input = { userId, itemCode, quantity: 1, validityDays: 0, reason: '期限测试' }
+    const grant = { ...input, expiry: item.expiry, sourceType: 'test', sourceId: 'expiry', recipientRole: 'test' }
+    const invalid = { code: 'expiry_invalid' }
+    await expect(adminGrantItem('root', input)).rejects.toMatchObject(invalid)
+    await expect(withTransaction(client => grantItemsInTransaction(client, [grant]))).rejects.toMatchObject(invalid)
+    await expect(createDistributionCampaign('root', { ...input, targetMode: 'user_ids', userIds: [userId] })).rejects.toMatchObject(invalid)
+    await expect(createCustomGiftPack('root', { name: '测试礼包', description: '测试期限设置', contents: [item], publish: true })).rejects.toMatchObject(invalid)
+    await expect(configureOnboardingTask('root', 'welcome_inventory', true, [item])).rejects.toMatchObject(invalid)
+    await expect(createQqBotCampaign('root', { group_id: '12345', campaign_id: 'expiry', min_join_days: 0, joined_before: null, ends_at: null,
+      item_code: itemCode, quantity: 1, validity_days: 0, idempotency_key: randomUUID() })).rejects.toMatchObject(invalid)
+    expect(() => validateInvitationSettingsPatch({ rewards: [{ ...item, recipient: 'inviter' }] })).toThrow('必须设置有效期')
+    expect(await getItemBalance(userId, itemCode)).toBe(0)
+    await adminGrantItem('root', { ...input, validityDays: 1 })
+    await withTransaction(client => grantItemsInTransaction(client, [{ ...grant, expiresAt: new Date(Date.now() + 86400000).toISOString() }]))
+    expect(await getItemBalance(userId, itemCode)).toBe(2)
+  })
+  it.each([1, 2])('recovers only the original paid export with %i initial coupons', async quantity => {
+    const { userId, profileId } = await seedUserProfile()
+    const itemCode = 'maa_export_trial_coupon'
+    await grantItem({ userId, itemCode, quantity, expiry: { mode: 'never' }, sourceType: 'test', sourceId: 'export', recipientRole: 'test' })
+    const input = { userId, profileId, itemCode, idempotencyKey: randomUUID(), requestHash: 'original', operationType: 'maa_export', response: { result_id: 'result' } }
+    const recover = { ...input, recoverOnly: true }
+    await expect(consumeInventoryItemImmediately(recover)).rejects.toMatchObject({ code: 'export_receipt_missing' })
+    const [original, concurrent] = await Promise.all([consumeInventoryItemImmediately(input), consumeInventoryItemImmediately(input)])
+    expect(concurrent).toEqual(original)
+    expect(await consumeInventoryItemImmediately(recover)).toEqual(original)
+    await expect(consumeInventoryItemImmediately({ ...recover, requestHash: 'other' })).rejects.toMatchObject({ code: 'idempotency_conflict' })
+    expect(await getItemBalance(userId, itemCode)).toBe(quantity - 1)
+    expect((await query("select 1 from inventory_ledger where user_id=$1 and event_type='consume'", [userId])).rowCount).toBe(1)
+  })
+  it.each([true, false])('waits on a concurrent first insert and respects commit=%s', async commit => {
+    const { userId } = await seedUserProfile()
+    const input = { userId, idempotencyKey: randomUUID(), requestHash: 'first', operationType: 'result_history_mutation' }
+    const now = new Date().toISOString()
+    let second!: ReturnType<typeof beginInventoryOperation>
+    const first = withTransaction(async client => {
+      const op = await beginInventoryOperation(client, input, now)
+      if (op.replay) throw new Error('unexpected replay')
+      const pid = (await client.query('select pg_backend_pid() as pid')).rows[0].pid
+      second = withTransaction(other => beginInventoryOperation(other, { ...input, requestHash: 'second' }, now))
+      void second.catch(() => {})
+      const deadline = Date.now() + 3000
+      while (!(await client.query('select 1 from pg_stat_activity where $1=any(pg_blocking_pids(pid))', [pid])).rowCount) {
+        if (Date.now() > deadline) throw new Error('second transaction never waited')
+        await client.query('select pg_stat_clear_snapshot()')
+      }
+      if (!commit) throw new Error('roll back first')
+      await client.query(`update inventory_operations set response_json='{}' where id=$1`, [op.operationId])
+    })
+    if (commit) {
+      await first
+      await expect(second).rejects.toMatchObject({ code: 'idempotency_conflict', status: 409 })
+    } else {
+      await expect(first).rejects.toThrow('roll back first')
+      await expect(second).resolves.toMatchObject({ replay: null, operationId: expect.any(String) })
+    }
+  })
+
   it('uses archive folders in a single idempotent batch and rolls back insufficient stock or capacity', async () => {
     const { userId, profileId } = await seedUserProfile()
     await grantItem({
@@ -58,7 +126,8 @@ describe('PostgreSQL unified inventory', () => {
       sourceType: 'test', sourceId: 'batch-folders', recipientRole: 'test',
     })
     const request = { item_code: 'result_archive_folder', quantity: 3, profile_id: profileId, idempotency_key: randomUUID() }
-    const response = await useInventoryItem(userId, request)
+    const [response, repeated] = await Promise.all([useInventoryItem(userId, request), useInventoryItem(userId, request)])
+    expect(repeated).toEqual(response)
     expect(response).toMatchObject({ quantity: 3, previous_limit: 0, next_limit: 3 })
     expect(await useInventoryItem(userId, request)).toEqual(response)
     expect(await getItemBalance(userId, request.item_code)).toBe(2)
@@ -261,10 +330,79 @@ describe('PostgreSQL unified inventory', () => {
       await processInventoryCampaignBatch(100)
       expect((await query('select status from inventory_distribution_campaigns where id = $1', [campaignId])).rows[0].status).toBe('reversed')
     } else await revokeGrant('root', grantId, 'settled reservation')
-    const returned = (await query('select refunded_grant_id from reward_consumptions where reference_id = $1', [jobId])).rows[0].refunded_grant_id
-    await revokeGrant('root', returned, 'revoke returned batch')
     expect(await getItemBalance(userId, 'priority_compute_coupon')).toBe(0)
+    expect((await query("select quantity from inventory_ledger where user_id=$1 and event_type='revoke'", [userId])).rows).toEqual([{ quantity: 2 }])
   })
+
+  it('keeps the old revoke receipt when an administrator withdraws a previously missed refund', async () => {
+    const { userId, profileId } = await seedUserProfile()
+    const itemCode = 'priority_compute_coupon'
+    const root = (await adminGrantItem('root', { userId, itemCode, quantity: 2, validityDays: 7, reason: 'original' }))!
+    const job = randomUUID()
+    await withTransaction(async client => {
+      await reserveItemsInTransaction(client, userId, [itemCode], 'test', job, profileId)
+      await refundReservedItemsInTransaction(client, 'test', job)
+      await client.query('update reward_grants set remaining_quantity=0, revoked_quantity=1 where id=$1', [root])
+      await client.query(`insert into inventory_ledger (id,user_id,item_code,event_type,quantity,grant_id,reference_type,reference_id,created_at)
+        values ($1,$2,$3,'revoke',1,$4,'admin_revoke',$4,now())`, [randomUUID(), userId, itemCode, root])
+    })
+    await expect(revokeGrant('root', root, 'withdraw remainder')).resolves.toMatchObject({ revoked_quantity: 1 })
+    await expect(revokeGrant('root', root, 'repeat')).rejects.toMatchObject({ code: 'grant_consumed' })
+    expect(await getItemBalance(userId, itemCode)).toBe(0)
+    expect((await query(`select reference_type,quantity from inventory_ledger where grant_id=$1 and event_type='revoke' order by reference_type`, [root])).rows)
+      .toEqual([{ reference_type: 'admin_revoke', quantity: 1 }, { reference_type: 'admin_revoke_refunds', quantity: 1 }])
+  })
+
+  it('follows repeated refunds while protecting a separate grant and settled consumption', async () => {
+    const { userId, profileId } = await seedUserProfile()
+    const itemCode = 'priority_compute_coupon'
+    const root = (await adminGrantItem('root', { userId, itemCode, quantity: 2, validityDays: 7, reason: 'original' }))!
+    const reserve = (id: string) => withTransaction(client => reserveItemsInTransaction(client, userId, [itemCode], 'test', id, profileId))
+    const delivered = randomUUID()
+    await reserve(delivered)
+    await withTransaction(client => commitReservedItemsInTransaction(client, 'test', delivered))
+    for (let i = 0; i < 2; i++) {
+      const job = randomUUID()
+      await reserve(job)
+      await expect(revokeGrant('root', root, 'pending')).rejects.toMatchObject({ code: 'grant_reserved' })
+      await withTransaction(client => refundReservedItemsInTransaction(client, 'test', job))
+    }
+    await adminGrantItem('root', { userId, itemCode, quantity: 1, validityDays: 0, reason: 'separate' })
+    const results = await Promise.allSettled([revokeGrant('root', root, 'reverse'), revokeGrant('root', root, 'repeat')])
+    expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(1)
+    expect(await getItemBalance(userId, itemCode)).toBe(1)
+    expect((await query("select quantity from inventory_ledger where user_id=$1 and event_type='revoke'", [userId])).rows).toEqual([{ quantity: 1 }])
+    expect((await query("select quantity from inventory_ledger where user_id=$1 and event_type='consume'", [userId])).rows).toEqual([{ quantity: 1 }])
+  })
+
+  it('skips backoff and reserved reversals across campaigns and within a 100-recipient batch', async () => {
+    const users = (await Promise.all(Array.from({ length: 101 }, () => seedUserProfile()))).sort((a,b) => a.userId < b.userId ? -1 : 1)
+    const create = async (userIds: string[]) => String((await createDistributionCampaign('root', {
+      itemCode: 'priority_compute_coupon', quantity: 2, validityDays: 0, targetMode: 'user_ids', userIds, reason: 'campaign fairness',
+    })).campaign_id)
+    const waiting = await create([users[0]!.userId])
+    await query(`update inventory_distribution_recipients set next_attempt_at=now()+interval '1 hour' where campaign_id=$1`, [waiting])
+    const reversing = await create(users.map(u => u.userId))
+    expect(await processInventoryCampaignBatch(101)).toBe(101)
+    const reserved = users.slice(0, 100)
+    await withTransaction(async client => {
+      for (const u of reserved) await reserveItemsInTransaction(client, u.userId, ['priority_compute_coupon'], 'test', u.userId, u.profileId)
+    })
+    await updateCampaignStatus('root', reversing, 'reverse', 'waiting for in-flight jobs')
+    const delivery = await create([users[100]!.userId])
+    expect(await processInventoryCampaignBatch(100)).toBe(1)
+    expect((await query(`select user_id from inventory_distribution_recipients where campaign_id=$1 and status='revoked'`, [reversing])).rows)
+      .toEqual([{ user_id: users[100]!.userId }])
+    expect(await processInventoryCampaignBatch()).toBe(1)
+    expect(await processInventoryCampaignBatch()).toBe(0)
+    expect((await query(`select status from inventory_distribution_campaigns where id=$1`, [delivery])).rows[0].status).toBe('completed')
+    await withTransaction(async client => {
+      for (const u of reserved) await refundReservedItemsInTransaction(client, 'test', u.userId)
+    })
+    expect(await processInventoryCampaignBatch()).toBe(100)
+    expect(await processInventoryCampaignBatch()).toBe(0)
+    await updateCampaignStatus('root', waiting, 'cancel', 'cleanup')
+  }, 20000)
 
   it('consumes the earliest expiring batch and refunds once with the original absolute expiry', async () => {
     const { userId, profileId } = await seedUserProfile()
@@ -290,7 +428,8 @@ describe('PostgreSQL unified inventory', () => {
     expect(new Date(refund.rows[0]!.expires_at).toISOString()).toBe('2026-07-06T00:00:00.000Z')
   })
 
-  it('does not restore an already expired reservation as renewed inventory', async () => {
+  it.each(['2026-07-03T00:00:00.000Z', '2026-07-04T00:00:00.000Z'])('does not restore an expired reservation at %s', async refundedAt => {
+    const jobId = randomUUID()
     const { userId, profileId } = await seedUserProfile()
     await grantItem({
       userId,
@@ -307,22 +446,22 @@ describe('PostgreSQL unified inventory', () => {
       userId,
       ['priority_compute_coupon'],
       'optimization_job',
-      'job-expired-refund',
+      jobId,
       profileId,
       '2026-07-02T00:00:00.000Z',
     ))
 
-    const refundedAt = '2026-07-04T00:00:00.000Z'
-    await withTransaction((client) => refundReservedItemsInTransaction(client, 'optimization_job', 'job-expired-refund', refundedAt))
+    for (let i = 0; i < 2; i++) await withTransaction((client) => refundReservedItemsInTransaction(client, 'optimization_job', jobId, refundedAt))
 
     expect(await getItemBalance(userId, 'priority_compute_coupon', new Date(refundedAt))).toBe(0)
     const consumption = await query<{ refunded_grant_id: string | null }>(
-      "select refunded_grant_id from reward_consumptions where reference_id = 'job-expired-refund'",
+      'select refunded_grant_id from reward_consumptions where reference_id = $1', [jobId],
     )
     expect(consumption.rows[0]?.refunded_grant_id).toBeNull()
     const ledger = await query<{ metadata_json: { restored: boolean; original_expires_at: string } }>(
-      "select metadata_json from inventory_ledger where reference_id = 'job-expired-refund' and event_type = 'refund'",
+      "select metadata_json from inventory_ledger where reference_id = $1 and event_type = 'refund'", [jobId],
     )
+    expect(ledger.rows).toHaveLength(1)
     expect(ledger.rows[0]?.metadata_json).toMatchObject({
       restored: false,
       original_expires_at: '2026-07-03T00:00:00.000Z',
@@ -756,6 +895,36 @@ describe('PostgreSQL unified inventory', () => {
       'select status from inventory_distribution_recipients where campaign_id = $1 and user_id = $2',
       [campaignId, userId],
     )).rows[0]?.status).toBe('skipped')
+  })
+
+  it('finds an older campaign and exports precisely the failed recipients beyond the preview', async () => {
+    const id = randomUUID()
+    await query(`insert into inventory_distribution_campaigns
+      (id,item_code,quantity,validity_days,target_mode,status,reason,created_by,created_at,updated_at)
+      select $1||i,'priority_compute_coupon',1,0,'user_ids',case when i=0 then 'completed_with_failures' else 'paused' end,
+        'test','ops',now()+i*interval '1 second',now() from generate_series(0,100) i`, [id])
+    const oldest = id + '0'
+    const page = (await listDistributionCampaigns()).rows
+    expect(page).toHaveLength(100)
+    expect(page.some(row => row.id === oldest)).toBe(false)
+    expect((await listDistributionCampaigns('', '', page[99].id)).rows.some(row => row.id === oldest)).toBe(true)
+    expect((await listDistributionCampaigns('completed_with_failures')).rows[0].id).toBe(oldest)
+    await query(`insert into user_accounts(id,email,password_hash,salt,iterations,permission,status,record_json,created_at,updated_at)
+      select $1||i,$1||i||'@example.test','hash','salt',1,'free_preview','active','{}',now(),now() from generate_series(1,151) i`, [id])
+    await query(`insert into inventory_distribution_recipients(campaign_id,user_id,status,processed_at)
+      select $1,$2||i,'granted',now() from generate_series(1,151) i`, [oldest, id])
+    for (const count of [49, 50, 51, 150]) {
+      await query(`update inventory_distribution_recipients set status='failed' where campaign_id=$1 and user_id in
+        (select $2||i from generate_series(1,$3::int) i)`, [oldest, id, count])
+      const preview = (await listDistributionCampaigns('', oldest)).rows[0]
+      const snapshot = (await listDistributionCampaigns('', oldest, '', true)).rows[0]
+      expect(preview.failed_recipients).toHaveLength(Math.min(50, count))
+      expect(snapshot.failed_count).toBe(count)
+      expect(new Set(snapshot.failed_recipients.map((r: { user_id: string }) => r.user_id)).size).toBe(count)
+    }
+    expect(await retryFailedCampaignRecipients('ops', oldest, 'retry all failures')).toBe(150)
+    expect((await listDistributionCampaigns('', oldest)).rows[0]).toMatchObject({ granted_count: 1, pending_count: 150 })
+    await updateCampaignStatus('ops', oldest, 'pause', 'pause after retry')
   })
 
   it('retries campaign failures before exposing a partial completion and supports a controlled retry', async () => {

@@ -6,6 +6,8 @@ import { flushPerformanceDurations } from '../performance-observation'
 import { getSiteFeatureSettings, saveFeatureTestPlans, saveSiteFeatureSettings } from './feature-settings-store'
 import { closePool, query } from './postgres'
 import { ensureDatabaseSchema } from './schema'
+import { DEFAULT_AI_SETTINGS } from '../../src/lib/ai-settings'
+import { AiSettingsValidationError, saveAdminAiSettings } from './ai-settings-store'
 import { SettingsConflictError } from './settings-conflict'
 
 let container: StartedPostgreSqlContainer | undefined
@@ -101,6 +103,12 @@ describe('Drizzle feature settings storage', () => {
       { ai_cultivation_advisor: '等待测试', ai_change_summary: '维护中' })
     const plans = [{ id: 'assistant', name: '助手内测', status: 'active' as const, features: ['ai_credits' as const, 'ai_cultivation_advisor' as const], user_ids: ['alpha'] }]
     const audit = { actorUsername: 'plan-admin', reason: '开启助手内测', requestId: 'plans-enable' }
+    await expect(saveFeatureTestPlans(plans, original.revision, audit, ['ai_credits', 'ai_cultivation_advisor'])).rejects.toBeInstanceOf(AiSettingsValidationError)
+    await expect(saveSiteFeatureSettings({ ...original.features, ai_cultivation_advisor: true }, original.revision)).rejects.toBeInstanceOf(AiSettingsValidationError)
+    expect(await getSiteFeatureSettings()).toEqual(original)
+    expect((await query('select 1 from admin_operation_audit where request_id=$1', [audit.requestId])).rowCount).toBe(0)
+    const settings = { ...DEFAULT_AI_SETTINGS, provider: '测试', model: 'test', baseURL: 'https://example.test/v1', inputPrice: 1, outputPrice: 2 }
+    await query(`insert into ai_settings(key, settings, encrypted_api_key, revision, updated_at) values('global',$1,'fixture',1,now())`, [settings])
     const saved = await saveFeatureTestPlans(plans, original.revision, audit, ['ai_credits', 'ai_cultivation_advisor'])
     expect(saved).toMatchObject({ revision: original.revision + 1, features: { ...original.features, ai_credits: true, ai_cultivation_advisor: true },
       pause_notices: { ai_change_summary: '维护中' }, test_plans: plans })
@@ -117,6 +125,13 @@ describe('Drizzle feature settings storage', () => {
     const paused = await saveSiteFeatureSettings({ ...saved.features, ai_cultivation_advisor: false }, saved.revision, { ai_cultivation_advisor: '维护中' })
     expect(computeEffectiveSiteFeatures(paused, 'alpha').ai_cultivation_advisor).toBe(false)
     expect(computeFeatureAccess(paused, 'alpha').ai_cultivation_advisor).toBe(true)
+    const race = await Promise.allSettled([
+      saveFeatureTestPlans(plans, paused.revision, { ...audit, requestId: 'race' }, ['ai_cultivation_advisor']),
+      saveAdminAiSettings({ enabled: false, clear_api_key: true, expected_feature_revision: paused.revision, expected_revision: 1,
+        settings, reason: '并发清除' }, 'admin', 'clear'),
+    ])
+    expect(race.filter(r => r.status === 'fulfilled')).toHaveLength(1)
+    expect((await getSiteFeatureSettings()).features.ai_cultivation_advisor).toBe(Boolean((await query('select encrypted_api_key from ai_settings')).rows[0].encrypted_api_key))
   })
 
   it('rejects an update to a missing revision without inserting a row', async () => {

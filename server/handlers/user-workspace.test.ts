@@ -209,6 +209,30 @@ describe('saved workspace configuration limit', () => {
 })
 
 describe('workspace elite overrides', () => {
+  it('rejects a stale file import under the workspace lock and rechecks a confirmed retry', async () => {
+    const current = { id: 'char_001', name: '测试干员', own: true, elite: 1, rarity: 5 }
+    workspace.operators = [current]
+    workspace.elite_overrides = { char_001: 2 }
+    const imported = [{ ...current, elite: 2 }]
+    mocks.validateOperators.mockReturnValue({ ok: true, operators: imported })
+    const save = async (expected_operator_digest: string) => {
+      mocks.getValidatedJson.mockResolvedValue({ profile_id: 'profile-1', operators: imported, elite_overrides: {}, expected_operator_digest })
+      return workspaceHandler(patchRequest())
+    }
+    const conflict = await save('a'.repeat(64))
+    expect(conflict.status).toBe(409)
+    expect(workspace.operators).toEqual([current])
+    expect(workspace.elite_overrides).toEqual({ char_001: 2 })
+    const first = await conflict.json()
+    expect(first).toMatchObject({ code: 'operator_conflict', updated_at: workspace.updated_at })
+    workspace.elite_overrides = {}
+    const second = await save(first.current_digest)
+    expect(second.status).toBe(409)
+    workspace.updated_at = new Date().toISOString()
+    expect((await save((await second.json()).current_digest)).status).toBe(200)
+    expect(workspace.operators).toEqual(imported)
+  })
+
   it('rejects overrides for operators outside the current workspace', async () => {
     workspace.operators = [{ id: 'char_001', name: '测试干员', own: true, elite: 1, rarity: 5 }]
     mocks.getValidatedJson.mockResolvedValue({

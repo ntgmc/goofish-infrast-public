@@ -4,6 +4,7 @@ import {
   applyBalanceChangeInTransaction,
   BalanceError,
   createBalanceRequestHash,
+  getBalanceSummaryInTransaction,
   getPublicBalancePage,
   toPublicBalanceTransaction,
 } from '../storage/balance-store'
@@ -47,7 +48,7 @@ export default async function userBalanceHandler(req: Request): Promise<Response
           return {
             record: { ...record, status: 'used' as const, used_at: now, account_id: auth.user.id },
             response: {
-              balance: { currency: 'points' as const, available: change.transaction.balance_after },
+              balance: { currency: 'points' as const, available: (await getBalanceSummaryInTransaction(client, auth.user.id)).available },
               transaction: toPublicBalanceTransaction(change.transaction),
               cdk: { cdk_type: 'balance' as const, amount },
             },

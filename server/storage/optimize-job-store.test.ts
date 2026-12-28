@@ -64,6 +64,20 @@ describe('optimization job attempt lifecycle', () => {
     await expect(store.getJob(job.id)).resolves.toMatchObject({ status: 'running', expires_at: null })
   })
 
+  it('refuses expired jobs before dispatch and expires older retries even with a lower failure budget', async () => {
+    const store = createMemoryOptimizeJobStore()
+    const job = await store.createJob(input())
+    const record = store.records.get(job.id)!
+    record.expires_at = new Date().toISOString()
+    expect(await store.claimNextJob('worker', 'lock', future(), 2)).toBeNull()
+    record.attempt_count = record.failure_count = 1
+    record.expires_at = null
+    record.created_at = new Date(Date.now() - 90_000_000).toISOString()
+    expect(await store.claimNextJob('worker', 'lock', future(), 1)).toBeNull()
+    expect(await store.claimNextJob('worker', 'lock', future(), 2)).toBeNull()
+    expect(await store.expireQueuedJobs(new Date().toISOString())).toBe(1)
+  })
+
   it('fences heartbeats and completes only the current attempt owner', async () => {
     const store = createMemoryOptimizeJobStore()
     const job = await store.createJob(input())
@@ -106,8 +120,8 @@ describe('optimization job attempt lifecycle', () => {
 
   it('replaces only the youngest running idle-class attempt with waiting paid work', async () => {
     const store = createMemoryOptimizeJobStore()
-    const olderFree = await store.createJob({ ...input(), priority: 0, source: 'free_preview', created_at: '2026-08-29T00:00:00.000Z' })
-    const newerFree = await store.createJob({ ...input(), priority: 0, source: 'free_preview', created_at: '2026-08-29T00:00:01.000Z' })
+    const olderFree = await store.createJob({ ...input(), priority: 0, source: 'free_preview', created_at: new Date(Date.now() - 2000).toISOString() })
+    const newerFree = await store.createJob({ ...input(), priority: 0, source: 'free_preview', created_at: new Date(Date.now() - 1000).toISOString() })
     const olderClaim = await store.claimNextJob('worker-a', 'free-lock-older', future(), 2, 2)
     const newerClaim = await store.claimNextJob('worker-a', 'free-lock-newer', future(), 2, 2)
     expect(olderClaim?.id).toBe(olderFree.id)
@@ -156,6 +170,9 @@ describe('optimization job attempt lifecycle', () => {
 
     await expect(store.preemptFreeJobForPaid(preemptionInput)).resolves.toBeNull()
     store.records.get(paid.id)!.next_attempt_at = new Date(Date.now() - 16_000).toISOString()
+    store.records.get(paid.id)!.expires_at = new Date().toISOString()
+    await expect(store.preemptFreeJobForPaid(preemptionInput)).resolves.toBeNull()
+    store.records.get(paid.id)!.expires_at = paid.expires_at
     await expect(store.preemptFreeJobForPaid(preemptionInput)).resolves.toMatchObject({
       interruptedJobId: free.id,
       job: { id: paid.id, status: 'running' },
@@ -254,7 +271,7 @@ describe('optimization job attempt lifecycle', () => {
 
   it('uses the id tiebreaker consistently for queue rank, claiming, and composite pagination', async () => {
     const store = createMemoryOptimizeJobStore()
-    const createdAt = '2026-07-31T00:00:00.000Z'
+    const createdAt = new Date().toISOString()
     for (const id of ['job-a', 'job-b', 'job-c']) {
       await store.createJob({
         ...input(),
@@ -345,18 +362,21 @@ describe('optimization job submission admission', () => {
     const store = createMemoryOptimizeJobStore()
     const ownerKey = `license:${randomUUID()}`
 
+    vi.useFakeTimers()
+    const start = Date.parse('2026-08-29T00:00:00Z')
+    const first = admissionInput(ownerKey, 'account_profile')
     for (let index = 0; index < 12; index += 1) {
-      const schedule = await store.admitJob(admissionInput(ownerKey, 'account_profile'))
-      store.records.get(schedule.job.id)!.status = 'succeeded'
+      vi.setSystemTime(start + index * 60000)
+      const schedule = await store.admitJob(index ? admissionInput(ownerKey, 'account_profile') : first)
+      store.records.get(schedule.job.id)!.status = index ? 'succeeded' : 'cancelled'
     }
-
-    await expect(store.admitJob(admissionInput(ownerKey, 'account_profile'))).rejects.toEqual(
-      new OptimizeJobAdmissionError(
-        'submission_rate_exceeded',
-        429,
-        '当前账号的优化提交次数已达小时上限。请1小时后再试。',
-      ),
-    )
+    await store.admitJob(first)
+    vi.setSystemTime(start + 3600000)
+    await expect(store.admitJob(admissionInput(ownerKey, 'account_profile'))).rejects.toMatchObject({
+      code: 'submission_rate_exceeded', status: 429, retryAt: '2026-08-29T01:00:00.001Z', message: expect.stringContaining('09:00:00.001'),
+    })
+    vi.setSystemTime(start + 3600001)
+    await expect(store.admitJob(admissionInput(ownerKey, 'account_profile'))).resolves.toBeDefined()
   })
 
   it.each([['account_profile', 12], ['free_preview', 2]] as const)('exempts a trusted administrator from the %s time-window limit while counting submissions', async (source, limit) => {
@@ -406,13 +426,9 @@ describe('optimization job submission admission', () => {
     store.records.get(second.job.id)!.status = 'succeeded'
     vi.setSystemTime(new Date(startedAt.getTime() + 5 * 60 * 60_000))
 
-    await expect(store.admitJob(admissionInput(ownerKey, 'free_preview'))).rejects.toEqual(
-      new OptimizeJobAdmissionError(
-        'submission_rate_exceeded',
-        429,
-        '免费预览每 6 小时最多提交 2 次排班，请稍后再试。',
-      ),
-    )
+    await expect(store.admitJob(admissionInput(ownerKey, 'free_preview'))).rejects.toMatchObject({
+      code: 'submission_rate_exceeded', status: 429, retryAt: '2026-08-29T06:00:00.001Z',
+    })
 
     vi.setSystemTime(new Date(startedAt.getTime() + 6 * 60 * 60_000 + 1))
     await expect(store.admitJob(admissionInput(ownerKey, 'free_preview'))).resolves.toMatchObject({ replayed: false })
@@ -453,6 +469,20 @@ function past(): string {
 }
 
 describe('worker claim priority', () => {
+  it('only predicts manual work on a capable worker in the active tier', async () => {
+    const registry = new Map<string, MemoryWorkerRegistryEntry>([
+      ['legacy', { priority: 10 }], ['standby', { priority: 0, supportsManual: true }],
+    ])
+    const store = createMemoryOptimizeJobStore(registry)
+    const payload_json = { request: { manual_schedule: {} } }
+    const first = await store.createJob({ ...input(), priority: 20, payload_json })
+    const next = await store.createJob({ ...input(), priority: 10, owner_key: 'other', payload_json })
+    expect(await store.getQueueEstimate!(first.id)).toMatchObject({ estimatedWaitMs: null, serviceUnavailable: true })
+    registry.set('new', { priority: 10, supportsManual: true })
+    expect((await store.getQueueEstimate!(first.id)).estimatedWaitMs).toBe(0)
+    expect((await store.getQueueEstimate!(next.id)).estimatedWaitMs).toBe(60_000)
+  })
+
   it('keeps a lower-priority worker from claiming while a live higher-priority worker exists', async () => {
     const registry = new Map<string, MemoryWorkerRegistryEntry>([
       ['hangzhou', { priority: 10 }],

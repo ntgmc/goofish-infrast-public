@@ -1,10 +1,11 @@
 import type { QueryClient } from './postgres'
+import { cleanupRetainedDetails, SETTLED_JOB_SQL } from './detail-retention'
 import { randomUUID } from 'node:crypto'
 import type { OptimizeCalculationStage, OptimizeResult, WorkspaceResultHistoryItem } from '../../src/lib/types'
-import { formatOptimizeJobHardTimeout, getOptimizeJobHardTimeoutMs, OPTIMIZE_JOB_HISTORY_RETENTION_MS } from '../optimize-job-config'
+import { formatOptimizeJobHardTimeout, getOptimizeGlobalWorkerConcurrency, getOptimizeJobHardTimeoutMs, OPTIMIZE_JOB_HISTORY_RETENTION_MS } from '../optimize-job-config'
 import {
   COMMERCIAL_RUNNING_LIMIT, DISPATCH_ORDER_SQL, OPTIMIZE_QUEUE_CAPACITY_SELECT, QUEUE_SCHEDULE_FIELDS, compareQueuedJobs,
-  nextPriorityStreak, prioritizeAnalysis, simulateQueue, toQueueCapacityJob, type OptimizeQueueCapacityJob,
+  nextPriorityStreak, prioritizeAnalysis, requiresManualSimulation, simulateQueue, toQueueCapacityJob, type OptimizeQueueCapacityJob,
 } from './optimize-queue-schedule'
 import { query, withTransaction } from './postgres'
 import { recordOptimizationToolRunInTransaction } from './tool-usage-store'
@@ -22,16 +23,18 @@ import type { OptimizationBillingSnapshot } from '../../src/lib/optimization-con
 import type { AdminOptimizationDeadLetter, AdminOptimizationQueueJob, AdminOptimizationQueueSnapshot as QueueSnapshot } from '../../src/lib/admin-optimization-contracts'
 import { getMeteredBillingPolicy, getMeteredScheduleQuote } from '../../src/lib/metered-billing'
 import { BalanceError, releaseScheduleBalanceInTransaction, reserveScheduleBalanceInTransaction, settleScheduleBalanceInTransaction } from './balance-store'
-import { emptyWorkspace, updateProfileWorkspaceInTransaction } from './user-store'
+import { emptyWorkspace, updateProfileWorkspaceInTransaction, type UserGameAccountRecord } from './user-store'
 import { hasTrainingDiagnosisEntitlement, limitPreviewOptimizeResult, sameConfig } from '../optimization/jobs/entitlements'
 import { normalizePersistedOptimizationJobPayload, UnsupportedOptimizationJobPayloadError, type OptimizationJobPayload, type OptimizeJobPayload } from '../optimization/jobs/shared'
-import { parseOptimizationJobResult } from '../optimization/jobs/runtime-contracts'
+import { invalidResultMessage, parseOptimizationJobResult, parseScenarioDelivery } from '../optimization/jobs/runtime-contracts'
 import { confirmMeteredQuoteInTransaction, MeteredBillingQuoteError } from './metered-billing-store'
 import { insertProfileOptimizationResultInTransaction } from './optimization-result-store'
 import { scheduleOperatorDigest } from '../../shared/crypto'
 import { CdkScenarioQuotaExceededError, releaseCdkScenarioQuotaInTransaction, releaseCdkScheduleQuotaInTransaction, reserveCdkScenarioQuotaInTransaction, settleCdkScenarioQuotaInTransaction } from './cdk-store'
 import { enqueueQqBotScheduleNotificationInTransaction } from './qqbot-store'
-import { productPolicies } from '../../src/lib/product-catalog'
+import { productPolicies, hasCapability, isProfileExpired, resolveRuntimePermission } from '../../src/lib/product-catalog'
+import { resolveProfileAuthorization } from '../profile-authorization'
+import { isFreePreviewTrialActive } from '../free-preview-trial'
 
 export type OptimizeJobStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled' | 'dead_lettered'
 export type OptimizeJobPriority = 'priority_coupon' | 'paid' | 'analysis' | 'standard'
@@ -136,6 +139,7 @@ interface PreemptFreeJobForPaidInput {
   maxFailures: number
   maxGlobalRunning: number
   claimPriority: number
+  supportsManual?: boolean
   graceMs: number
 }
 
@@ -144,11 +148,21 @@ interface OptimizeJobPreemption {
   job: OptimizeJobRecord
 }
 
+function submissionRateError(free: boolean, acceptedAt: number) {
+  const policy = free ? productPolicies.free_preview : productPolicies.paid_submission
+  // The rolling window includes submissions exactly on its lower boundary.
+  const retry = new Date(acceptedAt + policy.submission_window_hours * 3600000 + 1)
+  const time = new Date(retry.getTime() + 8 * 3600000).toISOString().slice(5, 23).replace('T', ' ')
+  const message = `${free ? '免费预览' : '当前档案'}每 ${policy.submission_window_hours} 小时最多受理 ${policy.max_submissions_per_window} 个新任务，请于北京时间 ${time} 起重试。`
+  return new OptimizeJobAdmissionError('submission_rate_exceeded', 429, message, retry.toISOString())
+}
+
 export class OptimizeJobAdmissionError extends Error {
   constructor(
-    readonly code: 'idempotency_conflict' | 'idempotency_in_progress' | 'active_job_exists' | 'queue_capacity_exceeded' | 'commercial_queue_capacity_exceeded' | 'global_queue_capacity_exceeded' | 'queue_wait_capacity_exceeded' | 'submission_rate_exceeded' | 'commercial_submission_rate_exceeded' | 'priority_coupon_unavailable' | 'item_unavailable' | 'insufficient_balance' | 'pricing_changed' | 'quote_already_used' | 'profile_not_found' | 'not_metered_profile' | 'profile_archived' | 'profile_merged' | 'commercial_not_eligible' | 'commercial_suspended' | 'debt_outstanding' | 'subscription_scenario_quota_exceeded' | MeteredBillingQuoteError['code'],
+    readonly code: 'replay_unavailable' | 'idempotency_conflict' | 'idempotency_in_progress' | 'active_job_exists' | 'queue_capacity_exceeded' | 'commercial_queue_capacity_exceeded' | 'global_queue_capacity_exceeded' | 'queue_wait_capacity_exceeded' | 'submission_rate_exceeded' | 'commercial_submission_rate_exceeded' | 'priority_coupon_unavailable' | 'item_unavailable' | 'insufficient_balance' | 'pricing_changed' | 'quote_already_used' | 'profile_not_found' | 'not_metered_profile' | 'profile_archived' | 'profile_merged' | 'commercial_not_eligible' | 'commercial_suspended' | 'debt_outstanding' | 'subscription_scenario_quota_exceeded' | MeteredBillingQuoteError['code'],
     readonly status: 404 | 409 | 429,
     message: string,
+    readonly retryAt?: string,
   ) {
     super(message)
     this.name = 'OptimizeJobAdmissionError'
@@ -165,7 +179,7 @@ export interface OptimizeJobStore {
   findActiveByOwnerKey: (ownerKey: string) => Promise<OptimizeJobRecord | null>
   getQueuePosition: (id: string) => Promise<number | null>
   getQueueEstimate?: (id: string) => Promise<OptimizeJobQueueEstimate>
-  claimNextJob: (workerId: string, lockToken: string, lockExpiresAt: string, maxFailures: number, maxGlobalRunning?: number, claimPriority?: number) => Promise<OptimizeJobRecord | null>
+  claimNextJob: (workerId: string, lockToken: string, lockExpiresAt: string, maxFailures: number, maxGlobalRunning?: number, claimPriority?: number, supportsManual?: boolean) => Promise<OptimizeJobRecord | null>
   preemptFreeJobForPaid: (input: PreemptFreeJobForPaidInput) => Promise<OptimizeJobPreemption | null>
   heartbeatAttempt: (id: string, attemptNo: number, workerId: string, lockToken: string, lockExpiresAt: string) => Promise<boolean>
   ownsAttempt: (id: string, attemptNo: number, workerId: string, lockToken: string) => Promise<boolean>
@@ -217,8 +231,43 @@ declare global {
   var __maaOptimizeJobStoreForTesting: OptimizeJobStore | undefined
 }
 
-const LIVE_WORKERS_SQL = `from optimize_worker_registry
-  where draining = false and heartbeat_at + stale_after_ms * interval '1 millisecond' > transaction_timestamp()`
+// Hold the configuration lock through dispatch. Disabling waits for an earlier claim to commit.
+async function canClaimOnMachine(client: QueryClient, workerId: string, checkQueue = false): Promise<boolean> {
+  const result = await client.query<{ enabled: boolean | null; candidate: boolean }>(`select (
+    select machine.enabled and not coalesce(worker.draining, false)
+    from service_machine_registry machine
+    left join optimize_worker_registry worker on worker.worker_id = $1
+    where machine.machine_id = coalesce(worker.machine_id, $1) and machine.service_type = 'optimization_worker'
+    for share of machine) as enabled,
+    (not $2::boolean or exists (select 1 from optimize_jobs where status='queued' and cancel_requested_at is null
+      and (next_attempt_at is null or next_attempt_at <= statement_timestamp()))) as candidate`, [workerId, checkQueue])
+  // Legacy callers may predate registration. Managed processes must finish registration first.
+  const row = result.rows[0]!
+  return row.candidate && (row.enabled ?? !workerId.startsWith('runtime:'))
+}
+
+const LIVE_WORKERS_SQL = `from (
+  select live.*, max(claim_priority) over () as top_priority from (
+    select worker.*, coalesce((select max(split_part(capability, ':', 2)::int) from unnest(worker.capabilities) capability
+      where capability like 'worker-claim-priority:%'), 0) as claim_priority
+    from optimize_worker_registry worker
+    left join service_machine_registry machine on machine.machine_id = coalesce(worker.machine_id, worker.worker_id)
+    where worker.draining = false and coalesce(machine.enabled, true)
+      and worker.heartbeat_at + worker.stale_after_ms * interval '1 millisecond' > statement_timestamp()
+  ) live
+) worker`
+const CLAIM_CAPACITY_SQL = 'coalesce(sum(worker.concurrency) filter (where worker.claim_priority = worker.top_priority), 0)'
+const MANUAL_CAPACITY_SQL = `coalesce(sum(worker.concurrency) filter (where worker.claim_priority = worker.top_priority
+  and 'manual_schedule_simulation'=any(worker.capabilities)), 0)`
+const WORKER_STATUS_SQL = `${CLAIM_CAPACITY_SQL}::text as worker_concurrency,
+  count(*)::text as worker_instances,
+  count(*) filter (
+    where worker.capabilities @> array['billing:burst']::text[]
+       or not worker.capabilities && array['billing:resident', 'runtime:local_fallback', 'worker-claim-priority:0']::text[]
+  )::text as billable_worker_instances`
+type QueueCapacityRow = OptimizeQueueCapacityJob & { registered_concurrency: string; manual_concurrency: string }
+const QUEUE_WITH_CAPACITY = `select active.*, capacity.* from (${OPTIMIZE_QUEUE_CAPACITY_SELECT}) active
+  cross join (select ${CLAIM_CAPACITY_SQL} as registered_concurrency, ${MANUAL_CAPACITY_SQL} as manual_concurrency ${LIVE_WORKERS_SQL}) capacity`
 
 type QueueEstimateLookup = (jobId: string) => OptimizeJobQueueEstimate
 let queueEstimateCache: { lookup: QueueEstimateLookup; expiresAt: number } | null = null
@@ -229,12 +278,11 @@ async function getPostgresQueueEstimates(): Promise<QueueEstimateLookup> {
   if (queueEstimateCache && Date.now() < queueEstimateCache.expiresAt) return queueEstimateCache.lookup
   queueEstimateInFlight = (async () => {
     await ensureSchema()
-    const result = await query<OptimizeQueueCapacityJob & { registered_concurrency: string }>(
-      `select active.*, (select coalesce(sum(concurrency), 0) ${LIVE_WORKERS_SQL}) as registered_concurrency
-         from (${OPTIMIZE_QUEUE_CAPACITY_SELECT}) active`,
+    const result = await query<QueueCapacityRow>(
+      QUEUE_WITH_CAPACITY,
     )
     const registeredConcurrency = Number(result.rows[0]?.registered_concurrency ?? 0)
-    const { estimates } = simulateQueue(result.rows, Date.now(), { registeredConcurrency })
+    const { estimates } = simulateQueue(result.rows, Date.now(), { registeredConcurrency, manualConcurrency: Number(result.rows[0]?.manual_concurrency ?? 0) })
     // A newly submitted job can be absent from a cached snapshot even when capacity is known.
     const unavailable = result.rows.length > 0 && registeredConcurrency === 0
     const lookup: QueueEstimateLookup = (id) => {
@@ -301,6 +349,65 @@ const JOB_SUMMARY_FIELDS = `job.id, job.status, job.priority, job.source, job.bi
       'schedule_mode', job.payload_json #> '{effectiveConfig,schedule_mode}',
       'Fiammetta', jsonb_build_object('enable', job.payload_json #> '{effectiveConfig,Fiammetta,enable}'))
   ) as payload_json`
+
+async function databaseNow(client: QueryClient) {
+  return (await client.query<{ now: Date }>('select clock_timestamp() as now')).rows[0].now.toISOString()
+}
+
+// Check expiry after taking the lock, including time spent waiting for another writer.
+const LOCKED_ATTEMPT = `with locked as materialized (
+  select * from optimize_jobs where id=$1 and attempt_count=$2 and worker_id=$3 and lock_token=$4
+    and status='running' and cancel_requested_at is null for update
+)`
+const LIVE_ATTEMPT_ID = 'select id from locked where lock_expires_at > clock_timestamp()'
+const HEARTBEAT_ATTEMPT_SQL = `${LOCKED_ATTEMPT}, renewal as materialized (
+    select id, clock_timestamp() as stamp from locked where lock_expires_at > clock_timestamp()
+  ), owned_job as (
+    update optimize_jobs job set heartbeat_at = stamp, lock_expires_at = stamp + $5 * interval '1 millisecond', updated_at = stamp
+    from renewal where job.id = renewal.id returning job.id, job.heartbeat_at
+  ), attempt_heartbeat as (
+    update optimize_job_attempts attempt set heartbeat_at = owned_job.heartbeat_at from owned_job
+    where attempt.job_id = owned_job.id
+      and attempt_no = $2 and worker_id = $3 and lock_token = $4 and status = 'running'
+  )
+  select id from owned_job`
+const UPDATE_ATTEMPT_STAGE_SQL = `${LOCKED_ATTEMPT} update optimize_jobs
+  set execution_stage = $5, stage_updated_at = clock_timestamp(), updated_at = clock_timestamp()
+  where id in (${LIVE_ATTEMPT_ID})`
+
+// Only the parent deletion cascades to reservations and effects. Keep its request key until then.
+const DELETE_EXPIRED_JOBS_SQL = `with expired as (
+    select job.id from optimize_jobs job
+    where job.status = any($2) and coalesce(job.finished_at, job.updated_at) < $1
+      and not exists (select 1 from optimization_dead_letters where job_id = job.id)
+      and not exists (select 1 from optimization_dead_letters where replayed_job_id = job.id and details_cleared_at is null)
+      and ${SETTLED_JOB_SQL}
+    order by coalesce(job.finished_at, job.updated_at), job.id limit 100 for update skip locked
+  ), removed as (
+    delete from optimize_jobs where id in (select id from expired) returning id
+  )
+  delete from optimization_idempotency where job_id in (select id from removed)`
+
+async function cancelOwnedAttempt(client: QueryClient, id: string, attemptNo: number, workerId: string, lockToken: string, now: string) {
+  const cancelled = await client.query<{ payload_json: unknown }>(
+    `update optimize_jobs set status = 'cancelled', error_message = '任务已由用户取消。',
+       public_error_code = 'cancelled_by_user', failure_kind = null,
+       worker_id = null, heartbeat_at = null, lock_token = null, lock_expires_at = null,
+       next_attempt_at = null, expires_at = null, finished_at = $5, updated_at = $5
+     where id = $1 and attempt_count = $2 and worker_id = $3 and lock_token = $4
+       and status = 'running' and cancel_requested_at is not null returning payload_json`,
+    [id, attemptNo, workerId, lockToken, now],
+  )
+  if (!cancelled.rowCount) return false
+  await client.query(
+    `update optimize_job_attempts set status = 'cancelled', failure_kind = null,
+       error_message = '任务已由用户取消。', finished_at = $5, heartbeat_at = $5
+     where job_id = $1 and attempt_no = $2 and worker_id = $3 and lock_token = $4`,
+    [id, attemptNo, workerId, lockToken, now],
+  )
+  await releaseOptimizationJobReservationsInTransaction(client, id, cancelled.rows[0]?.payload_json, now)
+  return true
+}
 
 export function createPostgresOptimizeJobStore(): OptimizeJobStore {
   return {
@@ -375,7 +482,7 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
               submissions: productPolicies.free_preview.max_submissions_per_window,
               submissionWindowHours: productPolicies.free_preview.submission_window_hours,
             }
-          : { running: 1, queued: 3, submissions: 12, submissionWindowHours: 1 }
+          : { running: 1, queued: 3, submissions: productPolicies.paid_submission.max_submissions_per_window, submissionWindowHours: productPolicies.paid_submission.submission_window_hours }
         const current = await client.query<{ running: string; queued: string }>(
           `select count(*) filter (where status = 'running')::text as running,
                   count(*) filter (where status = 'queued')::text as queued
@@ -394,24 +501,21 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
             throw new OptimizeJobAdmissionError('global_queue_capacity_exceeded', 429, '场景分析队列已满，请稍后重试。')
           }
         }
-        const activeQueue = await client.query<OptimizeQueueCapacityJob>(OPTIMIZE_QUEUE_CAPACITY_SELECT)
-        assertOptimizeQueueWaitCapacity(activeQueue.rows, input.owner_key)
+        const activeQueue = await client.query<QueueCapacityRow>(QUEUE_WITH_CAPACITY)
+        assertOptimizeQueueWaitCapacity(activeQueue.rows, input.owner_key, Number(activeQueue.rows[0]?.registered_concurrency ?? 0),
+          Number(activeQueue.rows[0]?.manual_concurrency ?? 0), requiresManualSimulation(input.payload_json))
         if (input.source === 'free_preview' && running + queued > 0) {
           throw new OptimizeJobAdmissionError('active_job_exists', 429, '当前已有一个免费优化任务正在排队或执行。')
         }
         if (running >= limits.running || queued >= limits.queued + (input.source === 'free_preview' ? 1 : 0)) {
           throw new OptimizeJobAdmissionError('queue_capacity_exceeded', 429, '当前账号的优化队列已满，请稍后重试。')
         }
-        const submitted = await client.query<{ count: string }>(
-          `select count(*)::text as count from optimization_submissions
-           where owner_key = $1 and created_at >= now() - make_interval(hours => $2::int)`,
-          [input.owner_key, limits.submissionWindowHours],
-        )
-        if (!input.bypass_submission_rate_limit && Number(submitted.rows[0]?.count ?? 0) >= limits.submissions) {
-          const message = input.source === 'free_preview'
-            ? `免费预览每 ${limits.submissionWindowHours} 小时最多提交 ${limits.submissions} 次排班，请稍后再试。`
-            : '当前账号的优化提交次数已达小时上限。请1小时后再试。'
-          throw new OptimizeJobAdmissionError('submission_rate_exceeded', 429, message)
+        if (!input.bypass_submission_rate_limit) {
+          const submitted = await client.query<{ created_at: Date }>(
+            `select created_at from optimization_submissions where owner_key = $1 and created_at >= now() - make_interval(hours => $2::int)
+             order by created_at desc offset $3 limit 1`, [input.owner_key, limits.submissionWindowHours, limits.submissions - 1],
+          )
+          if (submitted.rows[0]) throw submissionRateError(input.source === 'free_preview', submitted.rows[0].created_at.getTime())
         }
         if (input.billing && confirmedBillingQuote?.billing_kind === 'metered_commercial') {
           const commercialPolicy = getMeteredBillingPolicy().commercial
@@ -450,6 +554,17 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
           }
         }
 
+        const billingSnapshot: OptimizationBillingSnapshot | null = confirmedBillingQuote ? {
+          status: 'reserved', ...confirmedBillingQuote,
+        } : null
+        const inserted = await client.query<OptimizeJobRow>([
+          'insert into optimize_jobs',
+          '  (id, status, priority, owner_key, profile_id, billing_user_id, billing_json, permission, source, payload_json, result_json, error_message, attempt_count, lock_token, lock_expires_at, next_attempt_at, expires_at, created_at, started_at, finished_at, updated_at)',
+          'values ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10, null, null, 0, null, null, $11, $12, $11, null, null, $11)',
+          'returning *',
+        ].join(' '), [input.id, 'queued', input.priority, input.owner_key, input.profile_id ?? null,
+          input.billing?.userId ?? null, billingSnapshot ? JSON.stringify(billingSnapshot) : null,
+          input.permission, input.source, input.payload_json, now, queueExpiresAt(now)])
         const payloadRecord = input.payload_json && typeof input.payload_json === 'object' && !Array.isArray(input.payload_json)
           ? input.payload_json as Record<string, unknown>
           : null
@@ -458,7 +573,7 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
           && typeof (payloadRecord.cdkUsageRef as Record<string, unknown>).code_hash === 'string'
           ? (payloadRecord.cdkUsageRef as { code_hash: string })
           : null
-        if (input.source === 'scenario_comparison' && cdkUsageRef) {
+        if (input.source === 'scenario_comparison' && cdkUsageRef && !rewardItemCodes.includes('scenario_simulation_coupon')) {
           try {
             await reserveCdkScenarioQuotaInTransaction(client, {
               jobId: input.id,
@@ -472,18 +587,6 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
             throw error
           }
         }
-
-        const billingSnapshot: OptimizationBillingSnapshot | null = confirmedBillingQuote ? {
-          status: 'reserved', ...confirmedBillingQuote,
-        } : null
-        const inserted = await client.query<OptimizeJobRow>([
-          'insert into optimize_jobs',
-          '  (id, status, priority, owner_key, profile_id, billing_user_id, billing_json, permission, source, payload_json, result_json, error_message, attempt_count, lock_token, lock_expires_at, next_attempt_at, expires_at, created_at, started_at, finished_at, updated_at)',
-          'values ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10, null, null, 0, null, null, $11, $12, $11, null, null, $11)',
-          'returning *',
-        ].join(' '), [input.id, 'queued', input.priority, input.owner_key, input.profile_id ?? null,
-          input.billing?.userId ?? null, billingSnapshot ? JSON.stringify(billingSnapshot) : null,
-          input.permission, input.source, input.payload_json, now, queueExpiresAt(now)])
         if (input.billing && confirmedBillingQuote) {
           try {
             await reserveScheduleBalanceInTransaction(client, {
@@ -584,19 +687,24 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
     },
     getQueuePosition: async (id) => (await getPostgresQueueEstimates())(id).queuePosition,
     getQueueEstimate: async (id) => (await getPostgresQueueEstimates())(id),
-    claimNextJob: async (workerId, lockToken, lockExpiresAt, maxFailures, maxGlobalRunning = Number.MAX_SAFE_INTEGER, claimPriority = 0) => {
+    claimNextJob: async (workerId, lockToken, lockExpiresAt, maxFailures, maxGlobalRunning = Number.MAX_SAFE_INTEGER, claimPriority = 0, supportsManual = false) => {
+      const ttl = Date.parse(lockExpiresAt) - Date.now()
       await ensureSchema()
-      const now = new Date().toISOString()
       return withTransaction(async (client) => {
+        // A negative hint only defers new arrivals to the next poll. All claim checks still run under lock.
+        if (!await canClaimOnMachine(client, workerId, true)) return null
         const state = await client.query<{ prioritized_streak: number }>('select prioritized_streak from optimize_dispatch_state where id = true for update')
+        const now = await databaseNow(client)
         const higherPriorityWorker = await client.query<{ has_higher_priority: boolean }>(
           `select exists (
              select 1
              from optimize_worker_registry peer
+             left join service_machine_registry peer_machine on peer_machine.machine_id = coalesce(peer.machine_id, peer.worker_id)
              where peer.worker_id <> $1
                and peer.draining = false
+               and coalesce(peer_machine.enabled, true)
                and peer.heartbeat_at is not null
-               and peer.heartbeat_at + peer.stale_after_ms * interval '1 millisecond' > transaction_timestamp()
+               and peer.heartbeat_at + peer.stale_after_ms * interval '1 millisecond' > statement_timestamp()
                and exists (
                  select 1
                  from unnest(peer.capabilities) as capability
@@ -614,6 +722,9 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
         'with next_job as (',
         '  select id from optimize_jobs',
         '  where status = $6 and cancel_requested_at is null and failure_count < $4 and (next_attempt_at is null or next_attempt_at <= $5)',
+        `  and ($9 or jsonb_typeof(payload_json #> '{request,manual_schedule}') is distinct from 'object')`,
+        `  and ${queueDeadlineSql()} > statement_timestamp()`,
+        `  and (started_at is null or started_at > statement_timestamp() - interval '${getOptimizeJobHardTimeoutMs()} milliseconds')`,
         "  and not exists (select 1 from optimize_jobs running where running.owner_key = optimize_jobs.owner_key and running.status = 'running')",
         "  and (coalesce(billing_json->>'billing_kind', '') <> 'metered_commercial'",
         `       or (select count(*) from optimize_jobs account_running where account_running.billing_user_id = optimize_jobs.billing_user_id and account_running.status = 'running') < ${COMMERCIAL_RUNNING_LIMIT})`,
@@ -638,7 +749,7 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
         'from next_job',
         'where job.id = next_job.id',
         'returning job.*',
-      ].join(' '), [workerId, lockToken, lockExpiresAt, maxFailures, now, 'queued', 'running', prioritizeAnalysis(streak)])
+      ].join(' '), [workerId, lockToken, new Date(Date.parse(now) + ttl).toISOString(), maxFailures, now, 'queued', 'running', prioritizeAnalysis(streak), supportsManual])
       const claimed = result.rows[0] ? fromRow(result.rows[0]) : null
       if (claimed) {
         await client.query(
@@ -655,19 +766,23 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
     },
     preemptFreeJobForPaid: async (input) => {
       if (input.candidateJobIds.length === 0) return null
+      const ttl = Date.parse(input.lockExpiresAt) - Date.now()
       await ensureSchema()
-      const now = new Date().toISOString()
-      const paidReadyBefore = new Date(Date.parse(now) - input.graceMs).toISOString()
       return withTransaction(async (client) => {
+        if (!await canClaimOnMachine(client, input.workerId)) return null
         const state = await client.query<{ prioritized_streak: number }>('select prioritized_streak from optimize_dispatch_state where id = true for update')
+        const now = await databaseNow(client)
+        const paidReadyBefore = new Date(Date.parse(now) - input.graceMs).toISOString()
         const higherPriorityWorker = await client.query<{ has_higher_priority: boolean }>(
           `select exists (
              select 1
              from optimize_worker_registry peer
+             left join service_machine_registry peer_machine on peer_machine.machine_id = coalesce(peer.machine_id, peer.worker_id)
              where peer.worker_id <> $1
                and peer.draining = false
+               and coalesce(peer_machine.enabled, true)
                and peer.heartbeat_at is not null
-               and peer.heartbeat_at + peer.stale_after_ms * interval '1 millisecond' > transaction_timestamp()
+               and peer.heartbeat_at + peer.stale_after_ms * interval '1 millisecond' > statement_timestamp()
                and exists (
                  select 1
                  from unnest(peer.capabilities) as capability
@@ -682,7 +797,7 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
         const capacity = (await client.query<{ running: string; registered_concurrency: string }>(
           `select
              (select count(*) from optimize_jobs where status = 'running')::text as running,
-             (select coalesce(sum(concurrency), 0) ${LIVE_WORKERS_SQL})::text
+             (select ${CLAIM_CAPACITY_SQL} ${LIVE_WORKERS_SQL})::text
                as registered_concurrency`,
         )).rows[0]
         const running = Number(capacity?.running ?? 0)
@@ -697,8 +812,11 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
           `select candidate.* from optimize_jobs candidate
            where candidate.status = 'queued'
              and candidate.priority > 0
+             and ($4 or jsonb_typeof(candidate.payload_json #> '{request,manual_schedule}') is distinct from 'object')
+             and (candidate.started_at is null or candidate.started_at > statement_timestamp() - interval '${getOptimizeJobHardTimeoutMs()} milliseconds')
              and candidate.cancel_requested_at is null
              and candidate.failure_count < $1
+             and ${queueDeadlineSql()} > statement_timestamp()
              and greatest(candidate.created_at, coalesce(candidate.next_attempt_at, candidate.created_at)) <= $2
              and (candidate.next_attempt_at is null or candidate.next_attempt_at <= $3)
              and not exists (
@@ -711,7 +829,7 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
                      and account_running.status = 'running') < ${COMMERCIAL_RUNNING_LIMIT})
            order by candidate.priority desc, candidate.created_at asc, candidate.id asc
            limit 1 for update skip locked`,
-          [input.maxFailures, paidReadyBefore, now],
+          [input.maxFailures, paidReadyBefore, now, input.supportsManual === true],
         )
         const paidRow = paid.rows[0]
         if (!paidRow) return null
@@ -721,7 +839,7 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
            where id = any($1::text[])
              and worker_id = $2
              and status = 'running'
-             and priority <= 0
+             and priority <= 0 and lock_expires_at > clock_timestamp()
              and cancel_requested_at is null
            order by started_at desc nulls last, created_at desc, id desc
            limit 1 for update skip locked`,
@@ -734,10 +852,10 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
           `update optimize_jobs
            set status = 'queued', error_message = null, worker_id = null, heartbeat_at = null,
                lock_token = null, lock_expires_at = null, next_attempt_at = $2,
-               expires_at = null, execution_stage = null, stage_updated_at = null,
+               expires_at = coalesce(expires_at, created_at + $3 * interval '1 millisecond'), execution_stage = null, stage_updated_at = null,
                started_at = null, finished_at = null, updated_at = $2
            where id = $1`,
-          [victimRow.id, now],
+          [victimRow.id, now, queueMaxAgeMs()],
         )
         await client.query(
           `update optimize_job_attempts
@@ -756,7 +874,7 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
                finished_at = null, updated_at = $4
            where id = $1 and status = 'queued'
            returning *`,
-          [paidRow.id, input.workerId, input.lockToken, now, input.lockExpiresAt],
+          [paidRow.id, input.workerId, input.lockToken, now, new Date(Date.parse(now) + ttl).toISOString()],
         )
         const claimedRow = claimed.rows[0]
         if (!claimedRow) throw new Error('Paid optimization job could not claim the preempted slot.')
@@ -773,61 +891,45 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
       })
     },
     heartbeatAttempt: async (id, attemptNo, workerId, lockToken, lockExpiresAt) => {
+      const ttl = Date.parse(lockExpiresAt) - Date.now()
       await ensureSchema()
-      const now = new Date().toISOString()
-      const owned = await query(
-        `with owned_job as (
-           update optimize_jobs set heartbeat_at = $6, lock_expires_at = $5, updated_at = $6
-           where id = $1 and attempt_count = $2 and worker_id = $3 and lock_token = $4 and status = 'running' and cancel_requested_at is null
-           returning id
-         ), attempt_heartbeat as (
-           update optimize_job_attempts set heartbeat_at = $6
-           where job_id in (select id from owned_job)
-             and attempt_no = $2 and worker_id = $3 and lock_token = $4 and status = 'running'
-         )
-         select id from owned_job`,
-        [id, attemptNo, workerId, lockToken, lockExpiresAt, now],
-      )
+      const owned = await query(HEARTBEAT_ATTEMPT_SQL, [id, attemptNo, workerId, lockToken, ttl])
       return Boolean(owned.rowCount)
     },
     ownsAttempt: async (id, attemptNo, workerId, lockToken) => {
       await ensureSchema()
       const owned = await query(
         `select id from optimize_jobs
-         where id = $1 and attempt_count = $2 and worker_id = $3 and lock_token = $4 and status = 'running' and cancel_requested_at is null`,
+         where id = $1 and attempt_count = $2 and worker_id = $3 and lock_token = $4 and status = 'running' and cancel_requested_at is null and lock_expires_at > clock_timestamp()`,
         [id, attemptNo, workerId, lockToken],
       )
       return Boolean(owned.rowCount)
     },
     updateAttemptStage: async (id, attemptNo, workerId, lockToken, stage) => {
       await ensureSchema()
-      const now = new Date().toISOString()
-      const updated = await query(
-        `update optimize_jobs set execution_stage = $5, stage_updated_at = $6, updated_at = $6
-         where id = $1 and attempt_count = $2 and worker_id = $3 and lock_token = $4
-           and status = 'running' and cancel_requested_at is null`,
-        [id, attemptNo, workerId, lockToken, stage, now],
-      )
+      const updated = await query(UPDATE_ATTEMPT_STAGE_SQL, [id, attemptNo, workerId, lockToken, stage])
       return Boolean(updated.rowCount)
     },
     completeAttempt: async (id, attemptNo, workerId, lockToken, resultJson) => {
       await ensureSchema()
-      const now = new Date().toISOString()
       return withTransaction(async (client) => {
         const selected = await client.query<OptimizeJobRow>(
-          `select * from optimize_jobs
-           where id = $1 and attempt_count = $2 and worker_id = $3 and lock_token = $4
-             and status = 'running' and cancel_requested_at is null
-           for update`,
+          `${LOCKED_ATTEMPT} select * from locked where lock_expires_at > clock_timestamp()
+             and (started_at is null or started_at > clock_timestamp() - interval '${getOptimizeJobHardTimeoutMs()} milliseconds')`,
           [id, attemptNo, workerId, lockToken],
         )
+        const now = await databaseNow(client)
         const selectedRow = selected.rows[0]
-        if (!selectedRow) return false
+        if (!selectedRow) {
+          await cancelOwnedAttempt(client, id, attemptNo, workerId, lockToken, now)
+          return false
+        }
         const selectedJob = fromRow(selectedRow)
         let formalPayload: OptimizationJobPayload | null = null
         try {
           formalPayload = normalizeFormalOptimizationJobPayload(selectedJob.payload_json)
-          if (formalPayload) resultJson = parseOptimizationJobResult(formalPayload, resultJson)
+          if (selectedJob.source === 'scenario_comparison') resultJson = parseScenarioDelivery(resultJson)
+          else if (formalPayload) resultJson = parseOptimizationJobResult(formalPayload, resultJson)
         } catch (error) {
           await failInvalidCompletionInTransaction(client, selectedJob, attemptNo, workerId, lockToken, error, now)
           return false
@@ -873,21 +975,24 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
     },
     failAttempt: async (id, attemptNo, workerId, lockToken, failureInput) => {
       await ensureSchema()
-      const now = new Date().toISOString()
       const failure = normalizeTerminalFailure(failureInput)
       return withTransaction(async (client) => {
+        const now = await databaseNow(client)
         const failed = await client.query<{ payload_json: unknown }>(
-          `update optimize_jobs
+          `${LOCKED_ATTEMPT} update optimize_jobs
            set status = 'failed', failure_count = failure_count + 1, error_message = $5,
                failure_kind = $7, public_error_code = $8,
                worker_id = null, heartbeat_at = null, lock_token = null, lock_expires_at = null,
                next_attempt_at = null,
                finished_at = $6, updated_at = $6
-           where id = $1 and attempt_count = $2 and worker_id = $3 and lock_token = $4 and status = 'running' and cancel_requested_at is null
+           where id in (${LIVE_ATTEMPT_ID})
            returning payload_json`,
           [id, attemptNo, workerId, lockToken, failure.publicMessage, now, failure.failureKind, failure.code],
         )
-        if (!failed.rowCount) return false
+        if (!failed.rowCount) {
+          await cancelOwnedAttempt(client, id, attemptNo, workerId, lockToken, now)
+          return false
+        }
         await client.query(
           `update optimize_job_attempts
            set status = 'failed', failure_kind = $7, error_message = $5, finished_at = $6, heartbeat_at = $6
@@ -901,10 +1006,10 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
     },
     retryFailedAttempt: async (id, attemptNo, workerId, lockToken, failureKind, errorMessage, maxFailures) => {
       await ensureSchema()
-      const now = new Date().toISOString()
       return withTransaction(async (client) => {
+        const now = await databaseNow(client)
         const updated = await client.query<OptimizeJobRow>(
-          `update optimize_jobs
+          `${LOCKED_ATTEMPT} update optimize_jobs
            set failure_count = failure_count + 1,
                status = case when failure_count + 1 >= $5 then 'dead_lettered' else 'queued' end,
                error_message = case when failure_count + 1 >= $5 then $9 else null end,
@@ -914,16 +1019,20 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
                execution_stage = case when failure_count + 1 >= $5 then execution_stage else null end,
                stage_updated_at = case when failure_count + 1 >= $5 then stage_updated_at else null end,
                next_attempt_at = case when failure_count + 1 >= $5 then null else $7::timestamptz end,
+               expires_at = case when failure_count + 1 < $5 then ${queueDeadlineSql()} end,
                finished_at = case when failure_count + 1 >= $5 then $6::timestamptz else null end,
                updated_at = $6
-           where id = $1 and attempt_count = $2 and worker_id = $3 and lock_token = $4 and status = 'running' and cancel_requested_at is null
+           where id in (${LIVE_ATTEMPT_ID})
            returning *`,
-          [id, attemptNo, workerId, lockToken, maxFailures, now, retryAt(attemptNo), failureKind,
+          [id, attemptNo, workerId, lockToken, maxFailures, now, retryAtForNow(now, attemptNo), failureKind,
             '优化任务在多次自动重试后仍未完成，请稍后重新生成。'],
         )
         const updatedJob = updated.rows[0] ? fromRow(updated.rows[0]) : null
         const status = updatedJob?.status ?? null
-        if (!status || !updatedJob) return null
+        if (!status || !updatedJob) {
+          await cancelOwnedAttempt(client, id, attemptNo, workerId, lockToken, now)
+          return null
+        }
         const attemptStatus: OptimizeJobAttemptStatus = failureKind === 'timed_out'
           ? 'timed_out'
           : failureKind === 'lease_lost' ? 'lease_lost' : 'failed'
@@ -944,8 +1053,8 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
     },
     releaseInterruptedAttempt: async (id, attemptNo, workerId, lockToken) => {
       await ensureSchema()
-      const now = new Date().toISOString()
       return withTransaction(async (client) => {
+        const now = await databaseNow(client)
         const released = await client.query<{ status: string; payload_json: unknown }>(
           `update optimize_jobs
            set status = case when cancel_requested_at is not null then 'cancelled' else 'queued' end,
@@ -953,9 +1062,11 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
                public_error_code = case when cancel_requested_at is not null then 'cancelled_by_user' else null end,
                worker_id = null, heartbeat_at = null, lock_token = null, lock_expires_at = null,
                next_attempt_at = case when cancel_requested_at is not null then null else $5::timestamptz end,
-               expires_at = null, execution_stage = null, stage_updated_at = null,
+               expires_at = case when cancel_requested_at is null then ${queueDeadlineSql()} end,
+               execution_stage = null, stage_updated_at = null,
                finished_at = case when cancel_requested_at is not null then $5::timestamptz else null end, updated_at = $5
            where id = $1 and attempt_count = $2 and worker_id = $3 and lock_token = $4 and status = 'running'
+             and lock_expires_at > clock_timestamp()
            returning status, payload_json`,
           [id, attemptNo, workerId, lockToken, now],
         )
@@ -1003,41 +1114,25 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
     cancelAttempt: async (id, attemptNo, workerId, lockToken) => {
       await ensureSchema()
       const now = new Date().toISOString()
-      return withTransaction(async (client) => {
-        const cancelled = await client.query<{ payload_json: unknown }>(
-          `update optimize_jobs set status = 'cancelled', error_message = '任务已由用户取消。',
-             public_error_code = 'cancelled_by_user', failure_kind = null,
-             worker_id = null, heartbeat_at = null, lock_token = null, lock_expires_at = null,
-             next_attempt_at = null, expires_at = null, finished_at = $5, updated_at = $5
-           where id = $1 and attempt_count = $2 and worker_id = $3 and lock_token = $4
-             and status = 'running' and cancel_requested_at is not null returning payload_json`,
-          [id, attemptNo, workerId, lockToken, now],
-        )
-        if (!cancelled.rowCount) return false
-        await client.query(
-          `update optimize_job_attempts set status = 'cancelled', failure_kind = null,
-             error_message = '任务已由用户取消。', finished_at = $5, heartbeat_at = $5
-           where job_id = $1 and attempt_no = $2 and worker_id = $3 and lock_token = $4`,
-          [id, attemptNo, workerId, lockToken, now],
-        )
-        await releaseOptimizationJobReservationsInTransaction(client, id, cancelled.rows[0]?.payload_json, now)
-        return true
-      })
+      return withTransaction(client => cancelOwnedAttempt(client, id, attemptNo, workerId, lockToken, now))
     },
-    recoverExpiredAttempts: async (nowIso, maxFailures) => {
+    recoverExpiredAttempts: async (_nowIso, maxFailures) => {
       await ensureSchema()
       return withTransaction(async (client) => {
+        // Preserve PostgreSQL microseconds when scanning a lease that just expired.
+        const nowIso = (await client.query<{ stamp: string }>('select clock_timestamp()::text as stamp')).rows[0].stamp
         const hardTimeoutMs = getOptimizeJobHardTimeoutMs()
         const cancellations = await client.query<OptimizeJobRow>(
-          `update optimize_jobs set status = 'cancelled', error_message = '任务已由用户取消。',
+          `with due as materialized (select id from optimize_jobs
+             where cancel_requested_at is not null and (status = 'queued'
+               or (status = 'running' and (lock_expires_at <= $1
+                 or started_at <= $1::timestamptz - ($2::integer * interval '1 millisecond'))))
+             order by updated_at, id limit 100 for update skip locked)
+           update optimize_jobs set status = 'cancelled', error_message = '任务已由用户取消。',
              public_error_code = 'cancelled_by_user', failure_kind = null,
              worker_id = null, heartbeat_at = null, lock_token = null, lock_expires_at = null,
              next_attempt_at = null, expires_at = null, finished_at = $1, updated_at = $1
-           where id in (select id from optimize_jobs
-             where cancel_requested_at is not null and (status = 'queued'
-               or (status = 'running' and (lock_expires_at < $1
-                 or started_at <= $1::timestamptz - ($2::integer * interval '1 millisecond'))))
-             order by updated_at limit 100 for update skip locked)
+           where id in (select id from due)
            returning *`, [nowIso, hardTimeoutMs],
         )
         for (const job of cancellations.rows) {
@@ -1085,14 +1180,17 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
                  when failure_count + 1 >= $2 then null
                  else $3::timestamptz
                end,
+               expires_at = case when failure_count + 1 < $2 and
+                 (started_at is null or started_at > $1::timestamptz - ($4::integer * interval '1 millisecond'))
+                 then ${queueDeadlineSql()} end,
                finished_at = case
                  when started_at is not null and started_at <= ($1::timestamptz - ($4::integer * interval '1 millisecond')) then $1::timestamptz
                  when failure_count + 1 >= $2 then $1::timestamptz
                  else null
                end,
                updated_at = $1
-           where status = 'running' and cancel_requested_at is null and (
-             (lock_expires_at is not null and lock_expires_at < $1)
+           where status in ('queued', 'running') and cancel_requested_at is null and (
+             (status='running' and lock_expires_at is not null and lock_expires_at <= $1)
              or (started_at is not null and started_at <= ($1::timestamptz - ($4::integer * interval '1 millisecond')))
            )
            returning *`,
@@ -1128,7 +1226,7 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
            set status = 'failed', error_message = '任务排队超时，暂扣的积分和道具已退回，请重新提交。',
                failure_kind = 'queue_expired', public_error_code = 'queue_expired',
                next_attempt_at = null, expires_at = null, finished_at = $1, updated_at = $1
-           where status = 'queued' and attempt_count = 0 and expires_at is not null and expires_at < $1
+           where status = 'queued' and cancel_requested_at is null and ${queueDeadlineSql()} <= $1
            returning id, payload_json`,
           [nowIso],
         )
@@ -1141,34 +1239,15 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
     cleanupOldJobs: async (beforeIso) => {
       await ensureSchema()
       await withTransaction(async (client) => {
-        await client.query('delete from optimization_submissions where created_at < $1', [beforeIso])
         await client.query(
-          `delete from optimization_idempotency idem where idem.updated_at < $1
-             and not exists (
-               select 1 from optimization_job_effects effect
-               where effect.job_id = idem.job_id
-                 and coalesce(effect.metadata_json->>'status', 'pending') = 'pending'
-             )`,
-          [beforeIso],
+          `delete from optimization_submissions where id in (
+             select id from optimization_submissions where created_at < $1
+             order by created_at, id limit 100 for update skip locked)`, [beforeIso],
         )
-        await client.query(
-          `delete from user_balance_reservations reservation using optimize_jobs job
-            where reservation.job_id = job.id and reservation.status <> 'reserved'
-              and job.status = any($2) and coalesce(job.finished_at, job.updated_at) < $1`,
-          [beforeIso, ['succeeded', 'failed', 'cancelled', 'dead_lettered']],
-        )
-        await client.query(
-          `delete from optimize_jobs job where status = any($2) and coalesce(job.finished_at, job.updated_at) < $1
-             and not exists (select 1 from optimization_dead_letters letter
-               where letter.job_id = job.id)
-             and not exists (select 1 from user_balance_reservations reservation
-               where reservation.job_id = job.id and reservation.status = 'reserved')
-             and not exists (select 1 from optimization_job_effects effect
-               where effect.job_id = job.id
-                 and coalesce(effect.metadata_json->>'status', 'pending') = 'pending')`,
-          [beforeIso, ['succeeded', 'failed', 'cancelled', 'dead_lettered']],
-        )
+        await client.query(DELETE_EXPIRED_JOBS_SQL, [beforeIso, ['succeeded', 'failed', 'cancelled', 'dead_lettered']])
       })
+      const cleared = await cleanupRetainedDetails()
+      if (cleared && (cleared.quotes || cleared.events || cleared.letters)) console.info('[detail-retention] cleared', cleared)
     },
     reconcileBilling: async () => {
       await ensureSchema()
@@ -1271,9 +1350,11 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
                   reservation.status as reservation_status, job.status as job_status
              from user_balance_reservations reservation
              inner join optimize_jobs job on job.id = reservation.job_id
-            where (reservation.status = 'consumed' and job.status <> 'succeeded')
-               or (reservation.status = 'released' and job.status = 'succeeded')
-            order by reservation.created_at asc limit 100`,
+            where ((reservation.status = 'consumed' and job.status <> 'succeeded')
+               or (reservation.status = 'released' and job.status = 'succeeded'))
+              and not exists (select 1 from billing_reconciliation_cases
+                where anomaly_key = concat('reservation-job:', reservation.id, ':', reservation.status, ':', job.status))
+            order by reservation.created_at, reservation.id limit 100`,
         )
         for (const mismatch of mismatches.rows) {
           await upsertBillingReconciliationCase(client, {
@@ -1304,6 +1385,8 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
 
 export type MemoryWorkerRegistryEntry = {
   priority: number
+  concurrency?: number
+  supportsManual?: boolean
   draining?: boolean
   stale?: boolean
 }
@@ -1316,6 +1399,12 @@ export function createMemoryOptimizeJobStore(
   const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T
   const activeStatuses = new Set<OptimizeJobStatus>(['queued', 'running'])
   let streak = 0
+  const capacity = (manual = false) => {
+    if (!workerRegistry.size) return undefined
+    const live = [...workerRegistry.values()].filter(entry => !entry.draining && !entry.stale)
+    const top = Math.max(...live.map(entry => entry.priority))
+    return live.reduce((sum, entry) => sum + (entry.priority === top && (!manual || entry.supportsManual) ? entry.concurrency ?? 1 : 0), 0)
+  }
   const activeQueue = () => [...records.values()].filter((job) => activeStatuses.has(job.status))
     .map((job) => toQueueCapacityJob(job, streak))
   const idempotency = new Map<string, { requestHash: string; jobId: string }>()
@@ -1376,7 +1465,7 @@ export function createMemoryOptimizeJobStore(
         || (input.source === 'scenario_comparison' && globallyQueued.filter((job) => job.source === 'scenario_comparison').length >= analysisQueueLimit())) {
         throw new OptimizeJobAdmissionError('global_queue_capacity_exceeded', 429, '优化服务全局队列已满，请稍后重试。')
       }
-      assertOptimizeQueueWaitCapacity(activeQueue(), input.owner_key)
+      assertOptimizeQueueWaitCapacity(activeQueue(), input.owner_key, capacity(), capacity(true), requiresManualSimulation(input.payload_json))
       if (free && active.length) throw new OptimizeJobAdmissionError('active_job_exists', 429, '当前已有一个免费优化任务正在排队或执行。')
       if (!free && (active.filter((job) => job.status === 'running').length >= 1 || active.filter((job) => job.status === 'queued').length >= 3)) {
         throw new OptimizeJobAdmissionError('queue_capacity_exceeded', 429, '当前账号的优化队列已满，请稍后重试。')
@@ -1394,14 +1483,10 @@ export function createMemoryOptimizeJobStore(
         if (!input.bypass_submission_rate_limit && accountRecent.length >= 30) throw new OptimizeJobAdmissionError('commercial_submission_rate_exceeded', 429, '商用账户每小时最多接纳 30 个新任务。')
         commercialSubmission = { key: accountKey, recent: accountRecent }
       }
-      const submissionWindowHours = free ? productPolicies.free_preview.submission_window_hours : 1
-      const submissionLimit = free ? productPolicies.free_preview.max_submissions_per_window : 12
+      const { submission_window_hours: submissionWindowHours, max_submissions_per_window: submissionLimit } = free ? productPolicies.free_preview : productPolicies.paid_submission
       const recent = (submissions.get(input.owner_key) ?? []).filter((time) => time >= now - submissionWindowHours * 60 * 60_000)
       if (!input.bypass_submission_rate_limit && recent.length >= submissionLimit) {
-        const message = free
-          ? `免费预览每 ${submissionWindowHours} 小时最多提交 ${submissionLimit} 次排班，请稍后再试。`
-          : '当前账号的优化提交次数已达小时上限。请1小时后再试。'
-        throw new OptimizeJobAdmissionError('submission_rate_exceeded', 429, message)
+        throw submissionRateError(free, recent[recent.length - submissionLimit]!)
       }
       recent.push(now)
       submissions.set(input.owner_key, recent)
@@ -1450,7 +1535,7 @@ export function createMemoryOptimizeJobStore(
         permission: job.permission, result_json: job.status === 'succeeded' ? job.result_json : null }) : null
     },
     listJobsByProfile: async (profileId, limit = 50, before = null) => {
-      const { estimates: queueEstimates } = simulateQueue(activeQueue(), Date.now())
+      const { estimates: queueEstimates } = simulateQueue(activeQueue(), Date.now(), { registeredConcurrency: capacity(), manualConcurrency: capacity(true) })
       return [...records.values()]
         .filter((job) => job.profile_id === profileId && job.source !== 'reorder_check'
           && (activeStatuses.has(job.status) || Date.parse(job.finished_at ?? job.updated_at) >= Date.now() - OPTIMIZE_JOB_HISTORY_RETENTION_MS)
@@ -1464,15 +1549,19 @@ export function createMemoryOptimizeJobStore(
           resultAvailable: job.result_json != null,
           queuePosition: queueEstimates.get(job.id)?.queuePosition ?? null,
           queueWaitMs: queueEstimates.get(job.id)?.estimatedWaitMs ?? null,
+          serviceUnavailable: queueEstimates.get(job.id)?.serviceUnavailable,
         }))
     },
     findActiveByOwnerKey: async (ownerKey) => [...records.values()]
       .filter((job) => job.owner_key === ownerKey && activeStatuses.has(job.status))
       .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0] ?? null,
-    getQueuePosition: async (id) => simulateQueue(activeQueue(), Date.now()).estimates.get(id)?.queuePosition ?? null,
-    getQueueEstimate: async (id) => simulateQueue(activeQueue(), Date.now()).estimates.get(id)
-      ?? { queuePosition: null, estimatedWaitMs: null },
-    claimNextJob: async (workerId, lockToken, lockExpiresAt, maxFailures, maxGlobalRunning = Number.MAX_SAFE_INTEGER, claimPriority = 0) => {
+    getQueuePosition: async (id) => simulateQueue(activeQueue(), Date.now(), { registeredConcurrency: capacity(), manualConcurrency: capacity(true) }).estimates.get(id)?.queuePosition ?? null,
+    getQueueEstimate: async (id) => {
+      const registeredConcurrency = capacity()
+      const estimate = simulateQueue(activeQueue(), Date.now(), { registeredConcurrency, manualConcurrency: capacity(true) }).estimates.get(id)
+      return { ...(estimate ?? { queuePosition: null, estimatedWaitMs: null }), ...(registeredConcurrency === 0 && { serviceUnavailable: true }) }
+    },
+    claimNextJob: async (workerId, lockToken, lockExpiresAt, maxFailures, maxGlobalRunning = Number.MAX_SAFE_INTEGER, claimPriority = 0, supportsManual = false) => {
       const nowMs = Date.now()
       const hasHigherPriorityWorker = [...workerRegistry.entries()].some(
         ([candidateId, entry]) =>
@@ -1489,6 +1578,9 @@ export function createMemoryOptimizeJobStore(
       if (runningOwners.size >= maxGlobalRunning) return null
       const next = [...records.values()]
         .filter((job) => job.status === 'queued' && !job.cancel_requested_at && job.failure_count < maxFailures
+          && (supportsManual || !requiresManualSimulation(job.payload_json))
+          && !isOptimizeJobExecutionTimedOut(job, nowMs)
+          && Date.parse(job.expires_at ?? queueExpiresAt(job.created_at)) > nowMs
           && !runningOwners.has(job.owner_key)
           && (job.billing_json?.billing_kind !== 'metered_commercial' || !job.billing_user_id || (commercialRunning.get(job.billing_user_id) ?? 0) < COMMERCIAL_RUNNING_LIMIT)
           && (!job.next_attempt_at || Date.parse(job.next_attempt_at) <= nowMs))
@@ -1521,7 +1613,7 @@ export function createMemoryOptimizeJobStore(
       if (hasHigherPriorityWorker) return null
       const nowMs = Date.now()
       const running = [...records.values()].filter((job) => job.status === 'running')
-      if (running.length < input.maxGlobalRunning) return null
+      if (running.length < Math.min(input.maxGlobalRunning, capacity() ?? input.maxGlobalRunning)) return null
       const runningOwners = new Set(running.map((job) => job.owner_key))
       const commercialRunning = new Map<string, number>()
       for (const job of running) {
@@ -1531,7 +1623,10 @@ export function createMemoryOptimizeJobStore(
       }
       const paid = [...records.values()]
         .filter((job) => job.status === 'queued' && job.priority > 0 && !job.cancel_requested_at
+          && (input.supportsManual || !requiresManualSimulation(job.payload_json))
+          && !isOptimizeJobExecutionTimedOut(job, nowMs)
           && job.failure_count < input.maxFailures
+          && Date.parse(job.expires_at ?? queueExpiresAt(job.created_at)) > nowMs
           && Math.max(Date.parse(job.created_at), Date.parse(job.next_attempt_at ?? job.created_at)) <= nowMs - input.graceMs
           && !runningOwners.has(job.owner_key)
           && (job.billing_json?.billing_kind !== 'metered_commercial' || !job.billing_user_id || (commercialRunning.get(job.billing_user_id) ?? 0) < COMMERCIAL_RUNNING_LIMIT)
@@ -1555,7 +1650,7 @@ export function createMemoryOptimizeJobStore(
       victim.lock_token = null
       victim.lock_expires_at = null
       victim.next_attempt_at = now
-      victim.expires_at = null
+      victim.expires_at = queueExpiresAt(victim.created_at)
       victim.execution_stage = null
       victim.stage_updated_at = null
       victim.started_at = null
@@ -1615,11 +1710,12 @@ export function createMemoryOptimizeJobStore(
       let formalPayload: OptimizationJobPayload | null = null
       try {
         formalPayload = normalizeFormalOptimizationJobPayload(job.payload_json)
-        if (formalPayload) resultJson = parseOptimizationJobResult(formalPayload, resultJson)
-      } catch {
+        if (job.source === 'scenario_comparison') resultJson = parseScenarioDelivery(resultJson)
+        else if (formalPayload) resultJson = parseOptimizationJobResult(formalPayload, resultJson)
+      } catch (error) {
         job.status = 'failed'
         job.failure_count += 1
-        job.error_message = '优化器返回了无效结果，请联系支持并提供任务编号。'
+        job.error_message = invalidResultMessage(error)
         job.failure_kind = 'validation_error'
         job.public_error_code = 'invalid_optimizer_result'
         job.worker_id = null
@@ -1694,6 +1790,7 @@ export function createMemoryOptimizeJobStore(
       job.lock_expires_at = null
       job.next_attempt_at = job.status === 'dead_lettered' ? null : retryAt(attemptNo)
       if (job.status === 'queued') {
+        job.expires_at = queueExpiresAt(job.created_at)
         job.execution_stage = null
         job.stage_updated_at = null
       }
@@ -1721,7 +1818,7 @@ export function createMemoryOptimizeJobStore(
       job.lock_token = null
       job.lock_expires_at = null
       job.next_attempt_at = job.cancel_requested_at ? null : now
-      job.expires_at = null
+      job.expires_at = job.cancel_requested_at ? null : queueExpiresAt(job.created_at)
       job.execution_stage = null
       job.stage_updated_at = null
       job.finished_at = job.cancel_requested_at ? now : null
@@ -1783,7 +1880,7 @@ export function createMemoryOptimizeJobStore(
       const nowMs = Date.parse(nowIso)
       const timedOutMessage = `任务计算超过${formatOptimizeJobHardTimeout()}上限，请重试。`
       for (const job of records.values()) {
-        const leaseExpired = Boolean(job.lock_expires_at) && Date.parse(job.lock_expires_at!) < nowMs
+        const leaseExpired = Boolean(job.lock_expires_at) && Date.parse(job.lock_expires_at!) <= nowMs
         const timedOut = isOptimizeJobExecutionTimedOut(job, nowMs)
         if (job.cancel_requested_at && (job.status === 'queued' || (job.status === 'running' && (leaseExpired || timedOut)))) {
           recovered += 1
@@ -1804,7 +1901,7 @@ export function createMemoryOptimizeJobStore(
           if (attempt) { attempt.status = 'cancelled'; attempt.failure_kind = null; attempt.heartbeat_at = nowIso }
           continue
         }
-        if (job.cancel_requested_at || job.status !== 'running' || (!leaseExpired && !timedOut)) continue
+        if (job.cancel_requested_at || !(job.status === 'running' && (leaseExpired || timedOut) || job.status === 'queued' && timedOut)) continue
         recovered += 1
         const failureKind: OptimizeJobFailureKind = timedOut ? 'timed_out' : 'lease_lost'
         const errorMessage = timedOut ? timedOutMessage : '计算意外中断，请重新提交。'
@@ -1830,6 +1927,7 @@ export function createMemoryOptimizeJobStore(
           if (job.billing_json) job.billing_json = { ...job.billing_json, status: 'released' }
         } else {
           job.status = 'queued'
+          job.expires_at = queueExpiresAt(job.created_at)
           job.error_message = null
           job.execution_stage = null
           job.stage_updated_at = null
@@ -1841,7 +1939,7 @@ export function createMemoryOptimizeJobStore(
     expireQueuedJobs: async (nowIso) => {
       let expired = 0
       for (const job of records.values()) {
-        if (job.status !== 'queued' || job.attempt_count !== 0 || !job.expires_at || Date.parse(job.expires_at) >= Date.parse(nowIso)) continue
+        if (job.status !== 'queued' || job.cancel_requested_at || Date.parse(job.expires_at ?? queueExpiresAt(job.created_at)) > Date.parse(nowIso)) continue
         expired += 1
         job.status = 'failed'
         job.error_message = '任务排队超时，暂扣的积分和道具已退回，请重新提交。'
@@ -1859,6 +1957,9 @@ export function createMemoryOptimizeJobStore(
       const before = Date.parse(beforeIso)
       for (const [id, job] of records.entries()) {
         if (!activeStatuses.has(job.status) && Date.parse(job.finished_at ?? job.updated_at) < before) records.delete(id)
+      }
+      for (const [key, request] of idempotency) {
+        if (!records.has(request.jobId)) idempotency.delete(key)
       }
     },
     reconcileBilling: async () => ({ settled: 0, released: 0, repaired: 0, quarantined: 0, anomalies: 0 }),
@@ -1973,11 +2074,14 @@ function normalizeTimestamp(value: string | Date | null): string | null {
 function assertOptimizeQueueWaitCapacity(
   activeJobs: OptimizeQueueCapacityJob[],
   ownerKey: string,
+  registeredConcurrency?: number,
+  manualConcurrency?: number,
+  newManual?: boolean,
 ): void {
   const maximumAgeMs = queueMaxAgeMs()
   const admissionHeadroomMs = Math.min(60_000, Math.floor(maximumAgeMs / 20))
   const maximumWaitMs = maximumAgeMs - admissionHeadroomMs
-  const { waitMs: estimatedWaitMs } = simulateQueue(activeJobs, Date.now(), { newOwner: ownerKey })
+  const { waitMs: estimatedWaitMs } = simulateQueue(activeJobs, Date.now(), { newOwner: ownerKey, registeredConcurrency, manualConcurrency, newManual })
   if (estimatedWaitMs >= maximumWaitMs) {
     throw new OptimizeJobAdmissionError(
       'queue_wait_capacity_exceeded',
@@ -2005,6 +2109,11 @@ function queueMaxAgeMs(): number {
   // Upgrade the previously documented production value even if an existing
   // EnvironmentFile has not yet been synchronized during deployment.
   return maximumAgeMs === 30 * 60_000 ? 24 * 60 * 60_000 : maximumAgeMs
+}
+
+// Claims clear expires_at. Requeues and legacy nulls share the original creation-time budget.
+function queueDeadlineSql(): string {
+  return `coalesce(expires_at, created_at + ${queueMaxAgeMs()} * interval '1 millisecond')`
 }
 
 function queueExpiresAt(nowIso: string): string {
@@ -2078,6 +2187,35 @@ function buildDeadLetterDiagnostic(job: OptimizeJobRecord): Record<string, unkno
   }
 }
 
+export async function getOptimizationQueueStatus() {
+  await ensureSchema()
+  // Match the admin snapshot's millisecond precision, including a retry in the current millisecond.
+  const { rows: [row] } = await query<{
+    snapshot_at: Date; queued: number; running: number; ready_queued: number; oldest_ready: Date | null
+    worker_concurrency: string; worker_instances: string; billable_worker_instances: string
+  }>(`select statement_timestamp() as snapshot_at, jobs.*, capacity.*
+    from (select count(*) filter (where status='queued')::int as queued,
+                 count(*) filter (where status='running')::int as running,
+                 count(*) filter (where ready)::int as ready_queued,
+                 min(greatest(created_at, next_attempt_at)) filter (where ready) as oldest_ready
+          from (select status, created_at, next_attempt_at, status='queued' and (next_attempt_at is null or
+                  next_attempt_at < date_trunc('milliseconds', statement_timestamp()) + interval '1 millisecond') as ready
+                from optimize_jobs where status in ('queued','running')) active) jobs
+    cross join (select ${WORKER_STATUS_SQL} ${LIVE_WORKERS_SQL}) capacity`)
+  return {
+    snapshot_at: row.snapshot_at.toISOString(),
+    counts: {
+      queued: row.queued, running: row.running, ready_queued: row.ready_queued,
+      oldest_ready_wait_ms: row.oldest_ready ? Math.max(0, row.snapshot_at.getTime() - row.oldest_ready.getTime()) : null,
+    },
+    capacity: {
+      queue_limit: getOptimizeGlobalQueueLimit(),
+      worker_concurrency: Math.min(getOptimizeGlobalWorkerConcurrency(), Number(row.worker_concurrency)),
+      worker_instances: Number(row.worker_instances), billable_worker_instances: Number(row.billable_worker_instances),
+    },
+  }
+}
+
 export async function getAdminOptimizationQueueSnapshot(
   configuredFallbackConcurrency?: number,
   recentLimit = 20,
@@ -2089,19 +2227,15 @@ export async function getAdminOptimizationQueueSnapshot(
     const snapshotResult = await client.query<{ snapshot_at: string | Date }>('select transaction_timestamp() as snapshot_at')
     const workerCapacity = (await client.query<{
       worker_concurrency: string
+      manual_concurrency: string
       worker_instances: string
       billable_worker_instances: string
       heartbeat_interval_ms: string | null
       stale_after_ms: string | null
     }>(
-      `select coalesce(sum(concurrency), 0)::text as worker_concurrency,
-              count(*)::text as worker_instances,
-              count(*) filter (
-                where capabilities @> array['billing:burst']::text[]
-                   or not capabilities && array['billing:resident', 'runtime:local_fallback', 'worker-claim-priority:0']::text[]
-              )::text as billable_worker_instances,
-              max(heartbeat_interval_ms)::text as heartbeat_interval_ms,
-              max(stale_after_ms)::text as stale_after_ms
+      `select ${WORKER_STATUS_SQL}, ${MANUAL_CAPACITY_SQL}::text as manual_concurrency,
+              max(worker.heartbeat_interval_ms)::text as heartbeat_interval_ms,
+              max(worker.stale_after_ms)::text as stale_after_ms
          ${LIVE_WORKERS_SQL}`,
     )).rows[0]
     const active = await client.query<AdminOptimizationQueueRow & OptimizeQueueCapacityJob>(
@@ -2119,8 +2253,8 @@ export async function getAdminOptimizationQueueSnapshot(
     )
 
     const snapshotAt = normalizeTimestamp(snapshotResult.rows[0]?.snapshot_at ?? null) ?? new Date().toISOString()
-    const registeredConcurrency = Number(workerCapacity?.worker_concurrency ?? 0)
-    const { estimates } = simulateQueue(active.rows, Date.parse(snapshotAt), { registeredConcurrency })
+    const registeredConcurrency = Math.min(getOptimizeGlobalWorkerConcurrency(), Number(workerCapacity?.worker_concurrency ?? 0))
+    const { estimates } = simulateQueue(active.rows, Date.parse(snapshotAt), { registeredConcurrency, manualConcurrency: Number(workerCapacity?.manual_concurrency ?? 0) })
     const queuedRows = new Map(active.rows.filter((row) => row.status === 'queued').map((row) => [row.id, row]))
     const queuedJobs = Array.from(estimates, ([id, estimate]) => toAdminOptimizationQueueJob(queuedRows.get(id)!, estimate.queuePosition))
     const runningJobs = active.rows.filter((row) => row.status === 'running').map((row) => toAdminOptimizationQueueJob(row, null))
@@ -2283,15 +2417,21 @@ function safeOptimizationErrorSummary(publicErrorCode: string | null, failureKin
 export async function listOptimizationDeadLetters(
   limit = 50,
   status: OptimizationDeadLetterRecord['status'] | null = null,
-): Promise<OptimizationDeadLetterRecord[]> {
+  options: { oldest: boolean; after: string; id: string },
+) {
   await ensureSchema()
+  const direction = options.oldest ? 'asc' : 'desc'
+  // Resolve the anchor independently of its current status and retain timestamp precision.
   const result = await query<OptimizationDeadLetterRow>(
     `select * from optimization_dead_letters
-     where ($1::text is null or status = $1)
-     order by created_at desc limit $2`,
-    [status, Math.max(1, Math.min(100, Math.floor(limit)))],
+     where ($1::text is null or status = $1) and ($3='' or id=$3 or job_id=$3)
+       and ($4='' or (created_at,id) ${options.oldest ? '>' : '<'}
+         (select created_at,id from optimization_dead_letters where id=$4))
+     order by created_at ${direction}, id ${direction} limit $2`,
+    [status, limit + 1, options.id, options.after],
   )
-  return result.rows.map(fromDeadLetterRow)
+  const dead_letters = result.rows.slice(0, limit).map(fromDeadLetterRow)
+  return { dead_letters, ...(result.rows.length > limit && { next_cursor: dead_letters.at(-1)!.id }) }
 }
 
 export async function getOptimizationDeadLetterDetail(id: string): Promise<OptimizationDeadLetterDetail | null> {
@@ -2309,6 +2449,52 @@ export async function getOptimizationDeadLetterDetail(id: string): Promise<Optim
   return { ...fromDeadLetterRow(letter), payload_json }
 }
 
+async function checkedReplayPayload(client: QueryClient, original: OptimizeJobRecord) {
+  function reject(message: string): never { throw new OptimizeJobAdmissionError('replay_unavailable', 409, message) }
+  if (original.billing_json) reject('积分任务不能无偿重放，请先核对原交易。')
+  if (original.priority >= 20 || (await client.query(`select 1 from reward_consumptions
+    where reference_type='optimization_job' and reference_id=$1 limit 1`, [original.id])).rowCount) {
+    reject('原任务使用了道具，不能无偿重放。请核对原券的退回记录和有效期，再由用户重新提交。')
+  }
+  let payload: OptimizationJobPayload
+  try { payload = normalizePersistedOptimizationJobPayload(original.payload_json) } catch (error) {
+    if (error instanceof UnsupportedOptimizationJobPayloadError) reject('原任务版本或数据不再适用，请由用户重新提交。')
+    throw error
+  }
+  if (!original.profile_id || original.profile_id !== payload.activeProfileId || original.owner_key !== `profile:${original.profile_id}`) {
+    reject('原档案信息不完整，请核对后由用户重新提交。')
+  }
+  await client.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [original.owner_key])
+  await client.query("select pg_advisory_xact_lock(hashtextextended('optimize:global-admission', 0))")
+  const profile = (await client.query<{ record_json: UserGameAccountRecord }>(`select p.record_json from user_game_accounts p
+    join user_accounts u on u.id=p.user_id where p.id=$1 and p.status='active' and u.status='active'
+    and p.archived_at is null and nullif(p.record_json->>'merged_into_profile_id','') is null for share of p,u`, [original.profile_id])).rows[0]?.record_json
+  if (!profile) reject('原账号或档案已不可用，请先核对档案状态。')
+  const authorization = await resolveProfileAuthorization(profile, client)
+  if (!authorization.ok || isProfileExpired(authorization.subject)
+    || ('kind' in payload ? !hasCapability(authorization.subject, 'run_scenario_comparison')
+      : payload.isPreviewProfile !== (authorization.subject.kind === 'free_preview') || (payload.isPreviewTrial && !isFreePreviewTrialActive(profile))
+        || (payload.isPreviewProfile && !profile.skland_binding))
+    || (original.permission !== 'free_preview' && resolveRuntimePermission(original.permission) !== authorization.permission)
+    || (payload.cdkUsageRef && payload.cdkUsageRef.code_hash !== authorization.cdkRecord?.code_hash)) {
+    reject('原档案授权已变化或失效，请由用户按当前权益重新提交。')
+  }
+  if (original.source === 'scenario_comparison') {
+    const analysis = await client.query(`select count(*)::int as n from optimize_jobs where status='queued' and source='scenario_comparison'`)
+    if (analysis.rows[0].n >= analysisQueueLimit()) reject('场景分析队列已满，请稍后再重放。')
+  }
+  const active = (await client.query<QueueCapacityRow>(QUEUE_WITH_CAPACITY)).rows
+  if (active.some(job => job.owner_key === original.owner_key)) {
+    throw new OptimizeJobAdmissionError('active_job_exists', 409, '该档案已有任务，请等任务结束后再重放。')
+  }
+  const queued = active.filter(job => job.status === 'queued')
+  if (queued.length >= getOptimizeGlobalQueueLimit()) reject('当前排队任务已满，请稍后再重放。')
+  assertOptimizeQueueWaitCapacity(active, original.owner_key, Number(active[0]?.registered_concurrency ?? 0),
+    Number(active[0]?.manual_concurrency ?? 0), requiresManualSimulation(payload))
+  // Completion effects must not count the complimentary replay as a new CDK use.
+  return { ...payload, cdkUsageRef: null }
+}
+
 export async function replayOptimizationDeadLetter(
   id: string,
   resolution: OptimizationDeadLetterResolution,
@@ -2323,11 +2509,10 @@ export async function replayOptimizationDeadLetter(
     const originalResult = await client.query<OptimizeJobRow>('select * from optimize_jobs where id = $1 for update', [letter.job_id])
     const original = originalResult.rows[0] ? fromRow(originalResult.rows[0]) : null
     if (!original || original.status !== 'dead_lettered') return null
-    if (original.billing_json) return null
-    if (isLegacyStandaloneSuggestionJob(original.source, original.payload_json)) return null
+    if (isLegacyStandaloneSuggestionJob(original.source, original.payload_json) || isRemovedReorderCheckPayload(original.payload_json)) return null
+    const payload = await checkedReplayPayload(client, original)
     const now = new Date().toISOString()
     const replayedId = randomUUID()
-    if (isRemovedReorderCheckPayload(original.payload_json)) return null
     const inserted = await client.query<OptimizeJobRow>(
       `insert into optimize_jobs
         (id, status, priority, owner_key, profile_id, permission, source, payload_json,
@@ -2338,12 +2523,12 @@ export async function replayOptimizationDeadLetter(
          null, null, null, null, 0, 0, null, null, null, null, $8, $9, null, $8, null, null, $8)
        returning *`,
       [replayedId, original.priority, original.owner_key, original.profile_id, original.permission, original.source,
-        JSON.stringify(original.payload_json), now, queueExpiresAt(now)],
+        JSON.stringify(payload), now, queueExpiresAt(now)],
     )
     await client.query(
       `update optimization_dead_letters set status = 'replayed', replay_count = replay_count + 1,
          replayed_job_id = $2, replayed_by = $3, replayed_at = $4,
-         resolution_reason = $5, resolved_by = $3, resolved_at = $4, updated_at = $4
+         resolution_reason = $5, resolved_by = $3, resolved_at = clock_timestamp(), updated_at = $4
        where id = $1`,
       [id, replayedId, resolution.actorUsername, now, resolution.reason],
     )
@@ -2397,7 +2582,7 @@ export async function discardOptimizationDeadLetter(
     const result = await client.query(
       `update optimization_dead_letters
           set status = 'discarded', resolution_reason = $2, resolved_by = $3,
-              resolved_at = $4, updated_at = $4
+              resolved_at = clock_timestamp(), updated_at = $4
         where id = $1 and status = 'pending_review'`,
       [id, resolution.reason, resolution.actorUsername, now],
     )
@@ -2435,7 +2620,7 @@ export async function discardAllOptimizationDeadLetters(
     const result = await client.query(
       `update optimization_dead_letters
           set status = 'discarded', resolution_reason = $1, resolved_by = $2,
-              resolved_at = $3, updated_at = $3
+              resolved_at = clock_timestamp(), updated_at = $3
         where id = any($4::text[]) and status = 'pending_review'`,
       [resolution.reason, resolution.actorUsername, now, ids],
     )
@@ -2457,11 +2642,12 @@ export async function discardAllOptimizationDeadLetters(
 }
 
 type OptimizationDeadLetterRow = Omit<OptimizationDeadLetterRecord,
-  'attempt_count' | 'replay_count' | 'replayed_at' | 'resolved_at' | 'created_at' | 'updated_at'> & {
+  'attempt_count' | 'replay_count' | 'replayed_at' | 'resolved_at' | 'details_cleared_at' | 'created_at' | 'updated_at'> & {
   attempt_count: number | string
   replay_count: number | string
   replayed_at: string | Date | null
   resolved_at: string | Date | null
+  details_cleared_at: string | Date | null
   created_at: string | Date
   updated_at: string | Date
 }
@@ -2477,6 +2663,7 @@ function fromDeadLetterRow(row: OptimizationDeadLetterRow): OptimizationDeadLett
     replay_count: Number(row.replay_count),
     replayed_at: normalizeTimestamp(row.replayed_at),
     resolved_at: normalizeTimestamp(row.resolved_at),
+    details_cleared_at: normalizeTimestamp(row.details_cleared_at),
     created_at: normalizeTimestamp(row.created_at) ?? new Date().toISOString(),
     updated_at: normalizeTimestamp(row.updated_at) ?? new Date().toISOString(),
   }
@@ -2582,7 +2769,7 @@ async function persistScheduleCompletionInTransaction(
      values ($1, 'workspace_schedule_result', $2::jsonb, $3)
      on conflict (job_id, effect_type) do nothing
      returning job_id`,
-    [job.id, JSON.stringify({ profile_id: profileId, result_id: job.id }), nowIso],
+    [job.id, JSON.stringify({ profile_id: profileId, result_id: job.id, status: 'applied' }), nowIso],
   )
   if (workspaceEffect.rowCount) {
     const limits = await getProfileCapacityLimitsInTransaction(client, profileId)
@@ -2633,12 +2820,12 @@ async function failInvalidCompletionInTransaction(
   await client.query(
     `update optimize_jobs
      set status = 'failed', failure_count = failure_count + 1,
-         error_message = '优化器返回了无效结果，请联系支持并提供任务编号。',
+         error_message = $6,
          failure_kind = 'validation_error', public_error_code = 'invalid_optimizer_result',
          worker_id = null, heartbeat_at = null, lock_token = null, lock_expires_at = null,
          next_attempt_at = null, finished_at = $5, updated_at = $5
      where id = $1 and attempt_count = $2 and worker_id = $3 and lock_token = $4 and status = 'running'`,
-    [job.id, attemptNo, workerId, lockToken, nowIso],
+    [job.id, attemptNo, workerId, lockToken, nowIso, invalidResultMessage(error)],
   )
   await client.query(
     `update optimize_job_attempts
@@ -2701,5 +2888,5 @@ function ownsMemoryAttempt(
     && job.status === 'running'
     && job.attempt_count === attemptNo
     && job.worker_id === workerId
-    && job.lock_token === lockToken)
+    && job.lock_token === lockToken && Date.parse(job.lock_expires_at ?? '') > Date.now())
 }

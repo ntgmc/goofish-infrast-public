@@ -8,6 +8,11 @@ export const dashboardCopy = {
     preferences_help: "调整动画效果和进入工作区的方式。",
     data: "数据与隐私",
     data_help: "管理森空岛授权，了解个人数据的保存与删除。",
+    export_data: '下载个人数据',
+    export_scope: 'JSON 文件包含账号信息，以及当前有权查看的档案、工作区和使用记录。文件会保存到本机，请妥善保管，避免在共用设备下载。',
+    exporting: '正在准备个人数据…',
+    export_failed: '个人数据下载失败，请重试。',
+    export_started: '已请求下载，请在浏览器的下载记录中查看。',
     credentials: "森空岛授权",
     no_credentials: "尚未绑定森空岛。导入游戏数据后，可在这里管理授权信息。",
     privacy_details: "个人数据的保存与删除",
@@ -131,6 +136,7 @@ export const dashboardCopy = {
   // src/pages/tool/dashboard/ProfilesSection.tsx
   // src/pages/tool/dashboard/ProfilesSection.tsx
   // src/pages/tool/dashboard/RedeemSection.tsx
+  redeem_changed: '上次兑换结果尚未确认，输入已更改。请先核对档案和背包，确认按新内容另行兑换吗？',
   pages_tool_dashboard_RedeemSection_001: "暂时无法兑换 CDK，请检查输入或稍后重试。",
   // src/pages/tool/dashboard/RedeemSection.tsx
   pages_tool_dashboard_RedeemSection_002: "添加游戏账号",

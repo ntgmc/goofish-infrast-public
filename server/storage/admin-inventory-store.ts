@@ -13,7 +13,7 @@ import {
 } from '../../src/lib/inventory-contracts'
 import { ensureDatabaseSchema } from './schema'
 import { query, withTransaction } from './postgres'
-import { grantItemInTransaction, InventoryError } from './inventory-store'
+import { grantItemInTransaction, InventoryError, requireVoucherExpiry } from './inventory-store'
 import {
   assertInvitationGiftVersionCanBeRetired,
   assertInvitationItemCanBeDisabled,
@@ -45,29 +45,7 @@ export async function getAdminInventoryOverview(): Promise<Record<string, unknow
          from onboarding_task_current current join onboarding_task_versions version on version.id = current.version_id
         order by case current.task_code when 'welcome_inventory' then 1 when 'bind_skland' then 2 else 3 end`,
     ),
-    query(
-      `select campaign.*,
-              count(recipient.user_id)::integer as recipient_count,
-              count(*) filter (where recipient.status = 'granted')::integer as granted_count,
-              count(*) filter (where recipient.status = 'failed')::integer as failed_count,
-              count(*) filter (where recipient.status = 'pending')::integer as pending_count,
-              count(*) filter (where recipient.status = 'processing')::integer as processing_count,
-              count(*) filter (where recipient.status = 'skipped')::integer as skipped_count,
-              count(*) filter (where recipient.status = 'revoked')::integer as revoked_count,
-              coalesce((
-                select jsonb_agg(to_jsonb(failure) order by failure.processed_at desc, failure.user_id)
-                  from (
-                    select failed.user_id, failed.error_message, failed.attempt_count, failed.processed_at
-                      from inventory_distribution_recipients failed
-                     where failed.campaign_id = campaign.id and failed.status = 'failed'
-                     order by failed.processed_at desc, failed.user_id
-                     limit 50
-                  ) failure
-              ), '[]'::jsonb) as failed_recipients
-         from inventory_distribution_campaigns campaign
-         left join inventory_distribution_recipients recipient on recipient.campaign_id = campaign.id
-        group by campaign.id order by campaign.created_at desc limit 100`,
-    ),
+    listDistributionCampaigns(),
     query('select * from inventory_admin_audit order by created_at desc limit 100'),
     query<{ count: string }>('select count(*)::text as count from user_accounts'),
     query<QqBotCampaign>('select * from qqbot_reward_campaigns order by created_at desc, group_id, campaign_id limit 100'),
@@ -83,6 +61,37 @@ export async function getAdminInventoryOverview(): Promise<Record<string, unknow
   }
 }
 
+export async function listDistributionCampaigns(status = '', id = '', after = '', exportFailures = false) {
+  await ensureDatabaseSchema()
+  if (exportFailures && !id) throw new InventoryError('campaign_missing', '请选择发放活动。', 400)
+  return query(
+      `select campaign.*, statement_timestamp() as snapshot_at,
+              count(recipient.user_id)::integer as recipient_count,
+              count(*) filter (where recipient.status = 'granted')::integer as granted_count,
+              count(*) filter (where recipient.status = 'failed')::integer as failed_count,
+              count(*) filter (where recipient.status = 'pending')::integer as pending_count,
+              count(*) filter (where recipient.status = 'processing')::integer as processing_count,
+              count(*) filter (where recipient.status = 'skipped')::integer as skipped_count,
+              count(*) filter (where recipient.status = 'revoked')::integer as revoked_count,
+              coalesce((
+                select jsonb_agg(to_jsonb(failure) order by failure.processed_at desc, failure.user_id)
+                  from (
+                    select failed.user_id, failed.error_message, failed.attempt_count, failed.processed_at
+                      from inventory_distribution_recipients failed
+                     where failed.campaign_id = campaign.id and failed.status = 'failed'
+                     order by failed.processed_at desc, failed.user_id
+                     limit $4
+                  ) failure
+              ), '[]'::jsonb) as failed_recipients
+         from inventory_distribution_campaigns campaign
+         left join inventory_distribution_recipients recipient on recipient.campaign_id = campaign.id
+        where ($1='' or campaign.status=$1) and ($2='' or campaign.id=$2)
+          and ($3='' or (campaign.created_at,campaign.id)<(select created_at,id from inventory_distribution_campaigns where id=$3))
+        group by campaign.id order by campaign.created_at desc, campaign.id desc limit 100`,
+    [status, id, after, exportFailures ? null : 50],
+  )
+}
+
 export async function createQqBotCampaign(
   adminUsername: string,
   input: QqBotCampaignInput & { idempotency_key: string },
@@ -96,6 +105,7 @@ export async function createQqBotCampaign(
     if (input.ends_at && Date.parse(input.ends_at) <= Date.parse(now)) {
       throw new InventoryError('campaign_end_invalid', '活动结束时间必须晚于当前时间。', 400)
     }
+    requireVoucherExpiry(input.item_code, input.validity_days > 0)
     const [reward] = await snapshotRewardContents(client, [{
       item_code: input.item_code, quantity: input.quantity,
       expiry: input.validity_days ? { mode: 'relative_days', days: input.validity_days } : { mode: 'never' },
@@ -233,8 +243,9 @@ export async function publishGiftPackVersion(adminUsername: string, versionId: s
     const row = version.rows[0]
     if (!row) throw new InventoryError('gift_pack_version_missing', '礼包版本不存在。', 404)
     if (row.status !== 'draft') throw new InventoryError('gift_pack_version_immutable', '只有草稿版本可以发布。', 409)
-    const count = await client.query<{ count: string }>('select count(*)::text as count from gift_pack_version_contents where gift_pack_version_id = $1', [versionId])
-    if (Number(count.rows[0]?.count ?? 0) === 0) throw new InventoryError('gift_pack_empty', '空礼包不能发布。', 409)
+    const contents = await client.query<{ item_code: string; validity_days: number }>('select item_code, validity_days from gift_pack_version_contents where gift_pack_version_id = $1', [versionId])
+    for (const item of contents.rows) requireVoucherExpiry(item.item_code, item.validity_days > 0)
+    if (!contents.rows.length) throw new InventoryError('gift_pack_empty', '空礼包不能发布。', 409)
     const now = new Date().toISOString()
     await client.query("update gift_pack_versions set status = 'published', published_at = $2 where id = $1", [versionId, now])
     await client.query('update item_definitions set issuance_enabled = true, updated_at = $2 where code = $1', [row.item_code, now])
@@ -344,29 +355,12 @@ export async function adminGrantItem(
 
 export async function revokeGrant(adminUsername: string, grantId: string, reason: string): Promise<Record<string, unknown>> {
   return withTransaction(async (client) => {
-    const grant = await client.query<{ user_id: string; reward_type: string; remaining_quantity: number; revoked_quantity: number }>(
-      'select user_id, reward_type, remaining_quantity, revoked_quantity from reward_grants where id = $1 for update', [grantId],
-    )
-    const row = grant.rows[0]
-    if (!row) throw new InventoryError('grant_missing', '发放批次不存在。', 404)
-    if (await hasReservedGrantConsumption(client, grantId)) {
-      throw new InventoryError('grant_reserved', '该批次仍有道具正在使用中，请待相关操作结束后撤回。', 409)
-    }
-    const revoked = Number(row.remaining_quantity)
-    if (revoked <= 0) throw new InventoryError('grant_consumed', '该批次没有可撤回的未消费数量。', 409)
     const now = new Date().toISOString()
-    await client.query(
-      'update reward_grants set remaining_quantity = 0, revoked_quantity = revoked_quantity + $2 where id = $1',
-      [grantId, revoked],
-    )
-    await client.query(
-      `insert into inventory_ledger
-        (id, user_id, item_code, event_type, quantity, grant_id, reference_type, reference_id, metadata_json, created_at)
-       values ($1, $2, $3, 'revoke', $4, $5, 'admin_revoke', $5, $6::jsonb, $7)
-       on conflict do nothing`,
-      [randomUUID(), row.user_id, row.reward_type, revoked, grantId, JSON.stringify({ reason, admin_username: adminUsername }), now],
-    )
-    await audit(client, adminUsername, 'revoke_grant', 'grant', grantId, reason, row, { remaining_quantity: 0, revoked }, now)
+    const result = await revokeGrantFamily(client, grantId, now, { reason, admin_username: adminUsername })
+    if (!result) throw new InventoryError('grant_reserved', '原批次或退回的道具仍在使用中，请待相关操作结束后撤回。', 409)
+    const { revoked, grants } = result
+    if (!revoked) throw new InventoryError('grant_consumed', '该批次没有可撤回的未消费数量。', 409)
+    await audit(client, adminUsername, 'revoke_grant', 'grant', grantId, reason, { grants }, { remaining_quantity: 0, revoked }, now)
     return { grant_id: grantId, revoked_quantity: revoked }
   })
 }
@@ -391,6 +385,7 @@ export async function createDistributionCampaign(adminUsername: string, input: {
     if (!Number.isInteger(input.quantity) || input.quantity < 1 || input.quantity > 10000) {
       throw new InventoryError('quantity_invalid', '发放数量必须是 1 到 10000 之间的整数。', 400)
     }
+    requireVoucherExpiry(input.itemCode, input.validityDays > 0)
     if (!Number.isInteger(input.validityDays) || input.validityDays < 0 || input.validityDays > 3650) {
       throw new InventoryError('expiry_invalid', '有效天数必须是 0 到 3650 之间的整数。', 400)
     }
@@ -519,8 +514,14 @@ export async function processInventoryCampaignBatch(limit = 100): Promise<number
   await ensureDatabaseSchema()
   await recoverStaleInventoryCampaignRecipients()
   const campaign = await query<{ id: string; status: CampaignStatus }>(
-    `select id, status from inventory_distribution_campaigns
-      where status in ('queued', 'running', 'reversing') order by created_at asc limit 1`,
+    `select c.id, c.status from inventory_distribution_campaigns c
+      where (c.status in ('queued','running') and (
+        exists (select 1 from inventory_distribution_recipients r where r.campaign_id=c.id and r.status='pending' and r.next_attempt_at <= now())
+        or not exists (select 1 from inventory_distribution_recipients r where r.campaign_id=c.id and r.status in ('pending','processing'))
+      )) or (c.status='reversing' and (
+        exists (select 1 from inventory_distribution_recipients r where r.campaign_id=c.id and ${REVERSIBLE_RECIPIENT})
+        or not exists (select 1 from inventory_distribution_recipients r where r.campaign_id=c.id and r.status='granted')
+      )) order by c.created_at, c.id limit 1`,
   )
   const selected = campaign.rows[0]
   if (!selected) return 0
@@ -556,7 +557,7 @@ async function grantCampaignBatch(campaignId: string, limit: number): Promise<nu
     const recipients = await client.query<{ user_id: string }>(
       `with selected as (
          select user_id from inventory_distribution_recipients
-          where campaign_id = $1 and status = 'pending' and next_attempt_at <= $3
+          where campaign_id = $1 and status = 'pending' and next_attempt_at <= now()
           order by user_id for update skip locked limit $2
        )
        update inventory_distribution_recipients recipient set status = 'processing', processed_at = $3, error_message = null
@@ -568,9 +569,10 @@ async function grantCampaignBatch(campaignId: string, limit: number): Promise<nu
     return { row, recipients: recipients.rows.map((recipient) => recipient.user_id) }
   })
   if (!claimed.row) return 0
+  let processed = 0
   for (const userId of claimed.recipients) {
     try {
-      await withTransaction(async (client) => {
+      const granted = await withTransaction(async (client) => {
         const now = new Date().toISOString()
         const row = claimed.row!
         const campaignState = await client.query<{ status: CampaignStatus }>(
@@ -600,9 +602,11 @@ async function grantCampaignBatch(campaignId: string, limit: number): Promise<nu
           "update inventory_distribution_recipients set status = 'granted', grant_id = $3, processed_at = $4, error_message = null where campaign_id = $1 and user_id = $2 and status = 'processing'",
           [campaignId, userId, resolvedGrant, now],
         )
+        return true
       })
+      if (granted) processed++
     } catch (error) {
-      await query(
+      const failed = await query(
         `update inventory_distribution_recipients
             set attempt_count = attempt_count + 1,
                 status = case when attempt_count + 1 >= $5 then 'failed' else 'pending' end,
@@ -612,6 +616,7 @@ async function grantCampaignBatch(campaignId: string, limit: number): Promise<nu
           where campaign_id = $1 and user_id = $2 and status = 'processing'`,
         [campaignId, userId, error instanceof Error ? error.message.slice(0, 500) : 'unknown error', new Date().toISOString(), CAMPAIGN_MAX_ATTEMPTS],
       )
+      processed += failed.rowCount ?? 0
     }
   }
   await withTransaction(async (client) => {
@@ -626,46 +631,71 @@ async function grantCampaignBatch(campaignId: string, limit: number): Promise<nu
       await client.query('update inventory_distribution_campaigns set status = $2, updated_at = $3 where id = $1 and status = \'running\'', [campaignId, status, new Date().toISOString()])
     }
   })
-  return claimed.recipients.length
+  return processed
 }
 
-async function hasReservedGrantConsumption(client: QueryClient, grantId: string): Promise<boolean> {
-  const reserved = await client.query("select 1 from reward_consumptions where grant_id = $1 and status = 'reserved' limit 1", [grantId])
-  return Boolean(reserved.rowCount)
+function grantFamily(root: '$1' | 'r.grant_id') {
+  return `with recursive family(id, user_id, reward_type) as (
+    select id, user_id, reward_type from reward_grants where id=${root}
+    union
+    select c.refunded_grant_id, c.user_id, c.reward_type from family f join reward_consumptions c
+      on c.user_id=f.user_id and c.grant_id=f.id and c.reward_type=f.reward_type
+      where c.status='refunded' and c.refunded_grant_id is not null
+  )`
+}
+
+const REVERSIBLE_RECIPIENT = `r.status='granted' and r.grant_id is not null and not exists (
+  ${grantFamily('r.grant_id')} select 1 from family f join reward_consumptions c on c.user_id=f.user_id and c.grant_id=f.id where c.status='reserved')`
+
+async function revokeGrantFamily(client: QueryClient, grantId: string, now: string, metadata: { campaign_id: string } | { reason: string; admin_username: string }) {
+  const { rows: grants } = await client.query<{ id: string; user_id: string; reward_type: string; remaining_quantity: number; revoked_quantity: number }>(
+    `${grantFamily('$1')} select g.id,g.user_id,g.reward_type,g.remaining_quantity,g.revoked_quantity
+      from reward_grants g join family f using(id,user_id,reward_type)
+      order by g.expires_at asc nulls last, g.created_at, g.id for update of g`, [grantId])
+  const root = grants.find(row => row.id === grantId)
+  if (!root) throw new InventoryError('grant_missing', '发放批次不存在。', 404)
+  const ids = grants.map(row => row.id)
+  // A refund can commit while the grant locks are being acquired. Recheck in a fresh snapshot.
+  const pending = await client.query(`select 1 from reward_consumptions where user_id=$1 and grant_id=any($2::text[])
+    and (status='reserved' or (status='refunded' and refunded_grant_id <> all($2::text[]))) limit 1`, [root.user_id, ids])
+  if (pending.rowCount) return null
+  const revoked = grants.reduce((sum, grant) => sum + grant.remaining_quantity, 0)
+  if (revoked) {
+    await client.query('update reward_grants set revoked_quantity=revoked_quantity+remaining_quantity, remaining_quantity=0 where id=any($1::text[]) and remaining_quantity>0', [ids])
+    const campaign = 'campaign_id' in metadata ? metadata.campaign_id : null
+    // Legacy withdrawals could already have a receipt for the root alone.
+    const referenceType = campaign ? 'campaign_reverse' : root.revoked_quantity > 0 ? 'admin_revoke_refunds' : 'admin_revoke'
+    await client.query(`insert into inventory_ledger
+      (id,user_id,item_code,event_type,quantity,grant_id,reference_type,reference_id,metadata_json,created_at)
+      values ($1,$2,$3,'revoke',$4,$5,$6,$7,$8::jsonb,$9)`,
+    [randomUUID(), root.user_id, root.reward_type, revoked, grantId, referenceType, campaign ?? grantId,
+      JSON.stringify({ ...metadata, grants: grants.filter(g => g.remaining_quantity).map(g => ({ id: g.id, quantity: g.remaining_quantity })) }), now])
+  }
+  return { grants, revoked }
 }
 
 async function reverseCampaignBatch(campaignId: string, limit: number): Promise<number> {
   return withTransaction(async (client) => {
+    if (!(await client.query("select 1 from inventory_distribution_campaigns where id=$1 and status='reversing' for update", [campaignId])).rowCount) return 0
     const recipients = await client.query<{ user_id: string; grant_id: string }>(
-      `select user_id, grant_id from inventory_distribution_recipients
-        where campaign_id = $1 and status = 'granted' and grant_id is not null
+      `select user_id, grant_id from inventory_distribution_recipients r
+        where campaign_id = $1 and ${REVERSIBLE_RECIPIENT}
         order by user_id for update skip locked limit $2`,
       [campaignId, Math.max(1, Math.min(500, limit))],
     )
     const now = new Date().toISOString()
+    let revoked = 0
     for (const recipient of recipients.rows) {
-      const grant = await client.query<{ remaining_quantity: number; reward_type: string }>('select remaining_quantity, reward_type from reward_grants where id = $1 for update', [recipient.grant_id])
-      if (await hasReservedGrantConsumption(client, recipient.grant_id)) continue
-      const remaining = Number(grant.rows[0]?.remaining_quantity ?? 0)
-      if (remaining > 0) {
-        await client.query('update reward_grants set remaining_quantity = 0, revoked_quantity = revoked_quantity + $2 where id = $1', [recipient.grant_id, remaining])
-        await client.query(
-          `insert into inventory_ledger
-            (id, user_id, item_code, event_type, quantity, grant_id, reference_type, reference_id, metadata_json, created_at)
-           values ($1, $2, $3, 'revoke', $4, $5, 'campaign_reverse', $6, $7::jsonb, $8)
-           on conflict do nothing`,
-          [randomUUID(), recipient.user_id, grant.rows[0]?.reward_type, remaining, recipient.grant_id, campaignId,
-            JSON.stringify({ campaign_id: campaignId }), now],
-        )
-      }
+      if (!await revokeGrantFamily(client, recipient.grant_id, now, { campaign_id: campaignId })) continue
       await client.query(
         "update inventory_distribution_recipients set status = 'revoked', processed_at = $3 where campaign_id = $1 and user_id = $2",
         [campaignId, recipient.user_id, now],
       )
+      revoked++
     }
     const left = await client.query<{ count: string }>("select count(*)::text as count from inventory_distribution_recipients where campaign_id = $1 and status = 'granted'", [campaignId])
     if (Number(left.rows[0]?.count ?? 0) === 0) await client.query("update inventory_distribution_campaigns set status = 'reversed', updated_at = $2 where id = $1", [campaignId, now])
-    return recipients.rows.length
+    return revoked
   })
 }
 
@@ -697,6 +727,7 @@ function normalizeContents(value: unknown): GiftPackContentInput[] {
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > 10000) throw new InventoryError('quantity_invalid', '奖励数量必须是 1 到 10000 之间的整数。', 400)
     const expiry = normalizeExpiryPolicy(row.expiry)
     if (!expiry) throw new InventoryError('expiry_invalid', '必须明确配置永久或 1 到 3650 天有效期。', 400)
+    requireVoucherExpiry(itemCode, expiry.mode === 'relative_days')
     return { item_code: itemCode, quantity, expiry }
   })
 }

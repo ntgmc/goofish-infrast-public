@@ -64,7 +64,7 @@ import {
   isSklandCredentialCurrent,
   listSklandArknightsBindingsByCred,
   readSklandIntermediateInventory,
-  SklandClient,
+  sklandDefinitions,
   SklandClientError,
   type IntermediateInventory,
   type SklandAccountOption,
@@ -272,7 +272,7 @@ export default async (req: Request): Promise<Response> => {
       if (typeof body.idempotency_key !== 'string' || !body.idempotency_key.trim()) {
         return jsonResponse({ error: '本次提交信息不完整，请重新操作。', code: 'submission_incomplete' }, 400)
       }
-      return await confirmLifetimeVoucherBinding(auth.user, body.confirmation_id.trim(), body.idempotency_key.trim(), req, auth.tokenHash)
+      return await confirmLifetimeVoucherBinding(auth.user, body.confirmation_id.trim(), body.idempotency_key.trim(), req, auth.tokenHash, body.receipt_only === true)
     }
 
     if (pathname.endsWith('/free-preview/login/start')) {
@@ -337,6 +337,7 @@ export default async (req: Request): Promise<Response> => {
         body.idempotency_key.trim(),
         req,
         auth.tokenHash,
+        body.receipt_only === true,
       )
     }
 
@@ -412,6 +413,7 @@ export default async (req: Request): Promise<Response> => {
         profile,
         confirmationId: body.confirmation_id.trim(),
         idempotencyKey: body.idempotency_key.trim(),
+        receiptOnly: body.receipt_only === true,
         req,
         auth,
         startedAt,
@@ -433,7 +435,7 @@ export default async (req: Request): Promise<Response> => {
       let configuration_error: string | null = null
       try {
         const facilities = readSklandFacilityConfig(snapshot.game!.data)
-        const metadata = await new SklandClient(decryptSklandCredential(binding.encrypted_cred), await resolveSklandBindingRegion(binding.region)).getCultivateInfo()
+        const metadata = await sklandDefinitions(decryptSklandCredential(binding.encrypted_cred), binding.region).getCultivateInfo()
         configuration = { ...facilities, intermediate_inventory: readSklandIntermediateInventory(metadata, snapshot.inventory!.data) }
       } catch (error) { configuration_error = error instanceof Error ? error.message : '无法读取基建配置。' }
       return jsonResponse({ rooms, configuration, configuration_error,
@@ -678,7 +680,7 @@ async function prepareSklandImport(
 ): Promise<PreparedSklandImport> {
   if (profile.archived_at) throw new SklandProfileError('profile_archived', '归档档案不能更新森空岛绑定或工作区。', 409)
   // The metadata request follows the working route without rewriting the saved binding on refresh.
-  const requestRegion = snapshot ? await resolveSklandBindingRegion(profile.skland_binding?.region) : region ?? getDefaultSklandRegion()
+  const requestRegion = snapshot ? profile.skland_binding?.region : region ?? getDefaultSklandRegion()
   const imported = await importSklandOperatorsByCred(cred, { uid, region: requestRegion, includeInventory: snapshot ? snapshot.inventory !== undefined : true,
     ...(snapshot ? { snapshot, binding: profile.skland_binding! } : {}) })
   const operatorsCheck = validateOperators(imported.operators)
@@ -692,7 +694,7 @@ async function prepareSklandImport(
   await validateSklandOperatorRisk(profile, operatorsCheck.operators)
 
   return {
-    region: snapshot ? profile.skland_binding?.region : requestRegion,
+    region: requestRegion,
     binding: imported.binding,
     operators: operatorsCheck.operators,
     intermediateInventory: imported.intermediateInventory,
@@ -763,13 +765,14 @@ async function persistPreparedSklandImportInTransaction(
   })
 
   const existingBinding = profile.skland_binding
+  const channel = prepared.expectedCredential && existingBinding ? existingBinding.channel_name : prepared.binding.channel_name
   const nextProfile: UserGameAccountRecord = {
     ...profile,
     skland_binding: {
       region: prepared.region,
       uid: prepared.binding.uid,
       nickname: prepared.binding.nickname,
-      channel_name: prepared.binding.channel_name,
+      channel_name: channel,
       bound_at: existingBinding?.bound_at ?? prepared.importedAt,
       last_imported_at: prepared.importedAt,
       encrypted_cred: existingBinding?.region === prepared.region && shouldReuseEncryptedCred(existingBinding, cred)
@@ -789,6 +792,7 @@ async function persistPreparedSklandImportInTransaction(
   return {
     status: 'imported',
     ...prepared.binding,
+    channel_name: channel,
     operator_count: prepared.operators.length,
     imported_at: prepared.importedAt,
     ...(prepared.intermediateInventory && { intermediate_inventory: prepared.intermediateInventory }),
@@ -862,6 +866,7 @@ function assertCurrentConfirmation<T extends { stage?: string; confirmation_id: 
 }
 
 async function confirmProfileSklandBinding(input: {
+  receiptOnly: boolean
   user: AuthPayloadUser
   profile: UserGameAccountRecord
   confirmationId: string
@@ -884,6 +889,7 @@ async function confirmProfileSklandBinding(input: {
     return jsonResponse({ ...payload, replayed: true })
   }
 
+  if (input.receiptOnly) return jsonResponse({ status: 'unconfirmed' }, 202)
   const pending = input.profile.skland_pending_binding
   if (!isSklandConfirmationPending(pending) || pending.confirmation_id !== input.confirmationId) {
     await recordSklandImport('failure', 'skland_confirm_invalid', input.startedAt, input.profile.id, 'login_confirm')
@@ -903,7 +909,8 @@ async function confirmProfileSklandBinding(input: {
   let operationResponse: SklandConfirmationOperationResponse
   if (pending.purpose === 'reauthorize') {
     const accounts = await listSklandArknightsBindingsByCred(decryptSklandCredential(pending.encrypted_cred), pending.region)
-    if (!accounts.some((account) => account.uid === pending.uid)) {
+    const verified = accounts.find(account => account.uid === pending.uid)
+    if (!verified) {
       throw new SklandHttpError('skland_credential_invalid', '当前账号不在森空岛授权列表中，请重新授权。', 400, 'rebind')
     }
     operationResponse = await withTransaction(async (client) => {
@@ -919,7 +926,7 @@ async function confirmProfileSklandBinding(input: {
       assertCurrentConfirmation(current.skland_pending_binding, input.confirmationId)
       if (current.archived_at || current.status !== 'active') throw new SklandHttpError('profile_unavailable', '当前档案不可用。', 409)
       if (current.skland_binding?.uid !== pending.uid) throw new SklandHttpError('skland_account_mismatch', '森空岛账号与当前绑定账号不一致，请重新授权。', 409, 'rebind')
-      await saveProfileInTransaction(client, buildAuthorizedSklandProfile(current, current.skland_pending_binding, now))
+      await saveProfileInTransaction(client, buildAuthorizedSklandProfile(current, { ...current.skland_pending_binding, channel_name: verified.channel_name }, now))
       const response = { profile_id: current.id }
       await completeSklandConfirmationOperation(client, operationId, response, now)
       return response
@@ -1081,6 +1088,7 @@ async function confirmLifetimeVoucherBinding(
   idempotencyKey: string,
   req: Request,
   sessionTokenHash: string,
+  receiptOnly: boolean,
 ): Promise<Response> {
   const requestHash = createSklandConfirmationRequestHash('lifetime_voucher', user.id, confirmationId)
   const replay = await query<{ request_hash: string; response_json: LifetimeVoucherOperationResponse | null }>(
@@ -1095,6 +1103,7 @@ async function confirmLifetimeVoucherBinding(
     const previous = replay.rows[0].response_json
     return jsonResponse({ ...(await buildPayloadWithImport(user, previous.profile_id, previous.imported)), replayed: true })
   }
+  if (receiptOnly) return jsonResponse({ status: 'unconfirmed' }, 202)
   const pending = await getLifetimeVoucherPendingBinding(user.id, confirmationId)
   if (!isLifetimeVoucherConfirmationPending(pending) || Date.now() > Date.parse(pending.expires_at)) {
     await deleteLifetimeVoucherPendingBinding(user.id, confirmationId)
@@ -1360,6 +1369,7 @@ async function confirmFreePreviewClaim(
   idempotencyKey: string,
   req: Request,
   sessionTokenHash: string,
+  receiptOnly: boolean,
 ): Promise<Response> {
   const requestHash = createSklandConfirmationRequestHash('free_preview', user.id, confirmationId)
   const replay = await getSklandConfirmationReplay(user.id, idempotencyKey, requestHash)
@@ -1370,6 +1380,7 @@ async function confirmFreePreviewClaim(
     })
   }
 
+  if (receiptOnly) return jsonResponse({ status: 'unconfirmed' }, 202)
   const pending = await getFreePreviewPendingClaim(user.id, confirmationId)
   if (!isFreePreviewConfirmationPending(pending)) {
     throw new SklandHttpError('skland_confirm_invalid', '免费个人排班确认已过期，请重新登录森空岛。', 400, 'rebind')

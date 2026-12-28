@@ -1,7 +1,7 @@
 import type { DormitoryRule, IntermediateProduct, LicenseConfig } from './types'
 import { commonCopy } from '../copy/zh-CN/common'
 import { domainCopy } from '../copy/zh-CN/domain'
-import { hasConfirmedFacilityLayout } from './facility-layout'
+import { hasConfirmedFacilityLayout, MANUFACTURING_PRODUCTS, stationProductsSchema, TRADING_PRODUCTS } from './facility-layout'
 
 const copy = { common: commonCopy, domain: domainCopy }
 
@@ -133,7 +133,8 @@ export function presetMatches(config: LicenseConfig, preset: LicenseConfig): boo
     !actual && !expected || actual?.length === expected?.length && actual?.every((value, index) => value === expected?.[index]) === true
   const countsMatch = (actual: Record<string, number>, expected: Record<string, number>) =>
     [...new Set([...Object.keys(actual), ...Object.keys(expected)])].every((key) => (actual[key] ?? 0) === (expected[key] ?? 0))
-  return config.layout === preset.layout
+  return config.station_products === undefined && preset.station_products === undefined
+    && config.layout === preset.layout
     && config.trading_stations_count === preset.trading_stations_count
     && config.manufacturing_stations_count === preset.manufacturing_stations_count
     && arraysMatch(config.trading_station_levels, preset.trading_station_levels)
@@ -245,7 +246,49 @@ export function resolveConfigLayout(config: Pick<LicenseConfig, 'trading_station
     : `${config.trading_stations_count}-${config.manufacturing_stations_count}-3`
 }
 
+type StationProducts = NonNullable<LicenseConfig['station_products']>
+
+export function get252Products(config: LicenseConfig): StationProducts {
+  if (config.station_products) return config.station_products
+  // Legacy counts use the scheduler's factory order. Only the first trading station is level 3.
+  const expand = (counts: Record<string, number>, order: string[]) => order.flatMap(product =>
+    Array.from({ length: Math.min(5, counts[product] ?? 0) }, () => product))
+  return {
+    trading: expand(config.product_requirements.trading_stations, ['Orundum', 'LMD']),
+    manufacture: expand(config.product_requirements.manufacturing_stations, ['Pure Gold', 'Originium Shard', 'Battle Record']),
+  }
+}
+
+export function set252Products(config: LicenseConfig, products: StationProducts): void {
+  const counts = (values: string[]) => {
+    const result: Record<string, number> = {}
+    for (const value of values) result[value] = (result[value] ?? 0) + 1
+    return result
+  }
+  config.station_products = products
+  config.product_requirements = { trading_stations: counts(products.trading), manufacturing_stations: counts(products.manufacture) }
+  config.allow_product_rebalance = false
+  config.auto_balance_source = 'limited_config'
+  const variant = getRightFull252Variant(config) ?? '252-full'
+  config.desc = copy.domain.custom252(CONFIG_PRESETS[variant].desc)
+}
+
+export function valid252Products(config: LicenseConfig): boolean {
+  if (config.station_products === undefined && config.trading_stations_count + config.manufacturing_stations_count !== 7 && !['2-5-2', '252'].includes(config.layout)) return true
+  // Matching the whole preset fixes power usage, including the right side and dormitories.
+  if (!['2-5-2', '252'].includes(config.layout) || (!isRightFull252Config(config) && !isFullBlood252Config(config))) return false
+  if (config.station_products !== undefined && (config.allow_product_rebalance || config.auto_balance_source === 'intermediate_inventory')) return false
+  const products = stationProductsSchema.safeParse(get252Products(config))
+  if (!products.success || products.data.trading.some((product, index) => product === 'Orundum' && config.trading_station_levels?.[index] !== 3)) return false
+  const matches = (actual: string[], counts: Record<string, number>, allowed: readonly string[]) =>
+    Object.keys(counts).every(product => allowed.includes(product)) &&
+    allowed.every(product => (counts[product] ?? 0) === actual.filter(value => value === product).length)
+  return matches(products.data.trading, config.product_requirements.trading_stations, TRADING_PRODUCTS)
+    && matches(products.data.manufacture, config.product_requirements.manufacturing_stations, MANUFACTURING_PRODUCTS)
+}
+
 export function allowsInventoryProductRebalance(config: LicenseConfig, canEditConfig: boolean): boolean {
+  if (config.station_products) return false
   return config.allow_product_rebalance ?? (!canEditConfig && config.auto_balance_source !== 'limited_config')
 }
 
@@ -312,6 +355,7 @@ export function validateConfig(config: LicenseConfig): { ok: true } | { ok: fals
   if (tradingCount < 1 || manufacturingCount < 1 || (!isRightFull252Config(config) && !isFullBlood252Config(config) && (tradingCount + manufacturingCount !== 6 || hasFacilityLevels))) {
     return { ok: false, message: copy.domain.lib_config_030 }
   }
+  if (!valid252Products(config)) return { ok: false, message: copy.domain.invalid252Products }
   const tradingTotal = sumCounts(config.product_requirements.trading_stations)
   if (tradingTotal !== tradingCount) {
     return { ok: false, message: `${copy.domain.lib_config_031}${tradingTotal}${copy.domain.lib_config_032}${tradingCount}。` }

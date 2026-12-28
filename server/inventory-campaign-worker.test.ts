@@ -12,13 +12,20 @@ import {
 afterEach(async () => {
   shutdownInventoryCampaignWorker()
   await waitForInventoryCampaignWorkerIdle()
+  vi.useRealTimers()
   processInventoryCampaignBatch.mockReset()
 })
 
 describe('inventory campaign worker lifecycle', () => {
-  it('blocks initialization when the first batch fails', async () => {
-    processInventoryCampaignBatch.mockRejectedValueOnce(new Error('inventory unavailable'))
-
-    await expect(initializeInventoryCampaignWorker()).rejects.toThrow('inventory unavailable')
+  it('retries a failed first batch without blocking startup, and stops scheduling at drain', async () => {
+    vi.useFakeTimers()
+    processInventoryCampaignBatch.mockRejectedValueOnce(new Error('inventory unavailable')).mockResolvedValue(0)
+    await initializeInventoryCampaignWorker()
+    expect(processInventoryCampaignBatch).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(7000)
+    expect(processInventoryCampaignBatch).toHaveBeenCalledTimes(2)
+    shutdownInventoryCampaignWorker()
+    await vi.advanceTimersByTimeAsync(30000)
+    expect(processInventoryCampaignBatch).toHaveBeenCalledTimes(2)
   })
 })

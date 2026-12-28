@@ -1,6 +1,19 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { checksumRows, validateMigrationExport } from './migration-verifier-lib.mjs'
+import { checksumKeys, checksumRows, createStoreDigest, validateMigrationExport } from './migration-verifier-lib.mjs'
+
+test('streaming checksums preserve canonical JSON and distinguish byte ordering from legacy locale ordering', () => {
+  for (const keys of [[], ['a', 'b'], ['Z', 'a', '中', '😀']]) {
+    const rows = keys.map(primaryKey => ({ primaryKey, value: { z: [null, '中文'], a: 1 } }))
+    const digest = createStoreDigest()
+    for (const row of rows) digest.add(row)
+    const result = digest.finish()
+    assert.equal(result.keys, checksumKeys(keys))
+    assert.equal(result.count, rows.length)
+    if (keys.length < 3) assert.equal(result.content, checksumRows(rows))
+    else assert.notEqual(result.content, checksumRows(rows))
+  }
+})
 
 test('validates migration export keys and normalizes admin usernames', () => {
   const normalized = validateMigrationExport({

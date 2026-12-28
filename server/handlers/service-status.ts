@@ -7,11 +7,12 @@ import {
   type ServiceStatusLevel,
   type ServiceStatusResponse,
 } from '../../src/lib/service-status'
+import { requireGlobalSiteFeatures } from '../feature-gate'
 import { isServiceReady } from '../lifecycle'
 import { getOptimizeStatusQueuePickupGraceMs, getOptimizeWorkerAutoscalingConfiguration } from '../optimize-job-config'
 import { ensureSklandServiceConfiguration } from '../skland-config'
 import { isSklandConnectorReady } from '../skland-transport'
-import { getAdminOptimizationQueueSnapshot } from '../storage/optimize-job-store'
+import { getOptimizationQueueStatus } from '../storage/optimize-job-store'
 import { getServiceStatusHistory, listPublicServiceStatusIncidents } from '../storage/service-status-store'
 import { jsonResponse } from './user-auth'
 
@@ -21,7 +22,7 @@ export default async function serviceStatusHandler(req: Request): Promise<Respon
   if ([...url.searchParams.keys()].length > 0) return jsonResponse({ error: '不支持的查询参数。' }, 400)
 
   try {
-    const snapshot = await getAdminOptimizationQueueSnapshot(undefined, 1)
+    const snapshot = await getOptimizationQueueStatus()
     const autoscaling = getOptimizeWorkerAutoscalingConfiguration()
     const serviceReady = isServiceReady()
     const status = resolveOptimizationServiceStatus({
@@ -43,7 +44,9 @@ export default async function serviceStatusHandler(req: Request): Promise<Respon
     let incidents = [] as ServiceStatusResponse['incidents']
     try {
       const stored = await getServiceStatusHistory('optimization', new Date(snapshot.snapshot_at))
-      history = { ...stored, interval: 'hour', complete: true }
+      const hours = (Date.parse(stored.to) - Date.parse(stored.from)) / 3_600_000
+      const complete = hours > 0 && stored.buckets.length === hours && stored.buckets.every(bucket => bucket.sample_count === 12)
+      history = { ...stored, interval: 'hour', complete }
     } catch (error) {
       console.warn('service status history unavailable:', error instanceof Error ? error.name : 'UnknownError')
     }
@@ -96,6 +99,7 @@ async function unavailablePayload(): Promise<ServiceStatusResponse> {
 async function resolveSklandImportStatus(serviceReady: boolean): Promise<ServiceStatusLevel> {
   if (!serviceReady) return 'unavailable'
   try {
+    if (await requireGlobalSiteFeatures(['skland'])) return 'unavailable'
     ensureSklandServiceConfiguration()
     return await isSklandConnectorReady() ? 'available' : 'unavailable'
   } catch {

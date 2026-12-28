@@ -7,7 +7,7 @@ import { DetailItem, StatusPill, SmallButton, formatDate, getNextProductPermissi
 import { AnimatedValue, RevealItem } from '../../../components/MotionPrimitives'
 import { PaginationControls } from '../shared/PaginationControls'
 import { requestAdminOperationReason } from '../../../lib/admin-operation-reason'
-import type { BulkCdkAction } from './bulk-actions'
+import { revocationEffect, type BulkCdkAction } from './bulk-actions'
 import { copy } from '../../../copy'
 import { formatPoints } from '../../../lib/balance-contracts'
 
@@ -229,6 +229,7 @@ function CdkDetailPanel({
             <span className="tool-status tool-status--current">{detail.cdk_type === 'balance' ? copy.balance.cdk_value(formatPoints(detail.amount!)) : detail.cdk_type === 'item' ? itemCdkLabel(detail) : profileCdkLabel(detail)}</span>
           </div>
           <p className="mt-2 max-w-3xl text-sm leading-6 text-ink-secondary">订单备注：{detail.order_note || '-'}</p>
+          {(detail.status === 'used' || detail.status === 'frozen') && <p className="mt-2 text-sm leading-6 text-ink-secondary">撤码不会自动退款。{revocationEffect(detail)}</p>}
         </div>
         <div className="flex flex-wrap gap-2">
           {canManage && <><SmallButton onClick={() => void onUpdateNote(detail)} loading={busyAction === `update_note:${detail.code_hash}`}>改备注</SmallButton>
@@ -249,7 +250,7 @@ function CdkDetailPanel({
             <DetailItem label="当前基线干员" value={formatNullableNumber(detail.baseline_operator_count)} />
             <DetailItem label="最近干员数" value={formatNullableNumber(detail.latest_operator_count)} />
             <DetailItem label="排班生成" value={formatNullableNumber(detail.schedule_generate_count)} />
-            <DetailItem label="配置摘要" value={detail.config_desc || '-'} />
+            <DetailItem label="配置摘要" value={copy.domain.presetLabel(detail.config_desc || '-')} />
             <DetailItem label="创建时间" value={formatDate(detail.created_at)} />
             <DetailItem label="使用时间" value={formatDate(detail.used_at)} />
             <DetailItem label="冻结时间" value={formatDate(detail.frozen_at ?? null)} />
@@ -459,6 +460,7 @@ function itemCdkLabel(record: AdminCdkRecord): string {
 
 function profileCdkLabel(record: AdminCdkRecord): string {
   const permission = permissionLabels[record.permission!] ?? record.permission ?? '档案'
+  if (record.profile_duration === null) return `${permission} · 有效期待核实`
   if (record.profile_duration === 'month') return `${permission} · 月卡`
   if (record.profile_duration === 'half_year') return `${permission} · 90 天版本维护卡`
   if (record.profile_duration === 'year') return `${permission} · 年卡`

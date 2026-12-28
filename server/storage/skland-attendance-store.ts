@@ -33,10 +33,10 @@ export async function notifyAttendance(client: QueryClient, userId: string, uid:
   await insertInboxMessage(client, { userId, profileId: null, sourceType: 'skland_attendance', sourceId: `${uid}:${sourceId}`, content: { title, body, category: 'system', important: true, ctas },
     payload: { kind: 'inbox', event: 'manual', facts: null, cycle: null, test: false, ctas }, transactional: true, now })
 }
-export async function exportAttendance(userId: string): Promise<{ settings: AttendanceSettings[]; days: Array<AttendanceDay & { uid: string }> }> {
+export async function exportAttendance(userId: string, read = query): Promise<{ settings: AttendanceSettings[]; days: Array<AttendanceDay & { uid: string }> }> {
   const [settings, days] = await Promise.all([
-    query<AttendanceSettings>(`select ${settingsColumns} from skland_attendance_settings where user_id=$1 order by uid`, [userId]),
-    query<AttendanceDay & { uid: string }>(`select uid,${dayColumns} from skland_attendance_days where user_id=$1 and day >= $2::date-9 order by uid,day desc`, [userId, attendanceDay()]),
+    read<AttendanceSettings>(`select ${settingsColumns} from skland_attendance_settings where user_id=$1 order by uid`, [userId]),
+    read<AttendanceDay & { uid: string }>(`select uid,${dayColumns} from skland_attendance_days where user_id=$1 and day >= $2::date-9 order by uid,day desc`, [userId, attendanceDay()]),
   ])
   return { settings: settings.rows, days: days.rows }
 }

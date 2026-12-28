@@ -51,6 +51,12 @@ export function describeConfigDiff(current: LicenseConfig, previous: LicenseConf
   pushDiff(rows, copy.common.lib_workspace_history_016, formatDormitoryRule(previous), formatDormitoryRule(current))
   pushDiff(rows, copy.common.lib_workspace_history_017, formatProductCounts(previous.product_requirements?.trading_stations), formatProductCounts(current.product_requirements?.trading_stations))
   pushDiff(rows, copy.common.lib_workspace_history_018, formatProductCounts(previous.product_requirements?.manufacturing_stations), formatProductCounts(current.product_requirements?.manufacturing_stations))
+  if (current.station_products || previous.station_products) {
+    const assignment = (config: LicenseConfig) => config.station_products
+      ? [config.station_products.trading, config.station_products.manufacture].map(group => group.map(formatProduct).join(' / ')).join(' · ')
+      : formatPlanName(config)
+    pushDiff(rows, copy.v2.configEditor.stationProducts, assignment(previous), assignment(current))
+  }
   pushDiff(rows, copy.common.lib_workspace_history_019, previous.Fiammetta?.enable ? copy.common.lib_workspace_history_020 : copy.common.lib_workspace_history_021, current.Fiammetta?.enable ? copy.common.lib_workspace_history_022 : copy.common.lib_workspace_history_023)
   pushDiff(rows, copy.common.lib_workspace_history_024, formatDrones(previous), formatDrones(current))
   pushDiff(rows, copy.v2.orundumPreference, copy.v2.orundumPreferences[previous.orundum_planning?.preference ?? 'production'], copy.v2.orundumPreferences[current.orundum_planning?.preference ?? 'production'])
@@ -73,7 +79,7 @@ export function formatWorkspaceDate(value: string | null | undefined): string {
 
 export function formatPlanName(config: LicenseConfig | null | undefined, fallback = copy.common.lib_workspace_history_027): string {
   if (!config) return fallback
-  return config.desc || config.layout || fallback
+  return config.desc ? copy.domain.presetLabel(config.desc) : config.layout || fallback
 }
 
 export function formatResultHistorySummary(summary: WorkspaceResultHistorySummary): string {

@@ -3,13 +3,15 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { DEFAULT_AI_SETTINGS } from '../../src/lib/ai-settings'
 import { AI_CREDIT_SERVICES } from '../../src/lib/ai-credits'
-import { adjustBalance, getBalanceSummary, getPublicBalancePage } from './balance-store'
+import { adjustBalance, getBalanceSummary, getPublicBalancePage, reverseQualificationCredit } from './balance-store'
 import { createPostgresOptimizeJobStore } from './optimize-job-store'
 import type { AiGenerationResult } from '../../src/lib/ai-usage'
 import { getAiUsage, listAiUsage } from './ai-usage-store'
-import { closePool, query } from './postgres'
+import { closePool, query, withTransaction } from './postgres'
+import { insertProfileOptimizationResultInTransaction } from './optimization-result-store'
 import { migrateDatabaseSchema } from './schema'
-import { readScheduleExplanation, reserveScheduleExplanation, settleScheduleExplanation, AiPromptTrialConflictError } from './schedule-explanation-store'
+import { initializeBusinessMaintenance, stopBusinessMaintenance } from '../business-maintenance'
+import { readScheduleExplanation, recoverInterruptedAiRequests, reserveScheduleExplanation, settleScheduleExplanation, AiPromptTrialConflictError } from './schedule-explanation-store'
 import { readAiPromptTrial } from './ai-prompt-trial-store'
 import { readWorkspaceAssistantRequest } from './workspace-assistant-store'
 import { AiWorkspaceRequestConflictError } from './schedule-explanation-store'
@@ -24,9 +26,25 @@ beforeAll(async () => {
 })
 afterAll(async () => { await closePool(); if (container) await container.stop() })
 
-const config = { ...DEFAULT_AI_SETTINGS, enabled: true, creditsEnabled: true, apiKey: 'test', baseURL: 'https://example.test/v1',
+const config = { ...DEFAULT_AI_SETTINGS, settingsRevision: 0, featureRevision: 0, enabled: true, creditsEnabled: true, apiKey: 'test', baseURL: 'https://example.test/v1',
   model: 'chat', provider: '测试', inputPrice: 1, outputPrice: 2, reservation: 9600, dailyBudget: 10e6, monthlyBudget: 200e6,
   creditPrices: { schedule_explanation: '1.00', comparison: '2.00', cultivation: '3.00', changes: '4.00' } }
+
+it.each(['model', 'features'])('rejects stale %s preparation before reserving credits', async kind => {
+  const input = await fixture()
+  const before = await getBalanceSummary(input.userId)
+  try {
+    if (kind === 'model') await query(`insert into ai_settings (key, settings, revision, updated_at) values ('global', $1, 1, now())`,
+      [{ ...DEFAULT_AI_SETTINGS, provider: '新服务商' }])
+    else await query(`insert into feature_settings (key, record_json, revision, updated_at) values ('global', $1, 1, now())`,
+      [{ features: { ai_schedule_explanation: false } }])
+    expect(await reserveScheduleExplanation(input)).toMatchObject({ attemptId: null, state: { available: false, reason: 'pricing_changed' } })
+    expect(await getBalanceSummary(input.userId)).toEqual(before)
+    expect((await query('select 1 from ai_schedule_usage where user_id=$1', [input.userId])).rowCount).toBe(0)
+  } finally {
+    await query(kind === 'model' ? "delete from ai_settings where key='global'" : "delete from feature_settings where key='global'")
+  }
+})
 
 function accounted(text: string | null, cost: number): AiGenerationResult & { durationMs: number } {
   return { text, outputText: text, cost, costBasis: text ? 'usage' : 'reserved', usage: text ? { input_tokens: 500, output_tokens: 50,
@@ -90,7 +108,11 @@ it('recovers an interrupted formal request without rerunning or charging a late 
   const input = await workspaceFixture()
   const attempt = await reserveScheduleExplanation(input)
   await query("update ai_schedule_usage set created_at = now() - interval '3 minutes' where id = $1", [attempt.attemptId])
+  expect(await readWorkspaceAssistantRequest(input.userId, input.profileId, 'comparison')).toMatchObject({ status: 'pending' })
+  await initializeBusinessMaintenance()
+  await stopBusinessMaintenance()
   expect(await readWorkspaceAssistantRequest(input.userId, input.profileId, 'comparison')).toMatchObject({ status: 'failed', error_code: 'interrupted' })
+  expect(await getBalanceSummary(input.userId)).toMatchObject({ available: '20.00', reserved: '0.00' })
   expect(await reserveScheduleExplanation(input)).toMatchObject({ attemptId: null })
   await settleScheduleExplanation(input, attempt.attemptId!, { ...accounted('迟到的答案', 700), workspaceReply: { status: 'clarify', reason: '迟到' } })
   expect((await getBalanceSummary(input.userId)).available).toBe('20.00')
@@ -174,6 +196,59 @@ it('rejects a higher price without consent and settles the reserved price after 
   expect((await getBalanceSummary(input.userId)).available).toBe('19.00')
 })
 
+async function reservedBeforeReversal(price = '80.00', other = false) {
+  const input = await fixture('100.00')
+  input.config.concurrencyLimit = 2
+  input.config.creditPrices.schedule_explanation = input.acceptedPoints = price
+  const id = (await reserveScheduleExplanation(input)).attemptId!
+  expect(id).toBeTruthy()
+  if (other) {
+    const second = { ...input, cacheKey: randomUUID(), acceptedPoints: '50.00', config: { ...input.config,
+      creditPrices: { ...input.config.creditPrices, schedule_explanation: '50.00' } } }
+    expect((await reserveScheduleExplanation(second)).attemptId).toBeTruthy()
+  }
+  const userId = input.userId
+  const originalTransactionId = (await query("select id from user_balance_transactions where user_id=$1 and kind='admin_credit'", [userId])).rows[0].id
+  const reversal = await reverseQualificationCredit({ userId, originalTransactionId, amount: '60.00', reason: 'correction',
+    idempotencyKey: randomUUID(), adminUsername: 'operator', approvedBy: 'root' })
+  expect(reversal.balance).toMatchObject({ reserved: '80.00', available: '0.00', debt: '40.00' })
+  return { input, userId, id, repayments: async () => (await query(`select reference_type, reference_id, amount::text, balance_after::text
+    from user_balance_transactions where user_id=$1 and kind='debt_repayment'`, [userId])).rows }
+}
+
+it.each(['failure', 'lost target', 'recovery', 'late result', 'next reservation', 'success'])(
+  'repays debt once only from released AI credits on %s', async scenario => {
+    const { input, id, userId, repayments } = await reservedBeforeReversal()
+    if (scenario === 'lost target') await query('delete from optimization_result_history where profile_id=$1', [input.profileId])
+    if (['recovery', 'late result', 'next reservation'].includes(scenario)) {
+      await query("update ai_schedule_usage set created_at=now()-interval '3 minutes' where id=$1", [id])
+      if (scenario === 'recovery') await Promise.all([recoverInterruptedAiRequests(), recoverInterruptedAiRequests()])
+      if (scenario === 'next reservation') expect((await reserveScheduleExplanation(input)).state.reason).toBe('balance')
+    }
+    const settle = () => settleScheduleExplanation(input, id, accounted(scenario === 'failure' ? null : 'ok', 700))
+    const success = scenario === 'success'
+    expect((await Promise.all([settle(), settle()])).filter(Boolean)).toHaveLength(success ? 1 : 0)
+    expect(await getBalanceSummary(userId)).toMatchObject({ available: success ? '0.00' : '40.00', reserved: '0.00',
+      debt: success ? '40.00' : '0.00', qualification_reversed: '60.00', lifetime_credited: '40.00' })
+    expect(await repayments()).toEqual(success ? [] : [{ reference_type: 'ai_release', reference_id: id, amount: '-40.00', balance_after: '40.00' }])
+    expect((await query("select amount::text from user_balance_transactions where user_id=$1 and kind='admin_credit_reversal'", [userId])).rows).toEqual([{ amount: '-60.00' }])
+  })
+
+it('rolls back a failed repayment receipt and keeps other reservations and remaining debt intact', async () => {
+  const { input, id, userId, repayments } = await reservedBeforeReversal('30.00', true)
+  // Simulate pre-existing unreserved funds. Only the current release may be used.
+  await query('update user_balance_accounts set available=available+5 where user_id=$1', [userId])
+  const blocker = await adjustBalance({ userId, kind: 'admin_debit', amount: '1.00', referenceType: 'ai_release', referenceId: id })
+  const release = () => settleScheduleExplanation(input, id, accounted(null, 700))
+  await expect(release()).rejects.toMatchObject({ code: '23505' })
+  expect(await getBalanceSummary(userId)).toMatchObject({ available: '4.00', reserved: '80.00', debt: '40.00' })
+  expect((await query('select status from ai_schedule_usage where id=$1', [id])).rows[0].status).toBe('pending')
+  await query("update user_balance_transactions set reference_type='fixture' where id=$1", [blocker.transaction.id])
+  await Promise.all([release(), release()])
+  expect(await getBalanceSummary(userId)).toMatchObject({ available: '4.00', reserved: '50.00', debt: '10.00' })
+  expect(await repayments()).toEqual([{ reference_type: 'ai_release', reference_id: id, amount: '-30.00', balance_after: '54.00' }])
+})
+
 it('returns points after failure and interruption, and rejects a late success after interruption', async () => {
   const input = await fixture('1.00')
   const failed = await reserveScheduleExplanation(input)
@@ -181,14 +256,39 @@ it('returns points after failure and interruption, and rejects a late success af
   expect(await getBalanceSummary(input.userId)).toMatchObject({ available: '1.00', reserved: '0.00' })
   const crashed = await reserveScheduleExplanation(input)
   await query("update ai_schedule_usage set created_at = now() - interval '3 minutes' where id = $1", [crashed.attemptId])
-  expect(await readScheduleExplanation(input)).toMatchObject({ available: true })
+  expect(await readScheduleExplanation(input)).toMatchObject({ available: false, pending: true, credits: { available: '0.00' } })
   const retry = await reserveScheduleExplanation(input)
   expect(retry.attemptId).not.toBeNull()
   await settleScheduleExplanation(input, crashed.attemptId!, accounted('迟到的成功', 600))
   expect(await getAiUsage(crashed.attemptId!)).toMatchObject({ item: { status: 'failed', error_code: 'interrupted' }, diagnostics: { ...input.diagnostics, output: null } })
-  expect((await getPublicBalancePage(input.userId)).transactions.filter((row) => row.kind === 'ai_debit')).toHaveLength(0)
+  expect((await getPublicBalancePage(input.userId)).transactions.map(row => row.kind)).toEqual(['admin_credit'])
   await settleScheduleExplanation(input, retry.attemptId!, accounted('完成', 600))
   expect(await getBalanceSummary(input.userId)).toMatchObject({ available: '0.00', reserved: '0.00' })
+})
+
+it('recovers bounded batches with AI disabled and fences late results even before the next scan', async () => {
+  const expired = await fixture('1.00')
+  const live = await fixture('1.00')
+  const late = await fixture('1.00')
+  const a = await reserveScheduleExplanation(expired)
+  const b = await reserveScheduleExplanation(live)
+  const c = await reserveScheduleExplanation(late)
+  await query(`update ai_schedule_usage set created_at=now()-interval '3 minutes' where id=any($1)`, [[a.attemptId, c.attemptId]])
+  expect(await settleScheduleExplanation(late, c.attemptId!, accounted('迟到', 700))).toBe(false)
+  expect(await getBalanceSummary(late.userId)).toMatchObject({ available: '1.00', reserved: '0.00' })
+  await query(`insert into ai_schedule_usage(id, cache_key, status, cost_micro_cny, created_at)
+    select 'crash-'||i, 'crash-'||i, 'pending', 1, now()-interval '4 minutes' from generate_series(1,100) i`)
+  expired.config.enabled = false
+  expect(await recoverInterruptedAiRequests()).toBe(true)
+  expect((await query(`select count(*)::int as n from ai_schedule_usage
+    where id like 'crash-%' and status='failed' and error_code='interrupted'`)).rows[0].n).toBe(100)
+  expect((await getBalanceSummary(expired.userId)).reserved).toBe('1.00')
+  await Promise.all([recoverInterruptedAiRequests(), recoverInterruptedAiRequests(), settleScheduleExplanation(expired, a.attemptId!, accounted('迟到', 700))])
+  expect(await getAiUsage(a.attemptId!)).toMatchObject({ item: { status: 'failed', error_code: 'interrupted', cost_micro_cny: config.reservation } })
+  expect(await readScheduleExplanation(expired)).toMatchObject({ reason: 'disabled', pending: false, credits: { available: '1.00' } })
+  expect(await getBalanceSummary(expired.userId)).toMatchObject({ available: '1.00', reserved: '0.00' })
+  expect((await getBalanceSummary(live.userId)).reserved).toBe('1.00')
+  expect(await settleScheduleExplanation(live, b.attemptId!, accounted('正常', 700))).toBe(true)
 })
 
 it('prevents two concurrent requests from spending the same points and blocks debt without spending', async () => {
@@ -230,19 +330,42 @@ it('shares the same points balance across profiles and stops when it is exhauste
   expect((await reserveScheduleExplanation({ ...second, cacheKey: randomUUID() })).attemptId).toBeNull()
 })
 
-it('accounts for a workspace request and retains its profile without creating a saved report', async () => {
+it.each(['delete', 'evict', 'trial', 'workspace'] as const)('refunds a valid response when %s removes its target during generation', async kind => {
+  const base = kind === 'workspace' ? await workspaceFixture() : await fixture()
+  const input = kind === 'trial' ? { ...base, trial: { requestId: randomUUID(), requestHash: 'trial' } } : base
+  const { attemptId } = await reserveScheduleExplanation(input)
+  const model = Promise.withResolvers<string>()
+  const completion = model.promise.then(text => settleScheduleExplanation(input, attemptId!, {
+    ...accounted(text, 700), workspaceReply: { status: 'ready', answer: '建议', plans: ['current'], schedules: ['8x3'], drones: ['off'], goal: { metrics: ['lmd'], priority: 'lmd' } },
+  }))
+  await withTransaction(async client => {
+    if (kind === 'workspace') await client.query('delete from user_game_accounts where id = $1', [input.profileId])
+    else if (kind === 'evict') await insertProfileOptimizationResultInTransaction(client, input.profileId, {
+      id: randomUUID(), name: '新报告', result: {} as never, operator_count: 0, created_at: new Date().toISOString(), config: null, source: 'generated',
+    }, 1)
+    else await client.query('delete from optimization_result_history where profile_id = $1 and id = $2', [input.profileId, input.resultId])
+    model.resolve('有效的解读')
+  })
+  await expect(completion).resolves.toBe(false)
+  await settleScheduleExplanation(input, attemptId!, accounted('迟到', 900))
+  expect(await getAiUsage(attemptId!)).toMatchObject({ item: { status: 'failed', error_code: 'delivery_failed', cost_micro_cny: 700 }, diagnostics: null })
+  expect(await getBalanceSummary(input.userId)).toMatchObject({ reserved: '0.00', available: '20.00' })
+  expect((await getPublicBalancePage(input.userId)).transactions.filter(row => row.kind === 'ai_debit')).toHaveLength(0)
+})
+
+it('refunds an attempt without any durable destination', async () => {
   const report = await fixture()
   const input = { ...report, resultId: null, cacheKey: randomUUID() }
   const [first, duplicate] = await Promise.all([reserveScheduleExplanation(input), reserveScheduleExplanation(input)])
   const accepted = first.attemptId ? first : duplicate
   expect([first, duplicate].filter((row) => row.attemptId)).toHaveLength(1)
   await settleScheduleExplanation(input, accepted.attemptId!, accounted('{"keys":["candidate-1"]}', 600))
-  expect(await getAiUsage(accepted.attemptId!)).toMatchObject({ item: { profile_id: input.profileId, result_id: null, status: 'succeeded', cost_micro_cny: 600 }, explanation: null, diagnostics: null })
-  expect(await readScheduleExplanation(report)).toMatchObject({ explanation: null, credits: { available: '19.00', charge: '1.00' } })
+  expect(await getAiUsage(accepted.attemptId!)).toMatchObject({ item: { profile_id: input.profileId, result_id: null, status: 'failed', cost_micro_cny: 600 }, explanation: null })
+  expect(await readScheduleExplanation(report)).toMatchObject({ explanation: null, credits: { available: '20.00', charge: '1.00' } })
 })
 
 it('stores actual failed input and rejected output only in admin details, with idempotent refund and cleanup after success', async () => {
-  const input = { ...await fixture(), resultId: null, service: 'cultivation' as const }
+  const input = await workspaceFixture()
   const failed = await reserveScheduleExplanation(input)
   const result = { ...accounted(null, 700), outputText: '{"keys":["unknown"]}', errorCode: 'incomplete_output' as const }
   await settleScheduleExplanation(input, failed.attemptId!, result)
@@ -251,8 +374,11 @@ it('stores actual failed input and rejected output only in admin details, with i
     diagnostics: { ...input.diagnostics, output: result.outputText } })
   expect(JSON.stringify(await listAiUsage(1, 25, { user_id: input.userId }))).not.toContain('unknown')
   expect(await getBalanceSummary(input.userId)).toMatchObject({ available: '20.00', reserved: '0.00' })
-  const success = await reserveScheduleExplanation(input)
-  await settleScheduleExplanation(input, success.attemptId!, accounted('{"keys":["candidate-1"]}', 600))
+  const retry = { ...input, workspace: { ...input.workspace, requestId: randomUUID() } }
+  const success = await reserveScheduleExplanation(retry)
+  await settleScheduleExplanation(retry, success.attemptId!, { ...accounted('有效回答', 600), workspaceReply: {
+    status: 'ready', answer: '建议', plans: ['current'], schedules: ['8x3'], drones: ['off'], goal: { metrics: ['lmd'], priority: 'lmd' },
+  } })
   expect((await query('select attempt_id from ai_call_diagnostics where attempt_id = $1', [success.attemptId])).rows).toHaveLength(0)
   expect(await getAiUsage(success.attemptId!)).toMatchObject({ diagnostics: null })
 })
@@ -347,8 +473,9 @@ it('preserves pricing and token details, summarizes filtered records, and keeps 
     pricing: { inputPrice: 1, cachedInputPrice: 0.1 }, usage: { input_tokens: 1000, cached_input_tokens: 800 },
     breakdown: { cached_input: 80 }, provider_request_id: 'req-test' }, explanation: { text: '已保存的分析' } })
   expect(JSON.stringify(detail)).not.toMatch(/apiKey|api_key|cache_key|example.test/)
-  const second = await reserveScheduleExplanation({ ...input, cacheKey: randomUUID() })
-  await settleScheduleExplanation(input, second.attemptId!, { ...accounted(null, 640), costBasis: 'estimated',
+  const secondInput = { ...input, cacheKey: randomUUID() }
+  const second = await reserveScheduleExplanation(secondInput)
+  await settleScheduleExplanation(secondInput, second.attemptId!, { ...accounted(null, 640), costBasis: 'estimated',
     usage: { input_tokens: 500, output_tokens: 70, cached_input_tokens: null, cache_write_tokens: 0, cache_write_5m_tokens: 0, cache_write_1h_tokens: 0 } })
   await query("update ai_schedule_usage set created_at = '2026-11-16T15:59:59Z' where id = $1", [first.attemptId])
   await query("update ai_schedule_usage set created_at = '2026-11-16T16:00:00Z' where id = $1", [second.attemptId])

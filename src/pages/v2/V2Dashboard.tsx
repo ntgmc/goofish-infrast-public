@@ -9,6 +9,7 @@ import { ExpandIcon as ChevronDown, BreadcrumbIcon, MenuIcon as Menu, CloseIcon 
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import Link from '../../components/InternalLink'
 import { copy } from '../../copy'
+import { ToolActive } from '../../lib/tool-active'
 import { V2SectionLoading } from './WorkspaceLoading'
 import { motionTokens } from '../../components/MotionPrimitives'
 import { FIRST_SCHEDULE_INTENT_KEY } from '../../lib/first-schedule'
@@ -55,6 +56,7 @@ type DashboardProps = {
   loadingResult?: boolean
   generationDisabledReason?: string | null
   onRetryResult?: () => void
+  errorAction?: 'save' | 'generation' | 'authorize'
   error?: string | null
   notice?: string | null
   permission?: PermissionMode
@@ -176,6 +178,7 @@ export default function V2Dashboard(props: DashboardProps) {
     }
     const next = keepCurrent ? { ...payload, active_profile: session.activeProfile, workspace: session.workspace } : payload
     session.applyAuthPayload(next)
+    if (payload.active_profile?.id === session.activeProfile?.id) void workflow?.commands.refreshInventory()
     setPanel(null)
     void navigate(v2Path(section === 'generation' ? 'generation' : 'profiles', next.active_profile?.id))
   }
@@ -289,8 +292,10 @@ export default function V2Dashboard(props: DashboardProps) {
             {displayedSection === 'overview' && !sample && !workflow?.scheduleActivity && !busy && !loadingResult && !startDisabledReason
               && !workflow?.view.resultIsCurrent && <GenerationAvailability />}
             <Suspense fallback={<V2SectionLoading section="overview" />}>
+              <ToolActive.Provider value={displayedSection === 'overview'}>
               <V2Overview {...props} section={section} displayedSection={displayedSection} openPanel={openPanel} navigateSection={navigateSection}
                 openProfile={openProfile} owned={owned} setManualDirty={setManualDirty} returnTo={returnTo} />
+              </ToolActive.Provider>
             </Suspense>
           </div>}
           </>}</V2PageTransition>

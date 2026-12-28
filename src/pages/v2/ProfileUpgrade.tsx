@@ -72,6 +72,7 @@ export default function ProfileUpgrade({ session, onUpgraded, renewing = false }
   return <form className="v2-account-registration v2-profile-upgrade-form" aria-label={formText.title} onSubmit={submit}>
     <SectionTitle title={profile.display_name || copy.v2.account} description={formText.description} />
     {renewing && profile.expires_at && <p className="v2-lead">{copy.v2.profileRenewal.validity(formatShanghaiDateTime(profile.expires_at), Date.parse(profile.expires_at) <= Date.now())}</p>}
+    {renewing && features.scenario_comparison && <p className="v2-muted">{copy.v2.comparison.rollover}</p>}
     <Field label={renewing ? copy.v2.profileRenewal.cdkLabel : copy.workspace.pages_tool_WorkspaceSetupPage_054} value={cdk} maxLength={256} required autoComplete="off" autoCapitalize="none" spellCheck={false} disabled={loading} onChange={(event) => { setRequest(null); setCdk(event.target.value) }} placeholder="MAA-XXXX-XXXX-XXXX" />
     <Notice error>{error}</Notice>
     <div className="v2-actions"><button type="submit" className="v2-button v2-button-primary" disabled={loading} aria-busy={loading}>{loading ? copy.workspace.pages_tool_WorkspaceSetupPage_055 : renewing ? copy.v2.profileRenewal.action : copy.workspace.pages_tool_WorkspaceSetupPage_056}</button>

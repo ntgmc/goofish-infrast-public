@@ -3,18 +3,12 @@ import { ArchiveIcon, ExpandIcon, NextIcon, ScheduleComparisonIcon } from '../..
 import { RollingValue } from '../../../components/NumberMotion'
 import { copy } from '../../../copy'
 import { usePricingCopy } from '../../../lib/pricing-copy'
-import { productPolicies } from '../../../lib/product-catalog'
+import { profileDurations, profilePlan, profileSkus } from '../../../../shared/profile-plans'
 import { usePublicContent } from '../../../lib/public-content-context'
 import { useSiteFeatures } from '../../../lib/site-feature-context'
 
-const quotas = productPolicies.metered_billing.scenario_quotas
-const terms = {
-  single_account_monthly: { comparisons: quotas.month, archives: 1, layers: 1 },
-  single_account_half_year: { comparisons: quotas.half_year, archives: 1, layers: 2 },
-  single_account_annual: { comparisons: quotas.year, archives: 1, layers: 3 },
-  single_account_lifetime: { comparisons: quotas.lifetime, archives: 3, layers: 4 },
-}
-type PlanId = keyof typeof terms
+type PlanId = (typeof profileSkus)[keyof typeof profileSkus]
+const terms = new Map(profileDurations.map((duration, index) => [profileSkus[duration], { ...profilePlan(duration), layers: index + 1 }]))
 const mobileQuery = '(max-width: 40rem)'
 
 export default function PricingPlans({ ids, onPurchase }: { ids: PlanId[]; onPurchase: (id: PlanId) => void }) {
@@ -50,7 +44,7 @@ export default function PricingPlans({ ids, onPurchase }: { ids: PlanId[]; onPur
     <section className="v2-pricing-plans" aria-label={cards.plan_choice}>
       {(mobile ? [selected] : ids).map(id => {
         const plan = plans[id]
-        const term = terms[id]
+        const term = terms.get(id)!
         const featured = id === 'single_account_lifetime'
         const recommendation = featured || id === 'single_account_monthly' ? cards.recommendations[id] : null
         const [amount, period] = plan.display_price.split('/').map(part => part.trim())

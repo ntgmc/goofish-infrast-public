@@ -646,19 +646,21 @@ describe('InventoryAdminSection', () => {
       static revokeObjectURL = revokeObjectURL
     })
     const download = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
-    adminApiJson.mockResolvedValue({
-      ...overview,
-      campaigns: [{
-        id: 'campaign-failed', item_code: 'priority_compute_coupon', target_mode: 'user_ids', status: 'completed_with_failures',
-        recipient_count: 1, granted_count: 0, failed_count: 1, pending_count: 0, processing_count: 0, skipped_count: 0, revoked_count: 0,
-        failed_recipients: [{ user_id: 'user-1', attempt_count: 2, processed_at: null, error_message: '=2+3,"failed"\nretry' }],
-      }],
-    })
+    const failures = Array.from({ length: 51 }, (_, i) => ({ user_id: `user-${i + 1}`, attempt_count: 2, processed_at: null, error_message: '=2+3,"failed"\nretry' }))
+    const campaign = {
+      id: 'campaign-failed', item_code: 'priority_compute_coupon', target_mode: 'user_ids', status: 'completed_with_failures',
+      recipient_count: 51, granted_count: 0, failed_count: 51, pending_count: 0, processing_count: 0, skipped_count: 0, revoked_count: 0,
+      failed_recipients: failures.slice(0, 50),
+    }
+    adminApiJson.mockImplementation(async (url: string) => url.includes('view=failures')
+      ? { campaigns: [{ ...campaign, failed_recipients: failures }] } : { ...overview, campaigns: [campaign] })
     const user = userEvent.setup()
     render(<InventoryAdminSection />)
     await user.click(await screen.findByRole('tab', { name: /发放中心/ }))
     await user.click(screen.getByText('查看失败收件人与原因'))
-    await user.click(screen.getByRole('button', { name: '导出失败 CSV' }))
+    await user.click(screen.getByRole('button', { name: '导出全部失败 CSV' }))
+    await waitFor(() => expect(download).toHaveBeenCalledOnce())
+    expect(adminApiJson).toHaveBeenCalledWith('/api/admin/inventory?view=failures&campaign_id=campaign-failed', expect.objectContaining({ signal: expect.any(AbortSignal) }))
     const csv = await new Promise<string>((resolve, reject) => {
       const reader = new FileReader()
       reader.onload = () => resolve(String(reader.result))
@@ -666,6 +668,8 @@ describe('InventoryAdminSection', () => {
       reader.readAsText(exported)
     })
     expect(csv).toContain('"user-1","2","","\'=2+3,""failed""\nretry"')
+    expect(csv).toContain('"user-51"')
+    expect(screen.getByText(/当前显示 50 人，共 51 人/)).toBeVisible()
     expect(download).toHaveBeenCalledOnce()
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:failures')
   })

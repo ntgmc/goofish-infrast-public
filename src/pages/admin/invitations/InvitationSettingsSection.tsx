@@ -21,6 +21,7 @@ import type {
 } from '../../../lib/types'
 import { AdminToast } from '../shared/AdminToast'
 import { SectionLoader } from '../../../components/SessionLoader'
+import InvitationSettlements from './InvitationSettlements'
 import { AdminTabs } from '../shared/AdminTabs'
 
 const DEFAULT_SETTINGS: InvitationSettings = {
@@ -40,6 +41,7 @@ const DEFAULT_SETTINGS: InvitationSettings = {
 }
 
 export default function InvitationSettingsSection({ active = true }: { active?: boolean }) {
+  const [showFailures, setShowFailures] = useState(false)
   const [view, setView] = useState<'rules' | 'stats'>('rules')
   const [settings, setSettings] = useState<InvitationSettings>(DEFAULT_SETTINGS)
   const [savedSettings, setSavedSettings] = useState<InvitationSettings>(DEFAULT_SETTINGS)
@@ -90,7 +92,7 @@ export default function InvitationSettingsSection({ active = true }: { active?: 
         recipient,
         item_code: item.item_code,
         quantity: 1,
-        expiry: { mode: 'never' },
+        expiry: item.item_code === 'limited_profile_voucher' ? { mode: 'relative_days', days: 30 } : { mode: 'never' },
         gift_pack_version_id: item.latest_gift_pack_version?.id ?? null,
       }],
     }))
@@ -131,7 +133,7 @@ export default function InvitationSettingsSection({ active = true }: { active?: 
   const cannotSave = saving || !dirty || invalidRewards.length > 0 || (settings.enabled && settings.rewards.length === 0)
 
   return (
-    <form onSubmit={submit} className="admin-settings space-y-5" noValidate>
+    <><form onSubmit={submit} className="admin-settings space-y-5" noValidate>
       <AdminTabs label="邀请管理任务" items={[{ id: 'rules', label: '奖励规则' }, { id: 'stats', label: '邀请统计' }]} value={view} onChange={(next) => { setView(next); setAddingFor(null) }} />
       {view === 'stats' && !stats && <p className="tool-panel p-5 text-sm text-ink-muted">邀请统计暂不可用，请重新载入。</p>}
       {error && <div className="tool-alert tool-alert--error" role="alert">{error}</div>}
@@ -140,7 +142,7 @@ export default function InvitationSettingsSection({ active = true }: { active?: 
       {stats && (
         <section hidden={view !== 'stats'} role="tabpanel" className="tool-panel p-5 sm:p-6" aria-labelledby="admin-invitation-stats-title">
           <h2 id="admin-invitation-stats-title" className="text-lg font-semibold text-ink-primary">邀请统计</h2>
-          <p className="mt-2 text-sm leading-6 text-ink-secondary">统计全部邀请记录；今日数据按上海时间计算。至少一方收到奖励即计为已发奖，同一次邀请只计一次。</p>
+          <p className="mt-2 text-sm leading-6 text-ink-secondary">今日数据按上海时间计算。至少一方收到奖励即计为已发奖，同一次邀请只计一次。补发计入原激活日。</p>
           <dl className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {[
               ['累计邀请注册', stats.registered, '通过用户邀请码完成注册的用户数'],
@@ -151,7 +153,7 @@ export default function InvitationSettingsSection({ active = true }: { active?: 
               ['发奖失败', stats.failed_rewards, '自动重试已停止，需要管理员处理'],
               ['今日邀请注册', stats.today_registered, '今天通过用户邀请码完成注册'],
               ['今日激活', stats.today_activated, '今天完成激活，含之前注册的用户'],
-              ['今日已发奖', stats.today_rewarded, '今天完成奖励发放的邀请数'],
+              ['今日激活且已发奖', stats.today_rewarded, '今天激活且至少一方已获奖的邀请数'],
             ].map(([label, value, description]) => (
               <div key={label} className="tool-inset p-4">
                 <dt className="text-sm text-ink-secondary">{label}</dt>
@@ -160,6 +162,7 @@ export default function InvitationSettingsSection({ active = true }: { active?: 
               </div>
             ))}
           </dl>
+          <button type="button" className="tool-secondary-action mt-4" aria-expanded={showFailures} onClick={() => setShowFailures(!showFailures)}>{showFailures ? '收起发奖记录' : '查看失败和重试记录'}</button>
           <p className="mt-4 text-xs text-ink-muted">统计更新时间：{new Date(stats.as_of).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}；点击下方“重新载入”刷新。</p>
         </section>
       )}
@@ -169,7 +172,7 @@ export default function InvitationSettingsSection({ active = true }: { active?: 
           <div>
             <p className="tool-eyebrow">拉新活动</p>
             <h2 id="admin-invitation-title" className="mt-2 text-lg font-semibold text-ink-primary">邀请注册奖励</h2>
-            <p className="mt-2 max-w-3xl text-sm leading-6 text-ink-secondary">分别配置邀请人和新用户的道具组合；同一次成功邀请只占邀请人的一个每日名额。</p>
+            <p className="mt-2 max-w-3xl text-sm leading-6 text-ink-secondary">按好友激活当天的上海日期计算邀请人奖励上限。每次获奖邀请只占一个名额，跨日补发仍计入原激活日。</p>
           </div>
           <label className="tool-inset flex min-h-11 items-center gap-3 px-4 text-sm font-semibold text-ink-secondary">
             <input type="checkbox" checked={settings.enabled} onChange={(event) => { const enabled = event.currentTarget.checked; setSettings((current) => ({ ...current, enabled })) }} className="h-4 w-4 accent-brand-600" />
@@ -212,7 +215,7 @@ export default function InvitationSettingsSection({ active = true }: { active?: 
 
       </section>
         {dirty && <div className="admin-change-list" role="status">
-          <strong>{settings.enabled ? `保存后每位邀请人每日最多获得 ${settings.daily_inviter_reward_limit} 次奖励` : '保存后停止邀请奖励活动'}</strong>
+          <strong>{settings.enabled ? `保存后，每位邀请人每天激活的邀请中最多有 ${settings.daily_inviter_reward_limit} 次可获奖` : '保存后停止邀请奖励活动'}</strong>
           <p>邀请人奖励 {settings.rewards.filter(reward => reward.recipient === 'inviter').length} 项 · 新用户奖励 {settings.rewards.filter(reward => reward.recipient === 'invitee').length} 项。已激活的邀请沿用原配置。</p>
         </div>}
         <div className="admin-savebar">
@@ -230,6 +233,7 @@ export default function InvitationSettingsSection({ active = true }: { active?: 
         onSelect={(item) => addingFor && addReward(addingFor, item)}
       />
     </form>
+    {active && view === 'stats' && showFailures && <InvitationSettlements />}</>
   )
 }
 
@@ -269,7 +273,7 @@ function RewardGroup({ recipient, rewards, catalogByCode, giftPackVersionById, o
                 </div>
                 <div className="admin-settings-fields mt-4">
                   <label><span className="mb-1.5 block text-xs font-medium text-ink-secondary">数量</span><input className="tool-field" type="number" min={1} max={10000} value={reward.quantity} onChange={(event) => onUpdate(recipient, reward.item_code, { quantity: Number(event.currentTarget.value) })} /></label>
-                  <label><span className="mb-1.5 block text-xs font-medium text-ink-secondary">有效期</span><select className="tool-field" value={reward.expiry.mode} onChange={(event) => onUpdate(recipient, reward.item_code, { expiry: event.currentTarget.value === 'never' ? { mode: 'never' } : { mode: 'relative_days', days: 30 } })}><option value="never">永久有效</option><option value="relative_days">领取后 N 天</option></select></label>
+                  <label><span className="mb-1.5 block text-xs font-medium text-ink-secondary">有效期</span><select className="tool-field" value={reward.expiry.mode} onChange={(event) => onUpdate(recipient, reward.item_code, { expiry: event.currentTarget.value === 'never' ? { mode: 'never' } : { mode: 'relative_days', days: 30 } })}><option value="never" disabled={reward.item_code === 'limited_profile_voucher'}>永久有效</option><option value="relative_days">领取后 N 天</option></select></label>
                   {reward.expiry.mode === 'relative_days' && <label><span className="mb-1.5 block text-xs font-medium text-ink-secondary">天数</span><input className="tool-field" type="number" min={1} max={3650} value={reward.expiry.days} onChange={(event) => onUpdate(recipient, reward.item_code, { expiry: { mode: 'relative_days', days: Number(event.currentTarget.value) } })} /></label>}
                 </div>
                 <div className="admin-danger-actions">

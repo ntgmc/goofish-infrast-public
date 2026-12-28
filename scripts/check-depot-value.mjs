@@ -253,8 +253,8 @@ async function assertSklandFlow() {
   process.env.SKLAND_CONNECTOR_SEOUL_URL = 'https://unavailable.test'
   try {
     const outage = await callDepot({ source: 'skland', profile_id: 'bound-profile', sample_consent: false })
-    if (outage.status !== 503 || outage.body.code !== 'skland_connector_unavailable' || outage.body.action !== 'retry') {
-      throw new Error(`skland unavailable: expected retryable 503, got ${outage.status}`)
+    if (outage.status !== 200 || !(outage.body.total_equivalent_sanity > 0)) {
+      throw new Error(`skland unavailable: expected valuation from the inventory snapshot, got ${outage.status}`)
     }
   } finally {
     if (previousUrl === undefined) delete process.env.SKLAND_CONNECTOR_SEOUL_URL
@@ -540,6 +540,7 @@ function memorySklandClientModule() {
       if (encrypted !== 'bound-secret') throw new Error('unexpected encrypted credential')
       return 'decrypted-skland-cred'
     }
+    export function cachedSklandDefinition() { return undefined }
     export class SklandClientError extends Error {}
     export class SklandClient {
       constructor(cred) {

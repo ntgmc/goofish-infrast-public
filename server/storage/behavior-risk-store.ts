@@ -20,7 +20,11 @@ import { getPool, query, withTransaction } from './postgres'
 import { ensureDatabaseSchema } from './schema'
 
 const RETENTION_MS = 90 * 24 * 60 * 60 * 1000
-const AUDIT_RETENTION_MS = 7 * 365 * 24 * 60 * 60 * 1000
+const PURGE_BATCH_SIZE = 500
+const ACTIVE_CASE = 'evidence_expires_at > clock_timestamp() and expires_at > clock_timestamp()'
+const REVIEW_PENDING_CASE_SQL = `update behavior_risk_cases
+  set status = $2, reviewed_at = $3, reviewed_by = $4, updated_at = $3
+  where id = $1 and status = 'pending' and ${ACTIVE_CASE}`
 const MAX_OCCURRED_AT_FUTURE_MS = 5 * 60 * 1000
 const MAINTENANCE_LOCK_KEY = 1_743_861_291
 const PURGE_LOCK_KEY = 1_743_861_292
@@ -94,6 +98,7 @@ type CaseRow = {
   first_seen_at: Date | string
   last_seen_at: Date | string
   expires_at: Date | string
+  evidence_expires_at: Date | string
   created_at: Date | string
   updated_at: Date | string
   reviewed_at: Date | string | null
@@ -176,7 +181,7 @@ export async function getTrackedGenerationEvent(
             activity_claimed_at::text, declaration_version, declaration_accepted_at::text,
             occurred_at::text, expires_at::text
        from behavior_risk_events
-      where event_type = 'generate' and user_id = $1 and profile_id = $2 and job_id = $3 and expires_at > now()
+      where event_type = 'generate' and user_id = $1 and profile_id = $2 and job_id = $3 and expires_at > now() and occurred_at > now() - interval '2160 hours'
       order by occurred_at desc limit 1`,
     [userId, profileId, jobId],
   )
@@ -326,10 +331,11 @@ async function enqueueLegacyModelUsers(client: QueryClient, now: Date): Promise<
     `insert into behavior_risk_dirty_users (user_id, first_event_at, last_event_at, updated_at)
      select event.user_id, min(event.occurred_at), max(event.occurred_at), $2
        from behavior_risk_events event
-      where event.user_id is not null and event.expires_at > $2
+      where event.user_id is not null and event.expires_at > $2 and event.occurred_at > $2::timestamptz - interval '2160 hours'
         and exists (
           select 1 from behavior_risk_cases risk_case
            where risk_case.status = 'pending' and risk_case.model_version <> $1
+             and risk_case.evidence_expires_at > $2 and risk_case.expires_at > $2
         )
       group by event.user_id
      on conflict (user_id) do update
@@ -392,7 +398,7 @@ async function selectBehaviorRiskEvents(
               optimizer_version, structure_summary, activity_claimed_at::text, declaration_version,
               declaration_accepted_at::text, occurred_at::text, expires_at::text
          from behavior_risk_events
-        where expires_at > $1 and (
+        where expires_at > $1 and occurred_at > $1::timestamptz - interval '2160 hours' and (
           user_id = any($2::text[])
           or browser_hmac = any($3::text[])
           or coalesce(signal_aliases_json->'browser', '[]'::jsonb) ?| $3::text[]
@@ -455,14 +461,13 @@ async function writeBehaviorRiskHealth(
     failureStage?: string
     eventsProcessed: number
     durationMs: number
-    purgedEvents?: number
   },
 ): Promise<void> {
   await client.query(
     `insert into behavior_risk_health
       (key, last_evaluation_at, last_evaluation_status, last_failure_at, last_failure_stage,
-       events_processed, duration_ms, purged_events, updated_at)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $2)
+       events_processed, duration_ms, updated_at)
+     values ($1, $2, $3, $4, $5, $6, $7, $2)
      on conflict (key) do update set
        last_evaluation_at = excluded.last_evaluation_at,
        last_evaluation_status = excluded.last_evaluation_status,
@@ -470,7 +475,6 @@ async function writeBehaviorRiskHealth(
        last_failure_stage = case when excluded.last_evaluation_status = 'failed' then excluded.last_failure_stage else behavior_risk_health.last_failure_stage end,
        events_processed = excluded.events_processed,
        duration_ms = excluded.duration_ms,
-       purged_events = greatest(behavior_risk_health.purged_events, excluded.purged_events),
        updated_at = excluded.updated_at`,
     [
       HEALTH_KEY,
@@ -480,35 +484,47 @@ async function writeBehaviorRiskHealth(
       input.failureStage ?? null,
       Math.max(0, input.eventsProcessed),
       Math.max(0, input.durationMs),
-      Math.max(0, input.purgedEvents ?? 0),
     ],
   )
 }
 
 export async function purgeExpiredBehaviorRiskData(
   now = new Date(),
-): Promise<{ status: 'success' | 'lock_busy'; purgedEvents: number; purgedCases: number }> {
+): Promise<{ status: 'success' | 'lock_busy'; purgedEvents: number; purgedCases: number; more: boolean }> {
   await ensureDatabaseSchema()
   return withTransaction(async (client) => {
     const locked = Boolean((await client.query<{ locked: boolean }>(
       'select pg_try_advisory_xact_lock($1) as locked',
       [PURGE_LOCK_KEY],
     )).rows[0]?.locked)
-    if (!locked) return { status: 'lock_busy', purgedEvents: 0, purgedCases: 0 }
-    const purgedCases = await client.query('delete from behavior_risk_cases where expires_at <= $1', [now.toISOString()])
-    const purgedEvents = await client.query('delete from behavior_risk_events where expires_at <= $1', [now.toISOString()])
-    await client.query('delete from behavior_risk_review_audit where expires_at <= $1', [now.toISOString()])
-    await writeBehaviorRiskHealth(client, {
-      evaluationStatus: 'success',
-      evaluatedAt: now,
-      eventsProcessed: 0,
-      durationMs: 0,
-      purgedEvents: purgedEvents.rowCount ?? 0,
-    })
+    if (!locked) return { status: 'lock_busy', purgedEvents: 0, purgedCases: 0, more: false }
+    const params = [now.toISOString(), PURGE_BATCH_SIZE]
+    // Erase identifying fields without removing a link from the middle of the audit chain.
+    const redacted = await client.query(`update behavior_risk_review_audit set case_id = null, admin_username = '[expired]',
+        note = '[expired]', actions_json = '[]', case_snapshot_json = '{}', evidence_expires_at = null
+      where id in (select a.id from behavior_risk_review_audit a
+        where a.evidence_expires_at is not null and (a.evidence_expires_at <= $1 or a.expires_at <= $1
+          or not exists (select 1 from behavior_risk_cases c where c.id = a.case_id and c.evidence_expires_at > $1 and c.expires_at > $1))
+        order by a.evidence_expires_at limit $2 for update skip locked)`, params)
+    const purgedCases = await client.query(`delete from behavior_risk_cases where id in (
+      select id from behavior_risk_cases where evidence_expires_at is not null and (expires_at <= $1 or evidence_expires_at <= $1)
+      order by expires_at limit $2 for update skip locked)`, params)
+    const purgedEvents = await client.query(`delete from behavior_risk_events where id in (
+      select id from behavior_risk_events where expires_at <= $1 or occurred_at <= $1::timestamptz - interval '2160 hours'
+      order by expires_at limit $2 for update skip locked)`, params)
+    const dirty = await client.query(`delete from behavior_risk_dirty_users where user_id in (
+      select user_id from behavior_risk_dirty_users where last_event_at <= $1::timestamptz - interval '2160 hours'
+      order by updated_at limit $2 for update skip locked)`, params)
+    await client.query(`insert into behavior_risk_health (key, purged_events, peak_purged_events, last_purge_at, updated_at)
+      values ($1, $2, $2, $3, $3) on conflict (key) do update set
+        purged_events = excluded.purged_events, last_purge_at = excluded.last_purge_at, updated_at = excluded.updated_at,
+        peak_purged_events = greatest(behavior_risk_health.peak_purged_events, excluded.purged_events)`,
+    [HEALTH_KEY, purgedEvents.rowCount, now.toISOString()])
     return {
       status: 'success',
       purgedEvents: purgedEvents.rowCount ?? 0,
       purgedCases: purgedCases.rowCount ?? 0,
+      more: [redacted, purgedCases, purgedEvents, dirty].some(result => result.rowCount === PURGE_BATCH_SIZE),
     }
   })
 }
@@ -526,7 +542,7 @@ export async function listBehaviorRiskCases(options: {
   await ensureDatabaseSchema()
   const pageSize = Math.min(100, Math.max(1, options.pageSize ?? 25))
   const status = options.status ?? 'pending'
-  const where = status === 'all' ? '' : 'where status = $1'
+  const where = `where ${ACTIVE_CASE}${status === 'all' ? '' : ' and status = $1'}`
   const values: unknown[] = status === 'all' ? [] : [status]
   const totalResult = await query<{ total: string }>(`select count(*)::text as total from behavior_risk_cases ${where}`, values)
   const total = safeCount(totalResult.rows[0]?.total)
@@ -555,7 +571,7 @@ export async function reviewBehaviorRiskCase(input: BehaviorRiskReviewInput): Pr
   await ensureDatabaseSchema()
   return withTransaction(async (client) => {
     const now = input.now ?? new Date()
-    const caseResult = await client.query<CaseRow>('select * from behavior_risk_cases where id = $1 for update', [input.caseId])
+    const caseResult = await client.query<CaseRow>(`select * from behavior_risk_cases where id = $1 and ${ACTIVE_CASE} and least(expires_at, evidence_expires_at) > $2 for update`, [input.caseId, now.toISOString()])
     const caseRow = caseResult.rows[0]
     if (!caseRow) throw new BehaviorRiskReviewError('风控复核单不存在。', 404)
     if (caseRow.status !== 'pending') throw new BehaviorRiskReviewError('该复核单已经处理。', 409)
@@ -592,9 +608,7 @@ export async function reviewBehaviorRiskCase(input: BehaviorRiskReviewInput): Pr
 
     const status = input.outcome === 'dismiss' ? 'dismissed' : 'actioned'
     const transitioned = await client.query(
-      `update behavior_risk_cases
-          set status = $2, reviewed_at = $3, reviewed_by = $4, updated_at = $3
-        where id = $1 and status = 'pending'`,
+      REVIEW_PENDING_CASE_SQL,
       [input.caseId, status, now.toISOString(), input.adminUsername],
     )
     if (transitioned.rowCount !== 1) throw new BehaviorRiskReviewError('该复核单已经处理。', 409)
@@ -607,13 +621,12 @@ export async function reviewBehaviorRiskCase(input: BehaviorRiskReviewInput): Pr
       members: members.rows,
     }
     await insertBehaviorRiskReviewAudit(client, {
-      caseId: input.caseId,
+      caseRow,
       adminUsername: input.adminUsername,
       outcome: input.outcome,
       note,
       actions: actionResults,
       snapshot,
-      now,
     })
     return { ok: true, case_id: input.caseId, status, actions: actionResults, reviewed_at: now.toISOString() }
   })
@@ -622,10 +635,10 @@ export async function reviewBehaviorRiskCase(input: BehaviorRiskReviewInput): Pr
 async function archiveLegacyPendingCases(client: QueryClient, now: Date): Promise<void> {
   const legacyCases = await client.query<CaseRow>(
     `select * from behavior_risk_cases
-      where status = 'pending' and model_version <> $1
+      where status = 'pending' and model_version <> $1 and ${ACTIVE_CASE} and least(expires_at, evidence_expires_at) > $2
       order by created_at, id
       for update`,
-    [BEHAVIOR_RISK_MODEL_VERSION],
+    [BEHAVIOR_RISK_MODEL_VERSION, now.toISOString()],
   )
   for (const caseRow of legacyCases.rows) {
     const members = await client.query<{ user_id: string; evidence_json: Record<string, unknown> }>(
@@ -641,13 +654,12 @@ async function archiveLegacyPendingCases(client: QueryClient, now: Date): Promis
       members: members.rows,
     }
     await insertBehaviorRiskReviewAudit(client, {
-      caseId: caseRow.id,
+      caseRow,
       adminUsername: MODEL_RECALIBRATION_ADMIN,
       outcome: 'dismiss',
       note: MODEL_RECALIBRATION_NOTE,
       actions: [],
       snapshot,
-      now,
     })
     await client.query(
       `update behavior_risk_cases
@@ -664,22 +676,26 @@ async function upsertEvaluation(
   events: StoredEventRow[],
   now: Date,
 ): Promise<void> {
-  const groupKey = createHash('sha256').update(`${BEHAVIOR_RISK_MODEL_VERSION}:${evaluation.userIds.join(',')}`).digest('hex')
+  // Restored legacy groups without an evidence deadline must never be reopened under a fresh deadline.
+  const groupKey = createHash('sha256').update(`source-expiry:${BEHAVIOR_RISK_MODEL_VERSION}:${evaluation.userIds.join(',')}`).digest('hex')
   const evidenceKey = createHash('sha256').update(`${groupKey}:${JSON.stringify(evaluation.rules)}`).digest('hex')
   const reviewed = await client.query<{ id: string }>(
     `select id from behavior_risk_cases
       where group_key = $1 and evidence_key = $2 and status in ('dismissed', 'actioned')
+        and expires_at > $3 and evidence_expires_at > $3
       order by reviewed_at desc nulls last limit 1`,
-    [groupKey, evidenceKey],
+    [groupKey, evidenceKey, now.toISOString()],
   )
   if (reviewed.rowCount) return
+  await client.query(`delete from behavior_risk_cases where group_key = $1 and status = 'pending'
+    and evidence_expires_at is not null and least(expires_at, evidence_expires_at) <= $2`, [groupKey, now.toISOString()])
   const overlappingResult = await client.query<{ id: string }>(
     `select c.id from behavior_risk_cases c
        join behavior_risk_case_members m on m.case_id = c.id
-      where c.status = 'pending' and m.user_id = any($1::text[])
+      where c.status = 'pending' and m.user_id = any($1::text[]) and c.evidence_expires_at > $2 and c.expires_at > $2
       order by c.id
       for update of c`,
-    [evaluation.userIds],
+    [evaluation.userIds, now.toISOString()],
   )
   const overlapping = [...new Map(overlappingResult.rows.map((row) => [row.id, row])).values()]
   const caseId = overlapping[0]?.id ?? randomUUID()
@@ -696,7 +712,7 @@ async function upsertEvaluation(
       `update behavior_risk_cases
           set group_key = $2, evidence_key = $3, score = $4, categories_json = $5::jsonb, rules_json = $6::jsonb,
               model_version = $7, first_seen_at = least(first_seen_at, $8), last_seen_at = $9,
-              expires_at = $10, updated_at = $11
+              expires_at = least(expires_at, $10), evidence_expires_at = least(expires_at, evidence_expires_at, $10), updated_at = $11
         where id = $1 and status = 'pending'`,
       parameters,
     )
@@ -705,8 +721,8 @@ async function upsertEvaluation(
   } else {
     await client.query(
       `insert into behavior_risk_cases
-        (id, group_key, evidence_key, status, score, categories_json, rules_json, model_version, first_seen_at, last_seen_at, expires_at, created_at, updated_at)
-       values ($1, $2, $3, 'pending', $4, $5::jsonb, $6::jsonb, $7, $8, $9, $10, $11, $11)`,
+        (id, group_key, evidence_key, status, score, categories_json, rules_json, model_version, first_seen_at, last_seen_at, expires_at, evidence_expires_at, created_at, updated_at)
+       values ($1, $2, $3, 'pending', $4, $5::jsonb, $6::jsonb, $7, $8, $9, $10, $10, $11, $11)`,
       parameters,
     )
   }
@@ -726,13 +742,12 @@ async function upsertEvaluation(
 async function insertBehaviorRiskReviewAudit(
   client: QueryClient,
   input: {
-    caseId: string
+    caseRow: CaseRow
     adminUsername: string
     outcome: 'dismiss' | 'restrict'
     note: string
     actions: Array<Record<string, unknown>>
     snapshot: Record<string, unknown>
-    now: Date
   },
 ): Promise<void> {
   await client.query('select pg_advisory_xact_lock($1)', [AUDIT_CHAIN_LOCK_KEY])
@@ -750,9 +765,12 @@ async function insertBehaviorRiskReviewAudit(
   const createdAt = position.rows[0]!.created_at.toISOString()
   const id = randomUUID()
   const previousHash = previous.rows[0]?.entry_hash ?? null
+  const expiresAt = caseExpiry(input.caseRow)
+  if (expiresAt <= createdAt) throw new BehaviorRiskReviewError('风控复核单已到期。', 409)
   const payload = {
     id,
-    case_id: input.caseId,
+    case_id: input.caseRow.id,
+    expires_at: expiresAt,
     admin_username: input.adminUsername,
     outcome: input.outcome,
     note: input.note,
@@ -764,11 +782,11 @@ async function insertBehaviorRiskReviewAudit(
   await client.query(
     `insert into behavior_risk_review_audit
       (id, case_id, admin_username, outcome, note, actions_json, case_snapshot_json,
-       previous_hash, entry_hash, created_at, expires_at)
-     values ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8, $9, $10, $11)`,
+       previous_hash, entry_hash, created_at, expires_at, evidence_expires_at)
+     values ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8, $9, $10, $11, $11)`,
     [
       id,
-      input.caseId,
+      input.caseRow.id,
       input.adminUsername,
       input.outcome,
       input.note,
@@ -777,7 +795,7 @@ async function insertBehaviorRiskReviewAudit(
       previousHash,
       entryHash,
       createdAt,
-      new Date(input.now.getTime() + AUDIT_RETENTION_MS).toISOString(),
+      expiresAt,
     ],
   )
 }
@@ -799,6 +817,10 @@ function summarizeMemberEvidence(events: StoredEventRow[]): Record<string, unkno
     output_prefixes: prefix(events.map((event) => event.output_hash)),
     operator_fingerprint_prefixes: prefix(operatorFingerprintHashes),
   }
+}
+
+function caseExpiry(row: CaseRow): string {
+  return new Date(Math.min(new Date(row.expires_at).getTime(), new Date(row.evidence_expires_at).getTime())).toISOString()
 }
 
 async function buildAdminCases(caseRows: CaseRow[]): Promise<BehaviorRiskCaseDto[]> {
@@ -827,7 +849,7 @@ async function buildAdminCases(caseRows: CaseRow[]): Promise<BehaviorRiskCaseDto
       `select id, case_id, admin_username, outcome, note, actions_json, case_snapshot_json,
               created_at, entry_hash
          from behavior_risk_review_audit
-        where case_id = any($1::text[])
+        where case_id = any($1::text[]) and expires_at > now() and evidence_expires_at > now()
         order by case_id, created_at desc, id desc`,
       [caseIds],
     ),
@@ -837,7 +859,8 @@ async function buildAdminCases(caseRows: CaseRow[]): Promise<BehaviorRiskCaseDto
   const membersByCaseId = groupBy(members.rows, (member) => member.case_id)
   const auditsByCaseId = groupBy(audits.rows.filter((audit): audit is ReviewAuditRow & { case_id: string } => Boolean(audit.case_id)), (audit) => audit.case_id)
 
-  return caseRows.map((caseRow) => ({
+  const now = new Date().toISOString()
+  return caseRows.filter(row => caseExpiry(row) > now).map((caseRow) => ({
     id: caseRow.id,
     status: caseRow.status,
     score: caseRow.score,
@@ -846,7 +869,7 @@ async function buildAdminCases(caseRows: CaseRow[]): Promise<BehaviorRiskCaseDto
     model_version: caseRow.model_version,
     first_seen_at: toIso(caseRow.first_seen_at),
     last_seen_at: toIso(caseRow.last_seen_at),
-    expires_at: toIso(caseRow.expires_at),
+    expires_at: caseExpiry(caseRow),
     reviewed_at: caseRow.reviewed_at ? toIso(caseRow.reviewed_at) : null,
     reviewed_by: caseRow.reviewed_by,
     members: (membersByCaseId.get(caseRow.id) ?? []).map((member): BehaviorRiskMemberDto => {
@@ -896,6 +919,8 @@ async function getBehaviorRiskHealth(): Promise<BehaviorRiskHealthDto> {
       events_processed: number
       duration_ms: number
       purged_events: number
+      last_purge_at: Date | string | null
+      peak_purged_events: number | null
     }>('select * from behavior_risk_health where key = $1', [HEALTH_KEY]),
     query<{ total: string }>('select count(*)::text as total from behavior_risk_dirty_users'),
   ])
@@ -916,6 +941,8 @@ async function getBehaviorRiskHealth(): Promise<BehaviorRiskHealthDto> {
     events_processed: Math.max(0, Number(row?.events_processed ?? 0)),
     duration_ms: Math.max(0, Number(row?.duration_ms ?? 0)),
     purged_events: Math.max(0, Number(row?.purged_events ?? 0)),
+    last_purge_at: row?.last_purge_at ? toIso(row.last_purge_at) : null,
+    peak_purged_events: row?.peak_purged_events ?? null,
   }
 }
 

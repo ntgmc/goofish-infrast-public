@@ -47,6 +47,8 @@ function ComparisonWorkspace({ workflow: w, onConfig }: { workflow: V2Workflow; 
     try { sessionStorage.setItem(adoptedKey, JSON.stringify(value)) } catch { /* The current draft remains available on this page. */ }
   }
   const assistant = copy.v2.workspaceAssistant
+  const { status, features } = useSiteFeatures()
+  const checkOnSubmit = status === 'ready' && !features.inventory && w.queries.userHasScenarioLabCapability
   const couponBalance = w.queries.itemBalances.scenario_simulation_coupon ?? 0
   const remaining = w.queries.scenarioCouponRequired ? couponBalance : w.queries.profile.kind === 'cdk' ? w.queries.profileCapacity?.scenario_comparison_remaining : null
   useEffect(() => {
@@ -58,7 +60,7 @@ function ComparisonWorkspace({ workflow: w, onConfig }: { workflow: V2Workflow; 
   const quoteUnavailable = w.queries.scenarioQuoteRequired && (!w.queries.scenarioBillingQuote || w.queries.scenarioBillingQuoteLoading || !w.queries.scenarioBillingQuote.sufficient)
   const resultInputChanged = model.result?.input && (canonicalJson(model.result.input.factors) !== canonicalJson(model.factors)
     || canonicalJson(normalizeConfig(model.result.input.config)) !== canonicalJson(normalizeConfig(w.state.activeConfig)))
-  const allowanceUnknown = !w.queries.scenarioQuoteRequired && (!w.queries.inventoryLoaded || Boolean(w.queries.inventoryError) || remaining === undefined)
+  const allowanceUnknown = !checkOnSubmit && !w.queries.scenarioQuoteRequired && (!w.queries.inventoryLoaded || Boolean(w.queries.inventoryError) || remaining === undefined)
   return <div className="v2-comparison-workspace space-y-5">
   <WorkspaceAssistant key={JSON.stringify(w.state.activeConfig)} task="comparison" title={assistant.comparison} userId={w.queries.profile.user_id} profileId={w.queries.profile.id} description={assistant.comparisonHelp} example={assistant.comparisonExample} disabled={model.loading}
     buildRequest={(question) => ({ task: 'comparison', profile_id: w.queries.profile.id, question, config: w.state.activeConfig, context: comparisonAssistantContext(w.state.activeConfig) })}
@@ -95,13 +97,16 @@ function ComparisonWorkspace({ workflow: w, onConfig }: { workflow: V2Workflow; 
     {w.queries.scenarioCouponRequired && !useCoupon && <Notice>{copy.inventory.scenario_coupon_required}</Notice>}
     <div className="v2-experiment-run" aria-label={assistant.confirmComparison}>
       <div aria-live="polite" aria-atomic="true">{expansion.value ? <strong>{ui.scenarioCount(expansion.value.scenarios.length)}</strong> : <Notice error>{expansion.error}</Notice>}
-        {!w.queries.scenarioQuoteRequired && <p className="v2-muted">{ui.remainingRuns}：{allowanceUnknown ? '—' : remaining === null ? <span aria-label={ui.unlimitedRuns}>∞</span> : remaining}</p>}
+        {(checkOnSubmit || w.queries.scenarioQuoteRequired || remaining !== null) && <p className="v2-muted">{ui.delivery}</p>}
+        {w.queries.profile.kind === 'cdk' && w.queries.profile.expires_at && !w.queries.scenarioCouponRequired && <p className="v2-muted">{ui.rollover}</p>}
+        {!checkOnSubmit && !w.queries.scenarioQuoteRequired && <p className="v2-muted">{ui.remainingRuns}：{allowanceUnknown ? '—' : remaining === null ? <span aria-label={ui.unlimitedRuns}>∞</span> : remaining}</p>}
         {w.queries.scenarioBillingQuote ? <p>{copy.metered.quote.summary(w.queries.scenarioBillingQuote.charge, w.queries.scenarioBillingQuote.available, w.queries.scenarioBillingQuote.tier, w.queries.scenarioBillingQuote.sufficient)}</p>
+          : checkOnSubmit ? <p>{ui.checkOnSubmit}</p>
           : !w.queries.scenarioQuoteRequired && <p>{assistant.usage} · {w.queries.scenarioCouponRequired ? assistant.usageCoupon : allowanceUnknown ? assistant.usageUnknown : remaining === null ? assistant.usageNoLimit : assistant.usageQuota}</p>}
         {allowanceUnknown && !w.queries.inventoryLoading && <button type="button" className="v2-text-button" onClick={() => void w.commands.refreshInventory()}>{copy.v2.retry}</button>}
       </div>
       {draftContextChanged && <Notice>{assistant.contextChanged}</Notice>}
-      <button type="button" className="v2-button v2-button-primary" aria-busy={model.loading} disabled={model.loading || draftContextChanged || !expansion.value || (w.queries.scenarioCouponRequired && (!useCoupon || couponBalance < 1)) || remaining === 0 || quoteUnavailable || allowanceUnknown} onClick={() => void model.run(w.queries.scenarioCouponRequired && useCoupon, w.queries.scenarioBillingQuote, draftGoal ?? undefined)}>{model.loading ? ui.running : ui.run}</button>
+      <button type="button" className="v2-button v2-button-primary" aria-busy={model.loading} disabled={model.loading || draftContextChanged || !expansion.value || (w.queries.scenarioCouponRequired && (!useCoupon || couponBalance < 1)) || (!checkOnSubmit && remaining === 0) || quoteUnavailable || allowanceUnknown} onClick={() => void model.run(w.queries.scenarioCouponRequired && useCoupon, w.queries.scenarioBillingQuote, draftGoal ?? undefined)}>{model.loading ? ui.running : ui.run}</button>
     </div>
     {skippedCount > 0 && <details className="v2-comparison-skips"><summary>{ui.skippedCount(skippedCount)}</summary><ul>{expansion.value?.skipped.map((item) => <li key={`${item.code}:${item.droneStrategy}`}>{ui.skippedItem(item.message, item.count)}</li>)}</ul></details>}
     {w.queries.scenarioQuoteRequired && <Notice>{w.queries.scenarioBillingQuoteLoading ? text.pages_tool_optimize_ScenarioLabSection_055 : w.queries.scenarioBillingQuoteError ?? (w.queries.scenarioBillingQuote?.sufficient === false ? text.pages_tool_optimize_ScenarioLabSection_056 : text.pages_tool_optimize_ScenarioLabSection_057)}{w.queries.scenarioBillingQuoteError && <button className="v2-text-button" onClick={() => void w.commands.refreshScenarioBillingQuote()}>{text.pages_tool_optimize_ScenarioLabSection_058}</button>}</Notice>}

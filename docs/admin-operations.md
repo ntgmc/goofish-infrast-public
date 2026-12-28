@@ -1,5 +1,11 @@
 # Management-console mutations
 
+## Mail delivery
+
+Registration settings accept an ordered list of one or two distinct providers. Selecting one pauses the other for new reservations. Restore either two-provider order to resume. Required verification needs a configured verification template when switching to one provider. Check each purpose in the mail capacity tab before saving. The tab reports UTC-day counts for accepted, failed, uncertain and pending sends. Local configuration cannot confirm provider credentials or recipient delivery.
+
+Only an unconfigured purpose or insufficient Brevo quota can select another provider before sending. Existing reservations keep their provider. SES uses one SDK attempt and a ten-second application deadline. A timeout leaves delivery uncertain and never causes a cross-provider resend. Restore a two-provider order before rolling back to a build that requires both entries.
+
 Management-console profile mutations use optimistic concurrency. The client
 sends `expected_updated_at`, the handler checks it against the current profile,
 and the storage transaction checks it again while holding the profile row lock.
@@ -64,6 +70,8 @@ respectively. Saving the settings persists each switch separately. Existing
 schedules, jobs and cultivation targets are preserved when a switch is closed.
 
 ## Account feature rollouts
+
+Feature switches, test plans and AI settings validate the provider configuration under the same database lock before enabling a model. Missing connection details, credentials or supplier pricing block the entire change. Operators can still save a plan without enabling it, edit audiences or disable a feature. Account eligibility and per-service credit prices remain separate checks.
 
 Under 站点管理 → 测试计划 (`/admin/test-plans`), create a named plan, search
 existing accounts by email or user ID, and select one or more features. The
@@ -153,9 +161,68 @@ the draft and requires explicit reload before another save. Other failures keep
 all input for retry. Switching admin sections keeps unsaved drafts in memory;
 reloading the browser requires a warning and loses unsaved input.
 
+## Risk cleanup history
+
+Migrate to `2026-12-28.2` and upgrade every maintenance process before relying on the new counters. The console requests `purge=1` after the API upgrade. Earlier readers retain the original response. The last successful batch includes zero deletions. The peak covers successful batches observed since the upgrade. A lock conflict or rollback leaves both values unchanged. Collection and evaluation have separate timestamps.
+
+## Historical billing reconciliation
+
+Personal and commercial metered scheduling are retired. Keep quotes and commercial administration closed. The reconciliation job still checks historical reservations and includes pending AI usage in the reserved balance. Check the operational API independently of AI credit availability.
+
+1. With `sensitive_data_view`, use `GET /api/admin/billing-reconciliation` for the oldest 50 pending cases. Use `?id=<case UUID>` to verify a specific case, including a previous resolution. Compare the job, reservation and amount with the original ledger and support evidence.
+2. Leave disputes, incomplete work, missing records and uncertain amounts pending. After independent review, a recently authenticated `user_manage` operator with Root approval can close a terminal mismatch through `POST /api/admin/billing-reconciliation`. Send `id`, the exact returned `last_seen_at` as `expected_last_seen_at`, a `reason` referencing the evidence, and `root_password` through the authenticated session. Keep credentials out of logs and evidence.
+3. A successful closure records `billing.case.resolve` in the same transaction. It changes only the case and audit record. No credit, debit, refund or reversal follows. On 409 or a lost response, read the case again before acting. The same mismatch will not open another case.
+
+## Detail retention and disputes
+
+Use `/api/admin/detail-retention` with the normal same-origin administrator session. `GET` requires `sensitive_data_view`. A recent login and `admin_manage` are required for every `POST`. Send JSON and supply a reason identifying the support case, without copying personal data. Each change and its `detail_retention.hold`, `detail_retention.release` or `detail_retention.configure` audit commit together.
+
+1. Look up `GET /api/admin/detail-retention?kind=letter&id=<letter ID>`. Use `quote` with the quote ID, `event` with the decimal event ID as a string, or `letter` with the dead-letter ID. Use identifiers from the case or an authorized read of the corresponding source table. For a job ID, find its letter in the optimization console. Check `managed`, `due_at`, `details_cleared_at` and `holds`. The earliest deadline can pass while dependencies still prevent removal. Historical rows are outside this policy.
+2. For each dispute and each affected record, generate a fresh UUID, save it with the case and post `{"action":"hold","kind":"letter","id":"<letter ID>","hold_id":"<UUID>","reason":"<case reference and reason>"}`. Confirm that `holds` contains the UUID. Hold additional related quotes or events separately. The database blocks deletion of a frozen source, including account and profile cascades.
+3. After resolution, post the same target and UUID with `action` set to `release` and the resolution reason. Other holds remain. Releasing the last hold restores eligibility under the original deadline. A 409 or lost response requires a fresh lookup. Never reuse a released UUID. A completed deletion cannot be undone by placing a hold.
+4. To pause these three cleanup operations across processes, read `GET /api/admin/detail-retention` and post `{"action":"configure","enabled":false,"expected_revision":1,"reason":"<incident reference and reason>"}` using the returned revision. Re-read before resuming with `enabled` set to `true`. A change waits for an already locked batch to finish. Existing holds survive either switch.
+
+The [retention schedule and read-only checks](operations-overview.md#短期报价权益事件和死信的留存核对) cover the three deadlines. After cleanup the console keeps the resolution, removes the original detail controls and returns HTTP 410 for detail and download requests. Previously downloaded copies remain outside the service.
+
+## CDK issuance and lost responses
+
+The [profile plan mapping](../shared/profile-plans.ts) associates each existing duration code with its [catalog SKU](../product/catalog.json). Issuance, redemption, renewal and pricing share the term, included comparisons and archive allowance. Missing legacy duration codes retain the lifetime default. Absolute expiries still apply. An unrecognized explicit code blocks redemption and authorization.
+
+Before introducing a term, deploy compatible readers on every node and verify the rollback build can read it. Stop issuing new terms before rollback and retain compatible readers for outstanding cards. Keep sold terms stable. Changes to existing grants require a versioned fulfillment definition before issuance.
+
+Copy or download the codes as soon as they appear. Keep the batch ID with the delivery record. The issuing administrator can check the batch again after a recent login. The current tab retains the ID across reloads. It stores no codes. The receipt lists short identifiers and current statuses. A missing receipt can mean that the original request is still running. Retry with the same ID. A changed request for an issued batch returns 409.
+
+If the codes were lost, check delivery and redemption first. An unused code can already have been sold. After explicit confirmation and a reason, the issuing administrator can void all codes in that batch that are still unused. A concurrent redemption that claimed a code first keeps it. Review the final count and issue any necessary replacements separately. Do not replace redeemed codes. Both issuance and voiding are audited. The batch ID identifies one request and does not identify an external order.
+
+Migrate to `2026-12-27.3` before enabling the new console. `POST /api/admin/cdk` requires a UUID `operation_id` for more than one code. The console sends it even for a single code. Legacy single-code requests without an ID have no recovery receipt. `GET /api/admin/cdk?view=batch&operation_id=…` requires the original administrator and a recent login. Receipts survive individual code deletion. Preserve them during rollback and suspend issuance on older servers until any outstanding requests have been reconciled. Historical batches have no reconstructed receipts.
+
+## CDK revocation
+
+Review the current binding before revoking a code. A profile is disabled only if it still uses that code at execution time. For a renewed profile, review the order history manually. Revoking a code does not refund payment, reverse points or reclaim items. Check the original `balance_cdk` transaction in user management before a separately approved reversal. For `item_cdk`, reconcile the original grant and inventory ledger with support, including any opened packs. Batch results report the effect for each successful code.
+
+## Invitation settlement failures
+
+Invitation rewards count toward the inviter's limit on the original activation date in Asia/Shanghai. The daily statistics count invitations activated on that date that have since paid at least one recipient. The user's quota counts only grants to that inviter. Retries and replays keep the activation date and original rule snapshot, check current eligibility, and record actual grant time separately. Leave settled awards unchanged. Drain older settlement processes before switching the daily limit calculation.
+
+In invitation statistics, open the failed and retrying records. `admin_manage` permits paged inspection and exact invitation ID lookup. The list omits user identities and raw exceptions. Missing historical reward snapshots require manual reconciliation. A retry requires a recent login, Root confirmation and a reason. Acceptance returns the invitation to pending settlement. Refresh by ID to verify the actual outcome. A settled invitation can have no grant under the existing eligibility and daily limit rules.
+
+## Distribution campaign follow-up
+
+Use the distribution center to page through older campaigns or filter by status and exact ID. The failure preview shows up to 50 people. The CSV reads all failed recipients of that campaign in a single database statement and records the snapshot time. Retry covers everyone still failed when the operation runs. Check the returned count and refresh to confirm delivery. A later export can differ when delivery has progressed.
+
 ## Item distribution from selected users
 
+Revocation follows the original grant through subsequent refunds, including repeated reservations and releases. A single grant with an outstanding reservation must be retried later. Campaigns skip these recipients and check them again automatically. One ledger entry per recipient records the total and contributing grant IDs. Completed consumption, opened packs, active entitlements and unrelated grants remain unchanged. Completed campaigns are not rerun. If an earlier withdrawal missed a refund, an administrator can explicitly withdraw the remaining balance using the original grant ID. The new receipt preserves the earlier withdrawal record.
+
+Limited profile vouchers require a future expiry. Set 1–3650 days for direct grants, campaigns, gift contents, tasks, invitations and QQ group rewards. Explicit calendar deadlines on voucher codes remain valid. For older vouchers without an expiry, verify the original grant and arrange manual replacement. No permanent permission is inferred.
+
 Administrators with `admin_manage` can select users on the current users page and open 向所选用户发道具. The distribution center carries one recipient into the single-user form or multiple recipients into the specified-users campaign form and focuses the corresponding recipient field. The temporary list is scoped to the current administrator, consumed on arrival and kept out of the URL. Selecting recipients performs no grant; item, quantity, validity, reason and final recipient confirmation remain required.
+
+## Public content publication and recovery
+
+An empty database starts at revision zero with built-in content. An existing incompatible document returns HTTP 503 to both the public and admin readers. The purchase page offers a retry and hides links. Ordinary publication also checks the stored document under lock and cannot replace unreadable content, even with a matching revision. Use a compatible release to inspect it before making changes.
+
+Each successful publication records the previous and new documents and revisions in the append-only `public_content.publish` audit entry in the same transaction. To restore an earlier publication, an operator with `sensitive_data_view` reviews the selected snapshot in the global audit. A publisher with `admin_manage` checks the current version and submits the reviewed draft fields (`cdk_purchase`, `faq`, `qq_group`, `pricing`, `thanks`) to `PUT /api/admin/public-content` with the current `expected_revision`. Verify the links and discounts before submission. The restored content gets a new revision and audit entry. A concurrent publication returns 409 and requires a fresh review. History starts with the first audited publication.
 
 ## AI prompt publication and trials
 
@@ -171,6 +238,12 @@ access, credit charges and spending limits. Every explicit rerun has a fresh
 request ID; resending that ID replays its existing state. Trial output stays
 separate from saved user explanations. Details and data retention are in
 [AI prompt debugging](ai-schedule-explanation.md#提示词调试与发布).
+
+## Optimization dead letters
+
+Use oldest-first order or search by exact letter or original job ID to investigate a backlog. The list uses a creation time and ID cursor, including when the previous page’s last item was resolved. Refresh from the first page for new arrivals. Discarding all still affects every pending record at execution, including records outside the filter.
+
+An operator with `optimization_manage` and a recent login can request one complimentary replay of a pending job. The server checks the original payload, current profile authorization, other work on the profile and queue capacity. A successful request returns the new job ID for follow-up. It does not consume another quota or grant compensation. Jobs involving points or items require separate reconciliation. Check the original transaction or voucher expiry before asking the user to resubmit. A conflict leaves the letter pending unless another operator already handled it.
 
 ## Optimization submission rate exemption
 
@@ -191,6 +264,23 @@ flags cannot grant the exemption. No item is required or consumed.
 Login and logout clear the previous `/api/admin` Cookie as well as managing the
 new `/api` Cookie. Capability decisions use the existing administrator operation
 audit.
+
+## Service machines
+
+`GET /api/admin/service-machines` requires `optimization_view`. Changes require
+`admin_manage` and a recent login. Deploy the database migration before updating
+the API and reload open consoles before editing. Older forms lack the required
+version fields and must be reloaded.
+
+Each new connector uses a UUID `operation_id`. Retry an unchanged draft with
+the same ID after a lost response. The receipt survives deletion. Editing,
+toggling and deleting require the `expected_revision` from the selected row.
+Heartbeats leave it unchanged. A stale request returns 409 and keeps the draft.
+Compare it with the refreshed list before reopening the editor. Disable a
+connector before deleting it. The configuration and audit snapshots commit
+together. Snapshots omit tokens, so recovery requires the original token from
+the deployment's secret store. A saved configuration still needs a successful
+connection check before the machine is shown as available.
 
 ## Global operation audit
 
@@ -215,6 +305,14 @@ balance after the transaction. Ordinary billing events are excluded. Sources
 without an action column use `risk.settings.update` or
 `commercial.limits.update`; risk review outcomes use `risk.review.`, registration
 actions use `registration_invitation.`, and balance kinds use `balance.`.
+
+### Behavior review retention
+
+Each event expires at its original deadline or 90 days after it occurred, whichever comes first. A case combines multiple events. Its member summaries, review notes, actions and snapshot share the earliest deadline in that set. Reassessment may shorten this deadline. A manual decision, automatic archive, account deletion or restore cannot extend it. Expiration removes access and blocks review, leaving any account restriction unchanged.
+
+API maintenance clears expired rows in batches of up to 500 per table even when evaluation is unavailable. Check `risk-retention` logs for completion times, failures and continuing backlog. After erasure the audit row retains its position, outcome, timestamps and hashes. It no longer contains account IDs, reviewer names, actions, notes or snapshots. Previous and next links can still be checked. The erased payload cannot be reconstructed or independently rehashed.
+
+The migration adds nullable evidence deadlines without guessing dates for existing cases or audit snapshots. Unverified records are hidden from the review list, actions, counts and global audit. Before enabling access after an upgrade or restore, stop older readers and writers. Inventory legacy records separately, verify available original deadlines and chain links, and obtain approval before any irreversible cleanup. Isolate records without reliable provenance. Never use a review, migration or restore time as the start date. Validate counts, expired rows and chain continuity in isolation before reopening access.
 
 ## Timestamp ownership
 

@@ -5,7 +5,9 @@ import { afterAll, beforeAll, expect, it } from 'vitest'
 import { audienceSchema, type MessageContent } from '../../src/lib/inbox-contracts'
 import { runInboxMaintenance } from '../inbox-maintenance'
 import { closePool, query, withTransaction } from './postgres'
+import { cleanupRetainedDetails } from './detail-retention'
 import { ensureDatabaseSchema } from './schema'
+import { DEFAULT_SITE_FEATURE_SETTINGS, saveSiteFeatureSettings } from './feature-settings-store'
 import { deleteUserAccount, insertUserAccountForRegistration, type UserGameAccountRecord } from './user-store'
 import { saveProfileInTransaction } from './cdk-redemption'
 import { createInboxCampaign, listInboxCampaigns, listInboxDeliveries, listInboxTemplates, mutateInboxCampaign, previewInboxCampaign, saveInboxTemplate } from './inbox-admin-store'
@@ -31,7 +33,14 @@ const audience = () => audienceSchema.parse({ recipients: [userId] })
 async function campaign(value = content, scheduled_at: string | null = null, test = false) {
   const preview = await previewInboxCampaign('root', value, audience())
   const input = { preview_id: preview.id, request_id: randomUUID(), content: value, audience: audience(), scheduled_at, test }
-  return { id: await createInboxCampaign('root', input), input, preview }
+  const id = await createInboxCampaign('root', input)
+  // Make immediate deliveries due before the next simulated scan, even with PostgreSQL microseconds.
+  if (!scheduled_at) {
+    const due = new Date(Date.now() - 1000)
+    await query('update inbox_campaigns set scheduled_at=$2 where id=$1', [id, due])
+    await query('update inbox_deliveries set next_attempt_at=$2 where campaign_id=$1', [id, due])
+  }
+  return { id, input, preview }
 }
 it('keeps all categories on initially, snapshots audiences, and sends one message despite concurrent processing and confirmation replay', async () => {
   expect((await getInboxState(userId)).preferences).toEqual({ system: true, marketing: true, important_only: false })
@@ -41,6 +50,17 @@ it('keeps all categories on initially, snapshots audiences, and sends one messag
   const records = await listInboxDeliveries(task.id, 1)
   expect(records.deliveries).toHaveLength(1)
   expect(records.deliveries[0].status).toBe('sent')
+  expect((await query('select id from user_notifications where campaign_id=$1', [task.id])).rowCount).toBe(1)
+})
+it('exposes no message before the deadline and delivers once on the next due scan', async () => {
+  const due = new Date(Date.now() + 60000)
+  const task = await campaign({ ...content, title: '定时消息' }, due.toISOString())
+  await runInboxMaintenance(new Date(due.getTime() - 1))
+  expect((await listInboxDeliveries(task.id, 1)).deliveries[0]).toMatchObject({ status: 'pending', notification_id: null })
+  expect((await listUserNotifications(userId)).notifications.some(n => n.title === '定时消息')).toBe(false)
+  await runInboxMaintenance(due)
+  await runInboxMaintenance(new Date(due.getTime() + 60000))
+  expect((await listInboxDeliveries(task.id, 1)).deliveries[0]).toMatchObject({ status: 'sent', notification_id: expect.any(String) })
   expect((await query('select id from user_notifications where campaign_id=$1', [task.id])).rowCount).toBe(1)
 })
 it('rechecks marketing unsubscribe at delivery and never bypasses it with an important label', async () => {
@@ -108,7 +128,10 @@ it('cancels old-cycle expiry after renewal, emits one renewal message, and attri
   const task = await campaign(renewalPrompt)
   await runInboxMaintenance()
   const delivery = (await listInboxDeliveries(task.id, 1)).deliveries[0]
-  await recordInboxClick(userId, delivery.notification_id!, 0)
+  expect(delivery).toMatchObject({ status: 'sent', notification_id: expect.any(String) })
+  const message = (await listUserNotifications(userId, { id: delivery.notification_id })).notifications[0]
+  expect(message.id).toBe(delivery.notification_id)
+  await recordInboxClick(userId, message.id, 0)
   const renewed = { ...profile, expires_at: new Date(Date.now() + 60 * 86400000).toISOString(), updated_at: new Date().toISOString() }
   await withTransaction(async (client) => { await saveProfileInTransaction(client, renewed); await recordInboxRedemption(client, profile.id, userId, 'renewal', 'renewal-1', new Date().toISOString()) })
   await runInboxMaintenance()
@@ -166,6 +189,10 @@ it('merges changes in one transaction and ignores saves with no actual entitleme
   await withTransaction(async (client) => { await saveProfileInTransaction(client, next); await saveProfileInTransaction(client, { ...next, permission: 'growth' }) })
   await runInboxMaintenance()
   expect((await query("select id from user_notifications where profile_id=$1 and payload_json->>'event'='rights_change'", [profile.id])).rowCount).toBe(1)
+  await query(`update inbox_profile_events set processed_at=now()-interval '90 days' where profile_id=$1 and processed_at is not null`, [profile.id])
+  await cleanupRetainedDetails()
+  expect((await query('select kind,before_json,after_json from inbox_profile_events where profile_id=$1 and details_cleared_at is not null', [profile.id])).rows)
+    .toContainEqual({ kind: 'rights_change', before_json: null, after_json: {} })
   await withTransaction((client) => saveProfileInTransaction(client, { ...next, permission: 'growth', note: 'metadata only' }))
   await runInboxMaintenance()
   expect((await query("select id from user_notifications where profile_id=$1 and payload_json->>'event'='rights_change'", [profile.id])).rowCount).toBe(1)
@@ -183,6 +210,56 @@ it('counts message delivery, recipient reads, and CTA recipients separately in c
   const stats = (await listInboxCampaigns(1)).campaigns.find((row) => row.id === task.id)!
   expect(stats).toMatchObject({ total: 1, sent: 1, reached: 1, read: 1, clicked: 1, clicks: [{ index: 0, users: 1 }] })
 })
+it('defers a failing profile independently and continues other events, expiry and manual delivery', async () => {
+  const now = new Date()
+  const profiles = ['broken', 'healthy'].map(name => ({ ...profile, id: randomUUID(), display_name: name,
+    expires_at: new Date(now.getTime() + 2 * 86400000).toISOString() }))
+  for (const value of profiles) {
+    await withTransaction(client => saveProfileInTransaction(client, value))
+    await withTransaction(client => saveProfileInTransaction(client, { ...value, permission: 'ultimate' }))
+  }
+  const task = await campaign()
+  const counts = async () => (await query(`select profile_id,count(*)::int as count from user_notifications
+    where profile_id=any($1) and source_type in ('expiry','profile_event') group by profile_id`, [profiles.map(p => p.id)])).rows
+  await query(`alter table user_notifications add constraint test_reject_inbox check(profile_id <> '${profiles[0]!.id}') not valid`)
+  try {
+    await runInboxMaintenance(now)
+    expect(await counts()).toEqual([{ profile_id: profiles[1]!.id, count: 2 }])
+    expect((await listInboxDeliveries(task.id, 1)).deliveries[0].status).toBe('sent')
+  } finally { await query('alter table user_notifications drop constraint test_reject_inbox') }
+  await runInboxMaintenance(new Date(+now + 60000))
+  expect(await counts()).toHaveLength(1)
+  await runInboxMaintenance(new Date(+now + 300000))
+  await runInboxMaintenance(new Date(+now + 360000))
+  expect(await counts()).toEqual(expect.arrayContaining(profiles.map(p => ({ profile_id: p.id, count: 2 }))))
+})
+it('rotates past 500 ineligible expiry profiles and delivers once when their access returns', async () => {
+  const excluded = randomUUID()
+  const now = new Date()
+  const cycle = new Date(+now + 3 * 86400000).toISOString()
+  await query(`insert into user_accounts(id,email,password_hash,salt,iterations,permission,status,record_json,created_at,updated_at)
+    values ($1,$2,'test','test',1,'advanced','active','{}',now(),now())`, [excluded, `${excluded}@example.test`])
+  await query(`insert into user_game_accounts(id,user_id,kind,permission,status,display_name,note,record_json,created_at,updated_at)
+    select id,owner,'cdk','advanced','active',id,'',jsonb_build_object('id',id,'user_id',owner,'kind','cdk','permission','advanced',
+      'status','active','expires_at',$3::text),now(),now() from (select 'rotate-'||i as id,case when i<1500 then $1::text else $2 end as owner
+      from generate_series(1000,1501) i) profiles`, [excluded, userId, cycle])
+  const count = async () => (await query(`select id from user_notifications where source_type='expiry' and profile_id like 'rotate-%'`)).rowCount
+  const settings = await saveSiteFeatureSettings(DEFAULT_SITE_FEATURE_SETTINGS.features, 0, undefined,
+    { notifications: { mode: 'selected', user_ids: [userId] } })
+  try {
+    await runInboxMaintenance(now)
+    expect(await count()).toBe(0)
+    await runInboxMaintenance(new Date(+now + 60000))
+    expect(await count()).toBe(2)
+    await saveSiteFeatureSettings(settings.features, settings.revision, undefined, {})
+    await runInboxMaintenance(new Date(+now + 300000))
+    await runInboxMaintenance(new Date(+now + 360000))
+    expect(await count()).toBe(502)
+  } finally {
+    await deleteUserAccount(excluded)
+    await query(`delete from user_game_accounts where id like 'rotate-%'`)
+  }
+}, 20000)
 it('passes the migration verifier with inbox data and validated constraints', async () => {
   const report = JSON.parse(execFileSync(process.execPath, ['scripts/verify-migrated-data.mjs'], { encoding: 'utf8', env: process.env }))
   expect(report).toMatchObject({ ok: true })

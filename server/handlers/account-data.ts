@@ -11,7 +11,8 @@ import {
   clearProfileSklandCredential,
 } from '../storage/user-store'
 import { listOptimizationResultsForProfiles } from '../storage/optimization-result-store'
-import { query } from '../storage/postgres'
+import type { QueryClient } from '../storage/postgres'
+import { ExportTooLarge, MAX_PERSONAL_DATA_EXPORT_BYTES, withPersonalDataSnapshot } from '../storage/personal-data-snapshot'
 import {
   listPersonalUseDeclarationAcceptancesForUser,
   listPersonalUseDeclarationUsageEventsForUser,
@@ -26,7 +27,6 @@ import { getInboxState } from '../storage/inbox-store'
 import { exportAttendance } from '../storage/skland-attendance-store'
 import type { PersonalDataExportV4 } from '../../src/lib/types'
 
-const MAX_PERSONAL_DATA_EXPORT_BYTES = 16 * 1024 * 1024
 import { PERSONAL_DATA_EXPORT_COVERAGE } from '../personal-data-export'
 import { currentFeatureAccess } from '../feature-access'
 import { projectFeatureDataExport } from '../feature-data-projection'
@@ -37,11 +37,19 @@ export default async function accountDataHandler(req: Request): Promise<Response
     if (pathname.endsWith('/cancel')) return await handleCancellation(req)
     const auth = await requireUserSession(req)
     if (!auth) return jsonResponse({ error: '请先登录。', code: 'authentication_required' }, 401)
-    if (pathname.endsWith('/export')) return await exportData(auth.user.id)
+    if (pathname.endsWith('/export')) {
+      const access = await currentFeatureAccess(auth.user.id)
+      const includeFeedback = !access || (access.v2 && access.login && access.support)
+      return await withPersonalDataSnapshot(auth.user.id, req.signal, read => exportData(auth.user.id, read, access, includeFeedback), includeFeedback)
+    }
     if (pathname.endsWith('/delete-request')) return await requestDeletion(req, auth)
     if (pathname.endsWith('/credential/clear')) return await clearCredential(req, auth.user.id)
     return jsonResponse({ error: 'API route not found', code: 'route_not_found' }, 404)
   } catch (error) {
+    if (error instanceof ExportTooLarge) return jsonResponse({
+      error: '个人数据导出超过单次下载上限，请联系管理员分批处理。',
+      code: 'personal_data_export_too_large',
+    }, 413, { 'Cache-Control': 'no-store' })
     if (error instanceof AccountDeletionStateError) {
       return jsonResponse({ error: error.message, code: error.code }, error.status)
     }
@@ -61,8 +69,8 @@ export default async function accountDataHandler(req: Request): Promise<Response
   }
 }
 
-async function exportData(userId: string): Promise<Response> {
-  const profiles = await listStoredProfilesForUser(userId)
+async function exportData(userId: string, query: QueryClient['query'], access: Awaited<ReturnType<typeof currentFeatureAccess>>, includeFeedback: boolean): Promise<Response> {
+  const profiles = await listStoredProfilesForUser(userId, query)
   const profileIds = profiles.map((profile) => profile.id)
   const ownerKeys = profileIds.flatMap((profileId) => [`profile:${profileId}`, `reorder-job:${profileId}`])
   const [
@@ -109,12 +117,12 @@ async function exportData(userId: string): Promise<Response> {
     aiPromptTrials,
     aiWorkspaceRequests,
   ] = await Promise.all([
-    getUserById(userId),
-    listProfileWorkspaces(profileIds),
-    listOptimizationResultsForProfiles(profileIds),
+    getUserById(userId, query),
+    listProfileWorkspaces(profileIds, query),
+    listOptimizationResultsForProfiles(profileIds, query),
     query<{ record_json: Record<string, unknown> }>('select record_json from user_workspaces where user_id = $1', [userId]),
     query<{ record_json: unknown }>(
-      'select record_json from usage_events where user_id = $1 or profile_id = any($2::text[])',
+      'select record_json from usage_events where expires_at > now() and (user_id = $1 or profile_id = any($2::text[]))',
       [userId, profileIds],
     ),
     query(
@@ -173,8 +181,8 @@ async function exportData(userId: string): Promise<Response> {
          from account_deletion_requests where user_id = $1`,
       [userId],
     ),
-    listPersonalUseDeclarationAcceptancesForUser(userId),
-    listPersonalUseDeclarationUsageEventsForUser(userId),
+    listPersonalUseDeclarationAcceptancesForUser(userId, query),
+    listPersonalUseDeclarationUsageEventsForUser(userId, query),
     query('select code, created_at from invitation_codes where user_id = $1', [userId]),
     query(
       `select id,
@@ -260,8 +268,8 @@ async function exportData(userId: string): Promise<Response> {
              from user_balance_reservations where user_id = $1 order by created_at asc`, [userId]),
     query(`select active_profile_limit, total_profile_limit, suspended_at, suspension_reason, updated_at
              from commercial_account_limits where user_id = $1`, [userId]),
-    exportUserNotifications(userId),
-    query(`select id, category, message, image_type, encode(image_data, 'base64') as image_base64,
+    exportUserNotifications(userId, query),
+    !includeFeedback ? { rows: [] } : query(`select id, category, message, image_type, encode(image_data, 'base64') as image_base64,
                   status, result, context_json as context, created_at, public_updated_at as updated_at,
                   coalesce((select jsonb_agg(jsonb_build_object('actor', entry.actor, 'message', entry.message,
                     'previous_status', entry.previous_status, 'status', entry.status, 'created_at', entry.created_at)
@@ -363,20 +371,14 @@ async function exportData(userId: string): Promise<Response> {
     },
     commercial_account: commercialLimits.rows[0] ?? null,
     notifications,
-    inbox: await getInboxState(userId),
-    skland_attendance: await exportAttendance(userId),
+    inbox: await getInboxState(userId, query),
+    skland_attendance: await exportAttendance(userId, query),
     feedback: feedback.rows,
     deletion_request: deletion.rows[0] ?? null,
   } satisfies PersonalDataExportV4
 
-  const access = await currentFeatureAccess(userId)
   const serialized = JSON.stringify(access ? projectFeatureDataExport(body, access) : body, null, 2)
-  if (Buffer.byteLength(serialized, 'utf8') > MAX_PERSONAL_DATA_EXPORT_BYTES) {
-    return jsonResponse({
-      error: '个人数据导出超过单次下载上限，请联系管理员分批处理。',
-      code: 'personal_data_export_too_large',
-    }, 413)
-  }
+  if (Buffer.byteLength(serialized, 'utf8') > MAX_PERSONAL_DATA_EXPORT_BYTES) throw new ExportTooLarge()
 
   return new Response(serialized, {
     headers: {

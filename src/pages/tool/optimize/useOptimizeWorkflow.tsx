@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useMemo, useRef } from 'react'
-import type { AuthSuccessResponse, LicenseConfig, LicenseFile, OptimizeJobStatusResponse, OptimizeResult, UpgradeSuggestion, UserGameAccount, UserWorkspace, WorkspaceResultHistoryItem } from '../../../lib/types'
+import type { AuthSuccessResponse, LicenseConfig, LicenseFile, OptimizeJobStatusResponse, OptimizeResult, UpgradeSuggestion, UserGameAccount, UserWorkspace, WorkspaceResultHistoryItem, WorkspaceResultHistorySummary } from '../../../lib/types'
 import type { SystemItemCode } from '../../../lib/inventory-contracts'
 import { mergeOperators } from '../../../lib/license'
 import { canonicalJson } from '../../../lib/crypto'
@@ -71,7 +71,9 @@ export function useOptimizeWorkflow(props: Props) {
   const [notice, setWorkspaceNotice] = useState<string | ResultDownloadNotice | null>(null)
   const downloadNotice = typeof notice === 'string' ? null : notice
   const workspaceNotice = typeof notice === 'string' ? notice : null
-  const [workspaceError, setWorkspaceError] = useState<string | null>(null)
+  const [workspaceFailure, setWorkspaceError] = useState<string | null | { message: string; read: WorkspaceResultHistorySummary }>(null)
+  const workspaceError = typeof workspaceFailure === 'string' ? workspaceFailure : workspaceFailure?.message ?? null
+  const failedRead = typeof workspaceFailure === 'object' ? workspaceFailure?.read : undefined
   const [workspaceBusyAction, setWorkspaceBusyAction] = useState<string | null>(null)
   const [usePriorityCoupon, setUsePriorityCoupon] = useState(false)
   const [useTrainingDiagnosisCoupon, setUseTrainingDiagnosisCoupon] = useState(false)
@@ -262,6 +264,7 @@ export function useOptimizeWorkflow(props: Props) {
   }, [onWorkspaceUpdated, profileId])
 
   const { downloadMaaResult, downloadFullResult, exportFailure } = useResultDownloads({
+    userId: profile.user_id,
     profileId,
     guardExport: guardGeneratedResultExport,
     canExportMaaWithoutCoupon: userCanExportMaaWithoutCoupon,
@@ -423,6 +426,7 @@ export function useOptimizeWorkflow(props: Props) {
       const current = () => generation === workflowGeneration.current
       await guardPersonalUseDeclaration('optimization_generate', async () => {
       if (!current() || licenseSyncing || loading || optimizeInFlightRef.current) return
+      setWorkspaceError(null)
       if (billingOperation === 'incremental_recompute' && !latestWorkspaceResult) {
         setInlineError({ scope: 'generate', message: copy.optimize.pages_tool_optimize_useOptimizeWorkflow_024 })
         return
@@ -523,7 +527,7 @@ export function useOptimizeWorkflow(props: Props) {
       workspaceBusyAction, usePriorityCoupon, useTrainingDiagnosisCoupon, activeConfig, mergedOperators,
     },
     view: {
-      inlineError, configToast, workspaceNotice, workspaceError, configChanged, configValidation, configPresetLabel,
+      inlineError, configToast, workspaceNotice, workspaceError, failedRead, configChanged, configValidation, configPresetLabel,
       ...resultView, resultSource, exportFailure, downloadNotice, declarationDialog,
     },
   }

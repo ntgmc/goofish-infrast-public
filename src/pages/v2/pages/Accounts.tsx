@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { useSearchParams } from 'react-router'
+import Invitations from './Invitations'
 import { NextIcon as ArrowRight, SelectedIcon as Check, SearchIcon as Search, AccountIcon as UserRound } from '../../../components/icons'
 import { copy } from '../../../copy'
 import { useInterfaceVersion } from '../../../lib/theme'
@@ -15,7 +17,10 @@ import { ProfileUpgradeEntry } from '../ProfileUpgrade'
 const text = copy.dashboard
 
 export default function Accounts({ session, onOpen, onUpgrade }: { session: V2Session; onOpen: (profile: UserGameAccount) => Promise<void>; onUpgrade: (profile: UserGameAccount) => Promise<void> }) {
-  const { features } = useSiteFeatures()
+  const { features, access } = useSiteFeatures()
+  const [params, setParams] = useSearchParams()
+  const showInvitations = features.invitations && access?.invitations !== false && Boolean(session.user)
+  const inviting = showInvitations && params.get('view') === 'invitations'
   const model = useProfiles({ profiles: session.cdkProfiles, onEdit: session.applyAuthPayload, meteredEnabled: features.metered_billing })
   const [chosen, setChosen] = useState(session.activeProfile?.id ?? '')
   const [search, setSearch] = useState('')
@@ -24,6 +29,11 @@ export default function Accounts({ session, onOpen, onUpgrade }: { session: V2Se
   const profiles = filterSearch(model.profiles, showIndex ? search : '', (profile) => `${profile.display_name} ${profile.note ?? ''}`)
   const selected = profiles.find((profile) => profile.id === chosen) ?? profiles[0]
   return <div className="v2-accounts">
+    {showInvitations && <nav className="v2-view-switch" aria-label={copy.v2.account}>
+      <button aria-pressed={!inviting} onClick={() => setParams(current => { current.delete('view'); return current })}>{copy.v2.profiles}</button>
+      <button aria-pressed={Boolean(inviting)} onClick={() => setParams(current => { current.set('view', 'invitations'); return current })}>{copy.v2.invitations.title}</button>
+    </nav>}
+    {inviting && session.user ? <Invitations key={session.user.id} userId={session.user.id} profileId={session.activeProfile?.id ?? null} /> : <>
     <Notice error>{model.meteredError}</Notice>
     {model.meteredEnabled && !model.profiles.some((profile) => profile.kind === 'metered_personal') && <button className="v2-button v2-button-secondary" disabled={model.meteredBusy} aria-busy={model.meteredBusy} onClick={() => model.createMetered()}>{copy.metered.personal_profiles.create}</button>}
     {model.profiles.length === 0 ? <EmptyState title={text.pages_tool_dashboard_ProfilesSection_001}>{copy.v2.accounts.empty}</EmptyState> : <div className="v2-selection-workspace">
@@ -51,12 +61,16 @@ export default function Accounts({ session, onOpen, onUpgrade }: { session: V2Se
       {selected && <AccountDetails key={selected.id} profile={selected} session={session} onOpen={() => void onOpen(selected)} onUpgrade={() => void onUpgrade(selected)} onConvert={() => model.createMetered(selected.id)} meteredEnabled={model.meteredEnabled} converting={model.meteredBusy} />}
     </div>}
     {model.declarationDialog}
+    </>}
   </div>
 }
 
 function AccountDetails({ profile, session, onOpen, onUpgrade, onConvert, meteredEnabled, converting }: { profile: UserGameAccount; session: V2Session; onOpen: () => void; onUpgrade: () => void; onConvert: () => void; meteredEnabled: boolean; converting: boolean }) {
   const opening = session.openingProfileId === profile.id
-  const model = useProfileDetails(profile, text.pages_tool_dashboard_ProfilesSection_003, session.applyAuthPayload)
+  const model = useProfileDetails(profile, text.pages_tool_dashboard_ProfilesSection_003, (payload) => {
+    const saved = payload.profiles.find(item => item.id === profile.id)
+    if (saved) session.applyProfileMetadata(saved)
+  })
   return <article className="v2-account-detail">
     <div className="v2-detail-heading"><UserRound size={28} aria-hidden="true" /><div><span className="v2-label">{getProfileAccessLabel(profile)}</span><h2>{profile.display_name || text.pages_tool_dashboard_ProfilesSection_003}</h2></div></div>
     {model.description && <p className="v2-lead">{model.description}</p>}
@@ -76,9 +90,10 @@ function AccountDetails({ profile, session, onOpen, onUpgrade, onConvert, metere
     {meteredEnabled && isFreePreviewProfile(profile) && <button className="v2-button v2-button-secondary" disabled={converting} aria-busy={converting} onClick={onConvert}>{copy.metered.personal_profiles.convert}</button>}
     {model.editing && <form className="v2-inline-editor" onSubmit={(event) => { event.preventDefault(); void model.save() }}>
       <Notice error>{model.error}</Notice>
+      {model.conflict && <p className="break-words">{copy.v2.profileConflict(formatDate(model.conflict.updated_at), model.conflict.display_name, model.conflict.note || '—')}</p>}
       <Field label={text.pages_tool_dashboard_ProfilesSection_012} value={model.displayName} maxLength={40} onChange={(event) => model.setDisplayName(event.target.value)} />
       <label className="v2-field"><span>{text.pages_tool_dashboard_ProfilesSection_013}</span><textarea className="v2-input" value={model.note ?? ''} maxLength={500} rows={3} onChange={(event) => model.setNote(event.target.value)} /></label>
-      <button className="v2-button v2-button-primary" type="submit">{text.pages_tool_dashboard_ProfilesSection_015}</button>
+      <button className="v2-button v2-button-primary" type="submit">{model.conflict ? copy.v2.overwriteProfile : text.pages_tool_dashboard_ProfilesSection_015}</button>
     </form>}
   </article>
 }

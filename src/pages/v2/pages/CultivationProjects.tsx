@@ -14,7 +14,7 @@ import { Avatar } from '../ScheduleBoard'
 import { canEditConfig } from '../../../lib/license'
 import { isCultivationProject, prepareProjectProduction, type CultivationProject, type ProjectOperator, type ProjectRoute } from '../../../lib/cultivation-projects'
 import type { CultivationData } from '../../../lib/cultivation-contract'
-import type { UserGameAccount, WorkspaceResultHistorySummary } from '../../../lib/types'
+import type { UserGameAccount } from '../../../lib/types'
 import { useCultivationProjects } from '../../cultivation/useCultivationProjects'
 import Link from '../../../components/InternalLink'
 import type { V2Session } from '../OptionsDrawer'
@@ -47,6 +47,7 @@ function ProjectWorkspace({ session, profile, onConfig }: { session: V2Session; 
   const { features } = useSiteFeatures()
   const m = useCultivationProjects(session, profile)
   const [editing, setEditing] = useState<CultivationProject | null>(null)
+  const [settingsOpen, setSettingsOpen] = useState<boolean>()
   const [editorOpen, setEditorOpen] = useState(false)
   const [view, setView] = useState('targets')
   const workbench = useRef<HTMLDivElement>(null)
@@ -75,7 +76,13 @@ function ProjectWorkspace({ session, profile, onConfig }: { session: V2Session; 
   const baseConfig = m.production?.normal?.config ?? session.configOverride ?? session.license?.config
   const proposedConfig = route && baseConfig && (route.missing.exp || route.missing['4001']) ? prepareProjectProduction(baseConfig, route.focus) : null
   const change = (id: string, update: (row: CultivationProject) => CultivationProject) => m.setProjects((rows) => rows.map((row) => row.operatorId === id ? update(row) : row))
-  const select = (label: string, value: string, onChange: (id: string) => void, empty: string) => <label className="v2-field"><span>{label}</span><select className="v2-input" value={value} onChange={(event) => { onChange(event.target.value); setApplied(false) }}><option value="">{empty}</option>{m.history.map((item) => <HistoryOption key={item.id} item={item} />)}</select></label>
+  const select = (label: string, value: string, onChange: (id: string) => void, empty: string) => {
+    return <label className="v2-field"><span>{label}</span><select className="v2-input" value={value} onChange={(event) => { setSettingsOpen(true); onChange(event.target.value); setApplied(false) }}>
+      <option value="">{empty}</option>
+      {value && !m.history.some(row => row.id === value) && <option value={value} disabled>{m.production ? text.invalidSource : text.incomeLoading}</option>}
+      {m.history.map(item => <HistoryOption key={item.id} item={item} />)}
+    </select></label>
+  }
   const applyConfig = (temporary: boolean) => {
     const config = (temporary ? m.production?.temporary : m.production?.normal)?.config
     if (!config || !session.license || !canEditConfig(session.license)) return
@@ -134,7 +141,8 @@ function ProjectWorkspace({ session, profile, onConfig }: { session: V2Session; 
           <p className="v2-data-date">{text.stored}</p>
         </Tabs.Content>
         <Tabs.Content value="plan" forceMount hidden={view !== 'plan'} className="v2-project-view">
-        <details className="v2-project-plan-settings" open={!route || !m.validSettings || m.productionInvalid}>
+        <details className="v2-project-plan-settings" open={settingsOpen ?? (!route || !m.validSettings || m.productionInvalid)}
+          onToggle={event => { if (!event.currentTarget.open) setSettingsOpen(undefined) }}>
           <summary><span>{text.planSettings}</span><small>{text.planSettingsSummary(m.dailySanity, m.startDate)}</small></summary>
           <div className="v2-project-settings">
           <section className="v2-project-conditions"><SectionTitle title={text.conditions} />
@@ -146,6 +154,11 @@ function ProjectWorkspace({ session, profile, onConfig }: { session: V2Session; 
           <section className="v2-project-production"><SectionTitle title={text.production} description={text.incomeHint} />
           {select(text.normal, m.normalId, m.setNormalId, text.noResult)}
           {select(text.temporary, m.temporaryId, m.setTemporaryId, text.noTemporary)}
+          <Notice error>{m.pages.error}</Notice>
+          {(m.pages.resultHistoryHasMore || m.pages.archivedResultsHasMore) && <div className="v2-actions">
+            {m.pages.resultHistoryHasMore && <button className="v2-text-button" disabled={Boolean(m.pages.loadingScope)} onClick={m.pages.loadMoreResultHistory}>{text.moreHistory}</button>}
+            {m.pages.archivedResultsHasMore && <button className="v2-text-button" disabled={Boolean(m.pages.loadingScope)} onClick={m.pages.loadMoreArchivedResults}>{text.moreArchived}</button>}
+          </div>}
           {!m.production ? <DataActivity label={text.incomeLoading} /> : m.production.error ? <Notice error>{m.production.error}<button className="v2-text-button" onClick={m.retryProduction}>{text.retry}</button></Notice> : m.productionInvalid ? <Notice>{text.incomeUnavailable}</Notice> : !m.normalIncome && <Notice>{text.noIncome}</Notice>}
           {m.normalIncome && <Facts items={[[text.dailyLmd, <TweenValue key="daily-lmd" value={m.normalIncome.lmd} format={number} />], [text.dailyExp, <TweenValue key="daily-exp" value={m.normalIncome.exp} format={number} />]]} />}
           {m.temporaryIncome && <Facts items={[[text.temporaryLmd, <TweenValue key="temporary-lmd" value={m.temporaryIncome.lmd} format={number} />], [text.temporaryExp, <TweenValue key="temporary-exp" value={m.temporaryIncome.exp} format={number} />]]} />}
@@ -182,8 +195,8 @@ function ProjectWorkspace({ session, profile, onConfig }: { session: V2Session; 
   </div>
 }
 
-function HistoryOption({ item }: { item: WorkspaceResultHistorySummary }) {
-  return <option value={item.id}>{item.name} · {new Date(item.created_at).toLocaleDateString('zh-CN', { timeZone: 'Asia/Shanghai' })}</option>
+function HistoryOption({ item }: { item: ReturnType<typeof useCultivationProjects>['history'][number] }) {
+  return <option value={item.id}>{item.archived ? text.archived : ''}{item.name} · {new Date(item.created_at).toLocaleDateString('zh-CN', { timeZone: 'Asia/Shanghai' })}</option>
 }
 
 function GoalForm({ operators, projects, editing, busy, onSave, onCancel }: { operators: ProjectOperator[]; projects: CultivationProject[]; editing: CultivationProject | null; busy: boolean; onSave: (goal: CultivationProject) => void; onCancel: () => void }) {

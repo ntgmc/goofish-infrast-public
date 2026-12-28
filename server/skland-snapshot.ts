@@ -11,6 +11,8 @@ import { resolveSklandBindingRegion, SklandConnectorError } from './skland-trans
 type RefreshedSklandSnapshot = StoredSklandSnapshot & {
   credentialVerification?: { profileId: string; verifiedAt: string }
 }
+// Each distinct refresh can hold a dedicated PostgreSQL session while waiting for Skland.
+const MAX_CONCURRENT_REFRESHES = 4
 const pending = new Map<string, { profileId: string; credential: string; retry: boolean; operation: Promise<RefreshedSklandSnapshot> }>()
 
 export class SklandSnapshotError extends Error {
@@ -66,11 +68,14 @@ function usable(snapshot: StoredSklandSnapshot | null, resources: SklandResource
 async function fetchSnapshot(profile: UserGameAccountRecord, previous: StoredSklandSnapshot | null): Promise<RefreshedSklandSnapshot> {
   const binding = profile.skland_binding!
   const startedAt = new Date().toISOString()
+  let verifiedChannel: string | undefined
   let results: PromiseSettledResult<unknown>[]
   try {
     const client = new SklandClient(decryptSklandCredential(binding.encrypted_cred), await resolveSklandBindingRegion(binding.region))
     const accounts = await client.getArknightsBindings()
-    if (!accounts.some((account) => account.uid === binding.uid)) throw new SklandClientError('credential_invalid', '绑定账号已不在森空岛授权列表中，请重新授权。')
+    const account = accounts.find(candidate => candidate.uid === binding.uid)
+    if (!account) throw new SklandClientError('credential_invalid', '绑定账号已不在森空岛授权列表中，请重新授权。')
+    verifiedChannel = account.channel_name
     results = await Promise.allSettled([client.getGamePlayerInfo(binding.uid).then((data) => {
       convertSklandCharactersToOperators(data)
       return data
@@ -107,7 +112,15 @@ async function fetchSnapshot(profile: UserGameAccountRecord, previous: StoredSkl
   const retryAfterMs = Math.max(Object.keys(next.errors).length ? 60_000 : 30_000,
     ...results.map((result) => result.status === 'rejected' && result.reason instanceof SklandClientError ? result.reason.retryAfterMs ?? 0 : 0))
   next.retryAt = new Date(Date.now() + retryAfterMs).toISOString()
-  const saved = await withTransaction((client) => saveSklandSnapshot(client, profile, next))
+  const saved = await withTransaction(async client => {
+    const row = await saveSklandSnapshot(client, profile, next)
+    // The snapshot write has locked and rechecked this profile and credential.
+    if (row && verifiedChannel && verifiedChannel !== binding.channel_name) {
+      await client.query(`update user_game_accounts set record_json = jsonb_set(record_json, '{skland_binding,channel_name}', to_jsonb($2::text))
+        where id = $1 and record_json #>> '{skland_binding,channel_name}' is not distinct from $3`, [profile.id, verifiedChannel, binding.channel_name])
+    }
+    return row
+  })
   if (!saved) throw new SklandSnapshotError('森空岛授权已变更，请重新读取当前账号。', 409, 'skland_binding_changed')
   return { ...saved, ...(!next.errors.game && { credentialVerification: { profileId: profile.id, verifiedAt: next.game!.fetchedAt } }) }
 }
@@ -128,6 +141,9 @@ async function refreshSnapshot(profile: UserGameAccountRecord, force: boolean, r
     // One waiter can take over with its own authorization. Others share that attempt.
     if (retry || existing.retry || Date.now() >= deadline) throw new SklandSnapshotError('森空岛数据暂时无法更新，请稍后重试。', 503, 'skland_refresh_busy')
     return refreshSnapshot(profile, force, true, deadline)
+  }
+  if (pending.size >= MAX_CONCURRENT_REFRESHES) {
+    throw new SklandSnapshotError('森空岛数据正在更新，请稍后重试。', 503, 'skland_refresh_busy')
   }
   const operation = (async () => {
     const initial = await readSklandSnapshot(profile.user_id, uid)
@@ -173,7 +189,10 @@ export async function getSklandSnapshot(profile: UserGameAccountRecord, resource
       return current!
     }
   }
-  const next = await refreshSnapshot(profile, Boolean(options.force))
+  const next = await refreshSnapshot(profile, Boolean(options.force)).catch((error: unknown) => {
+    if (!options.force && error instanceof SklandSnapshotError && error.code === 'skland_refresh_busy' && current && usable(current, freshnessResources)) return current
+    throw error
+  })
   // Recheck access after waiting on a refresh started by another profile/process.
   const authorized = await requireSklandProfile(profile.user_id, profile.id)
   if (authorized.skland_binding!.uid !== profile.skland_binding!.uid || authorized.skland_binding!.encrypted_cred !== profile.skland_binding!.encrypted_cred) {

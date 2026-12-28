@@ -244,16 +244,6 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
-export async function checkPostgresHealth(): Promise<{ ok: true } | { ok: false; error: string }> {
-  if (!hasDatabaseUrl()) return { ok: false, error: 'DATABASE_URL not configured' }
-  try {
-    await createDrizzleExecutor(getPool(), resolvePostgresHealthQueryTimeoutMs())('select 1')
-    return { ok: true }
-  } catch (error) {
-    return { ok: false, error: describeServerError(error).message }
-  }
-}
-
 export async function closePool(): Promise<void> {
   if (poolClosing) return poolClosing
   if (!pool) return

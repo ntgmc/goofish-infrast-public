@@ -144,7 +144,10 @@ it('uses the requested metadata for a new lifetime profile and replays it withou
   const pending = await request('/lifetime-voucher/credential/preview', { credential_text: 'regression-fixture-cred', display_name: ' 主账号 ', note: ' 官服主号 ' })
   expect(pending.status).toBe(200)
   const body = { confirmation_id: pending.body.confirmation_id, idempotency_key: randomUUID() }
+  const check = () => request('/lifetime-voucher/login/confirm', { ...body, receipt_only: true })
+  expect(await check()).toMatchObject({ status: 202, body: { status: 'unconfirmed' } })
   const result = await request('/lifetime-voucher/login/confirm', body)
+  expect((await check()).body).toMatchObject({ replayed: true, active_profile: { display_name: '主账号' } })
   expect(result.status).toBe(200)
   expect(result.body.active_profile).toMatchObject({ display_name: '主账号', note: '官服主号' })
   expect((await request('/lifetime-voucher/login/confirm', body)).body).toMatchObject({ replayed: true, active_profile: { display_name: '主账号', note: '官服主号' } })
@@ -192,6 +195,18 @@ it.each([{ code: 500, message: 'Service temporarily unavailable' }, { code: 0, m
   await query('delete from skland_snapshots where user_id = $1', [userId])
   tokenResponse = { code: 401, message: 'Unauthorized' }
   expect((await request('/import/refresh', { profile_id: target.id })).body.code).toBe('skland_credential_invalid')
+})
+
+it.each([undefined, ' ', '新渠道', 'B服', '官服'])('stores the current channel %s only after verifying the binding list', async channelName => {
+  const target = await profile()
+  await saveUserProfile({ ...target, skland_binding: { uid, nickname, channel_name: '官方', region: 'local', bound_at: target.created_at,
+    last_imported_at: null, encrypted_cred: encryptSklandCredential('fixture'), credential_status: 'available' } })
+  const upstream = globalThis.fetch
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => url.endsWith('/player/binding')
+    ? Response.json({ code: 0, message: 'OK', data: { list: [{ appCode: 'arknights', bindingList: [{ uid, nickName: nickname, channelName }] }] } })
+    : upstream(url, init))
+  expect((await request('/import/refresh', { profile_id: target.id })).status).toBe(200)
+  expect((await getProfileById(target.id))?.skland_binding?.channel_name).toBe(channelName?.trim() || '渠道待核实')
 })
 
 it.each(['uid', 'region', 'frozen', 'credential'])('ignores a late rejection after a change to %s', async (change) => {

@@ -4,16 +4,6 @@ import {
   waitForBehaviorRiskMaintenanceIdle,
 } from './behavior-risk-maintenance'
 import {
-  initializeInventoryCampaignWorker,
-  shutdownInventoryCampaignWorker,
-  waitForInventoryCampaignWorkerIdle,
-} from './inventory-campaign-worker'
-import {
-  initializeInvitationSettlementWorker,
-  shutdownInvitationSettlementWorker,
-  waitForInvitationSettlementWorkerIdle,
-} from './invitation-settlement-worker'
-import {
   initializeOptimizeQueueMaintenance,
   shutdownOptimizeQueueMaintenance,
   waitForOptimizeQueueMaintenanceIdle,
@@ -21,8 +11,6 @@ import {
 
 export const REQUIRED_WORKER_RESPONSIBILITIES = [
   'optimize_queue',
-  'inventory_campaign',
-  'invitation_settlement',
   'behavior_risk',
   'worker_registration',
 ] as const
@@ -40,18 +28,6 @@ const stages: readonly WorkerLifecycleStage[] = [
     initialize: initializeOptimizeQueueMaintenance,
     stop: shutdownOptimizeQueueMaintenance,
     waitForIdle: waitForOptimizeQueueMaintenanceIdle,
-  },
-  {
-    name: 'inventory campaign worker',
-    initialize: initializeInventoryCampaignWorker,
-    stop: shutdownInventoryCampaignWorker,
-    waitForIdle: waitForInventoryCampaignWorkerIdle,
-  },
-  {
-    name: 'invitation settlement worker',
-    initialize: initializeInvitationSettlementWorker,
-    stop: shutdownInvitationSettlementWorker,
-    waitForIdle: waitForInvitationSettlementWorkerIdle,
   },
   {
     name: 'behavior risk maintenance',

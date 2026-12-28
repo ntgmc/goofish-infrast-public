@@ -1,5 +1,6 @@
 import * as esbuild from 'esbuild'
 import { randomUUID } from 'node:crypto'
+import assert from 'node:assert/strict'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -116,6 +117,7 @@ await assertRequiresLogin()
 await assertPreviewProfileLifecycle()
 await assertSavedConfigActions()
 await assertOrirockInventoryPersistence()
+await assertStationProductsPersistence()
 await assertSavedConfigLimitAndPermission()
 await assertOptimizeHistory()
 await assertFreePreviewWorkspaceAndOptimizeLimits()
@@ -273,6 +275,26 @@ async function assertOrirockInventoryPersistence() {
     throw new Error(`orirock saved config persistence failed: ${JSON.stringify(savedConfig.body)}`)
   }
 }
+async function assertStationProductsPersistence() {
+  store.workspaces.set('profile-1', emptyWorkspace('profile-1'))
+  const config = {
+    ...sampleConfig, layout: '2-5-2', desc: '252 custom', trading_stations_count: 2, manufacturing_stations_count: 5,
+    trading_station_levels: [3, 1], manufacturing_station_levels: [2, 2, 3, 3, 2],
+    facility_layout: ['trading_2', 'manufacture_2', 'manufacture_3', 'manufacture_1', 'power_1', 'power_2', 'manufacture_4', 'manufacture_5', 'trading_1'],
+    station_products: { trading: ['Orundum', 'LMD'], manufacture: ['Battle Record', 'Pure Gold', 'Originium Shard', 'Pure Gold', 'Pure Gold'] },
+    product_requirements: { trading_stations: { Orundum: 1, LMD: 1 }, manufacturing_stations: { 'Pure Gold': 3, 'Battle Record': 1, 'Originium Shard': 1 } },
+  }
+  const saved = await call(workspaceHandler, '/api/user/workspace', {
+    profile_id: 'profile-1', config, saved_config_action: { type: 'save', name: '252 custom', config },
+  }, { method: 'PATCH' })
+  assert.equal(saved.status, 200)
+  const loaded = await call(workspaceHandler, '/api/user/workspace?profile_id=profile-1', undefined, { method: 'GET' })
+  for (const restored of [loaded.body.workspace.config, loaded.body.workspace.saved_configs[0].config]) {
+    assert.deepEqual(restored.station_products, config.station_products)
+    assert.deepEqual(restored.facility_layout, config.facility_layout)
+  }
+}
+
 async function assertSavedConfigLimitAndPermission() {
   const now = new Date().toISOString()
   store.workspaces.set('profile-1', {

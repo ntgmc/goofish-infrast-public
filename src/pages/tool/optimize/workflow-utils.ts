@@ -1,7 +1,7 @@
 import type { LicenseConfig, LicenseOperator, OptimizeResult, UpgradeSuggestion } from '../../../lib/types'
 import { canonicalJson } from '../../../lib/crypto'
 import { copy } from '../../../copy/index'
-import { getRightFull252Variant, isFullBlood252Config } from '../../../lib/config'
+import { CONFIG_PRESETS, getRightFull252Variant, isFullBlood252Config } from '../../../lib/config'
 
 
 export function buildOptimizeSignature(operators: LicenseOperator[], config: LicenseConfig): string {
@@ -15,10 +15,9 @@ export function formatConfigPresetLabel(config: LicenseConfig): string {
   const presetLayout = isFullBlood252Config(config)
     ? copy.optimize.pages_tool_optimize_workflow_utils_009
     : rightFull252Variant
-    ? rightFull252Variant === '252'
-      ? copy.optimize.pages_tool_optimize_workflow_utils_007
-      : copy.optimize.pages_tool_optimize_workflow_utils_008
+    ? CONFIG_PRESETS[rightFull252Variant].desc
     : compactLayout === '243' || compactLayout === '333' ? compactLayout : layout
+  if (config.station_products) return copy.domain.custom252(presetLayout)
   const trading = config.product_requirements?.trading_stations ?? {}
   const suffix = (trading.Orundum ?? 0) > 0 ? copy.optimize.pages_tool_optimize_workflow_utils_001 : copy.optimize.pages_tool_optimize_workflow_utils_002
   return `${presetLayout} ${suffix}`

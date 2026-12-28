@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { computeEffectiveSiteFeatures, MODEL_FEATURES } from '../../shared/site-features'
-import { aiConfigurationIssues } from '../../src/lib/ai-settings'
-import { getAdminAiSettings } from '../storage/ai-settings-store'
+import { computeEffectiveSiteFeatures } from '../../shared/site-features'
+import { AiSettingsValidationError } from '../storage/ai-enablement'
 import { requestSchemas } from '../security/request-policy'
 import { getValidatedJson } from '../security/request-validation'
 import {
@@ -22,14 +21,11 @@ export default async function adminFeatureSettingsHandler(req: Request): Promise
   )
   if (!parsed.success) return invalidSettingsResponse(parsed.error.issues)
   try {
-    if (MODEL_FEATURES.some((feature) => parsed.data.features[feature])) {
-      const ai = await getAdminAiSettings()
-      if (aiConfigurationIssues(ai.settings, ai.has_api_key).length) return jsonResponse({ error: '请先在 AI 服务中完成连接、密钥和计价配置。', code: 'ai_settings_incomplete' }, 400)
-    }
     const { features, expected_revision, pause_notices, reason } = parsed.data
     return settingsResponse(await saveSiteFeatureSettings(features, expected_revision, pause_notices, undefined,
       { actorUsername: authentication.username, reason, requestId: req.headers.get('x-request-id')?.trim() || randomUUID() }))
   } catch (error) {
+    if (error instanceof AiSettingsValidationError) return jsonResponse({ error: error.message, code: 'ai_settings_incomplete' }, 400)
     if (error instanceof SettingsConflictError) return settingsConflictResponse()
     throw error
   }

@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { AnnouncementAdminResponse } from '../../lib/types'
 import { ADMIN_SESSION_EXPIRED_EVENT, adminApiJson as apiJson, adminApiVoid as apiVoid } from '../../lib/admin-api-client'
 import { ApiError } from '../../lib/api-client'
 import { type GeneratedPermission, type CdkType, type FieldErrors, type GeneratedCdk, type AdminCdkCreateResponse, type AdminCdkRecord, type AdminCdkDetail, type RiskControlSettingsPatch, type AdminSessionUser, type AdminCapability, type AppUserSummary, type AdminProfileSummary, type AdminUserDetail, type AdminProfileOperatorData, cdkProductPermissions, MAX_CDK_BATCH_COUNT, validateEmailInput, validatePasswordInput, normalizeGeneratedCdks, normalizeProductPermission, buildGeneratedCdkCsv, downloadBlob, downloadOperatorsJson, formatDownloadTimestamp } from './modules'
-import type { AdminSection } from './contracts'
+import type { AdminCdkBatch, AdminSection } from './contracts'
 import { useAdminCdkData } from './cdk/useAdminCdkData'
 import { useAdminOverview } from './overview/useAdminOverview'
 import { useAnnouncementDraft } from './announcements/useAnnouncementDraft'
 import { useAdminUserBalance } from './users/balance-actions'
 import { downloadAdminUserWorkspaces } from './users/workspace-export-actions'
-import { mutateSelectedCdks, type BulkCdkAction } from './cdk/bulk-actions'
+import { mutateSelectedCdks, revocationEffect, type RevocationResult, type BulkCdkAction } from './cdk/bulk-actions'
 import { saveRiskControlSettings } from './risk/settings-actions'
 import { cancelAdminOperation, requestAdminOperationEdit, requestAdminOperationReason } from '../../lib/admin-operation-reason'
 import { createAdminProfileActions } from './users/profile-actions'
@@ -68,6 +68,12 @@ export function useAdminController(section: AdminSection = 'overview', search = 
   const [cdkCount, setCdkCount] = useState('1')
 
   const [generatedCodes, setGeneratedCodes] = useState<GeneratedCdk[]>([])
+  const [batchId, setBatchId] = useState('')
+  const batchKey = `maatool:cdk-issuance:${adminUsername}`
+  useEffect(() => {
+    try { setBatchId(adminUsername ? sessionStorage.getItem(batchKey) ?? '' : '') }
+    catch { setBatchId('') }
+  }, [adminUsername, batchKey])
 
   const [selectedCdkHashes, setSelectedCdkHashes] = useState<string[]>([])
 
@@ -143,6 +149,7 @@ export function useAdminController(section: AdminSection = 'overview', search = 
   const resetAdminState = useCallback(() => {
       queryClient.removeQueries({ queryKey: ['admin'] })
       setAdminUsername(null)
+      setGeneratedCodes([])
       setAdminCapabilities([])
       setBusyAction(null)
       cancelAdminOperation()
@@ -270,7 +277,7 @@ export function useAdminController(section: AdminSection = 'overview', search = 
 
   const handleExportUsageReport = async (format: 'csv' | 'json') => {
       if (!authenticated) return
-      if (!businessOverview || loading) {
+      if (!businessOverview || loading || queryClient.isFetching({ queryKey: ['admin', adminUsername, 'overview'] })) {
         setError('请等待当前报表加载完成后再导出。')
         return
       }
@@ -291,8 +298,38 @@ export function useAdminController(section: AdminSection = 'overview', search = 
       }
     }
 
-  const handleGenerateCdk = async (event: FormEvent) => {
+  const batchQuery = useQuery({
+    queryKey: ['admin', adminUsername, 'cdk-batch', batchId],
+    enabled: authenticated && adminCapabilities.includes('admin_manage') && section === 'cdk' && Boolean(batchId) && mutationBusyAction !== 'generate',
+    queryFn: ({ signal }) => apiJson<{ batch: AdminCdkBatch | null }>(`/api/admin/cdk?view=batch&operation_id=${encodeURIComponent(batchId)}`, { signal }),
+    gcTime: 0, staleTime: 0, retry: false,
+  })
+  const finishBatch = () => {
+    try { sessionStorage.removeItem(batchKey) } catch { setError('无法清除本页批次号，请检查浏览器存储权限。'); return }
+    setBatchId('')
+    setGeneratedCodes([])
+    setNotice(null)
+    setError(null)
+  }
+  const voidUnusedBatch = async () => {
+    const reason = await requestAdminOperationReason({
+      title: '作废本批未使用的兑换码', confirmLabel: '确认作废',
+      description: `请先核对发货记录。批次 ${batchId} 中所有仍未使用的码将永久失效，包括已发货但未兑换的码。已兑换权益不变。不会自动补发。`,
+    })
+    if (!reason) return
+    setBusyAction('void-batch')
+    setError(null)
+    try {
+      const result = await apiJson<{ voided: number }>('/api/admin/cdk', { method: 'DELETE', json: { action: 'void_unused_batch', operation_id: batchId, reason } })
+      setNotice(`已作废 ${result.voided} 个未使用的码。请先核对已兑换记录，按需另行生成。`)
+      await refreshAdminData()
+    } catch (caught) { setError((caught as Error).message) }
+    finally { await batchQuery.refetch(); setBusyAction(null) }
+  }
+
+  const handleGenerateCdk = async (event: Pick<FormEvent<HTMLFormElement>, 'preventDefault' | 'currentTarget'>) => {
       event.preventDefault()
+      if (!adminUsername || mutationBusyAction || (batchId && batchQuery.data?.batch !== null)) return
       const batchCount = Number(cdkCount)
       setError(null)
       setNotice(null)
@@ -302,14 +339,22 @@ export function useAdminController(section: AdminSection = 'overview', search = 
         return
       }
   
+      let operationId: string
+      try {
+        operationId = sessionStorage.getItem(batchKey) || crypto.randomUUID()
+        sessionStorage.setItem(batchKey, operationId)
+      } catch { setError('请允许本页保存批次号后再生成，便于断网后核对。'); return }
+      setBatchId(operationId)
+      setGeneratedCodes([])
       setBusyAction('generate')
       try {
-        const formData = new FormData(event.currentTarget as HTMLFormElement)
+        const formData = new FormData(event.currentTarget)
         const selectedItemCode = formData.get('item_code')
         const validityMode = formData.get('item_validity_mode')
         const data = await apiJson<AdminCdkCreateResponse>('/api/admin/cdk', {
           method: 'POST',
           json: {
+            operation_id: operationId,
             cdk_type: cdkType,
             ...(cdkType === 'profile'
               ? { permission, profile_duration: formData.get('profile_duration') }
@@ -331,6 +376,10 @@ export function useAdminController(section: AdminSection = 'overview', search = 
           },
           fallbackMessage: '生成失败',
         })
+        if (data.replayed) {
+          setNotice('这批兑换码已生成，请核对原批次。没有重复发码。')
+          return
+        }
         const nextGeneratedCodes = normalizeGeneratedCdks(data)
         if (nextGeneratedCodes.length === 0) {
           throw new Error('生成失败')
@@ -340,7 +389,7 @@ export function useAdminController(section: AdminSection = 'overview', search = 
         setNotice(`已生成 ${nextGeneratedCodes.length} 个 CDK`)
         await refreshAdminData()
       } catch (caught) {
-        setError((caught as Error).message)
+        setError(`${(caught as Error).message} 请核对批次 ${operationId}。`)
       } finally {
         setBusyAction(null)
       }
@@ -427,10 +476,11 @@ export function useAdminController(section: AdminSection = 'overview', search = 
       nextPermission?: GeneratedPermission,
       extraBody: Record<string, unknown> = {},
     ) => {
+      if (action === 'revoke' && !window.confirm(`确认撤销 CDK ${record.cdk_id}？撤码不会自动退款。\n${revocationEffect(record)}`)) return null
       setBusyAction(`${action}:${record.code_hash}`)
       setError(null)
       try {
-        const data = await apiJson<{ cdk?: AdminCdkDetail }>('/api/admin/cdk', {
+        const data = await apiJson<RevocationResult & { cdk?: AdminCdkDetail }>('/api/admin/cdk', {
           method: 'PATCH',
           json: {
             code_hash: record.code_hash,
@@ -446,7 +496,7 @@ export function useAdminController(section: AdminSection = 'overview', search = 
         } else if (selectedCdkDetail?.code_hash === record.code_hash) {
           await cdkDetailQuery.load(record.code_hash)
         }
-        setNotice('CDK 已更新')
+        setNotice(action === 'revoke' ? `${record.cdk_id} 已撤销。${revocationEffect(record, data)}` : 'CDK 已更新')
         await refreshAdminData()
         return null
       } catch (caught) {
@@ -674,6 +724,7 @@ export function useAdminController(section: AdminSection = 'overview', search = 
     banner, announcements, announcementStats, announcementDraftStatus, announcementDraftSavedAt,
     announcementDraftRestored, announcementDraftConflict, announcementDraftError, announcementDraftDirty,
     riskSettings, orderNote, setOrderNote, cdkCount, setCdkCount, generatedCodes,
+    batchId, batchQuery, finishBatch, voidUnusedBatch,
     selectedCdkHashes, setSelectedCdkHashes, selectedCdkDetail, setSelectedCdkDetail, selectedUserDetail, setSelectedUserDetail,
     selectedUserBalance, userBalanceLoading, operatorDataByProfileId, setOperatorDataByProfileId,
     expandedOperatorProfileId, setExpandedOperatorProfileId, resetUserEmail, setResetUserEmail, resetPassword, setResetPassword,

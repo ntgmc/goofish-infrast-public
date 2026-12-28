@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { AuthSuccessResponse, UserGameAccount } from '../../../lib/types'
-import { apiJson, getApiErrorMessage } from '../../../lib/api-client'
+import { ApiError, apiJson, getApiErrorMessage } from '../../../lib/api-client'
 import { isFreePreviewProfile, isFreePreviewTrialActive } from '../tool-utils'
 import { copy } from '../../../copy/index'
 import { usePersonalUseDeclaration } from '../../../hooks/usePersonalUseDeclaration'
@@ -43,7 +43,8 @@ export function useProfiles({ profiles, onEdit, meteredEnabled = false }: {
 }
 
 export function useProfileDetails(profile: UserGameAccount, fallbackName: string, onSaved: (payload: AuthSuccessResponse) => void) {
-  const [editing, setEditing] = useState(false)
+  const [base, setBase] = useState<Pick<UserGameAccount, 'display_name' | 'note'> | null>(null)
+  const [conflict, setConflict] = useState<Pick<UserGameAccount, 'display_name' | 'note' | 'updated_at'> | null>(null)
   const [displayName, setDisplayName] = useState(profile.display_name || fallbackName)
   const [note, setNote] = useState(profile.note)
   const [error, setError] = useState<string | null>(null)
@@ -54,16 +55,32 @@ export function useProfileDetails(profile: UserGameAccount, fallbackName: string
       ? copy.dashboard.pages_tool_dashboard_ProfilesSection_006
       : copy.dashboard.pages_tool_dashboard_ProfilesSection_007)
 
+  const setEditing = (open: boolean) => {
+    setBase(open ? profile : null)
+    setDisplayName(profile.display_name || fallbackName)
+    setNote(profile.note)
+    setConflict(null)
+    setError(null)
+  }
   const save = async () => {
+    if (!base) return
+    const renamed = displayName !== (base.display_name || fallbackName)
+    const annotated = (note ?? '') !== (base.note ?? '')
+    if (!renamed && !annotated) { setEditing(false); return }
     setError(null)
     let data: AuthSuccessResponse
     try {
       data = await apiJson<AuthSuccessResponse>('/api/user/profiles', {
         method: 'PATCH',
-        json: { profile_id: profile.id, display_name: displayName, note },
+        json: { profile_id: profile.id,
+          ...(renamed && { display_name: displayName, expected_display_name: (conflict ?? base).display_name }),
+          ...(annotated && { note, expected_note: (conflict ?? base).note ?? '' }) },
         fallbackMessage: copy.dashboard.pages_tool_dashboard_ProfilesSection_004,
       })
     } catch (caught) {
+      if (caught instanceof ApiError && caught.code === 'profile_metadata_conflict') {
+        setConflict((caught.data as { current: typeof conflict }).current)
+      }
       setError(getApiErrorMessage(caught, copy.dashboard.pages_tool_dashboard_ProfilesSection_005))
       return
     }
@@ -71,5 +88,5 @@ export function useProfileDetails(profile: UserGameAccount, fallbackName: string
     setEditing(false)
   }
 
-  return { editing, setEditing, displayName, setDisplayName, note, setNote, error, activeTrial, description, save }
+  return { editing: Boolean(base), setEditing, conflict, displayName, setDisplayName, note, setNote, error, activeTrial, description, save }
 }
