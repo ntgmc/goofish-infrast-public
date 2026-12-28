@@ -431,6 +431,16 @@ describe('attendance real storage and execution', () => {
     expect(records.filter((row) => row.state === 'missed')).toHaveLength(8)
     expect((await query('select 1 from skland_attendance_days where user_id=$1', [user.id])).rowCount).toBe(10)
   })
+  it('still notifies completed accounts about a service pause without signing again', async () => {
+    await configureAttendance(user.id, profile.id, true)
+    await runAttendanceMaintenance()
+    expect(sign).toHaveBeenCalledTimes(1)
+    await saveSiteFeatureSettings({ ...DEFAULT_SITE_FEATURES, skland_attendance: false }, 1)
+    await runAttendanceMaintenance()
+    await runAttendanceMaintenance()
+    expect((await query("select 1 from user_notifications where user_id=$1 and source_type='skland_attendance'", [user.id])).rowCount).toBe(1)
+    expect(sign).toHaveBeenCalledTimes(1)
+  })
   it('pauses both entry points, sends one service notice, and resumes only previously enabled users', async () => {
     await configureAttendance(user.id, profile.id, true)
     await saveSiteFeatureSettings({ ...DEFAULT_SITE_FEATURES, skland_attendance: false, skland_attendance_official: true }, 1, { skland_attendance: '上游维护中' })

@@ -58,13 +58,12 @@ async function recoverInterruptedAttendance(): Promise<void> {
 async function* enabledAccounts(day: string) {
   let cursor: [string, string] | null = null
   while (!draining) {
-    const settings = await query<{ user_id: string; uid: string; profile_id: string | null }>(
-      `select user_id,uid,profile_id from skland_attendance_settings s where enabled
-       and ($1::text is null or (user_id,uid)>($1,$2))
-       and (service_paused_at is not null or pause_reason is not null or requires_confirmation or
+    const settings = await query<{ user_id: string; uid: string; profile_id: string | null; completed: boolean; paused: boolean }>(
+      `select user_id,uid,profile_id,service_paused_at is not null as paused,
          (select count(*) from skland_attendance_days d where (d.user_id,d.uid)=(s.user_id,s.uid)
             and d.day=$3 and (d.game='arknights' or s.endfield_enabled)
-            and d.state in ('success','already','skipped')) < case when endfield_enabled then 2 else 1 end)
+            and d.state in ('success','already','skipped')) = case when endfield_enabled then 2 else 1 end as completed
+       from skland_attendance_settings s where enabled and ($1::text is null or (user_id,uid)>($1,$2))
        order by user_id,uid limit 200`, [...(cursor ?? [null, null]), day])
     const last = settings.rows.at(-1)
     if (!last) break
@@ -92,14 +91,16 @@ export async function runAttendanceMaintenance(): Promise<void> {
         if (!profile) continue
         const availability = await attendanceAvailability(profile)
         if (!availability.available) {
+          if (entry.paused) continue
           await withTransaction(async (client) => {
             const paused = await client.query<{ service_paused_at: string }>('update skland_attendance_settings set service_paused_at=$3 where user_id=$1 and uid=$2 and enabled and service_paused_at is null returning service_paused_at::text', [entry.user_id, entry.uid, now.toISOString()])
             if (paused.rowCount) await notifyAttendance(client, entry.user_id, entry.uid, `service:${paused.rows[0]!.service_paused_at}`, '签到服务已暂停', availability.reason!, now.toISOString())
           })
           continue
         }
-        const resumed = await query('update skland_attendance_settings set service_paused_at=null where user_id=$1 and uid=$2 and service_paused_at is not null returning uid', [entry.user_id, entry.uid])
-        if (!await reconcileAttendance(entry.user_id, entry.uid)) continue
+        const resumed = entry.paused && await query('update skland_attendance_settings set service_paused_at=null where user_id=$1 and uid=$2 and service_paused_at is not null returning uid', [entry.user_id, entry.uid])
+        // Completion only skips scheduling. Service and authorization notices still apply.
+        if (!await reconcileAttendance(entry.user_id, entry.uid) || entry.completed) continue
         const current = await readAttendanceSettings(entry.user_id, entry.uid)
         const games = current?.endfield_enabled ? ['arknights', 'endfield'] as const : ['arknights'] as const
         const today = await Promise.all(games.map(async (game) => (await readAttendanceDays(entry.user_id, entry.uid, now, game)).find((row) => row.day === day)))
@@ -107,7 +108,7 @@ export async function runAttendanceMaintenance(): Promise<void> {
         if (!pending.length || pending.some((result) => result?.state === 'running')) continue
         const resume = current && attendanceDay(new Date(current.updated_at)) === day && (!current.last_request_at || Date.parse(current.updated_at) > Date.parse(current.last_request_at))
         const scheduled = Math.min(...pending.map((result) => result?.retry_at ? Date.parse(result.retry_at) : attendanceScheduledAt(entry.user_id, entry.uid, day, current?.scheduled_time)))
-        if (now.getTime() < scheduled && (current?.scheduled_time || !resumed.rowCount && !resume)) continue
+        if (now.getTime() < scheduled && (current?.scheduled_time || !(resumed && resumed.rowCount) && !resume)) continue
         if (draining || attendanceDay() !== day) return
         await executeAttendance(entry.user_id, entry.profile_id, 'automatic', new Date(), true)
       } catch {
