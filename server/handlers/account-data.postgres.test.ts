@@ -2,6 +2,9 @@ import { createHash, randomUUID } from 'node:crypto'
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import accountDataHandler from './account-data'
+import userBalanceHandler from './user-balance'
+import { hashCdk } from './license-utils'
+import { getBalanceSummary } from '../storage/balance-store'
 import { withPersonalDataSnapshot } from '../storage/personal-data-snapshot'
 import { mergeDuplicateSklandProfiles } from '../storage/profile-merge-store'
 import userProfilesHandler from './user-profiles'
@@ -36,6 +39,32 @@ beforeEach(async () => {
 afterAll(async () => {
   await closePool()
   if (container) await container.stop()
+})
+
+it.each([
+  ['100', '80', '0', '40.00', '0.00'],
+  ['80', '80', '12', '8.00', '0.00'],
+  ['80', '80', '30', '0.00', '10.00'],
+  ['0', '0', '0', '20.00', '0.00'],
+])('captures spendable points after redeeming into %s with %s reserved and %s debt', async (total, reserved, debt, expected, remaining) => {
+  const user = await seedUser('receipt@example.test', new Date())
+  const token = await seedSession(user.id, new Date())
+  const secret = randomUUID()
+  vi.stubEnv('CDK_HASH_SECRET', secret)
+  try {
+    const code = randomUUID()
+    const hash = hashCdk(code, secret)
+    await query(`insert into cdk_records(key,code_hash,cdk_type,status,balance_amount,record_json,created_at,updated_at)
+      values ($1,$2,'balance','unused',20,$3,now(),now())`, [`cdk/${hash}.json`, hash, { version: 2, cdk_type: 'balance', code_hash: hash, status: 'unused', balance_amount: '20.00' }])
+    await query('insert into user_balance_accounts(user_id,available,reserved,debt,updated_at) values ($1,$2,$3,$4,now())', [user.id, total, reserved, debt])
+    const input = { cdk: code, idempotency_key: randomUUID() }
+    const redeem = async () => (await userBalanceHandler(userRequest(token, 'balance/redeem', input))).json()
+    const receipt = await redeem()
+    expect(receipt).toMatchObject({ replayed: false, balance: { available: expected }, transaction: { balance_after: (Number(total) + 20).toFixed(2) } })
+    expect(await getBalanceSummary(user.id)).toMatchObject({ available: expected, debt: remaining })
+    await query('update user_balance_accounts set available=available+1 where user_id=$1', [user.id])
+    expect(await redeem()).toEqual({ ...receipt, replayed: true })
+  } finally { vi.unstubAllEnvs() }
 })
 
 describe('personal data export V4 PostgreSQL contract', () => {

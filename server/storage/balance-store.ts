@@ -522,7 +522,7 @@ async function ensureBalanceAccountInTransaction(client: QueryClient, userId: st
   )
 }
 
-async function getBalanceSummaryInTransaction(client: QueryClient, userId: string): Promise<BalanceSummary> {
+export async function getBalanceSummaryInTransaction(client: QueryClient, userId: string): Promise<BalanceSummary> {
   const result = await client.query<BalanceAccountRow>(
     `select available::text, reserved::text, lifetime_credited::text,
             qualification_reversed::text, debt::text
