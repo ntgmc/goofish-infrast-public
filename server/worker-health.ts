@@ -1,14 +1,14 @@
 import { createServer, type Server } from 'node:http'
 import { getBackgroundWorkerHealth, type BackgroundWorkerHealth } from './background-worker-runtime'
 import { getOptimizeJobProcessingState } from './optimize-job-runner'
-import { checkPostgresHealth } from './storage/postgres'
+import { checkPostgresHealth } from './storage/schema'
 import { REQUIRED_WORKER_RESPONSIBILITIES } from './worker-lifecycle-stages'
 
 export type WorkerLifecycleState = 'starting' | 'ready' | 'draining' | 'stopped'
 
 type WorkerHealthDependencies = {
   getProcessingState?: typeof getOptimizeJobProcessingState
-  checkDatabase?: typeof checkPostgresHealth
+  checkDatabase?: () => Promise<{ ok: boolean }>
   getResponsibilities?: () => BackgroundWorkerHealth[]
 }
 

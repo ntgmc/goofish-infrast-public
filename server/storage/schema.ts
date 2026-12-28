@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto'
 import type { PoolClient, QueryResult, QueryResultRow } from 'pg'
 import { resolveAppRole, type AppRole } from '../process-role'
-import { getPool, query } from './postgres'
+import { getPool, query, resolvePostgresHealthQueryTimeoutMs } from './postgres'
+import { createDrizzleExecutor } from './drizzle-executor'
 import { CURRENT_PERSONAL_USE_DECLARATION } from '../personal-use-declaration'
 import databaseSchemaContract from '../database-schema-contract.json'
 import { syncValueClockHistory } from './value-clock-sync'
@@ -221,6 +222,25 @@ export async function ensureDatabaseSchema(): Promise<void> {
 
 export function getRuntimeDatabaseSchemaStatus(): RuntimeDatabaseSchemaStatus | null {
   return runtimeSchemaStatus ? { ...runtimeSchemaStatus } : null
+}
+
+let probing: Promise<boolean> | null = null
+
+export async function checkPostgresHealth() {
+  const schema = getRuntimeDatabaseSchemaStatus()
+  if (!schema) return { ok: false as const }
+  const budget = resolvePostgresHealthQueryTimeoutMs()
+  // Keep sharing the pending pool checkout even if the HTTP probe has timed out.
+  probing ??= Promise.resolve().then(() => createDrizzleExecutor(getPool(), budget)(`select 1 from goofish_schema_migrations
+    where version=$1 and checksum=$2 and minimum_app_version=$3 and status='completed'
+      and not pg_is_in_recovery() and current_setting('transaction_read_only')='off'
+      and not exists (${missingResultDependencies})`, [schema.version, schema.checksum, schema.minimumAppVersion]))
+    .then(result => result.rowCount === 1, () => false).finally(() => { probing = null })
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    const ok = await Promise.race([probing, new Promise<boolean>(resolve => { timer = setTimeout(() => resolve(false), budget) })])
+    return ok ? { ok: true as const, schema: { ...schema, validatedAt: new Date().toISOString() } } : { ok: false as const }
+  } finally { clearTimeout(timer) }
 }
 
 export function resetRuntimeDatabaseSchemaStateForTesting(): void {

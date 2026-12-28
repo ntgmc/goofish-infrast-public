@@ -1832,6 +1832,7 @@ function memoryPostgresModule() {
     export function hasDatabaseUrl() { return false }
     export async function withPostgresAdvisoryLock(_key, work) { return { acquired: true, value: await work() } }
     export function getPool() { return { query: execute } }
+    export function resolvePostgresHealthQueryTimeoutMs() { return 3000 }
     export async function query(text, values = []) { return execute(text, values) }
     export async function withTransaction(work) {
       const snapshot = {

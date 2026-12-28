@@ -1,8 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { PostgreSqlContainer } from '@testcontainers/postgresql'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { closePool, getPool, query, withPostgresAdvisoryLock, withTransaction } from './postgres'
-import { DATABASE_MIGRATION_VERSIONS, DATABASE_SCHEMA_VERSION, migrateDatabaseSchema, validateRuntimeDatabaseSchema } from './schema'
+import { checkPostgresHealth, DATABASE_MIGRATION_VERSIONS, DATABASE_SCHEMA_VERSION, migrateDatabaseSchema, validateRuntimeDatabaseSchema } from './schema'
 import {
   getDepotValueSampleStore,
   type DepotValueSampleRecord,
@@ -40,6 +40,25 @@ afterAll(async () => {
 })
 
 describe('PostgreSQL schema migration', () => {
+  it('rechecks the connected ledger and writability after startup and recovers without changing history', async () => {
+    await validateRuntimeDatabaseSchema()
+    await closePool()
+    const pool = getPool()
+    const calls = vi.spyOn(pool, 'query')
+    try {
+      expect((await Promise.all([checkPostgresHealth(), checkPostgresHealth()])).every(result => result.ok)).toBe(true)
+      expect(calls).toHaveBeenCalledTimes(1)
+      await query('set default_transaction_read_only=on')
+      expect((await checkPostgresHealth()).ok).toBe(false)
+      await expect(query('update goofish_schema_migrations set status=status where false')).rejects.toMatchObject({ code: '25006' })
+      await query('reset default_transaction_read_only')
+      await query('create temporary table goofish_schema_migrations (like public.goofish_schema_migrations)')
+      expect((await checkPostgresHealth()).ok).toBe(false)
+      await query('drop table pg_temp.goofish_schema_migrations')
+      expect(await checkPostgresHealth()).toMatchObject({ ok: true, schema: { version: DATABASE_SCHEMA_VERSION } })
+    } finally { calls.mockRestore(); await closePool() }
+  })
+
   it('retries a failed increment without replaying the completed baseline or changing its ledger', async () => {
     const baseline = await query("select * from goofish_schema_migrations where version = '2026-12-09.1'")
     expect(baseline.rows[0]).toMatchObject({ status: 'completed', checksum: '6563cb58e4e8d2fcfee9a4fcf57d753f3b68c9aae4f1c30cc52331210cf22dbd' })

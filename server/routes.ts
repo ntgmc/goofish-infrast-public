@@ -70,10 +70,10 @@ import serviceStatusHandler from './handlers/service-status'
 import valueClockHandler from './handlers/value-clock'
 import userValueClockHandler from './handlers/user-value-clock'
 import adminServiceStatusHandler from './handlers/admin-service-status'
-import { checkPostgresHealth, hasDatabaseUrl } from './storage/postgres'
+import { hasDatabaseUrl } from './storage/postgres'
 import { getServiceLifecycleState, isServiceReady } from './lifecycle'
 import { getAccountDeletionConfigurationHealth } from './account-data-lifecycle'
-import { getRuntimeDatabaseSchemaStatus } from './storage/schema'
+import { checkPostgresHealth } from './storage/schema'
 import { APP_BUILD_META } from '../src/lib/build-meta'
 
 export type ApiHandler = (req: Request) => Response | Promise<Response>
@@ -235,9 +235,9 @@ async function handleReadiness(): Promise<Response> {
     }, { status: 503 })
   }
   const database = await checkPostgresHealth()
-  const schema = getRuntimeDatabaseSchemaStatus()
+  const schema = database.schema
   const accountDeletion = getAccountDeletionConfigurationHealth()
-  const storageOk = database.ok && schema !== null
+  const storageOk = database.ok
   const ok = hasDatabaseUrl() && storageOk && accountDeletion.ok
   return Response.json(
     {
