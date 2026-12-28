@@ -49,6 +49,8 @@ include /etc/nginx/snippets/goofish-static-files.conf;
 
 只选择一个 API 片段，合并已有同路径 `location`，避免重复定义。API 端口须与后端 `PORT` 一致；这里的独立开发站点 3001 与 Vite 本地代理默认的 3000 是两套配置。
 
+`/api/cultivation-plan` 的应用总预算为 80 秒，包含快照、准备、计算与返回前记录。超时返回 `504 cultivation_timeout`，可稍后重试。该路径在开发和生产片段中继承通用 API 限流与请求体上限，单独使用 85 秒代理读空闲期限，浏览器总期限为 90 秒。额外代理也需允许这段等待。其他 API 保持 60 秒读空闲期限。
+
 公开内容图片上传的 API 片段已有 2 MB 上限，其他 API 按各自配置限制。不要用一个全局大上限替代各路径的限制。AI 流式响应需要保留 `proxy_buffering off`。
 
 ## 生效与检查

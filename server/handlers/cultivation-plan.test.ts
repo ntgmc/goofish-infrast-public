@@ -22,6 +22,27 @@ beforeEach(() => {
 })
 
 describe('cultivation planning authorization and data boundary', () => {
+  it('shares one deadline across snapshot and computation and permits a retry', async () => {
+    vi.useFakeTimers()
+    try {
+      const snapshot = await mocks.snapshot()
+      mocks.snapshot.mockImplementationOnce(() => new Promise(resolve => setTimeout(() => resolve(snapshot), 59_000)))
+      mocks.read.mockImplementationOnce(() => new Promise(resolve => setTimeout(() => resolve(new ArrayBuffer(0)), 6_000)))
+      const slow = handler(request())
+      await vi.advanceTimersByTimeAsync(65_000)
+      expect((await slow).status).toBe(200)
+      mocks.snapshot.mockImplementationOnce(() => new Promise(resolve => setTimeout(() => resolve(snapshot), 65_000)))
+      mocks.read.mockImplementationOnce((_input, signal: AbortSignal) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason))))
+      const late = handler(request())
+      await vi.advanceTimersByTimeAsync(80_000)
+      const response = await late
+      expect(response.status).toBe(504)
+      expect(await response.json()).toMatchObject({ code: 'cultivation_timeout' })
+      expect(mocks.read.mock.calls[1][1].aborted).toBe(true)
+      expect((await handler(request())).status).toBe(200)
+    } finally { vi.useRealTimers() }
+  })
+
   it('records the actual tool and final outcome without player data', async () => {
     for (const [body, tool] of [[{ profile_id: 'mine' }, 'cultivation'], [{ profile_id: 'mine', projects: [] }, 'cultivation_projects'], [{ profile_id: 'mine', training: true }, 'training_ratio']] as const) {
       expect((await handler(request(body))).status).toBe(200)
@@ -72,7 +93,7 @@ describe('cultivation planning authorization and data boundary', () => {
     const response = await handler(req)
     expect(response.status).toBe(200)
     expect(response.headers.get('Cache-Control')).toBe('no-store')
-    expect(mocks.read).toHaveBeenCalledWith(expect.objectContaining({ projects: [target], game: { chars: [] }, inventory: { items: [] } }), req.signal)
+    expect(mocks.read).toHaveBeenCalledWith(expect.objectContaining({ projects: [target], game: { chars: [] }, inventory: { items: [] } }), expect.any(AbortSignal))
     expect((await handler(request({ profile_id: 'mine', projects: [] }))).status).toBe(200)
     expect(mocks.read).toHaveBeenLastCalledWith(expect.objectContaining({ projects: [] }), expect.any(AbortSignal))
   })
@@ -119,7 +140,7 @@ describe('cultivation planning authorization and data boundary', () => {
     expect(mocks.read).toHaveBeenCalledWith({ game: { chars: [] }, inventory: { items: [] },
       importedAt: '2026-10-17T00:00:00Z', snapshotVersion: '1', warnings: [],
       query: expect.objectContaining({ stageId: 'main_01', rarityGroup: 'low', coverage: 0.8 }), thanksRecruitmentEnabled: true,
-    }, req.signal)
+    }, expect.any(AbortSignal))
     const text = await response.text()
     expect(text).not.toContain('private-credential')
     expect(text).not.toContain('player-uid')

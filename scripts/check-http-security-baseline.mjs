@@ -266,7 +266,9 @@ async function assertNginxTransportHardening() {
     'keepalive_requests 100;',
     'large_client_header_buffers 2 8k;',
   ]) assert(server.includes(expected), `missing server hardening: ${expected}`)
+  assert(proxy.includes('proxy_read_timeout 60s;'))
   for (const api of [production, development]) {
+    assert.match(api, /location \/api\/ \{\s*location = \/api\/cultivation-plan \{\s*proxy_read_timeout 85s;\s*proxy_pass http:\/\/(goofish_backend|127\.0\.0\.1:3001);/)
     assert(api.includes('zone=goofish_auth_sensitive_ip burst=5 nodelay'))
     assert(api.includes('zone=goofish_credential_ip burst=10 nodelay'))
     assert(api.includes('zone=goofish_compute_ip burst=10 nodelay'))

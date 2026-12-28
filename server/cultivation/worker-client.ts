@@ -70,9 +70,13 @@ function execute(state: WorkerState, task: CultivationTask, signal?: AbortSignal
     state.idle = null
     current.ref()
     current.channel?.ref()
+    let cleanupTimer: ReturnType<typeof setTimeout> | undefined
     const cancel = () => {
-      if (state === updater) current.send({ type: 'cancel' })
-      else {
+      if (state === updater) {
+        // Allow atomic prepare cleanup before stopping an unresponsive updater.
+        if (task.type === 'prepare' && !cleanupTimer) cleanupTimer = setTimeout(() => finish(new CultivationReadError('养成数据读取已取消。', 499, 'request_aborted')), 2_000)
+        current.send({ type: 'cancel' })
+      } else {
         finish(new CultivationReadError('养成数据读取已取消。', 499, 'request_aborted'))
         void stopWorker(state)
       }
@@ -80,7 +84,7 @@ function execute(state: WorkerState, task: CultivationTask, signal?: AbortSignal
     let timedOut = false
     const timeout = task.type !== 'refresh' ? setTimeout(() => {
       timedOut = true
-      if (state === updater) current.send({ type: 'cancel' })
+      if (state === updater) cancel()
       else {
         finish(new CultivationReadError('养成数据读取超时，请稍后重试。', 504, 'cultivation_timeout'))
         void stopWorker(state)
@@ -90,6 +94,7 @@ function execute(state: WorkerState, task: CultivationTask, signal?: AbortSignal
       if (state.active?.finish !== finish) return
       state.active = null
       if (timeout) clearTimeout(timeout)
+      clearTimeout(cleanupTimer)
       signal?.removeEventListener('abort', cancel)
       if (state !== updater) { current.unref(); current.channel?.unref() }
       if (state === updater) void stopWorker(state)
