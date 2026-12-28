@@ -360,6 +360,33 @@ const LOCKED_ATTEMPT = `with locked as materialized (
     and status='running' and cancel_requested_at is null for update
 )`
 const LIVE_ATTEMPT_ID = 'select id from locked where lock_expires_at > clock_timestamp()'
+const HEARTBEAT_ATTEMPT_SQL = `${LOCKED_ATTEMPT}, renewal as materialized (
+    select id, clock_timestamp() as stamp from locked where lock_expires_at > clock_timestamp()
+  ), owned_job as (
+    update optimize_jobs job set heartbeat_at = stamp, lock_expires_at = stamp + $5 * interval '1 millisecond', updated_at = stamp
+    from renewal where job.id = renewal.id returning job.id, job.heartbeat_at
+  ), attempt_heartbeat as (
+    update optimize_job_attempts attempt set heartbeat_at = owned_job.heartbeat_at from owned_job
+    where attempt.job_id = owned_job.id
+      and attempt_no = $2 and worker_id = $3 and lock_token = $4 and status = 'running'
+  )
+  select id from owned_job`
+const UPDATE_ATTEMPT_STAGE_SQL = `${LOCKED_ATTEMPT} update optimize_jobs
+  set execution_stage = $5, stage_updated_at = clock_timestamp(), updated_at = clock_timestamp()
+  where id in (${LIVE_ATTEMPT_ID})`
+
+// Only the parent deletion cascades to reservations and effects. Keep its request key until then.
+const DELETE_EXPIRED_JOBS_SQL = `with expired as (
+    select job.id from optimize_jobs job
+    where job.status = any($2) and coalesce(job.finished_at, job.updated_at) < $1
+      and not exists (select 1 from optimization_dead_letters where job_id = job.id)
+      and not exists (select 1 from optimization_dead_letters where replayed_job_id = job.id and details_cleared_at is null)
+      and ${SETTLED_JOB_SQL}
+    order by coalesce(job.finished_at, job.updated_at), job.id limit 100 for update skip locked
+  ), removed as (
+    delete from optimize_jobs where id in (select id from expired) returning id
+  )
+  delete from optimization_idempotency where job_id in (select id from removed)`
 
 async function cancelOwnedAttempt(client: QueryClient, id: string, attemptNo: number, workerId: string, lockToken: string, now: string) {
   const cancelled = await client.query<{ payload_json: unknown }>(
@@ -825,10 +852,10 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
           `update optimize_jobs
            set status = 'queued', error_message = null, worker_id = null, heartbeat_at = null,
                lock_token = null, lock_expires_at = null, next_attempt_at = $2,
-               expires_at = ${queueDeadlineSql()}, execution_stage = null, stage_updated_at = null,
+               expires_at = coalesce(expires_at, created_at + $3 * interval '1 millisecond'), execution_stage = null, stage_updated_at = null,
                started_at = null, finished_at = null, updated_at = $2
            where id = $1`,
-          [victimRow.id, now],
+          [victimRow.id, now, queueMaxAgeMs()],
         )
         await client.query(
           `update optimize_job_attempts
@@ -866,19 +893,7 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
     heartbeatAttempt: async (id, attemptNo, workerId, lockToken, lockExpiresAt) => {
       const ttl = Date.parse(lockExpiresAt) - Date.now()
       await ensureSchema()
-      const owned = await query(
-        `${LOCKED_ATTEMPT}, renewal as materialized (select id, clock_timestamp() as stamp from locked where lock_expires_at > clock_timestamp()),
-         owned_job as (
-           update optimize_jobs job set heartbeat_at = stamp, lock_expires_at = stamp + $5 * interval '1 millisecond', updated_at = stamp
-           from renewal where job.id = renewal.id returning job.id, job.heartbeat_at
-         ), attempt_heartbeat as (
-           update optimize_job_attempts attempt set heartbeat_at = owned_job.heartbeat_at from owned_job
-           where attempt.job_id = owned_job.id
-             and attempt_no = $2 and worker_id = $3 and lock_token = $4 and status = 'running'
-         )
-         select id from owned_job`,
-        [id, attemptNo, workerId, lockToken, ttl],
-      )
+      const owned = await query(HEARTBEAT_ATTEMPT_SQL, [id, attemptNo, workerId, lockToken, ttl])
       return Boolean(owned.rowCount)
     },
     ownsAttempt: async (id, attemptNo, workerId, lockToken) => {
@@ -892,11 +907,7 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
     },
     updateAttemptStage: async (id, attemptNo, workerId, lockToken, stage) => {
       await ensureSchema()
-      const updated = await query(
-        `${LOCKED_ATTEMPT} update optimize_jobs set execution_stage = $5, stage_updated_at = clock_timestamp(), updated_at = clock_timestamp()
-         where id in (${LIVE_ATTEMPT_ID})`,
-        [id, attemptNo, workerId, lockToken, stage],
-      )
+      const updated = await query(UPDATE_ATTEMPT_STAGE_SQL, [id, attemptNo, workerId, lockToken, stage])
       return Boolean(updated.rowCount)
     },
     completeAttempt: async (id, attemptNo, workerId, lockToken, resultJson) => {
@@ -1233,21 +1244,7 @@ export function createPostgresOptimizeJobStore(): OptimizeJobStore {
              select id from optimization_submissions where created_at < $1
              order by created_at, id limit 100 for update skip locked)`, [beforeIso],
         )
-        // Only the parent deletion cascades to reservations and effects. Keep its request key until then.
-        await client.query(
-          `with expired as (
-             select job.id from optimize_jobs job
-             where job.status = any($2) and coalesce(job.finished_at, job.updated_at) < $1
-               and not exists (select 1 from optimization_dead_letters where job_id = job.id)
-               and not exists (select 1 from optimization_dead_letters where replayed_job_id = job.id and details_cleared_at is null)
-               and ${SETTLED_JOB_SQL}
-             order by coalesce(job.finished_at, job.updated_at), job.id limit 100 for update skip locked
-           ), removed as (
-             delete from optimize_jobs where id in (select id from expired) returning id
-           )
-           delete from optimization_idempotency where job_id in (select id from removed)`,
-          [beforeIso, ['succeeded', 'failed', 'cancelled', 'dead_lettered']],
-        )
+        await client.query(DELETE_EXPIRED_JOBS_SQL, [beforeIso, ['succeeded', 'failed', 'cancelled', 'dead_lettered']])
       })
       const cleared = await cleanupRetainedDetails()
       if (cleared && (cleared.quotes || cleared.events || cleared.letters)) console.info('[detail-retention] cleared', cleared)

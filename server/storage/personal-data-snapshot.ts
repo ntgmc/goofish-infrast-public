@@ -23,7 +23,12 @@ export async function withPersonalDataSnapshot<T>(userId: string, signal: AbortS
       const next = pending.then(async () => {
         if (!open) throw new Error('Personal export closed')
         signal.throwIfAborted()
-        await client.query(`declare personal_export no scroll cursor for ${sql}`, values)
+        // Only internal, single SELECT statements belong in the cursor. All user data stays in bind parameters.
+        if (!/^\s*select\b/i.test(sql) || sql.includes(';') || !values.length) {
+          throw new Error('Personal export requires a single parameterized SELECT')
+        }
+        const declaration = `declare personal_export no scroll cursor for ${sql}`
+        await client.query(declaration, values)
         const rows: Row[] = []
         for (;;) {
           signal.throwIfAborted()

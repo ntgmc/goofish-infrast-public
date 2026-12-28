@@ -22,6 +22,9 @@ import { ensureDatabaseSchema } from './schema'
 const RETENTION_MS = 90 * 24 * 60 * 60 * 1000
 const PURGE_BATCH_SIZE = 500
 const ACTIVE_CASE = 'evidence_expires_at > clock_timestamp() and expires_at > clock_timestamp()'
+const REVIEW_PENDING_CASE_SQL = `update behavior_risk_cases
+  set status = $2, reviewed_at = $3, reviewed_by = $4, updated_at = $3
+  where id = $1 and status = 'pending' and ${ACTIVE_CASE}`
 const MAX_OCCURRED_AT_FUTURE_MS = 5 * 60 * 1000
 const MAINTENANCE_LOCK_KEY = 1_743_861_291
 const PURGE_LOCK_KEY = 1_743_861_292
@@ -605,9 +608,7 @@ export async function reviewBehaviorRiskCase(input: BehaviorRiskReviewInput): Pr
 
     const status = input.outcome === 'dismiss' ? 'dismissed' : 'actioned'
     const transitioned = await client.query(
-      `update behavior_risk_cases
-          set status = $2, reviewed_at = $3, reviewed_by = $4, updated_at = $3
-        where id = $1 and status = 'pending' and ${ACTIVE_CASE}`,
+      REVIEW_PENDING_CASE_SQL,
       [input.caseId, status, now.toISOString(), input.adminUsername],
     )
     if (transitioned.rowCount !== 1) throw new BehaviorRiskReviewError('该复核单已经处理。', 409)

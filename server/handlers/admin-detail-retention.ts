@@ -20,11 +20,15 @@ type Kind = keyof typeof targets
 function validId(kind: Kind, id: string) {
   return kind === 'event' ? /^[1-9]\d{0,18}$/.test(id) && BigInt(id) <= 9223372036854775807n : id.length > 0 && id.length <= 128
 }
+function holdTarget(kind: Kind, id: string) {
+  return [kind === 'quote' ? id : null, kind === 'event' ? id : null, kind === 'letter' ? id : null]
+}
 async function lookup(client: QueryClient, kind: Kind, id: string, lock: boolean) {
   const target = (await client.query<{ retention_managed: boolean | null; details_cleared_at: Date | null; due_at: Date | null }>(
     targets[kind] + (lock ? ' for update' : ''), [id])).rows[0]
   if (!target) return null
-  const holds = await client.query<{ id: string }>(`select id from detail_retention_holds where ${kind}_id=$1 order by id`, [id])
+  const holds = await client.query<{ id: string }>(
+    'select id from detail_retention_holds where quote_id=$1 or event_id=$2 or letter_id=$3 order by id', holdTarget(kind, id))
   return { kind, id, managed: target.retention_managed === true, due_at: target.retention_managed ? target.due_at : null,
     details_cleared_at: target.details_cleared_at, holds: holds.rows.map(row => row.id) }
 }
@@ -60,9 +64,12 @@ export default async function adminDetailRetention(req: Request) {
     if (!validId(kind, id)) return jsonResponse({ error: '记录编号无效。' }, 400, headers)
     const target = await lookup(client, kind, id, true)
     if (!target?.managed || target.details_cleared_at) return conflict()
+    const values = [...holdTarget(kind, id), hold_id]
     const changed = body.action === 'hold'
-      ? await client.query(`insert into detail_retention_holds(id,${kind}_id) values ($1,$2) on conflict do nothing`, [hold_id, id])
-      : await client.query(`update detail_retention_holds set ${kind}_id=null,released_at=clock_timestamp() where id=$1 and ${kind}_id=$2`, [hold_id, id])
+      ? await client.query(`insert into detail_retention_holds(quote_id,event_id,letter_id,id)
+          values ($1,$2,$3,$4) on conflict do nothing`, values)
+      : await client.query(`update detail_retention_holds set quote_id=null,event_id=null,letter_id=null,released_at=clock_timestamp()
+          where id=$4 and (quote_id=$1 or event_id=$2 or letter_id=$3)`, values)
     if (!changed.rowCount) return conflict()
     const after = await lookup(client, kind, id, false)
     await recordAdminOperationAuditInTransaction(client, { ...audit, targetType: `retention_${kind}`, targetId: id, before: target, after })

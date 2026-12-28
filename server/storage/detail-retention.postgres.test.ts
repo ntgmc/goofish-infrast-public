@@ -100,6 +100,14 @@ it.each([['quote','q'], ['event','1'], ['letter','l']])('enforces independent %s
   expect((await query('select id from admin_operation_audit where target_id=$1 and target_type=$2', [id, `retention_${kind}`])).rowCount).toBe(4)
 })
 
+it('keeps a hold when another target type has the same ID', async () => {
+  await query("update metered_billing_quotes set id='1' where id='q'")
+  const hold = { kind: 'event', id: '1', hold_id: randomUUID() }
+  expect((await post({ ...hold, action: 'hold' })).status).toBe(200)
+  expect((await post({ ...hold, kind: 'quote', action: 'release' })).status).toBe(409)
+  expect(await cleanupRetainedDetails()).toEqual({ ...all, events: 0 })
+})
+
 it('protects a reopened dispute from delayed releases and restarts the deadline only on a new resolution', async () => {
   const first = { kind: 'letter', id: 'l', hold_id: randomUUID() }
   const reopened = { ...first, hold_id: randomUUID() }

@@ -84,6 +84,14 @@ describe('personal data export V4 PostgreSQL contract', () => {
     expect((await accountDataHandler(userRequest(token, 'data/export'))).status).toBe(200)
   })
 
+  it('requires a single parameterized read for each export cursor', async () => {
+    const user = await seedUser('cursor@example.test', new Date())
+    const signal = new AbortController().signal
+    await expect(withPersonalDataSnapshot(user.id, signal, read => read('select 1'))).rejects.toThrow('single parameterized SELECT')
+    await expect(withPersonalDataSnapshot(user.id, signal, read => read('select $1::text; select 2', [user.id])))
+      .rejects.toThrow('single parameterized SELECT')
+  })
+
   it('keeps pages and later queries on one snapshot and stops on cancellation', async () => {
     const user = await seedUser('snapshot@example.test', new Date())
     const controller = new AbortController()

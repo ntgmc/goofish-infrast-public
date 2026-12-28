@@ -27,6 +27,14 @@ const eligibleLetter = `job.retention_managed and job.status='dead_lettered'
       and not exists (select 1 from optimization_dead_letters child where child.job_id=job.id and child.details_cleared_at is null)
       and (job.status <> 'dead_lettered' or exists (select 1 from optimization_dead_letters child where child.job_id=job.id))))`
 
+const CLEAR_LETTER_DETAILS_SQL = `with eligible as materialized (
+    select letter.id,job.id as job_id from optimization_dead_letters letter join optimize_jobs job on job.id=letter.job_id
+    where letter.id=any($2::text[]) and ${eligibleLetter}
+  ), cleared as (
+    update optimize_jobs set payload_json='{}',result_json=null,result_in_history=false
+    where id in (select job_id from eligible) returning id
+  ) update optimization_dead_letters set details_cleared_at=clock_timestamp() where job_id in (select id from cleared)`
+
 async function clearLetterDetails(client: QueryClient) {
   const candidates = await client.query<{ id: string }>(`with recursive frozen(id) as (
       select l.job_id from detail_retention_holds h join optimization_dead_letters l on l.id=h.letter_id
@@ -37,14 +45,7 @@ async function clearLetterDetails(client: QueryClient) {
     order by letter.resolved_at,letter.id limit 100 for update of letter,job skip locked`, [OPTIMIZE_JOB_HISTORY_RETENTION_MS])
   if (!candidates.rows.length) return 0
   // Re-read dependencies after acquiring both locks. Keep the job, receipts, audit and independent history intact.
-  const result = await client.query(`with eligible as materialized (
-      select letter.id,job.id as job_id from optimization_dead_letters letter join optimize_jobs job on job.id=letter.job_id
-      where letter.id=any($2::text[]) and ${eligibleLetter}
-    ), cleared as (
-      update optimize_jobs set payload_json='{}',result_json=null,result_in_history=false
-      where id in (select job_id from eligible) returning id
-    ) update optimization_dead_letters set details_cleared_at=clock_timestamp() where job_id in (select id from cleared)`,
-  [OPTIMIZE_JOB_HISTORY_RETENTION_MS, candidates.rows.map(row => row.id)])
+  const result = await client.query(CLEAR_LETTER_DETAILS_SQL, [OPTIMIZE_JOB_HISTORY_RETENTION_MS, candidates.rows.map(row => row.id)])
   return result.rowCount
 }
 
