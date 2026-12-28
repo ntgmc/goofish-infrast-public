@@ -12,13 +12,18 @@ trap 'rm -rf "$workdir"' EXIT
 manifest="$workdir/manifest.json"
 rclone cat "${remote%/}/$base.manifest.json" > "$manifest"
 rclone cat "${remote%/}/$base.manifest.json.sig" > "$manifest.sig"
-if [[ -n "${2:-}" ]]; then
+if [[ -n "${2:-}" && "$2" != --identify ]]; then
   cmp -s "$manifest" "$2"
   cmp -s "$manifest.sig" "$2.sig"
 fi
 ssh-keygen -Y verify -f "${BACKUP_MANIFEST_ALLOWED_SIGNERS:?allowed signers required}" \
   -I "goofish-backup:${BACKUP_ENVIRONMENT:?environment required}" -n goofish-backup -s "$manifest.sig" < "$manifest" >/dev/null
-node "$script_dir/backup-manifest.mjs" verify --path "$manifest" --environment "$BACKUP_ENVIRONMENT" \
-  --manifest-object "$base.manifest.json" --database-fingerprint "${BACKUP_EXPECTED_DATABASE_FINGERPRINT:?source fingerprint required}" >/dev/null
+checks=(--path "$manifest" --environment "$BACKUP_ENVIRONMENT" --manifest-object "$base.manifest.json"
+  --database-fingerprint "${BACKUP_EXPECTED_DATABASE_FINGERPRINT:?source fingerprint required}")
+if [[ "${2:-}" == --identify ]]; then
+  node "$script_dir/backup-manifest.mjs" identify "${checks[@]}"
+  exit 0
+fi
+node "$script_dir/backup-manifest.mjs" verify "${checks[@]}" >/dev/null
 rclone cat "${remote%/}/$base.dump.age" | node "$script_dir/backup-manifest.mjs" check-object --path "$manifest" --kind database
 rclone cat "${remote%/}/$base.config.tar.age" | node "$script_dir/backup-manifest.mjs" check-object --path "$manifest" --kind config

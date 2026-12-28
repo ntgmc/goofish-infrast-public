@@ -53,6 +53,10 @@
 
 ## 恢复演练
 
+为每个保留集在独立只读归档中按完整 SHA 建立恢复索引。记录签名清单路径和摘要、数据库版本、可部署工件与独立来源证明、同版源码及验证器、数据库客户端主版本、Node.js 与依赖缓存位置。日备和月备共用工件时，最后一个相关备份到期前都要保留。定期抽取超过 31 天及最旧的月备，把取回和核实时间计入恢复时限。公开流水线保留期不能替代该归档。
+
+先用只读核验身份执行 `bash scripts/verify-backup-set.sh monthly/2026-08-03T120000Z --identify`，核对签名、环境、路径和源库指纹后取得 SHA 与契约版本。识别步骤允许旧版本，仅用于选取工具。按[工件来源核验](release-artifacts.md)独立核实证明和归档摘要，再在同版源码中执行 `RELEASE_ROOT=/path/to/extracted-release node scripts/release-artifact.mjs verify-recovery --kind public --sha "$SOURCE_SHA" --schema "$SOURCE_SCHEMA"`。新工件包含备份和恢复脚本。旧工件用原版本验证器并从已核实的同版源码补齐工具，单独核对 `deployable` 和数据库契约。缺件、证明不匹配或只有 `public_fallback` 时停止演练并告警。用该版本的 `verify-backup-set.sh` 不带识别参数完整验回两个对象，恢复时仍严格检查契约。
+
 每季度以及退役密钥前，在隔离环境完整演练一次。准备全新空 PostgreSQL 库与临时应用主机，仅在恢复机重建 age 私钥，临时目录使用 tmpfs。通过受保护配置注入 `RESTORE_DATABASE_URL`，再执行：
 
 ```sh

@@ -34,6 +34,11 @@ for (const kind of Object.keys(ARTIFACT_KINDS)) {
       assert.equal(manifest.artifact_kind, kind)
       assert.equal(manifest.target_sha, sha)
       assert.equal(manifest.deployable, true)
+      const recovery = ['verify-recovery', '--kind', kind, '--sha', sha, '--schema']
+      run(fixture, [...recovery, '2026-07-01.1'])
+      assert.throws(() => run(fixture, [...recovery, '2026-07-01.2']), /schema mismatch/)
+      await rm(join(fixture.artifact, 'scripts/restore-postgres.sh'))
+      assert.throws(() => run(fixture, [...recovery, '2026-07-01.1']), /restore-postgres.sh/)
       assert.equal(manifest.changelog.release.version, '2.0.1')
       for (const required of ARTIFACT_KINDS[kind].required) assert.ok(manifest.files[required])
     } finally {
@@ -239,6 +244,7 @@ test('marks public fallback artifacts as non-deployable', async () => {
     run(fixture, ['create', '--kind', 'public', '--sha', sha])
     const manifest = JSON.parse(await readFile(join(fixture.artifact, 'build-manifest.json'), 'utf8'))
     assert.equal(manifest.deployable, false)
+    assert.throws(() => run(fixture, ['verify-recovery', '--kind', 'public', '--sha', sha, '--schema', '2026-07-01.1']), /deployable standalone/)
   } finally {
     await rm(fixture.root, { recursive: true, force: true })
   }
@@ -306,6 +312,8 @@ async function writeRequiredFiles(artifact, kind, sourceMode = 'full') {
           targetSha: sha, previousTargetSha: null, kind: 'baseline', sections: [],
         },
       }, null, 2)}\n`, 'utf8')
+    } else if (path === 'server/database-schema-contract.json') {
+      await writeFile(target, JSON.stringify({ version: '2026-07-01.1' }))
     } else if (path === 'changelog-release.md') {
       await writeFile(target, '# v2.0.1\n\nBaseline\n', 'utf8')
     } else if (path.endsWith('.map')) {

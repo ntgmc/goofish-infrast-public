@@ -27,7 +27,7 @@ if (command === 'create') {
   const output = resolve(requireValue(argumentsMap.output, 'output'))
   await atomicWriteFile(output, `${JSON.stringify(manifest, null, 2)}\n`, { mode: 0o600 })
   validateManifest(JSON.parse(await readFile(output, 'utf8')))
-} else if (command === 'verify') {
+} else if (command === 'verify' || command === 'identify') {
   const manifest = await readManifest()
   const expectedEnvironment = argumentsMap.environment
   if (expectedEnvironment && manifest.environment !== requireEnvironment(expectedEnvironment)) {
@@ -43,7 +43,9 @@ if (command === 'create') {
   if (argumentsMap['database-fingerprint'] && manifest.database.fingerprint !== argumentsMap['database-fingerprint']) {
     throw new Error('backup source fingerprint mismatch')
   }
-  process.stdout.write(`${manifest.backup_id}\n`)
+  process.stdout.write(command === 'identify'
+    ? `${JSON.stringify({ backup_id: manifest.backup_id, git_sha: manifest.git_sha, schema_version: manifest.database.schema_version })}\n`
+    : `${manifest.backup_id}\n`)
 } else if (command === 'check-object') {
   const manifest = await readManifest()
   const object = manifest.objects[argumentsMap.kind]
@@ -81,7 +83,7 @@ if (command === 'create') {
   if (!Object.hasOwn(fields, field)) throw new Error(`unsupported backup contract field: ${field}`)
   process.stdout.write(`${fields[field]}\n`)
 } else {
-  throw new Error('Usage: backup-manifest.mjs <create|verify|check-object|get|contract> [arguments]')
+  throw new Error('Usage: backup-manifest.mjs <create|verify|identify|check-object|get|contract> [arguments]')
 }
 
 function readObject(prefix) {
@@ -106,7 +108,8 @@ function validateManifest(value) {
   requireEnvironment(value.environment)
   requireGitSha(value.git_sha)
   requireSha256(value.database?.fingerprint, 'database fingerprint')
-  if (value.database?.schema_version !== databaseSchemaContract.version) throw new Error('backup database schema version does not match this release')
+  if (!/^\d{4}-\d{2}-\d{2}\.\d+$/.test(value.database?.schema_version)) throw new Error('invalid backup database schema version')
+  if (command !== 'identify' && value.database.schema_version !== databaseSchemaContract.version) throw new Error('backup database schema version does not match this release')
   for (const [name, object] of Object.entries(value.objects ?? {})) {
     if (!['database', 'config'].includes(name)) throw new Error(`unexpected backup object: ${name}`)
     requireObjectPath(object?.path, value.backup_id)

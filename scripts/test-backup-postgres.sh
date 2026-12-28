@@ -104,6 +104,13 @@ export FIXED_UTC='2026-08-03T120000Z'
 bash "$repo_root/scripts/backup-postgres.sh"
 test -f "$workdir/heartbeat"
 test -f "$BACKUP_S3_REMOTE/monthly/$FIXED_UTC.manifest.json.sig"
+monthly="$BACKUP_S3_REMOTE/monthly/$FIXED_UTC.manifest.json"
+cp "$monthly" "$workdir/current.json"
+node -e 'const fs=require("node:fs"),file=process.argv[1],m=JSON.parse(fs.readFileSync(file));m.database.schema_version="2025-01-01.1";fs.writeFileSync(file,JSON.stringify(m))' "$monthly"
+identify=(bash "$repo_root/scripts/verify-backup-set.sh" "monthly/$FIXED_UTC")
+"${identify[@]}" --identify | grep -F '"schema_version":"2025-01-01.1"' >/dev/null
+if BAD_SIGNATURE=1 "${identify[@]}" --identify || "${identify[@]}"; then exit 1; fi
+mv "$workdir/current.json" "$monthly"
 test -n "$(find "$workdir/remote/daily" -name '*.dump.age' -print -quit)"
 test -n "$(find "$workdir/remote/daily" -name '*.config.tar.age' -print -quit)"
 test -n "$(find "$workdir/remote/daily" -name '*.manifest.json' -print -quit)"

@@ -18,10 +18,10 @@ if (command === 'create') {
   await createReleaseManifest(requireArtifactKind(argumentsMap.kind))
 } else if (command === 'decision') {
   await writeDecision(argumentsMap.deployable === 'true')
-} else if (command === 'verify') {
+} else if (command === 'verify' || command === 'verify-recovery') {
   await verifyReleaseManifest(requireArtifactKind(argumentsMap.kind))
 } else {
-  throw new Error('Usage: release-artifact.mjs <create|verify> --kind <public|worker|combined> --sha <sha>; or decision --sha <sha> --deployable <true|false>')
+  throw new Error('Usage: release-artifact.mjs <create|verify|verify-recovery> --kind <public|worker|combined> --sha <sha>; or decision --sha <sha> --deployable <true|false>')
 }
 
 async function createReleaseManifest(kind) {
@@ -92,6 +92,11 @@ async function verifyReleaseManifest(kind) {
   if (JSON.stringify(expectedPaths) !== JSON.stringify(actualPaths)) throw new Error('artifact file list does not match manifest')
   for (const path of expectedPaths) {
     if (actualFiles[path] !== expectedFiles[path]) throw new Error(`artifact hash mismatch: ${path}`)
+  }
+  if (command === 'verify-recovery') {
+    if (!manifest.deployable || allowSourceTree) throw new Error('recovery requires a deployable standalone artifact')
+    const contract = JSON.parse(await readFile(join(root, 'server/database-schema-contract.json'), 'utf8'))
+    if (!argumentsMap.schema || contract.version !== argumentsMap.schema) throw new Error('recovery artifact schema mismatch')
   }
   const compiledBuildMeta = await readArtifactBuildMetadata(root, actualFiles)
   if (JSON.stringify(compiledBuildMeta) !== JSON.stringify(manifest.build_meta)) throw new Error('compiled build metadata does not match manifest')
