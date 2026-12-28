@@ -435,6 +435,7 @@ export const requestSchemas = {
     expected_revision: expectedRevisionSchema,
   }),
   releaseConfirmation: strict({
+    git_sha: z.string().regex(/^[a-f0-9]{40}$/),
     version: z.string().trim().min(1).max(120).regex(/^[0-9A-Za-z][0-9A-Za-z._+-]*$/),
   }),
   qqBotRegistrationInvitation: strict({

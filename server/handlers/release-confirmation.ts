@@ -20,7 +20,8 @@ export default async function releaseConfirmationHandler(req: Request): Promise<
   const body = await getValidatedJson(req, requestSchemas.releaseConfirmation)
   const deployedFrontendVersion: string = APP_BUILD_META.frontend_version
   const deployedBackendVersion: string = APP_BUILD_META.backend_version
-  if (body.version !== deployedFrontendVersion || body.version !== deployedBackendVersion) {
+  if (body.version !== deployedFrontendVersion || body.version !== deployedBackendVersion
+    || body.git_sha !== APP_BUILD_META.git_sha || String(APP_BUILD_META.source_mode) !== 'full') {
     return websiteIntegrationResponse(
       { error: 'Requested release does not match the deployed build', code: 'deployed_release_mismatch' },
       409,

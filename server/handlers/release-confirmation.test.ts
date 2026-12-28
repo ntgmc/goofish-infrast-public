@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('../../src/lib/build-meta', () => ({
-  APP_BUILD_META: { frontend_version: '2.1.0', backend_version: '2.1.0' },
+  APP_BUILD_META: { frontend_version: '2.1.0', backend_version: '2.1.0', source_mode: 'full', git_sha: 'a'.repeat(40) },
 }))
 vi.mock('../../src/lib/changelog', () => ({
   CHANGELOG_RELEASES: [{
@@ -38,7 +38,7 @@ beforeEach(() => {
   mocks.releaseItems.splice(0, mocks.releaseItems.length, '新增批量操作', '修复登录异常')
   process.env.WEBSITE_RELEASE_CONFIRMATION_TOKEN = token
   process.env.PUBLIC_APP_URL = 'https://example.test'
-  mocks.getValidatedJson.mockResolvedValue({ version: '2.1.0' })
+  mocks.getValidatedJson.mockResolvedValue({ version: '2.1.0', git_sha: 'a'.repeat(40) })
   mocks.createWebsiteNotificationEvent.mockResolvedValue({
     created: true,
     event: { id: 'release:2.1.0' },
@@ -92,8 +92,8 @@ describe('release confirmation handler', () => {
     await expect(response.json()).resolves.toMatchObject({ created: false })
   })
 
-  it('rejects a release version that does not match the running build', async () => {
-    mocks.getValidatedJson.mockResolvedValue({ version: '2.0.9' })
+  it.each([['2.0.9', 'a'], ['2.1.0', 'b']])('rejects a mismatched deployment %s/%s', async (version, sha) => {
+    mocks.getValidatedJson.mockResolvedValue({ version, git_sha: sha.repeat(40) })
 
     const response = await handler(request())
 
@@ -114,7 +114,7 @@ function request(authorization = `Bearer ${token}`): Request {
   return new Request('https://example.test/api/internal/releases/confirm', {
     method: 'POST',
     headers: { Authorization: authorization, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ version: '2.1.0' }),
+    body: JSON.stringify({ version: '2.1.0', git_sha: 'a'.repeat(40) }),
   })
 }
 
