@@ -15,10 +15,6 @@ export default function AccountDataSettings({ model, safetyOnly = false }: {
     <SectionTitle title={text.data} />
     <Notice error>{model.privacyError}</Notice><Notice>{model.privacyStatus}</Notice>
     {!safetyOnly && <>
-      <p className="v2-muted">{text.export_scope}</p>
-      <button type="button" className="v2-button v2-button-secondary" disabled={model.privacyLoading !== null} aria-busy={model.privacyLoading === 'export'} onClick={model.exportData}>
-        {model.privacyLoading === 'export' ? text.exporting : text.export_data}
-      </button>
       <h3 className="v2-subheading">{text.credentials}</h3>
       {model.boundProfiles.length === 0 ? <EmptyState title={text.no_credentials} /> : <div className="v2-credential-list">{model.boundProfiles.map((profile) => {
         const available = profile.skland_binding?.credential_status === 'available' && !model.clearedCredentialIds.has(profile.id)

@@ -79,14 +79,14 @@ export default function ResultExportDrawer({ open, onOpenChange, result, prepare
       onCloseAutoFocus={(event) => { event.preventDefault(); if (opener.current?.isConnected) opener.current.focus({ preventScroll: true }) }}>
       <div className="v2-drawer-heading">
         <DialogTitle>{text.exportTitle}</DialogTitle>
-        <DialogDescription>{text.exportDescription}</DialogDescription>
+        <DialogDescription className="sr-only">{text.exportDescription}</DialogDescription>
       </div>
       <div className="v2-drawer-body v2-options-content v2-feature-content v2-export-content">
         <section>
-          <h3>{text.maaFile}</h3><p>{text.maaFileDescription}</p>
+          <h3>{text.maaFile}</h3>
           <p role="status">{exportNotice}</p>
           {(onDownloadMaa || onRenewMaa) && <button type="button" className="v2-button v2-button-primary" disabled={busy || isRotationMode} aria-busy={busy} onClick={onRenewMaa ?? onDownloadMaa}>
-            <ExportMaaIcon size={16} aria-hidden="true" />{busy ? copy.inventory.export_downloading : text.exportMaa}
+            <ExportMaaIcon size={16} aria-hidden="true" />{busy ? copy.inventory.export_downloading : onRenewMaa && !isRotationMode ? text.renewExport(text.maaFile) : text.exportMaa}
           </button>}
           {downloadNotice?.format === 'maa' && <p role="status">{downloadNotice.message}</p>}
           {failure?.format === 'maa' && onDownloadMaa && <ExportFailure failure={failure} busy={busy} onRetry={onDownloadMaa} onRecover={onRecover} />}
@@ -120,7 +120,7 @@ export default function ResultExportDrawer({ open, onOpenChange, result, prepare
         {(onDownloadFullResult || onRenewFullResult) && <section>
           <h3>{text.calculationFile}</h3><p>{copy.domain.components_result_panel_ResultPanel_041}</p>
           <button type="button" className="v2-button v2-button-secondary" disabled={busy} aria-busy={busy} onClick={onRenewFullResult ?? onDownloadFullResult}>
-            <ExportDataIcon size={16} aria-hidden="true" />{busy ? copy.inventory.export_downloading : copy.domain.components_result_panel_ResultPanel_039}
+            <ExportDataIcon size={16} aria-hidden="true" />{busy ? copy.inventory.export_downloading : onRenewFullResult ? text.renewExport(text.calculationFile) : copy.domain.components_result_panel_ResultPanel_039}
           </button>
           {downloadNotice?.format === 'full' && <p role="status">{downloadNotice.message}</p>}
           {failure?.format === 'full' && onDownloadFullResult && <ExportFailure failure={failure} busy={busy} onRetry={onDownloadFullResult} onRecover={onRecover} />}

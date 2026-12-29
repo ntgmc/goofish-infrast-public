@@ -80,6 +80,8 @@ export default function SklandBindingDialog({
     return () => window.clearTimeout(focusTimer)
   }, [open, sklandLogin.status])
 
+  const overseas = region === 'seoul' || region === 'us' || (!region && regions.length > 0 && regions.every(option => option === 'seoul' || option === 'us'))
+  const regionHelp = overseas ? copy.skland.overseasRegionHelp : region === 'local' ? copy.skland.localRegionHelp : null
   const currentStep = stepForStatus(sklandLogin.status)
   const hasError = sklandLogin.status === 'error' || sklandLogin.status === 'account_mismatch' || sklandLogin.status === 'frozen'
   const recovering = sklandLogin.status === 'unconfirmed' || sklandLogin.status === 'importing'
@@ -140,19 +142,15 @@ export default function SklandBindingDialog({
               value={region ?? ''}
               required
               disabled={recovering || !regions.length || (busy && !!region)}
-              aria-describedby={regions.length > 0 ? 'skland-region-help' : undefined}
+              aria-describedby={regionNotice || regionHelp ? 'skland-region-help' : undefined}
               onChange={(event) => { if (isSklandRegion(event.target.value)) selectRegion(event.target.value) }}
             >
               {!region && <option value="" disabled>{regions.length ? copy.skland.chooseRegion : regionsError ? copy.skland.regionsUnavailable : copy.skland.regionsLoading}</option>}
               {regions.map((option) => <option key={option} value={option}>{copy.skland.regionNames[option]}</option>)}
             </select>
           </div>
-          {regions.length > 0 && <p id="skland-region-help" className="skland-region-help text-xs leading-5 text-ink-secondary">
-            {regionNotice}
-            {region === 'seoul' || region === 'us' || !region && regions.every((option) => option === 'seoul' || option === 'us')
-              ? copy.skland.overseasRegionHelp
-              : sklandLogin.mode !== 'scan' ? copy.skland.manualRegionHelp : region === 'local' ? copy.skland.localRegionHelp : copy.skland.regionHelp}
-            {region === 'hangzhou' && copy.skland.hangzhouFallback}
+          {(regionNotice || regionHelp) && <p id="skland-region-help" className="skland-region-help text-xs leading-5 text-ink-secondary">
+            {regionNotice}{regionHelp}
           </p>}
           {regionsError && <div className="skland-region-help flex flex-wrap items-center gap-2">
             <p role="alert" className="text-xs text-error">{regionsError}</p>

@@ -66,7 +66,8 @@ describe('V2 service status history', () => {
     vi.mocked(fetch).mockRejectedValueOnce(new TypeError('network error'))
     fireEvent.click(screen.getByRole('button', { name: '刷新状态' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('暂时无法获取服务状态')
-    expect(screen.getByRole('heading', { name: '当前服务运行正常。' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '上次更新时的状态' })).toBeVisible()
+    expect(screen.queryByText('当前服务运行正常。')).toBeNull()
     expect(screen.getAllByRole('gridcell')).toHaveLength(168)
   })
 
@@ -76,6 +77,8 @@ describe('V2 service status history', () => {
     const summary = screen.getByRole('heading', { name: '状态暂时无法获取' }).closest('section')
     expect(summary).toHaveAttribute('data-level', 'unknown')
     expect(summary).not.toHaveTextContent('暂不可用')
+    expect(screen.queryByText('近期没有公开事件。')).toBeNull()
+    expect(screen.queryByText('上次更新时的状态')).toBeNull()
     expect(document.getElementById('v2-service-hour-detail')).toHaveTextContent('状态未知')
   })
 })

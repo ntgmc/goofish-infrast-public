@@ -183,6 +183,8 @@ it('requires explicit coupon selection and preserves included entitlements', asy
     const run = await screen.findByRole('button', { name: copy.v2.comparison.run })
     if (permission === 'recommended') {
       expect(run).toBeDisabled()
+      expect(screen.getByText(copy.v2.comparison.couponDelivery)).toBeVisible()
+      expect(screen.queryByText(copy.v2.comparison.pointsDelivery)).toBeNull()
       const coupon = screen.getByRole('checkbox', { name: new RegExp(copy.inventory.scenario_coupon) })
       fireEvent.click(coupon)
       expect(run).toBeEnabled()
@@ -190,7 +192,11 @@ it('requires explicit coupon selection and preserves included entitlements', asy
       expect(run).toBeDisabled()
       expect(requests).toHaveLength(0)
       fireEvent.click(coupon)
-    } else expect(screen.queryByRole('checkbox', { name: new RegExp(copy.inventory.scenario_coupon) })).toBeNull()
+    } else {
+      expect(screen.queryByRole('checkbox', { name: new RegExp(copy.inventory.scenario_coupon) })).toBeNull()
+      expect(screen.getByLabelText(copy.v2.comparison.unlimitedRuns)).toBeVisible()
+      expect(screen.queryByText(copy.v2.comparison.couponDelivery)).toBeNull()
+    }
     fireEvent.click(run)
     await waitFor(() => expect(requests).toHaveLength(1))
     expect(requests[0]!.use_items).toEqual(permission === 'recommended' ? ['scenario_simulation_coupon'] : undefined)

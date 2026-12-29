@@ -10,7 +10,6 @@ import {
   listProfileWorkspaces,
   clearProfileSklandCredential,
 } from '../storage/user-store'
-import { listOptimizationResultsForProfiles } from '../storage/optimization-result-store'
 import type { QueryClient } from '../storage/postgres'
 import { ExportTooLarge, MAX_PERSONAL_DATA_EXPORT_BYTES, withPersonalDataSnapshot } from '../storage/personal-data-snapshot'
 import {
@@ -76,7 +75,7 @@ async function exportData(userId: string, query: QueryClient['query'], access: A
   const [
     user,
     workspaceMap,
-    optimizationResultsByProfile,
+    optimizationResults,
     legacyWorkspace,
     usage,
     jobs,
@@ -119,14 +118,19 @@ async function exportData(userId: string, query: QueryClient['query'], access: A
   ] = await Promise.all([
     getUserById(userId, query),
     listProfileWorkspaces(profileIds, query),
-    listOptimizationResultsForProfiles(profileIds, query),
-    query<{ record_json: Record<string, unknown> }>('select record_json from user_workspaces where user_id = $1', [userId]),
+    // Personal data includes the user's inputs and history labels. Result files use the dedicated export routes.
+    query<PersonalDataExportV4['optimization_results'][number]>(
+      `select profile_id, id, job_id, name, created_at, config_json as config, operator_count, source, archived_at
+         from optimization_result_history where profile_id = any($1::text[])
+        order by profile_id, archived_at nulls first, position desc`, [profileIds]),
+    query<{ record_json: Record<string, unknown> }>(
+      `select record_json - 'last_result' - 'latest_result' as record_json from user_workspaces where user_id = $1`, [userId]),
     query<{ record_json: unknown }>(
       'select record_json from usage_events where expires_at > now() and (user_id = $1 or profile_id = any($2::text[]))',
       [userId, profileIds],
     ),
     query(
-      `select id, status, owner_key, profile_id, billing_user_id, source, optimization_job_result(optimize_jobs) as result_json,
+      `select id, status, owner_key, profile_id, billing_user_id, source,
               case when source = 'scenario_comparison' then 'scenario_comparison'
                 when payload_json #>> '{request,manual_schedule_purpose}' = 'comparison' then 'schedule_comparison'
                 when payload_json #> '{request,manual_schedule}' is not null and payload_json #> '{request,manual_schedule}' <> 'null'::jsonb then 'manual_schedule'
@@ -165,7 +169,7 @@ async function exportData(userId: string, query: QueryClient['query'], access: A
       [userId, ownerKeys],
     ),
     query(
-      `select owner_key, idempotency_key, request_hash, status, job_id, response_json, created_at, updated_at
+      `select owner_key, idempotency_key, request_hash, status, job_id, created_at, updated_at
          from optimization_idempotency
         where owner_key = any($3::text[])
            or job_id in (
@@ -241,7 +245,11 @@ async function exportData(userId: string, query: QueryClient['query'], access: A
     query(`select id, item_code, event_type, quantity, grant_id, reference_type, reference_id,
                   metadata_json, created_at
              from inventory_ledger where user_id = $1 order by created_at asc`, [userId]),
-    query(`select id, operation_type, response_json, created_at, completed_at
+    query(`select id, operation_type, created_at, completed_at,
+                  case when operation_type in ('maa_export', 'result_history_mutation') then
+                    jsonb_strip_nulls(jsonb_build_object('result_id', response_json->>'result_id',
+                      'action', response_json->>'action', 'consumed_coupon', response_json->'consumed_coupon'))
+                  else response_json end as response_json
              from inventory_operations where user_id = $1 order by created_at asc`, [userId]),
     query(`select profile_id, entitlement_type, units, updated_at
              from profile_entitlement_balances where profile_id = any($1::text[]) order by profile_id, entitlement_type`, [profileIds]),
@@ -321,12 +329,12 @@ async function exportData(userId: string, query: QueryClient['query'], access: A
         archived_results_next_cursor: null,
       } : null
     }),
-    optimization_results: profileIds.flatMap((profileId) => optimizationResultsByProfile.get(profileId) ?? []),
+    optimization_results: optimizationResults.rows,
     ai_schedule_explanations: aiExplanations.rows,
     ai_schedule_usage: aiUsage.rows,
     ai_prompt_trials: aiPromptTrials.rows,
     ai_workspace_requests: aiWorkspaceRequests.rows,
-    legacy_workspace: legacyWorkspace.rows[0]?.record_json ?? null,
+    legacy_workspace: personalLegacyWorkspace(legacyWorkspace.rows[0]?.record_json),
     usage_events: usage.rows.map((row) => row.record_json),
     optimize_jobs: jobs.rows,
     optimize_job_attempts: jobAttempts.rows,
@@ -387,6 +395,18 @@ async function exportData(userId: string, query: QueryClient['query'], access: A
       'Cache-Control': 'no-store',
     },
   })
+}
+
+function personalLegacyWorkspace(record: Record<string, unknown> | undefined) {
+  if (!record) return null
+  const { version, user_id, operators, config, elite_overrides, saved_configs, free_schedule_entitlement, updated_at } = record
+  const summaries = (items: unknown) => Array.isArray(items) ? items.flatMap((item: unknown) => {
+    if (!item || typeof item !== 'object') return []
+    const { id, name, created_at, config, operator_count, source } = item as Record<string, unknown>
+    return [{ id, name, created_at, config, operator_count, source }]
+  }) : undefined
+  return { version, user_id, operators, config, elite_overrides, saved_configs, free_schedule_entitlement, updated_at,
+    result_history: summaries(record.result_history), archived_results: summaries(record.archived_results) }
 }
 
 async function requestDeletion(req: Request, auth: AuthContext): Promise<Response> {

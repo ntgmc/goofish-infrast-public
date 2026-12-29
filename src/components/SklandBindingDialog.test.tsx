@@ -247,7 +247,7 @@ describe('SklandBindingDialog accessibility', () => {
       }),
     ))
     const original = mockedApiJson.mock.calls[2][1]?.json
-    await user.click(await screen.findByRole('button', { name: '核实确认结果' }))
+    await user.click(await screen.findByRole('button', { name: '查询保存结果' }))
     expect(mockedApiJson.mock.calls[3][1]?.json).toEqual({ ...original as object, receipt_only: true })
     await user.click(await screen.findByRole('button', { name: '重试本次确认' }))
     expect(mockedApiJson.mock.calls[4][1]?.json).toEqual(original)
@@ -288,6 +288,7 @@ describe('SklandBindingDialog accessibility', () => {
     const region = screen.getByRole('combobox', { name: copy.skland.authorizationRegion })
     await waitFor(() => expect(region).toHaveValue('hangzhou'))
     expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['中国 · 杭州', '中国 · 广州'])
+    expect(region).not.toHaveAttribute('aria-describedby')
     await user.click(screen.getByRole('button', { name: '生成授权二维码' }))
     await screen.findByAltText('森空岛扫码授权二维码')
     const oldSignal = mockedApiJson.mock.calls[0][1]?.signal
@@ -318,7 +319,7 @@ describe('SklandBindingDialog accessibility', () => {
     await act(async () => resolveRegions({ regions: ['guangzhou', 'seoul'], default_region: 'guangzhou' }))
     await screen.findByAltText('森空岛扫码授权二维码')
     expect(screen.getByRole('combobox')).toHaveValue('guangzhou')
-    expect(screen.getByText(/杭州暂不可用/)).toBeInTheDocument()
+    expect(screen.getByRole('combobox')).toHaveAccessibleDescription(copy.skland.hangzhouUnavailable)
     expect(apiJson).toHaveBeenCalledTimes(1)
     expect(vi.mocked(apiJson).mock.calls[0][1]?.json).toMatchObject({ region: 'guangzhou' })
   })
@@ -330,6 +331,7 @@ describe('SklandBindingDialog accessibility', () => {
     const select = screen.getByRole('combobox')
     await waitFor(() => expect(select).toBeEnabled())
     expect(select).toHaveValue('')
+    expect(select).toHaveAccessibleDescription(copy.skland.overseasRegionHelp)
     expect(screen.getByRole('button', { name: '生成授权二维码' })).toBeDisabled()
     expect(apiJson).not.toHaveBeenCalled()
     await user.selectOptions(select, 'us')

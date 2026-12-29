@@ -1230,7 +1230,11 @@ export interface PersonalDataExportV4 {
   skland_snapshots?: PersonalDataExportRecord[];
   skland_attendance?: { settings: import('./skland-attendance').AttendanceSettings[]; days: Array<import('./skland-attendance').AttendanceDay & { uid: string }> };
   workspaces: Array<UserWorkspace | null>;
-  optimization_results: WorkspaceResultHistoryExportItem[];
+  optimization_results: Array<Pick<WorkspaceResultHistoryExportItem,
+    'id' | 'name' | 'created_at' | 'config' | 'operator_count' | 'source' | 'archived_at'> & {
+    profile_id: string;
+    job_id: string | null;
+  }>;
   ai_schedule_explanations?: PersonalDataExportRecord[];
   ai_schedule_usage?: PersonalDataExportRecord[];
   ai_prompt_trials?: PersonalDataExportRecord[];

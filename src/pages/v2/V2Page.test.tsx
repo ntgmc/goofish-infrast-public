@@ -557,6 +557,7 @@ describe('V2 results-first workspace', () => {
     expect(guide().querySelector('[aria-current="step"]')).toHaveTextContent(copy.v2.firstSchedule.import)
     // Cold imports of the lazy account and generation pages can exceed the default 1s wait in CI.
     expect(await screen.findByRole('button', { name: copy.v2.firstSchedule.importAction }, { timeout: 5_000 })).toBeVisible()
+    expect(screen.getByText(copy.v2.accountCreation.freeDescription)).toBeVisible()
     await user.click(screen.getByText(copy.v2.firstSchedule.accountOptions))
     await user.click(await screen.findByRole('button', { name: copy.v2.accountCreation.cdkTitle }))
     expect(fetch.mock.calls.some(([url]) => String(url).includes('/personal-use-declaration'))).toBe(false)
@@ -2584,11 +2585,11 @@ describe('V2 feature continuity', () => {
     const exports = within(screen.getByRole('dialog', { name: copy.v2.exportTitle }))
     await user.click(exports.getByRole('button', { name: copy.domain.result_image.current }))
     expect(mocks.image).toHaveBeenCalledOnce()
-    await user.click(exports.getByRole('button', { name: copy.domain.components_result_panel_ResultPanel_039 }))
+    await user.click(exports.getByRole('button', { name: copy.v2.renewExport(copy.v2.calculationFile) }))
     expect(await screen.findByRole('dialog', { name: copy.dashboard.profile_expiry.feature_title(copy.v2.calculationFile) })).toBeInTheDocument()
     expect(workflow.commands.handleDownloadFullResult).not.toHaveBeenCalled()
     await user.click(screen.getByRole('button', { name: copy.dashboard.profile_expiry.later }))
-    await user.click(exports.getByRole('button', { name: copy.v2.exportMaa }))
+    await user.click(exports.getByRole('button', { name: coupons ? copy.v2.exportMaa : copy.v2.renewExport(copy.v2.maaFile) }))
     if (coupons) {
       expect(workflow.commands.handleDownloadMAA).toHaveBeenCalledOnce()
       expect(screen.queryByRole('dialog', { name: copy.dashboard.profile_expiry.feature_title(copy.v2.maaFile) })).not.toBeInTheDocument()
