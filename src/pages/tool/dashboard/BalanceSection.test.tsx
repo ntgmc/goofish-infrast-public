@@ -119,6 +119,7 @@ describe('BalanceSection', () => {
 
     await screen.findByText('12.3')
     expect(screen.queryByText('待补扣积分')).not.toBeInTheDocument()
+    expect(screen.queryByText(/优先抵扣待补扣金额/)).toBeNull()
     unmount()
 
     mocks.apiJson.mockResolvedValueOnce({
@@ -133,6 +134,7 @@ describe('BalanceSection', () => {
     render(<BalanceSection redemptionEnabled />)
 
     expect(await screen.findByText('待补扣积分')).toBeInTheDocument()
+    expect(screen.getByText(/优先抵扣待补扣金额/)).toBeVisible()
     expect(screen.getByText('25')).toBeInTheDocument()
   })
 

@@ -2,6 +2,9 @@ import { createHash, randomUUID } from 'node:crypto'
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import accountDataHandler from './account-data'
+import userResultsHandler from './user-results'
+import { withFeatureRequest } from '../feature-access'
+import { createPostgresOptimizeJobStore } from '../storage/optimize-job-store'
 import userBalanceHandler from './user-balance'
 import { hashCdk } from './license-utils'
 import { getBalanceSummary } from '../storage/balance-store'
@@ -10,7 +13,7 @@ import { mergeDuplicateSklandProfiles } from '../storage/profile-merge-store'
 import userProfilesHandler from './user-profiles'
 import { closePool, getPool, query } from '../storage/postgres'
 import { ensureDatabaseSchema } from '../storage/schema'
-import { listOnboardingTasks } from '../storage/inventory-store'
+import { grantItem, listOnboardingTasks } from '../storage/inventory-store'
 import { cleanupExpiredUsageEvents } from '../storage/usage-store'
 import { initializeAuthDataMaintenance, shutdownAuthDataMaintenance } from '../auth-data-maintenance'
 import {
@@ -158,6 +161,68 @@ describe('personal data export V4 PostgreSQL contract', () => {
     expect((await query("select event from usage_events where expires_at = 'infinity'")).rowCount).toBe(2)
   })
 
+  it.each([false, true])('keeps plans in authorized views and downloads, including coupon recovery (free profile first: %s)', async (includeFree) => {
+    const now = new Date()
+    const user = await seedUser(`plans-${includeFree}@example.test`, now)
+    const token = await seedSession(user.id, now)
+    const store = createPostgresOptimizeJobStore()
+    const personalFile = async () => {
+      const req = userRequest(token, 'data/export')
+      const response = await withFeatureRequest(req, () => accountDataHandler(req))
+      expect(response.status).toBe(200)
+      const text = await response.text()
+      expect(text).not.toMatch(/assigned-only|"plans"|"raw_results"|"result_json"|"scheduleType"/)
+      return JSON.parse(text)
+    }
+    const modes = includeFree ? ['rotation', 'maa'] as const : ['maa'] as const
+    for (const [index, mode] of modes.entries()) {
+      const free = mode === 'rotation'
+      const profile = await seedProfile(user.id, now)
+      await saveUserProfile(free ? { ...profile, kind: 'free_preview', skland_binding: binding(now) }
+        : { ...profile, permission: 'advanced', authorization_source: 'admin_grant' })
+      const id = randomUUID()
+      const permission = free ? 'free_preview' : 'advanced'
+      const profile_id = profile.id
+      await store.admitJob({ id, priority: 0, owner_key: `profile:${profile_id}`, profile_id,
+        permission, source: free ? 'free_preview' : 'account_profile', idempotency_key: randomUUID(), request_hash: randomUUID(),
+        payload_json: { version: 3, submittedAt: Date.now(), activeProfileId: profile_id, configPermission: permission,
+          operators: [{ id: 'original', name: 'original', own: true, elite: 2, rarity: 6 }],
+          effectiveConfig: { ...config, schedule_mode: mode }, isPreviewProfile: free, isPreviewTrial: false,
+          scheduleUsageBase: { profile_id, permission, source: 'optimize' }, freeScheduleDecision: null, cdkUsageRef: null,
+          estimate: { estimated_duration_ms: 2000, estimate_bucket: 'maa_plain', estimate_source: 'fallback_p95', estimate_sample_count: 0 },
+          request: { include_upgrade_suggestions: false, upgrade_suggestions_allowed: false, history_source: 'generated' } } })
+      const claim = await store.claimNextJob('fixture', randomUUID(), new Date(Date.now() + 60000).toISOString(), 1, 1)
+      expect(claim?.id).toBe(id)
+      const plans = [{ name: 'shift', rooms: { trading: [{ operators: ['assigned-only'], product: 'LMD' }] } }]
+      expect(await store.completeAttempt(id, claim!.attempt_count, claim!.worker_id!, claim!.lock_token!, {
+        author: 'test', title: 'test', description: 'test', buildingType: 243, planTimes: '8h', schedule_mode: mode,
+        plans, raw_results: [{ total_efficiency: 100, assignment_detail: [] }], search_nodes: 123,
+      })).toBe(true)
+      const body = await personalFile()
+      expect(body.profiles).toHaveLength(index + 1)
+      expect(body.optimization_results).toContainEqual(expect.objectContaining({ profile_id, id, config: expect.objectContaining({ schedule_mode: mode }) }))
+      expect(body.optimize_jobs).toContainEqual(expect.objectContaining({ id, status: 'succeeded' }))
+      expect(body.inventory.grants).toEqual([])
+      const detail = await userResultsHandler(userRequest(token, `results/${id}?profile_id=${profile_id}`))
+      expect(await detail.json()).toMatchObject({ item: { result: { plans, schedule_mode: mode } } })
+      if (free) continue
+      const params = { profile_id, result_id: id, idempotency_key: randomUUID() }
+      const download = async (extra = {}) => (await userResultsHandler(userRequest(token, 'maa-export', { ...params, ...extra }))).json()
+      expect(await download()).toMatchObject({ consumed_coupon: false, result: { plans } })
+      await saveUserProfile({ ...profile, authorization_source: 'admin_grant', permission: 'growth' })
+      await grantItem({ userId: user.id, itemCode: 'maa_export_trial_coupon', quantity: 1,
+        expiry: { mode: 'never' }, sourceType: 'test', sourceId: 'export', recipientRole: 'test' })
+      expect(await download()).toMatchObject({ code: 'maa_export_coupon_required' })
+      const receipt = await download({ use_coupon: true })
+      expect(receipt).toMatchObject({ consumed_coupon: true, result: { plans } })
+      const file = await personalFile()
+      expect(file.inventory.operations).toMatchObject([{ operation_type: 'maa_export', response_json: { consumed_coupon: true, result_id: id } }])
+      expect(file.inventory.consumptions).toHaveLength(1)
+      expect(await download({ use_coupon: true, recover_only: true })).toEqual(receipt)
+      expect((await personalFile()).inventory.consumptions).toHaveLength(1)
+    }
+  })
+
   it('exports invitation, reorder submission, idempotency, and legacy workspace fixtures', async () => {
     const now = new Date('2026-07-31T06:00:00.000Z')
     const user = await seedUser('export-user@example.test', now)
@@ -183,7 +248,9 @@ describe('personal data export V4 PostgreSQL contract', () => {
       `insert into user_workspaces
         (user_id, operators_json, config_json, elite_overrides_json, last_result_json, record_json, updated_at)
        values ($1, null, null, '{}'::jsonb, null, $2::jsonb, $3)`,
-      [user.id, JSON.stringify({ version: 1, marker: 'legacy-workspace' }), now.toISOString()],
+      [user.id, JSON.stringify({ version: 1, config, operators: [{ id: 'original' }], last_result: { plans: ['generated'] },
+        result_history: [{ name: 'old', config, result: { plans: ['generated'] } }],
+        archived_results: [{ name: 'saved', result: { plans: ['generated'] } }] }), now.toISOString()],
     )
     await query(
       `insert into optimize_jobs
@@ -206,6 +273,12 @@ describe('personal data export V4 PostgreSQL contract', () => {
       [ownerKey, jobId, now.toISOString()],
     )
 
+    await query(`insert into optimization_result_history
+      (profile_id, id, name, created_at, result_json, source, archived_at)
+      values ($1, 'archived', 'saved', $2, '{"plans":["generated"]}', 'manual', now())`, [profile.id, now.toISOString()])
+    await query(`insert into inventory_operations (id, user_id, idempotency_key, operation_type, request_hash, response_json, created_at)
+      values ($1, $2, 'archive', 'result_history_mutation', 'request',
+        '{"action":"archive","result_id":"archived","workspace":{"last_result":{"plans":["generated"]}}}', now())`, [randomUUID(), user.id])
     const response = await accountDataHandler(new Request('http://localhost/api/user/data/export', {
       headers: { Cookie: `maa_session=${token}` },
     }))
@@ -218,7 +291,13 @@ describe('personal data export V4 PostgreSQL contract', () => {
     expect(body.invitations).toEqual([
       expect.objectContaining({ role: 'inviter', invitation_code: 'ABCDEFGHJK' }),
     ])
-    expect(body.legacy_workspace).toMatchObject({ marker: 'legacy-workspace' })
+    expect(body.legacy_workspace).toEqual({ version: 1, operators: [{ id: 'original' }], config,
+      result_history: [{ name: 'old', config }], archived_results: [{ name: 'saved' }] })
+    expect(body.optimization_results).toMatchObject([{ id: 'archived', source: 'manual', name: 'saved', archived_at: expect.any(String) }])
+    expect(body.inventory.operations[0].response_json).toEqual({ action: 'archive', result_id: 'archived' })
+    expect(JSON.stringify(body)).not.toContain('"plans"')
+    expect(body.optimize_jobs[0]).not.toHaveProperty('result_json')
+    expect(body.optimization_idempotency[0]).not.toHaveProperty('response_json')
     expect(body.optimization_submissions).toEqual([
       expect.objectContaining({ owner_key: ownerKey, billing_user_id: user.id }),
     ])
@@ -226,7 +305,6 @@ describe('personal data export V4 PostgreSQL contract', () => {
       expect.objectContaining({
         owner_key: ownerKey,
         request_hash: 'export-request-hash',
-        response_json: { response: 'exported' },
       }),
     ])
     expect(body.coverage.account_deletion_email_outbox).toMatchObject({ disposition: 'exclude' })

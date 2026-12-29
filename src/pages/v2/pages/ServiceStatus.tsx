@@ -38,15 +38,15 @@ export default function ServiceStatus() {
   return <div className="v2-service-status">
     <section className="v2-service-summary" data-level={m.status?.status ?? 'unknown'} aria-labelledby="v2-service-overall-title">
       <div>
-        {m.status ? <ServiceStatusBadge level={m.status.status} /> : <span className="v2-service-unknown">{m.error ? text.pages_StatusPage_071 : text.pages_StatusPage_024}</span>}
-        <h2 id="v2-service-overall-title" aria-live="polite" aria-atomic="true">{m.statusMessage}</h2>
-        <p>{text.pages_StatusPage_006} · {m.updatedAt} · {text.pages_StatusPage_007}</p>
+        {m.status && <ServiceStatusBadge level={m.status.status} />}
+        <h2 id="v2-service-overall-title" aria-live="polite" aria-atomic="true">{m.error && m.status ? text.lastKnownStatus : m.statusMessage}</h2>
+        {m.status && <p>{text.pages_StatusPage_006} · {m.updatedAt} · {text.pages_StatusPage_007}</p>}
       </div>
       <button type="button" className="v2-button v2-button-secondary" disabled={m.refreshing} aria-busy={m.refreshing} onClick={() => void m.loadStatus()}>
         <RefreshCw aria-hidden="true" size={16} className={m.refreshing ? 'v2-spin' : undefined} />{m.refreshing ? text.pages_StatusPage_070 : text.pages_StatusPage_069}
       </button>
     </section>
-    <Notice error>{m.error && <>{text.pages_StatusPage_021} · {text.pages_StatusPage_022}</>}</Notice>
+    <Notice error>{m.error && m.status && text.pages_StatusPage_022}</Notice>
     {m.refreshing && <DataActivity label={text.pages_StatusPage_070} />}
 
     <section className="v2-service-components" aria-label={text.pages_StatusPage_008}>
@@ -82,7 +82,7 @@ export default function ServiceStatus() {
 
     <section className="v2-service-incidents" aria-label={text.pages_StatusPage_045}>
       <SectionTitle title={text.pages_StatusPage_045} />
-      {!incidents.length ? <EmptyState title={text.pages_StatusPage_046} /> : incidents.map((incident) => <article key={incident.id} data-state={incident.status} data-impact={incident.impact}>
+      {!incidents.length ? <EmptyState title={m.status ? text.pages_StatusPage_046 : m.error ? text.pages_StatusPage_071 : text.pages_StatusPage_024} /> : incidents.map((incident) => <article key={incident.id} data-state={incident.status} data-impact={incident.impact}>
         <header><div><h3>{incident.title}</h3><p>{incidentImpactLabel(incident.impact)} · {text.pages_StatusPage_047} {formatUpdatedAt(incident.started_at)}</p></div><span className="v2-service-incident-state">{incidentStatusLabel(incident.status)}</span></header>
         <ol>{incident.updates.map((update) => <li key={update.id}><time dateTime={update.created_at}>{formatUpdatedAt(update.created_at)}</time><div><strong>{incidentStatusLabel(update.status)}</strong><p>{update.body}</p></div></li>)}</ol>
       </article>)}

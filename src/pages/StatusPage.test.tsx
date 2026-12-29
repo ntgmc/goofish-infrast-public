@@ -30,7 +30,7 @@ describe('StatusPage', () => {
     expect(componentSection).not.toBeNull()
     expect(componentSection).toHaveTextContent('正常')
     expect(componentSection).toHaveTextContent('森空岛导入')
-    expect(componentSection).toHaveTextContent('扫码登录、账号绑定及干员、仓库数据导入')
+    expect(componentSection).toHaveTextContent('扫码登录、绑定账号和导入干员及仓库数据')
     expect(componentSection).not.toHaveTextContent('等待任务')
     expect(componentSection).not.toHaveTextContent('运行中')
     expect(componentSection).not.toHaveTextContent('并发容量')
@@ -68,8 +68,9 @@ describe('StatusPage', () => {
     await waitForStatus()
 
     const overall = screen.getByRole('heading', { name: '状态暂时无法获取' }).closest('section')
-    expect(overall).toHaveTextContent('状态未知')
-    expect(overall).toHaveTextContent('暂无可用更新时间')
+    expect(overall).toHaveAttribute('data-level', 'unknown')
+    expect(overall).not.toHaveTextContent('最近更新')
+    expect(screen.getByRole('button', { name: '刷新状态' })).toBeEnabled()
     expect(overall).not.toHaveTextContent('暂不可用')
   })
 

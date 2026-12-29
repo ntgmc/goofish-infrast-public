@@ -8,7 +8,6 @@ const mocks = vi.hoisted(() => ({
   getUserById: vi.fn(),
   listStoredProfilesForUser: vi.fn(),
   listProfileWorkspaces: vi.fn(),
-  listOptimizationResultsForProfiles: vi.fn(),
   normalizeEmail: vi.fn(),
   PasswordWorkCapacityError: class PasswordWorkCapacityError extends Error {},
   query: vi.fn(),
@@ -33,9 +32,6 @@ vi.mock('../storage/postgres', () => ({ query: mocks.query }))
 vi.mock('../storage/personal-data-snapshot', async importOriginal => ({
   ...await importOriginal<typeof import('../storage/personal-data-snapshot')>(),
   withPersonalDataSnapshot: (_user: string, _signal: AbortSignal, work: (read: typeof mocks.query) => unknown) => work(mocks.query),
-}))
-vi.mock('../storage/optimization-result-store', () => ({
-  listOptimizationResultsForProfiles: mocks.listOptimizationResultsForProfiles,
 }))
 vi.mock('../storage/notification-store', () => ({ exportUserNotifications: mocks.exportUserNotifications }))
 vi.mock('../storage/inbox-store', () => ({ getInboxState: vi.fn().mockResolvedValue({ preferences: { system: true, marketing: true, important_only: false }, reminders: [] }) }))
@@ -79,7 +75,6 @@ beforeEach(() => {
   mocks.query.mockResolvedValue({ rows: [] })
   mocks.listStoredProfilesForUser.mockResolvedValue([])
   mocks.listProfileWorkspaces.mockResolvedValue(new Map())
-  mocks.listOptimizationResultsForProfiles.mockResolvedValue(new Map())
   mocks.clearProfileSklandCredential.mockResolvedValue(true)
   mocks.getUserById.mockResolvedValue(null)
   mocks.listPersonalUseDeclarationAcceptancesForUser.mockResolvedValue([])
@@ -198,15 +193,14 @@ describe('account data Skland controls', () => {
       name: '历史排班',
       created_at: '2026-07-31T00:00:00.000Z',
       config: null,
-      result: { title: '历史排班' },
+      profile_id: 'profile-1',
+      job_id: 'job-1',
       operator_count: 12,
       source: 'generated',
       archived_at: null,
     }
-    mocks.listOptimizationResultsForProfiles.mockResolvedValue(new Map([
-      ['profile-1', [optimizationResult]],
-    ]))
     mocks.query.mockImplementation(async (statement: string) => {
+      if (statement.includes('from optimization_result_history')) return { rows: [optimizationResult] }
       if (statement.includes('from optimization_submissions')) {
         return { rows: [{ id: 'submission-1', owner_key: 'reorder-job:profile-1' }] }
       }
@@ -228,8 +222,6 @@ describe('account data Skland controls', () => {
     expect(response.status).toBe(200)
     expect(mocks.listProfileWorkspaces).toHaveBeenCalledOnce()
     expect(mocks.listProfileWorkspaces).toHaveBeenCalledWith(['profile-1', 'profile-2'], mocks.query)
-    expect(mocks.listOptimizationResultsForProfiles).toHaveBeenCalledOnce()
-    expect(mocks.listOptimizationResultsForProfiles).toHaveBeenCalledWith(['profile-1', 'profile-2'], mocks.query)
     expect(body.workspaces.map((workspace: { profile_id: string }) => workspace.profile_id))
       .toEqual(['profile-1', 'profile-2'])
     expect(body.optimization_results).toEqual([optimizationResult])

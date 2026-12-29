@@ -58,7 +58,6 @@ export type V2Workflow = ReturnType<typeof useOptimizeWorkflow> & {
 const descriptions: Partial<Record<V2Section, string>> = {
   generation: copy.v2.generationDescription, plans: copy.v2.plansDescription, benchmarks: copy.siteBenchmark.introduction,
   tools: copy.v2.toolsDescription,
-  'add-account': copy.v2.addAccountDescription,
 }
 const workflowSections: V2Section[] = ['generation', 'plans', 'lab']
 

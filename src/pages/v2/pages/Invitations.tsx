@@ -6,7 +6,7 @@ import { markInventoryStale } from '../../../lib/inventory-refresh'
 import { useSiteFeatures } from '../../../lib/site-feature-context'
 import type { InvitationRewardPreviewItem, InvitationSummary } from '../../../lib/types'
 import { formatShanghaiDateTime } from '../../tool/tool-utils'
-import { Facts, Loading, Notice, SectionTitle } from '../components/WorkspaceUI'
+import { Facts, Loading, Notice } from '../components/WorkspaceUI'
 
 const text = copy.v2.invitations
 const endpoint = '/api/user/invitations'
@@ -58,11 +58,11 @@ export default function Invitations({ userId, profileId }: { userId: string; pro
   const active = data.code_status === 'active'
   const link = !blocked && active && data.share_url ? new URL(data.share_url, window.location.origin).href : null
   const records = new Map(pages?.flatMap(page => page.records.map(row => [row.id, row] as const)))
-  return <section className="v2-panel"><div className="space-y-4 p-4 sm:p-6">
-    <SectionTitle title={text.title} description={text.help} />
+  return <section className="v2-panel" aria-label={text.title}><div className="space-y-4 p-4 sm:p-6">
+    <Notice>{blocked ?? (data.code_status === 'paused' ? text.codePaused : null)}</Notice>
+    {!blocked && <p>{text.help}</p>}
     <Facts items={[[text.registered, data.stats.registered], [text.activated, data.stats.activated], [text.granted, rewarded],
       [text.daily, `${data.daily_limit.used} / ${data.daily_limit.limit}`]]} />
-    <Notice>{blocked ?? (data.code_status === 'paused' ? text.codePaused : null)}</Notice>
     {!blocked && <div>
       <p>{text.mine} · {rewards(data.reward_preview.inviter)}</p>
       <p>{text.friend} · {rewards(data.reward_preview.invitee)}</p>
@@ -79,7 +79,7 @@ export default function Invitations({ userId, profileId }: { userId: string; pro
       {refreshButton}
     </div>
     <Notice error>{change.error?.message}</Notice><Notice>{message}</Notice>
-    <h3 className="font-semibold">{text.records}</h3>
+    <h2 className="font-semibold">{text.records}</h2>
     {!records.size && <p className="v2-muted">{text.empty}</p>}
     <ul className="divide-y">{[...records.values()].map(row => <li className="py-3" key={row.id}>
       <p>{row.invitee_label} · {text.statuses[row.inviter_reward_status]}</p>

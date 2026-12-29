@@ -16,7 +16,7 @@ export const optimizeCopy = {
   },
   maa_export: {
     free: 'MAA 导出需要高级版权益。',
-    direct: '可直接导出 MAA 执行文件。',
+    direct: '可导出到 MAA 自动换班。',
     coupon: '本次 MAA 导出需使用 1 张体验券。',
     rotation: '游戏内轮换模式不生成 MAA 执行文件。',
     disabled: 'MAA 导出服务暂不可用。',
@@ -246,7 +246,7 @@ export const optimizeCopy = {
   pages_tool_optimize_GenerateControlBar_021: "使用 1 张优先计算券",
   // src/pages/tool/optimize/GenerateControlBar.tsx
   // src/pages/tool/optimize/GenerateControlBar.tsx
-  pages_tool_optimize_GenerateControlBar_023: "本次排班会排在普通付费和免费任务之前处理，繁忙时仍需等待。提交或计算失败、取消或最终超时时，未过期的券按原有效期退回，已过期的券无法再用。",
+  pages_tool_optimize_GenerateControlBar_023: "本次排班优先于普通付费和免费任务，繁忙时仍需等待。提交或计算失败、取消或超时结束时退券，原有效期不变，过期券无法再用。",
   // src/pages/tool/optimize/GenerateControlBar.tsx
   // src/pages/tool/optimize/GenerateControlBar.tsx
   // src/pages/tool/optimize/GenerateControlBar.tsx
@@ -730,8 +730,6 @@ export const optimizeCopy = {
   pages_tool_optimize_ScenarioLabSection_055: "正在获取场景对比报价…",
   // src/pages/tool/optimize/ScenarioLabSection.tsx
   pages_tool_optimize_ScenarioLabSection_056: "积分余额不足。",
-  // src/pages/tool/optimize/ScenarioLabSection.tsx
-  pages_tool_optimize_ScenarioLabSection_057: "对比结果成功生成后才会扣除积分。",
   // src/pages/tool/optimize/ScenarioLabSection.tsx
   pages_tool_optimize_ScenarioLabSection_058: "重新获取报价",
   // src/pages/tool/optimize/useOptimizeWorkflow.tsx
